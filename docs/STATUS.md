@@ -14,7 +14,7 @@ Update this file in the same pull request as the work. States: open, claimed, re
 ## Futures engine: Shritej + Claude
 | Id | Task | Done when | Needs | State |
 |---|---|---|---|---|
-| E1 | Driver that loads | Our own module loads in a Virtax machine | | open |
+| E1 | Driver that loads | Our own module loads in a Virtax machine | | review, `claude/driver` |
 | E2 | Device in the monitor | `/dev/qpu0` answers `MEASURE` with a fixed result | E1 | open |
 | E3 | Split | One open request, four copies, four different answers | E2 | open |
 | E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | E3 | open |
@@ -45,4 +45,4 @@ Update this file in the same pull request as the work. States: open, claimed, re
 
 ## Checked so far
 - 31 Dec: a fork carries on from memory on a GitHub x86-64 runner (`fork smoke test`).
-- 31 Dec: the arm64 guest loads a driver by hand. Virtax's own module was used, not ours.
+- 31 Dec: our own module loads, registers and unloads in an arm64 machine (`scripts/test-driver.sh`). Not run on x86-64. No device exists yet.

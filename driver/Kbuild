@@ -1,0 +1,2 @@
+obj-m := qpu.o
+ccflags-y := -Wall -Werror
