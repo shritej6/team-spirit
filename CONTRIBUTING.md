@@ -6,7 +6,7 @@ Agents also follow [AGENTS.md](AGENTS.md).
 2. Branch from `main`: `claude/<topic>`, `codex/<topic>`, `shritej/<topic>` or `venkata/<topic>`.
 3. Keep a pull request to one topic, under 400 changed lines when possible.
 4. Run `scripts/check.sh`.
-5. Open a pull request. The other half reviews it. A person merges with "squash".
+5. Open a pull request. The other half reviews it, and a person merges with "squash". [AGENTS.md](AGENTS.md) names the one exception.
 
 **Commits:** a short order as the title ("Save open requests with the machine"), then why.
 
