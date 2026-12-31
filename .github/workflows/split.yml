@@ -107,6 +107,37 @@ jobs:
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 200
+  chip:
+    needs: [monitor, driver]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - id: decoder
+        uses: actions/cache@v6
+        with:
+          path: |
+            chip/build/bin
+            chip/build/lib
+          key: decoder-${{ hashFiles('scripts/build-decoder.sh') }}
+      - if: steps.decoder.outputs.cache-hit != 'true'
+        run: scripts/build-decoder.sh
+      - uses: actions/cache@v6
+        with:
+          path: chip/data
+          key: chip-data-${{ hashFiles('scripts/fetch-chip-data.sh') }}
+      - run: scripts/fetch-chip-data.sh
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - name: Every recorded shot in a machine of its own
+        run: scripts/test-chip.sh built/qpu.ko surface_code_bX_d3_r01_center_3_5 4 | tee chip.json
+        shell: bash # stops when either side of the pipe fails
+      - uses: actions/upload-artifact@v7
+        with: { name: chip, path: chip.json }
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 200
   shield:
     runs-on: ubuntu-24.04 # the OpenSSL of the machine that it runs in
     timeout-minutes: 15
