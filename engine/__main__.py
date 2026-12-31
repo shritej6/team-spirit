@@ -35,7 +35,7 @@ def explore(options: argparse.Namespace) -> None:
     ledger = Ledger(options.ledger)
     cluster = cluster_of(options)
     limits = Limits(options.parallel, options.worlds, options.unknown, options.world_seconds,
-                    depth=options.depth)
+                    depth=options.depth, repeat=options.repeat)
     models = load(options.models) if options.models else {}
     conductor = Conductor(ledger, cluster, models, limits)
     if options.machine:
@@ -61,6 +61,8 @@ def main() -> int:
             command.add_argument("--worlds", type=int, default=1000)
             command.add_argument("--unknown", type=Fraction, default=Fraction(0),
                                  help="stop once no more than this is unknown")
+            command.add_argument("--repeat", type=int, default=0,
+                                 help="how often each verdict must come again before it counts")
             command.add_argument("--depth", type=int, default=Limits.depth,
                                  help="random questions one history may ask")
             command.add_argument("--world-seconds", type=float, default=60.0)

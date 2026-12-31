@@ -61,8 +61,29 @@ def endless() -> Program:
         yield HALF
 
 
+def _first_time(what: str) -> bool:
+    """Whether this is the first machine to get here: what a copy cannot know."""
+    try:
+        (Path(sys.argv[1]) / what).touch(exist_ok=False)
+    except FileExistsError:
+        return False
+    return True
+
+
+def flaky() -> Program:
+    """After a 1 it passes at first, and fails when it is run again."""
+    return (yield HALF) == "0" or _first_time("flaky")
+
+
+def fickle() -> Program:
+    """After a 1 it ends at first, and asks for more when it is run again."""
+    if (yield HALF) == "1" and not _first_time("fickle"):
+        yield HALF
+    return True
+
+
 PROGRAMS = {program.__name__: program for program in (two_halves, uneven, noisy, mute, lost,
-                                                  endless)}
+                                                  endless, flaky, fickle)}
 
 
 def ask(machine: str, seq: int, question: dict) -> str:
