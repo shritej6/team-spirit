@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Makes a boot disk from an image, with FOLDER's files in /opt and what
+# COMMAND installs, and prints its id. Only the machine that does this has a
+# network. usage: make-disk.sh NAME IMAGE FOLDER COMMAND
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. scripts/env.sh
+NAME=${1:?name}; IMAGE=${2:?image}; FOLDER=${3:?folder}; COMMAND=${4:?command}
+P=$NAME-install-$$
+FILES=$(mktemp); trap 'rm -f "$FILES"' EXIT
+tar -C "$FOLDER" -czf "$FILES" .
+NET=$(vx network create --name "$P" --json | jq -r .id)
+DISK=$(vx disk from-image "$IMAGE" --architecture x86-64 --name "$NAME" --json | jq -r .id)
+vx disk wait "$DISK" >/dev/null
+M=$(vx machine create "$DISK" --name "$P" --cpus 4 --memory 4G --net "eth0=$NET" --egress eth0=all --wait --json -- sleep 1800 | jq -r .id)
+vx machine fs write "$M" /opt/files.tgz --input "$FILES" >/dev/null
+vx machine exec "$M" -- sh -ec 'tar -xzf /opt/files.tgz -C /opt; rm /opt/files.tgz' >&2
+vx machine exec "$M" -- sh -ec "$COMMAND" >&2
+vx machine exec "$M" -- sync
+vx machine stop "$M" --wait >/dev/null
+vx machine remove "$M" >/dev/null
+vx network remove "$NET" >/dev/null
+echo "$DISK"
