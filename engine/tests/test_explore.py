@@ -88,6 +88,16 @@ class Explore(unittest.TestCase):
         self.assertEqual(run.finish()["passed"], "1")
         self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
 
+    def test_a_server_without_room_makes_worlds_wait(self) -> None:
+        run = self.begin("noisy")
+        run.environment["FAKE_ROOM"] = "2"
+        self.assertEqual(run.finish()["unknown"], "0")
+
+    def test_a_world_too_large_for_any_server_is_given_up(self) -> None:
+        run = self.begin("two_halves")
+        run.environment["FAKE_ROOM"] = "0"
+        self.assertEqual(run.finish("--world-seconds", "2")["unknown"], "3/4")
+
     def test_a_failure_has_its_exact_chance(self) -> None:
         result = self.begin("uneven").finish()
         self.assertEqual((result["failed"], result["unknown"]), ("1/6", "0"))

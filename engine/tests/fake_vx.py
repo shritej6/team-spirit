@@ -21,6 +21,8 @@ from pathlib import Path
 
 FOLDER = Path(os.environ["FAKE_VIRTAX"])
 CONFLICT = "the machine cannot do this in the phase it is in"
+FULL = '{"failure":"exhausted","reason":"no worker has room for the machine"}'
+ROOM = int(os.environ.get("FAKE_ROOM", 1000))
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -62,6 +64,8 @@ def act(things: dict, words: list[str], name: str) -> object:
             return next(found for found in things["point"] if found["id"] == point)
         case ["disk", "copy", _]:
             return make(things, "disk", name)
+        case ["machine", "create", _, _] if len(things["machine"]) >= ROOM:
+            return FULL
         case ["machine", "create", disk, point]:
             machine = make(things, "machine", name, disk=disk)
             shutil.copy(memory(point), memory(machine["id"]))
@@ -101,7 +105,7 @@ def main() -> None:
         answer = act(things, words, options.get("--name", ""))
         path.with_suffix(".new").write_text(json.dumps(things))
         path.with_suffix(".new").rename(path)
-    if answer is CONFLICT:
+    if answer in (CONFLICT, FULL):
         sys.exit(answer)
     # A machine runs, and asks, before whoever started it hears its name.
     if words[:2] == ["machine", "create"]:

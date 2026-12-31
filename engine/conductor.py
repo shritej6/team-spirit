@@ -23,7 +23,7 @@ from fractions import Fraction
 from itertools import islice
 from typing import Protocol
 
-from .cluster import ClusterError
+from .cluster import ClusterError, NoRoom
 from .draws import Model, Table
 from .ledger import Ledger, Split, Totals, World
 from .register import ONE, NotAllowed, Register
@@ -70,6 +70,8 @@ class Conductor:
         self._pool = ThreadPoolExecutor(self.limits.parallel + 2, "engine")
         # Apart from the other pool, whose tasks wait for these.
         self._members = ThreadPoolExecutor(2 * self.limits.parallel + 2, "member")
+        self._full_since: float | None = None  # no start has found room since
+        self._full_until = 0.0
         self._error: BaseException | None = None
 
     # Answering
@@ -283,7 +285,8 @@ class Conductor:
 
     def _begin_next(self) -> bool:
         """Starts the likeliest world there is room for; whether it did."""
-        if len(self.ledger.running()) >= self.limits.parallel:
+        if (len(self.ledger.running()) >= self.limits.parallel
+                or time.monotonic() < self._full_until):
             return False
         enough = self._enough()
         if not enough:
@@ -321,13 +324,24 @@ class Conductor:
         except ClusterError as error:
             with self._changed:
                 log.warning("%s did not start: %s", world.name, error)
-                self.ledger.again(world, f"it did not start: {error}", self.limits.tries)
+                # Room comes as others end. That is no fault of this world.
+                waits = isinstance(error, NoRoom) and self._room_may_come()
+                self.ledger.again(world, f"it did not start: {error}",
+                                  world.tries + 1 if waits else self.limits.tries)
                 self._ended(world)
             return
         with self._changed:
+            self._full_since = None
             self.ledger.started(world, machines, split)
             self._since[world.name] = time.monotonic()
             self._changed.notify_all()
+
+    def _room_may_come(self) -> bool:
+        """Holds the next start back a second; false after a world's time of that."""
+        now = time.monotonic()
+        self._full_since = self._full_since or now
+        self._full_until = now + 1
+        return now - self._full_since < self.limits.world_seconds
 
     def _watch(self) -> None:
         """Ends worlds that have said nothing for too long."""
