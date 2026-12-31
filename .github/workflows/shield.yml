@@ -19,7 +19,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y nginx-light libssl-dev cmake ninja-build
       - run: sudo systemctl stop nginx
       - run: sudo env "PATH=$PATH" scripts/test-shield.sh
-      - run: tar -czf shield-build.tgz --exclude=src --exclude=liboqs --exclude=provider --exclude=oqs -C shield build
+      - run: tar -czf shield-build.tgz --exclude=build/src --exclude=build/liboqs --exclude=build/provider --exclude=build/oqs -C shield build
       - uses: actions/upload-artifact@v7
         with: {name: shield-build, path: shield-build.tgz, retention-days: 3}
   rehearsal:
