@@ -15,7 +15,7 @@ import threading
 from dataclasses import dataclass, replace
 from fractions import Fraction
 
-from .replay import Answers, Device, Mismatch
+from .replay import Answers, Device, Group, Mismatch
 
 ORDERS = 64  # tried for one world before the checker gives up
 RANDOM = {"MEASURE", "DRAW"}
@@ -27,7 +27,6 @@ VERDICTS = {"pass": "passed", "fail": "failed"}
 class Setup:
     commands: list      # one for each machine
     models: dict
-    shared: bool = False  # the machines of a group use one quantum register
     tolerance: Fraction = Fraction(1, 10**9)
     timeout: float = 30
     repeat: int = 2
@@ -83,20 +82,20 @@ class Machine:
             self.process.stdin.close()
 
 
-class Group:
-    """Serves the machines of one world until one gives the verdict."""
+class World:
+    """Serves the machines of one world until one gives the verdict, which ends it for all."""
 
     def __init__(self, setup, steps, order):
         self.settle, self.order = setup.settle, order
         self.answers, self.heard = Answers(steps), queue.Queue()
         self.choices = []  # how many machines could have been next, for each choice
         self.machines, self.devices, self.waiting, self.ended = [], {}, {}, set()
-        one = Device(self.answers, setup.models, setup.tolerance)
+        group = Group(len(setup.commands))
         try:
-            for command in setup.commands:
+            for me, command in enumerate(setup.commands):
                 self.machines.append(Machine(command, self.heard))
-                self.devices[self.machines[-1]] = one if setup.shared else Device(
-                    self.answers, setup.models, setup.tolerance)
+                self.devices[self.machines[-1]] = Device(
+                    self.answers, setup.models, setup.tolerance, group, me)
         except OSError:
             self.close()
             raise
@@ -125,6 +124,8 @@ class Group:
     def _must_wait(self, machine, request):
         if request.get("cmd") == "VERDICT":
             return request.get("result") in ("pass", "fail")
+        if request.get("cmd") == "RECEIVE":
+            return self.devices[machine].must_wait()
         try:
             return self.devices[machine].random(request)
         except ValueError:
@@ -136,12 +137,20 @@ class Group:
         except ValueError:
             reply = {"error": "EINVAL"}
         machine.tell(reply)
+        for other in self._with("RECEIVE"):
+            if not self.devices[other].must_wait():
+                self._answer(other, self.waiting.pop(other))
+
+    def _with(self, *commands):
+        """The machines that wait with one of these requests."""
+        return [m for m in self.machines if self.waiting.get(m, {}).get("cmd") in commands]
 
     def _listen(self):
-        """Hear requests until every machine waits or ended, or none speaks for a while."""
+        """Hear requests until every machine waits or ended. When one already waits for more
+        than a message, the others get only a while."""
         while set(self.machines) - set(self.waiting) - self.ended:
             try:
-                machine, line = self.heard.get(timeout=self.settle if self.waiting else None)
+                machine, line = self.heard.get(timeout=self.settle if self._with("VERDICT", *RANDOM) else None)
             except queue.Empty:
                 return
             if line:
@@ -149,25 +158,24 @@ class Group:
             else:
                 self.ended.add(machine)
 
-    def _choose(self, asking):
-        """One of the machines that ask. `order` holds the choices to make."""
-        if len(asking) == 1:
-            return asking[0]
+    def _choose(self, machines):
+        """One of the machines that wait. `order` holds the choices to make."""
+        if len(machines) == 1:
+            return machines[0]
         turn = len(self.choices)
-        self.choices.append(len(asking))
-        return asking[min(self.order[turn] if turn < len(self.order) else 0, len(asking) - 1)]
+        self.choices.append(len(machines))
+        return machines[min(self.order[turn] if turn < len(self.order) else 0, len(machines) - 1)]
 
     def _verdict(self):
         """The verdict, when a machine gave one and every recorded answer was used."""
-        given = {VERDICTS[r["result"]] for r in self.waiting.values() if r["cmd"] == "VERDICT"}
-        used, recorded = self.answers.used, len(self.answers.steps)
-        if len(given) > 1:
-            raise Mismatch("the machines of the group gave different verdicts")
-        if used == recorded or len(given) == 0:
-            return given.pop() if given else None
-        if all(request["cmd"] == "VERDICT" for request in self.waiting.values()):
+        judges, used, recorded = self._with("VERDICT"), self.answers.used, len(self.answers.steps)
+        if judges and used < recorded and not self._with(*RANDOM):
             raise Mismatch(f"a verdict after {used} of {recorded} answers")
-        return None
+        if not judges or used < recorded:
+            return None
+        given = {VERDICTS[self.waiting[m]["result"]]: m for m in judges}
+        judge = self._choose([m for m in judges if m in given.values()])
+        return VERDICTS[self.waiting[judge]["result"]]
 
     def serve(self):
         for machine in self.machines:
@@ -177,7 +185,7 @@ class Group:
             verdict = self._verdict()
             if verdict:
                 return verdict
-            asking = [m for m in self.machines if self.waiting.get(m, {}).get("cmd") in RANDOM]
+            asking = self._with(*RANDOM)
             if not asking:
                 raise Mismatch("the software stopped without a verdict")
             # With one register, an answer to one machine can settle what another asked.
@@ -187,24 +195,24 @@ class Group:
 
 
 def run_once(setup, steps, order=()):
-    """Run the software once. Return its verdict or the Mismatch, and the group that ran."""
-    group, late = Group(setup, steps, order), threading.Event()
+    """Run the software once. Return its verdict or the Mismatch, and the world as it ended."""
+    world, late = World(setup, steps, order), threading.Event()
 
     def stop():
         late.set()
-        group.kill()
+        world.kill()
 
     timer = threading.Timer(setup.timeout, stop)
     timer.start()
     try:
-        return group.serve(), group
+        return world.serve(), world
     except Mismatch as error:
         if late.is_set():
             error = Mismatch(f"no verdict within {setup.timeout:g} seconds")
-        return error, group
+        return error, world
     finally:
         timer.cancel()
-        group.close()
+        world.close()
 
 
 def _next_order(order, choices):
@@ -219,13 +227,13 @@ def _next_order(order, choices):
 
 def _attempt(setup, steps, state, order):
     """Why this order does not repeat the world, or None. How far it came, and its choices."""
-    result, group = run_once(setup, steps, order)
+    result, world = run_once(setup, steps, order)
     if isinstance(result, Mismatch):
-        return str(result), group.answers.used, group.choices
+        return str(result), world.answers.used, world.choices
     if result != state:
         problem = f"the ledger says {state}, the repeated run {result}"
-        return problem, len(steps) + 1, group.choices
-    return None, 0, group.choices
+        return problem, len(steps) + 1, world.choices
+    return None, 0, world.choices
 
 
 def world_problem(setup, steps, state):

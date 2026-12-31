@@ -1,81 +1,75 @@
-"""One machine of a pair, for the checker's own tests. The pair talks over a Unix socket.
+"""One machine of a group, for the checker's own tests.
 
-usage: pair.py sender|receiver SOCKET [--forget-z]     teleportation, one shared register
-       pair.py fair|tilted SOCKET [--fault=...]        a coin each, asked at the same time
+usage: pair.py sender | receiver | forgetful      teleportation: machine 0, then 1
+       pair.py fair | tilted [fault]              a coin each, asked at the same time
+       pair.py thief | lost | idle                break a rule, and wait for ever
 
-The fair coin gives 1 half of the time, the tilted one with (2 - sqrt 2)/4. `fair` hears the
-other's result and gives the verdict: fail when only the tilted coin shows 1.
---fault=two lets `tilted` give a verdict too, always pass. --fault=mute gives none at all.
---fault=slow makes `tilted` ask late.
+The fair coin gives 1 half of the time, the tilted one with (2 - sqrt 2)/4. `fair`, machine 0,
+hears the other's result and gives the verdict: fail when only the tilted coin shows 1.
+Faults: `two` lets `tilted` give a verdict too, always pass, before it tells its result.
+`mute` leaves out the verdict. `slow` makes `tilted` ask late.
 """
-import socket
 import sys
 import time
 
 from teleport import ask, gates, say
 
 
-def listen(path):
-    with socket.socket(socket.AF_UNIX) as server:
-        server.bind(path)
-        server.listen()
-        with server.accept()[0] as friend:
-            return friend.recv(2).decode()
-
-
-def send(path, text):
-    for _ in range(500):
-        with socket.socket(socket.AF_UNIX) as friend:
-            try:
-                friend.connect(path)
-            except (FileNotFoundError, ConnectionRefusedError):
-                time.sleep(0.01)
-                continue
-            friend.sendall(text.encode())
-            return
-    sys.exit("the other machine does not listen")
-
-
 def measure(qubit):
-    reply = ask("MEASURE", qubit=qubit)
-    if "error" in reply:
-        sys.exit(1)
-    return reply["value"]
+    return ask("MEASURE", qubit=qubit)["value"]
 
 
-def sender(path):
-    ask("RESET", qubits=3)
-    gates("H-0 T-0 H-1 CX-1-2 CX-0-1 H-0")
-    send(path, f"{measure(0)}{measure(1)}")
+def sender():
+    ask("RESET", qubits=3, shared=True)
+    gates("H-0 T-0 H-1 CX-1-2")
+    ask("GIVE", qubit=2, to=1)
+    gates("CX-0-1 H-0")
+    ask("SEND", to=1, text=f"{measure(0)}{measure(1)}")
 
 
-def receiver(path):
-    z, x = listen(path)
+def receiver(right=True):
+    ask("RESET", qubits=0, shared=True)
+    z, x = ask("RECEIVE")["text"]
     if x == "1":
         gates("X-2")
-    if z == "1" and "--forget-z" not in sys.argv:
+    if z == "1" and right:
         gates("Z-2")
     gates("Z-2 S-2 T-2 H-2")
     say("fail" if measure(2) else "pass")
 
 
-def tilted(path):
+def tilted():
     ask("RESET", qubits=1)
     gates("H-0 T-0 H-0")
-    if "--fault=slow" in sys.argv:
+    if "slow" in sys.argv:
         time.sleep(0.5)
-    send(path, str(measure(0)))
-    if "--fault=two" in sys.argv:
+    mine = measure(0)
+    if "two" in sys.argv:
+        ask("SEND", to=0, text=str(mine))
         say("pass")
+    ask("SEND", to=0, text=str(mine))
 
 
-def fair(path):
+def fair():
     ask("RESET", qubits=1)
     gates("H-0")
     mine = measure(0)
-    other = listen(path) == "1"
-    if "--fault=mute" not in sys.argv:
+    other = ask("RECEIVE")["text"] == "1"
+    if "mute" not in sys.argv:
         say("fail" if other and not mine else "pass")
 
 
-{"sender": sender, "receiver": receiver, "fair": fair, "tilted": tilted}[sys.argv[1]](sys.argv[2])
+def thief():
+    ask("RESET", qubits=2, shared=True)
+    ask("GIVE", qubit=1, to=1)
+    gates("X-1")
+    say("pass")
+
+
+def lost():
+    ask("SEND", to=2, text="hello")
+    say("pass")
+
+
+{"sender": sender, "receiver": receiver, "forgetful": lambda: receiver(False), "fair": fair,
+ "tilted": tilted, "thief": thief, "lost": lost, "idle": lambda: ask("RECEIVE")}[sys.argv[1]]()

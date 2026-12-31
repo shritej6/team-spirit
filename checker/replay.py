@@ -3,7 +3,7 @@
 Each probability is worked out here and compared with the record. `run` starts the software.
 """
 import json
-from collections import Counter
+from collections import Counter, deque
 from fractions import Fraction
 
 from .ledger import fraction, no_repeated_keys
@@ -91,23 +91,79 @@ class Answers:
         return self.steps[self.used - 1]
 
 
-class Device:
-    """One quantum device. `random` tells which requests take a recorded answer."""
+class Register:
+    """Qubits, and for a shared register the machine that holds each one."""
 
-    def __init__(self, answers, models, tolerance):
+    def __init__(self, state=None, holders=None):
+        self.state, self.holders = state, holders
+
+
+class Group:
+    """What the machines of one world share: the register, and messages under way."""
+
+    def __init__(self, machines):
+        self.register = Register(holders=[])
+        self.letters = [deque() for _ in range(machines)]
+
+
+class Device:
+    """The quantum device of machine `me`. `random` tells which requests take a recorded answer."""
+
+    def __init__(self, answers, models, tolerance, group, me):
         self.answers, self.models, self.tolerance = answers, models, tolerance
-        self.state = None
+        self.group, self.me = group, me
+        self.register = Register()
+
+    def _shared(self):
+        return self.register is self.group.register
+
+    def _state(self, qubits, count):
+        """The register's state, when this machine may touch these qubits."""
+        if self.register.state is None:
+            raise ValueError("no RESET yet")
+        self.register.state.check(qubits, count)
+        if self._shared() and any(self.register.holders[q] != self.me for q in qubits):
+            raise Mismatch(f"machine {self.me} touches qubits {qubits}, and does not hold them all")
+        return self.register.state
+
+    def _reset(self, qubits, shared):
+        if not shared:
+            self.register = Register(State(qubits))
+            return
+        if type(qubits) is not int or qubits != 0:  # with 0 it uses what another machine set up
+            state = State(qubits)
+            self.group.register.state, self.group.register.holders = state, [self.me] * qubits
+        self.register = self.group.register
+
+    def _give(self, qubit, to):
+        if not self._shared():
+            raise ValueError("only a qubit of the shared register can be given away")
+        self._state([qubit], 1)
+        self._letters(to)
+        self.register.holders[qubit] = to
+
+    def _letters(self, to):
+        if type(to) is not int or not 0 <= to < len(self.group.letters):
+            raise Mismatch(f"there is no machine {to!r} in the group")
+        return self.group.letters[to]
+
+    def _send(self, to, text):
+        if not isinstance(text, str):
+            raise ValueError("a message is text")
+        self._letters(to).append(text)
 
     def _chance_of_one(self, qubit):
-        if self.state is None:
-            raise ValueError("no RESET yet")
-        return as_fraction(self.state.probability(qubit, 1))
+        return as_fraction(self._state([qubit], 1).probability(qubit, 1))
 
     def random(self, request):
         """Whether this request has a recorded answer. A certain measurement has none."""
         if request.get("cmd") == "MEASURE":
             return self._chance_of_one(request.get("qubit")) not in (0, 1)
         return request.get("cmd") == "DRAW"
+
+    def must_wait(self):
+        """Whether a RECEIVE has no message to give yet."""
+        return not self.group.letters[self.me]
 
     def _measure(self, qubit):
         one = self._chance_of_one(qubit)
@@ -120,7 +176,7 @@ class Device:
         exact = one if value else 1 - one
         if abs(exact - step.p) > self.tolerance:
             raise _wrong_chance(step, exact)
-        self.state.collapse(qubit, value)
+        self.register.state.collapse(qubit, value)
         return {"value": value}
 
     def _draw(self, name):
@@ -141,20 +197,34 @@ class Device:
 
     def reply(self, request):
         """The reply to everything except VERDICT. ValueError stands for EINVAL."""
+        try:
+            return self._reply(request) or {"ok": True}
+        except ValueError as error:
+            if self._shared():  # the engine ends such a world without a verdict
+                raise Mismatch(f"a request that the shared register refuses: {error}") from None
+            raise
+
+    def _reply(self, request):
         command = request.get("cmd")
         if command == "RESET":
-            self.state = State(request.get("qubits"))
+            self._reset(request.get("qubits"), request.get("shared") is True)
         elif command == "GATE":
-            if self.state is None:
-                raise ValueError("no RESET yet")
-            self.state.gate(request.get("gate"), request.get("qubits"))
+            qubits = request.get("qubits")
+            self._state(qubits, 2 if request.get("gate") == "CX" else 1).gate(
+                request.get("gate"), qubits)
         elif command == "MEASURE":
             return self._measure(request.get("qubit"))
         elif command == "DRAW":
             return self._draw(request.get("model"))
+        elif command == "GIVE":
+            self._give(request.get("qubit"), request.get("to"))
+        elif command == "SEND":
+            self._send(request.get("to"), request.get("text"))
+        elif command == "RECEIVE":
+            return {"text": self.group.letters[self.me].popleft()}
         else:
             raise ValueError("unknown command")
-        return {"ok": True}
+        return None
 
 
 def _wrong_chance(step, exact):

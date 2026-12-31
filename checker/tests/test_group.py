@@ -31,51 +31,47 @@ def coin_rows(first, second):
 
 
 class Groups(unittest.TestCase):
-    def check(self, rows, machines, kind, *flags, options=()):
+    def check(self, rows, *machines, settle="0.05"):
+        """Each of `machines` holds the arguments of pair.py."""
         with tempfile.TemporaryDirectory() as folder:
             export = Path(folder, "export")
             export.write_text("".join(json.dumps(r) + "\n" for r in rows))
-            # The shell gives each run a new socket: a killed program leaves its own behind.
-            start = f'rm -f "$2"; exec {sys.executable} {PAIR} "$@"'
-            words = []
-            for machine in machines:
-                run = start if machine in ("receiver", "fair") else start.partition("; ")[2]
-                words += ["--", "sh", "-c", run, "sh", machine, str(Path(folder, "s")), *flags]
+            words = [word for machine in machines
+                     for word in ("--", sys.executable, PAIR, *machine.split())]
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                code = main(["--group", kind, *options, str(export), *words])
+                code = main(["--group", "--settle", settle, str(export), *words])
         return code, json.loads(out.getvalue() or "{}"), err.getvalue()
 
-    def coins(self, rows, *flags, settle="0.05"):
-        return self.check(rows, ["fair", "tilted"], "own", *flags, options=["--settle", settle])
-
-    def teleport(self, rows, *flags):
-        # Only one of the two can ask at any moment, so there is nothing to wait for.
-        return self.check(rows, ["sender", "receiver"], "shared", *flags,
-                          options=["--settle", "0.01"])
+    def coins(self, rows, fault="", settle="0.05"):
+        return self.check(rows, f"fair {fault}", f"tilted {fault}", settle=settle)
 
     def problem(self, why, result):
         self.assertEqual(result[:2], (1, {}))
         self.assertIn(why, result[2])
 
     def test_teleportation_between_two_machines(self):
-        code, report, _ = self.teleport(teleport_rows())
+        code, report, _ = self.check(teleport_rows(), "sender", "receiver")
         self.assertEqual((code, report["repeated"], report["F"], report["P"]), (0, 4, "0", "1"))
-        code, report, _ = self.teleport(teleport_rows(True), "--forget-z")
+        code, report, _ = self.check(teleport_rows(True), "sender", "forgetful")
         self.assertEqual((code, report["F"]), (0, "1/2"))
 
     def test_a_correction_left_out_is_seen(self):
         self.problem("the ledger says passed, the repeated run failed",
-                     self.teleport(teleport_rows(), "--forget-z"))
+                     self.check(teleport_rows(), "sender", "forgetful"))
 
     def test_a_lost_answer_is_seen(self):
         self.problem("asks for more than the 1 recorded",
-                     self.teleport([row("root:0"), row("root:1")]))
+                     self.check([row("root:0"), row("root:1")], "sender", "receiver"))
 
-    def test_machines_with_their_own_register_are_not_linked(self):
-        result = self.check(teleport_rows(), ["sender", "receiver"], "own",
-                            options=["--settle", "0.01"])
-        self.assertEqual(result[0], 1)
+    def test_a_qubit_that_another_machine_holds(self):
+        self.problem("machine 0 touches qubits [1]", self.check([row("root", "1")], "thief", "idle"))
+
+    def test_a_message_to_no_machine(self):
+        self.problem("no machine 2", self.check([row("root", "1")], "lost", "idle"))
+
+    def test_machines_that_all_wait_for_a_message(self):
+        self.problem("without a verdict", self.check([row("root", "1")], "idle", "idle"))
 
     def test_either_machine_may_have_asked_first(self):
         expected = str(F(ONE, 2**41))
@@ -86,7 +82,7 @@ class Groups(unittest.TestCase):
 
     def test_a_machine_that_asks_late_may_have_been_first(self):
         rows = [world for world in coin_rows("tilted", "fair") if world["world"] in ("root:0", "root:0.0")]
-        code, report, problems = self.coins(rows, "--fault=slow", settle="0.1")
+        code, report, problems = self.coins(rows, "slow", settle="0.1")
         self.assertEqual((code, report.get("repeated")), (0, 1), problems)
 
     def test_a_wrong_chance_fits_no_order(self):
@@ -99,15 +95,18 @@ class Groups(unittest.TestCase):
         rows[-1]["state"] = "failed"
         self.problem("the ledger says failed", self.coins(rows))
 
-    def test_two_verdicts_that_differ(self):
-        rows = coin_rows("fair", "tilted")
-        self.problem("different verdicts", self.coins(rows, "--fault=two"))
+    def test_any_machine_may_have_given_the_first_verdict(self):
+        """`fair` says fail and `tilted` pass, and the record may hold either."""
+        for state in ("passed", "failed"):
+            rows = [row("root:0", state="running"), row("root:0.1", str(CHANCE["tilted"][1]), state)]
+            code, _, problems = self.coins(rows, "two")
+            self.assertEqual(code, 0, problems)
 
     def test_no_machine_gives_a_verdict(self):
         self.problem("stopped without a verdict",
-                     self.coins(coin_rows("fair", "tilted"), "--fault=mute"))
+                     self.coins(coin_rows("fair", "tilted"), "mute"))
 
     def test_a_group_needs_two_programs(self):
         for words in (["x"], ["x", "--", "true"], ["x", "--", "true", "--"]):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-                main(["--group", "own", *words])
+                main(["--group", *words])

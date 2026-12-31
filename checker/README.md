@@ -7,7 +7,7 @@ python3 -m checker EXPORT                          # recalculate F, P and U
 python3 -m checker --claim 1/2 1/2 0 EXPORT        # also compare with the engine's own totals
 python3 -m checker --models models.json EXPORT -- PROGRAM ARGS   # also repeat every verdict
 python3 -m checker --models models.json --records shots=shots.txt EXPORT    # also count recorded data again
-python3 -m checker --group shared EXPORT -- PROGRAM ARGS -- PROGRAM ARGS   # repeat a group of machines
+python3 -m checker --group EXPORT -- PROGRAM ARGS -- PROGRAM ARGS   # repeat a group of machines
 python3 -m unittest discover -t . -s checker/tests
 ```
 Exit code 0: agrees. 1: problems, listed on stderr, and no failure rate is printed. 2: could not check.
@@ -19,12 +19,13 @@ Exit code 0: agrees. 1: problems, listed on stderr, and no failure rate is print
 4. **The recorded data, with `--records TABLE=FILE`.** FILE has one recorded shot on each line, in the original order. The checker numbers the different lines as they first appear, counts them, and compares every chance with the table that the engine used.
 
 ## Groups of machines
-A group has the same records as one machine, so steps 1 and 2 do not change. To repeat its worlds, give one PROGRAM for each machine, with `--` between them. They run together as normal processes and reach each other over local sockets of their own.
+A group has the same records as one machine, so steps 1 and 2 do not change. To repeat its worlds, give one PROGRAM for each machine, with `--` between them. The first is machine 0. The checker carries their messages, as the engine does.
 
-- `--group own`: each machine has its own quantum register. `--group shared`: all use one.
-- The first verdict ends the world, once every recorded answer is used. Two machines that wait with different verdicts are a problem.
-- A record does not say **which machine asked**. When several wait with a question at the same moment, the checker tries one order after the other, up to 64, and agrees when one of them gives the recorded chances and verdict. So it proves that the world can happen as recorded, not that the machines asked in that order.
+- A machine uses the group's quantum register when it asks for it, and its own otherwise. It may only touch the qubits it holds.
+- The first verdict of any machine ends the world, once every recorded answer is used.
+- A record does not say **which machine asked**. When several wait with a question, or with different verdicts, at the same moment, the checker tries one order after the other, up to 64, and agrees when one of them gives the recorded chances and verdict. So it proves that the world can happen as recorded, not that the machines asked in that order.
 - "The same moment" is `--settle`, a quarter of a second. Before the checker reports a problem it tries again with eight times as long. A machine that is slower than that to ask first can still give a false alarm.
+- Messages from several machines to one arrive in the order in which they are sent here. Other orders are not tried.
 
 ## What it cannot find
 - **From the records alone:** a missing record, a changed verdict or a probability that is too small. A missing record or a small probability only makes "unknown" larger. Use `--claim` and PROGRAM to find these.
@@ -56,9 +57,13 @@ PROGRAM sends one JSON request per line on stdout and reads one reply per line o
 {"cmd": "MEASURE", "qubit": 0}                     -> {"value": 1}
 {"cmd": "DRAW", "model": "name"}                   -> {"errors": [3, 7]}  error model
                                                    -> {"outcome": 7}      table
+{"cmd": "RESET", "qubits": 3, "shared": true}      -> {"ok": true}     the group's register. 0 qubits: as another machine set it up
+{"cmd": "GIVE", "qubit": 2, "to": 1}               -> {"ok": true}     machine 1 now holds this shared qubit
+{"cmd": "SEND", "to": 1, "text": "01"}             -> {"ok": true}
+{"cmd": "RECEIVE"}                                 -> {"text": "01"}   waits for a message
 {"cmd": "VERDICT", "result": "fail", "note": ""}   -> no reply, the run ends
 ```
-A bad request gets `{"error": "EINVAL"}`. [teleport.py](tests/teleport.py) is a complete example. Software written for `/dev/qpu0` needs a small adapter: [two_shots.py](../demo/nvidia/two_shots.py) speaks both ways.
+A bad request gets `{"error": "EINVAL"}`. [teleport.py](tests/teleport.py) is a complete example, and [pair.py](tests/pair.py) one for groups. Software written for `/dev/qpu0` needs a small adapter: [two_shots.py](../demo/nvidia/two_shots.py) speaks both ways.
 
 ## Where it runs
 `scripts/explore.sh` has it recalculate every engine run on real machines. `scripts/test-nvidia.sh` can also have it repeat each failed world.

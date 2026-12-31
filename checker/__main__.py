@@ -18,9 +18,8 @@ def options():
     parser.add_argument("--records", action="append", default=[], metavar="TABLE=FILE",
                         help="count the recorded shots in FILE, one on each line, and compare "
                              "with a table of --models")
-    parser.add_argument("--group", choices=("own", "shared"),
-                        help="repeat a group of machines, PROGRAM -- PROGRAM ..., in which each "
-                             "has its own quantum register or all share one")
+    parser.add_argument("--group", action="store_true",
+                        help="repeat a group of machines: PROGRAM -- PROGRAM ..., machine 0 first")
     parser.add_argument("--only-failed", action="store_true", help="do not repeat passed worlds")
     parser.add_argument("--repeat", type=int, default=2, help="runs of each world (default 2)")
     parser.add_argument("--timeout", type=float, default=30, help="seconds for each run")
@@ -77,7 +76,7 @@ def read_lines(path):
 
 def repeat_worlds(worlds, commands, models, args):
     """Return how many worlds were repeated, and the problems."""
-    setup = run.Setup(commands, models, args.group == "shared", args.tolerance, args.timeout,
+    setup = run.Setup(commands, models, args.tolerance, args.timeout,
                       args.repeat, args.settle)
     wanted = {"failed"} if args.only_failed else {"failed", "passed"}
     chosen = [w for w in worlds.values() if w.state in wanted]
