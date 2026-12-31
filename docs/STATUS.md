@@ -39,6 +39,21 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | J2 | README, video of 3 minutes or less, hand-in | Handed in by 13:00, then improved | J1 | open |
 | S1 | Stretch: two servers | | all | open |
 
+## Second round: from 31 Dec, evening
+`main` stays ready to hand in. Each task has its own branch, and is cut if it does not work by its time (CST). Claim a task here before you start.
+
+| Id | Task | Owner | Done when | Cut at | State |
+|---|---|---|---|---|---|
+| R1 | Valkey cluster whose links break during an election | Shritej + Claude | Copies with no broken link all heal. Copies and restarts agree on each link. Time and processor time of both are published | 1 Jan 20:00 | claimed, #10 |
+| R2 | Group worlds: machines that split together | Shritej + Claude | Teleportation between two machines: 4 worlds, failure rate 0, and exactly 1/4 with one correction left out. Kills between two captures lose nothing | 1 Jan 20:00 | claimed |
+| R3 | Resident worlds: a finished copy goes back to its open question | Shritej + Claude | 1,000 resets, each with the same memory and processor state | 1 Jan 18:00 | claimed |
+| R4 | Two servers | Shritej + Claude | The same exact result with worlds on both, and after one server is stopped | 1 Jan 14:00 without shared storage | claimed, after R2 |
+| R5 | Google's recorded chip data through NVIDIA's decoding server | Venkata + Codex | First check: start time and memory, stop above 1 GB. Then the failure rate agrees with the published decoder answers, except for ties | 1 Jan 20:00 | open |
+| R6 | Checker for groups and for recorded data | Venkata + Codex | Finds each planted fault in both new formats | 1 Jan 20:00 | open, needs the formats |
+| R7 | Upgrade planner with real Claude | Venkata + Codex | One plan passes the format check and the rehearsal. The key stays out of Git | 1 Jan 20:00 | open |
+
+Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.md) first. Both review them.
+
 ## People only
 - Both members are in #virtax-hackathon on Discord.
 - Email the boxd org id for the larger servers, if it is not sent yet.
