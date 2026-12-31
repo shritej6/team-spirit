@@ -15,11 +15,11 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | Id | Task | Done when | Needs | State |
 |---|---|---|---|---|
 | E1 | Driver that loads | Our own module loads in a Virtax machine | | done |
-| E2 | Device in the monitor | `/dev/qpu0` answers `MEASURE` with a fixed result | E1 | review, `claude/device` |
-| E3 | Split | One open request, four copies, four different answers | E2 | review, `claude/device` |
-| E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | E3 | review, `claude/device` |
-| E5 | `DRAW` | 1,000 worlds from one point, worlds per minute recorded | E4 | claimed, `claude/device` |
-| E6 | NVIDIA cudaq-qec #1010 | Fault repeated and its rate bounded | E5, P1 | review, `claude/device` |
+| E2 | Device in the monitor | `/dev/qpu0` answers `MEASURE` with a fixed result | E1 | done |
+| E3 | Split | One open request, four copies, four different answers | E2 | done |
+| E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | E3 | done |
+| E5 | `DRAW` | 1,000 worlds from one point, worlds per minute recorded | E4 | done |
+| E6 | NVIDIA cudaq-qec #1010 | Fault repeated and its rate bounded | E5, P1 | done |
 
 ## Quantum-safe shield: Venkata + Codex
 | Id | Task | Done when | Needs | State |
@@ -52,3 +52,5 @@ Update this file in the same pull request as the work. States: open, claimed, re
 - 31 Dec: P2. The checker recalculates F, P and U, and repeats worlds outside Virtax. It finds every planted fault in its 40 tests (`python3 -m unittest discover -t . -s checker/tests`). Only hand-written ledgers so far: the engine has not exported one. Next: Shritej confirms the [assumed format](../checker/README.md#format-we-assumed).
 - 31 Dec: E4 on the same kind of runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52971592877)). The engine was killed 6 times at random while it ran real machines, and ended with F = 1/4, P = 3/4, U = 0, no world lost or repeated and nothing left behind (`scripts/test-kills.sh`). Against simulated machines: 36 seeds of 12 kills each.
 - 31 Dec: E6 on a GitHub x86-64 runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52972451902)). cudaq-qec 0.9.1 in a real machine, two shots, 136 possible errors of chance 1/1000 each: after `clear_corrections()` the second shot is decoded wrongly between 0.35% and 1.19% of the time, from 140 worlds in 28 seconds. After `reset_decoder()` none of 140 worlds fails. The checker repeated the 4 failed worlds without Virtax and agrees. P1 counted 90 in 20,000 random shots (0.45%), which is inside the range (`scripts/test-nvidia.sh`).
+- 31 Dec: E5 on a GitHub x86-64 runner with 4 CPUs ([run](https://github.com/shritej6/team-spirit/actions/runs/52974151112), [raw result](../results/worlds-1000.json)). 1,000 worlds from one saved machine in 84 seconds, 713 a minute. Each one gave a verdict, and the exact failure rate is inside the range. Shorter runs of 60 worlds gave 500 to 630 a minute.
+- 31 Dec: the engine can repeat each world (`--repeat`) and counts one that changes its verdict as unknown. Tested with simulated machines only.

@@ -1,0 +1,24 @@
+{
+  "run": "https://github.com/shritej6/team-spirit/actions/runs/52974151112",
+  "commit": "bd834ea",
+  "command": "scripts/bench-worlds.sh built/qpu.ko 1000 4",
+  "worlds_with_a_verdict": 1000,
+  "seconds": 84.1,
+  "worlds_a_minute": 713.4,
+  "parallel": 4,
+  "states": {
+    "failed": 6,
+    "passed": 994,
+    "planned": 2,
+    "split": 1
+  },
+  "failure_rate_at_least": 5.0212073354175385e-06,
+  "failure_rate_at_most": 0.013639052237914217,
+  "exact_failure_rate": 0.00017986409215497396,
+  "range_holds_the_exact_rate": true,
+  "host": {
+    "cpus": 4,
+    "kernel": "7.0.0-1024-azure",
+    "github_runner": true
+  }
+}

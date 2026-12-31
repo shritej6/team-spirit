@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Teleportation in every possible world, on this server's Virtax cluster: the
 # running machine is copied while a random request is open, and each copy is
-# given another answer. Done right it never fails; with one correction left
+# given another answer, twice, and must give the same verdict both times. Done right it never fails; with one correction left
 # out it fails in exactly a quarter of the worlds, by weight.
 # usage: test-split.sh PATH_TO_QPU_KO
 # Needs the patched monitor (install-vmm.sh). Never run it on a Mac's cluster:
@@ -16,7 +16,7 @@ WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 explore() { # right|wrong -> its results in $WORK
   local machine
   machine=$(scripts/start-machine.sh "teleport-$1-$$" "$MODULE" demo/teleport/program.sh "$1")
-  scripts/explore.sh "$machine" "$WORK" "$1"
+  scripts/explore.sh "$machine" "$WORK" "$1" --repeat 1
   cat "$WORK/$1.worlds" "$WORK/$1.json"
 }
 
