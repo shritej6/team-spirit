@@ -62,9 +62,13 @@ def start():
         "cluster_state:ok" in cli(node, "cluster", "info") and len(view(node)) == 6
         for node in NODES))
     cli(NODES[0], "-c", text="".join(f"set key{n} {n}\n" for n in range(KEYS)))
-    wait("the replicas follow", lambda: all(
-        "master_link_status:up" in cli(node, "info", "replication")
-        for node, (flags, *_) in view(NODES[0]).items() if "slave" in flags))
+    wait("the replicas hold every key", lambda: copied() == KEYS)
+
+
+def copied():
+    """How many keys the replicas hold: each key has one replica."""
+    return sum(int(cli(node, "dbsize") or 0)
+               for node, (flags, *_) in view(NODES[0]).items() if "slave" in flags)
 
 
 def kill_a_primary():
