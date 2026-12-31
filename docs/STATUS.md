@@ -19,7 +19,7 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | E3 | Split | One open request, four copies, four different answers | E2 | review, `claude/device` |
 | E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | E3 | review, `claude/device` |
 | E5 | `DRAW` | 1,000 worlds from one point, worlds per minute recorded | E4 | claimed, `claude/device` |
-| E6 | NVIDIA cudaq-qec #1010 | Fault repeated and its rate bounded | E5, P1 | open |
+| E6 | NVIDIA cudaq-qec #1010 | Fault repeated and its rate bounded | E5, P1 | review, `claude/device` |
 
 ## Quantum-safe shield: Venkata + Codex
 | Id | Task | Done when | Needs | State |
@@ -29,8 +29,8 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | V3 | Rehearsal on a copy | A bad plan is refused, the real server is untouched | V1 | open |
 | V4 | Scanner and AI planner | Plan passes the format check. Rule-based fallback works | V3 | open |
 | V5 | 1,000 upgrades under load | Raw results in `results/` | V2 | open |
-| P1 | Reproduce cudaq-qec #1010 without Virtax | Wrong second shot shown by a script | | review, `venky-p1-p2` (`repro/cudaq-qec-1010`) |
-| P2 | Independent checker | Finds each planted ledger fault | | review, `venky-p1-p2` (`checker/`) |
+| P1 | Reproduce cudaq-qec #1010 without Virtax | Wrong second shot shown by a script | | done |
+| P2 | Independent checker | Finds each planted ledger fault | | done |
 
 ## Together
 | Id | Task | Done when | Needs | State |
@@ -51,3 +51,4 @@ Update this file in the same pull request as the work. States: open, claimed, re
 - 31 Dec: P1. cudaq-qec 0.9.1 gives a wrong second shot after `clear_corrections()`, on an x86-64 CPU without a graphics card. The control is right and 6 tests pass. [How to run it](../repro/cudaq-qec-1010/README.md). Next: E6 runs it inside Virtax.
 - 31 Dec: P2. The checker recalculates F, P and U, and repeats worlds outside Virtax. It finds every planted fault in its 40 tests (`python3 -m unittest discover -t . -s checker/tests`). Only hand-written ledgers so far: the engine has not exported one. Next: Shritej confirms the [assumed format](../checker/README.md#format-we-assumed).
 - 31 Dec: E4 on the same kind of runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52971592877)). The engine was killed 6 times at random while it ran real machines, and ended with F = 1/4, P = 3/4, U = 0, no world lost or repeated and nothing left behind (`scripts/test-kills.sh`). Against simulated machines: 36 seeds of 12 kills each.
+- 31 Dec: E6 on a GitHub x86-64 runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52972451902)). cudaq-qec 0.9.1 in a real machine, two shots, 136 possible errors of chance 1/1000 each: after `clear_corrections()` the second shot is decoded wrongly between 0.35% and 1.19% of the time, from 140 worlds in 28 seconds. After `reset_decoder()` none of 140 worlds fails. The checker repeated the 4 failed worlds without Virtax and agrees. P1 counted 90 in 20,000 random shots (0.45%), which is inside the range (`scripts/test-nvidia.sh`).
