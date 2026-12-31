@@ -14,7 +14,8 @@ put() { vx machine exec "$M" -- sh -ec 'mkdir -p /opt/nvidia; printf %s "$1" | b
 put repro/cudaq-qec-1010/reproduce.py reproduce.py
 put repro/cudaq-qec-1010/requirements.txt requirements.txt
 put demo/nvidia/two_shots.py two_shots.py
-vx machine exec "$M" -- pip install -q --no-cache-dir --root-user-action ignore -r /opt/nvidia/requirements.txt >&2
+# /tmp is in the machine's memory, and too small to unpack this in.
+vx machine exec "$M" -- env TMPDIR=/opt pip install -q --no-cache-dir --root-user-action ignore -r /opt/nvidia/requirements.txt >&2
 # Fails here, not in a thousand worlds, when the bug does not show.
 vx machine exec "$M" -- python3 /opt/nvidia/reproduce.py --shots 0 >&2
 vx machine exec "$M" -- sh -c 'df -h / | tail -1; sync' >&2

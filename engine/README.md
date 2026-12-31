@@ -47,5 +47,5 @@ An engine that was stopped or killed goes on when the same `explore` is run agai
 ## Limits
 - **The quantum device is a simulator** of up to 12 qubits. Its numbers are rounded to 1/2^40.
 - The range covers the random answers and the stated error model. It does not cover other chance in the software, such as thread timing. Each world runs once, so a program that behaves differently when repeated is not noticed yet.
-- A copy shares its memory with the others at the start, secrets and random seeds of the guest included.
+- Copies start with the same memory. Virtax gives each copy's Linux a new random seed, but a program that seeded its own generator before the split keeps that seed in every copy.
 - One server, one engine for each ledger, and one run at a time.
