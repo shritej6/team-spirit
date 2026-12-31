@@ -1,0 +1,54 @@
+{
+  "issue": "https://github.com/NVIDIA/cudaq-qec/issues/1010",
+  "cudaq_qec": "0.9.1",
+  "machine": "x86_64",
+  "python": "3.13.18",
+  "gpu": false,
+  "virtax": false,
+  "between": "clear_corrections",
+  "two_shots": {
+    "tested": [
+      1,
+      1
+    ],
+    "control": [
+      1,
+      0
+    ]
+  },
+  "random_shots": [
+    {
+      "p": 0.001,
+      "shots": 20000,
+      "seed": 1,
+      "answers_differ": 90,
+      "logical_errors_tested": 96,
+      "logical_errors_control": 6
+    },
+    {
+      "p": 0.005,
+      "shots": 20000,
+      "seed": 1,
+      "answers_differ": 361,
+      "logical_errors_tested": 466,
+      "logical_errors_control": 147
+    },
+    {
+      "p": 0.01,
+      "shots": 20000,
+      "seed": 1,
+      "answers_differ": 650,
+      "logical_errors_tested": 1025,
+      "logical_errors_control": 509
+    },
+    {
+      "p": 0.02,
+      "shots": 20000,
+      "seed": 1,
+      "answers_differ": 1001,
+      "logical_errors_tested": 2198,
+      "logical_errors_control": 1543
+    }
+  ],
+  "exit_code": 0
+}
