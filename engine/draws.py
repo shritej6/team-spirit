@@ -22,7 +22,7 @@ class Pattern:
 
     @property
     def text(self) -> str:
-        return " ".join(map(str, self.errors)) or NOTHING
+        return ",".join(map(str, self.errors)) or NOTHING
 
 
 @dataclass(frozen=True)

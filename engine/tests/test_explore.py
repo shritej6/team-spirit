@@ -73,7 +73,7 @@ class Explore(unittest.TestCase):
         result = run.finish()
         self.assertEqual((result["failed"], result["passed"], result["unknown"]), ("0", "1", "0"))
         ends = {name for name, world in run.worlds().items() if world["state"] == "passed"}
-        self.assertEqual(ends, {"/0/0", "/0/1", "/1/0", "/1/1"})
+        self.assertEqual(ends, {"root:0.0", "root:0.1", "root:1.0", "root:1.1"})
         self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
 
     def test_a_failure_has_its_exact_chance(self) -> None:
@@ -110,12 +110,12 @@ class Explore(unittest.TestCase):
         run = self.begin("mute")
         result = run.finish("--world-seconds", "1")
         self.assertEqual((result["passed"], result["unknown"]), ("1/2", "1/2"))
-        self.assertEqual(run.worlds()["/1"]["state"], "silent")
+        self.assertEqual(run.worlds()["root:1"]["state"], "running")
 
     def test_an_unknown_error_model_is_refused(self) -> None:
         run = self.begin("lost")
         self.assertEqual(run.finish()["unknown"], "1")
-        self.assertIn("no such model", run.worlds()["/"]["note"])
+        self.assertIn("no such model", run.worlds()["root"]["note"])
 
     def test_a_program_that_never_stops_asking_is_ended(self) -> None:
         run = self.begin("endless")

@@ -24,6 +24,12 @@ explore() { # right|wrong -> its result in $WORK/$1.json
   wait "$engine" || { cat "$WORK/$1.log" >&2; return 1; }
   python3 -m engine export --ledger "$WORK/$1.db" | tee "$WORK/$1.worlds"
   cat "$WORK/$1.json"
+  if [ -d checker ]; then
+    # shellcheck disable=SC2046 # three fractions, three words
+    python3 -m checker --claim $(jq -r '.failed, .passed, .unknown' "$WORK/$1.json") "$WORK/$1.worlds"
+  else
+    echo "skipped: the independent checker is not on this branch"
+  fi
 }
 
 expect() { # right|wrong, failed, passed, unknown, worlds that ended

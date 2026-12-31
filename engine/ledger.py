@@ -1,7 +1,7 @@
 """The record of every world, on disk before anything acts on it.
 
-A world is one machine's history of random answers. `/` has had none yet;
-`/1/0` had 1, then 0. A world that asks for a random answer is split: it ends,
+A world is one machine's history of random answers. `root` has had none yet;
+`root:1.0` had 1, then 0. A world that asks for a random answer is split: it ends,
 and a new world begins for each answer.
 """
 
@@ -15,7 +15,10 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
-ROOT = "/"
+ROOT = "root"
+# How an export calls the states that only the engine tells apart. Neither has a
+# verdict of its own, so both count as unknown.
+EXPORTED = {"split": "running", "silent": "running"}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS worlds (
   name TEXT PRIMARY KEY, parent TEXT REFERENCES worlds(name), answer TEXT NOT NULL,
@@ -50,7 +53,7 @@ class World:
     @property
     def depth(self) -> int:
         """How many random answers it has had."""
-        return self.name.rstrip("/").count("/")
+        return self.name.count(".") + 1 if ":" in self.name else 0
 
 
 @dataclass(frozen=True)
@@ -269,9 +272,9 @@ class Ledger:
         for name, parent, answer, p, state, note in self._db.execute(
             "SELECT name, parent, answer, p, state, note FROM worlds ORDER BY rowid"
         ):
-            yield json.dumps({"world": name, "parent": parent, "answer": answer, "p": p,
-                              "state": state, "note": note})
+            yield json.dumps({"world": name, "parent": parent, "answer": answer or None, "p": p,
+                              "state": EXPORTED.get(state, state), "note": note})
 
 
 def child(parent: str, answer: str) -> str:
-    return f"{parent.rstrip('/')}/{answer.replace(' ', ',')}"
+    return f"{parent}{'.' if ':' in parent else ':'}{answer}"

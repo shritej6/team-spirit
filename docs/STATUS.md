@@ -15,10 +15,10 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | Id | Task | Done when | Needs | State |
 |---|---|---|---|---|
 | E1 | Driver that loads | Our own module loads in a Virtax machine | | done |
-| E2 | Device in the monitor | `/dev/qpu0` answers `MEASURE` with a fixed result | E1 | claimed, `claude/device` |
-| E3 | Split | One open request, four copies, four different answers | E2 | open |
-| E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | E3 | open |
-| E5 | `DRAW` | 1,000 worlds from one point, worlds per minute recorded | E4 | open |
+| E2 | Device in the monitor | `/dev/qpu0` answers `MEASURE` with a fixed result | E1 | review, `claude/device` |
+| E3 | Split | One open request, four copies, four different answers | E2 | review, `claude/device` |
+| E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | E3 | claimed, `claude/device` |
+| E5 | `DRAW` | 1,000 worlds from one point, worlds per minute recorded | E4 | claimed, `claude/device` |
 | E6 | NVIDIA cudaq-qec #1010 | Fault repeated and its rate bounded | E5, P1 | open |
 
 ## Quantum-safe shield: Venkata + Codex
@@ -46,3 +46,5 @@ Update this file in the same pull request as the work. States: open, claimed, re
 ## Checked so far
 - 31 Dec: a fork carries on from memory on a GitHub x86-64 runner (`fork smoke test`).
 - 31 Dec: our own module loads, registers and unloads in an arm64 machine (`scripts/test-driver.sh`). Not run on x86-64. No device exists yet.
+- 31 Dec: E2 and E3 on a GitHub x86-64 runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52970386570)). Teleportation in a real machine, copied with its measurement still open: 4 worlds, failure rate 0. With one correction left out: 6 worlds, failure rate exactly 1/4, as worked out by hand (`scripts/test-split.sh`).
+- 31 Dec: the format that the checker (P2) assumes is right, and [INTERFACES.md](INTERFACES.md) now says so. The checker agrees with six exports of the engine, from simulated machines.

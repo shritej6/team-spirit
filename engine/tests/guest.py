@@ -41,7 +41,7 @@ def uneven() -> Program:
 def noisy() -> Program:
     """Fails when two errors or more happen."""
     errors = yield {"kind": "draw", "model": "noise"}
-    return errors == "none" or len(errors.split()) < 2
+    return errors == "none" or "," not in errors
 
 
 def mute() -> Program:
