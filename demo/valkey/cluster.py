@@ -22,7 +22,6 @@ from qpu import Qpu
 
 NODES = [f"127.0.0.{number}" for number in range(11, 17)]
 PORT, BUS = "7000", "17000"
-PRIMARY_OF = {NODES[3]: NODES[2], NODES[4]: NODES[0], NODES[5]: NODES[1]}
 KEYS = 300
 CUT_SECONDS = 3
 HEAL_SECONDS = 10
@@ -50,10 +49,12 @@ def view(node):
 
 def start():
     for node in NODES:
+        # A replica loads what it was sent from a file here: never a shared one.
+        os.mkdir(f"/tmp/{node}")
         subprocess.run(
             ["valkey-server", "--bind", node, "--bind-source-addr", node, "--port", PORT,
              "--cluster-enabled", "yes", "--cluster-config-file", f"/tmp/{node}.conf",
-             "--daemonize", "yes", "--pidfile", f"/tmp/{node}.pid", "--dir", "/tmp",
+             "--daemonize", "yes", "--pidfile", f"/tmp/{node}.pid", "--dir", f"/tmp/{node}",
              "--logfile", f"/tmp/{node}.log", "--save", ""], check=True, stdout=subprocess.DEVNULL)
     wait("all nodes answer", lambda: all(cli(node, "ping") == "PONG\n" for node in NODES))
     subprocess.run(["valkey-cli", "--cluster", "create", *(f"{node}:{PORT}" for node in NODES),
@@ -67,17 +68,14 @@ def start():
 
 
 def copied():
-    """Whether each replica has its primary's keys. With many clusters starting
-    at once, two replicas may follow one primary: such a one is sent back."""
+    """Whether there are three replicas, each with as many keys as its primary."""
     seen = view(NODES[0])
-    astray = [(node, seen[primary][1]) for node, primary in PRIMARY_OF.items()
-              if seen[node][2] != seen[primary][1]]
-    for node, primary in astray:
-        cli(node, "cluster", "replicate", primary)
-    return not astray and all(
+    address = {identity: node for node, (_, identity, *_) in seen.items()}
+    pairs = [(node, address[primary]) for node, (flags, _, primary, _) in seen.items()
+             if "slave" in flags]
+    return len({primary for _, primary in pairs}) == 3 and all(
         "master_link_status:up" in cli(node, "info", "replication")
-        and cli(node, "dbsize") == cli(primary, "dbsize")
-        for node, primary in PRIMARY_OF.items())
+        and cli(node, "dbsize") == cli(primary, "dbsize") for node, primary in pairs)
 
 
 def kill_a_primary():
