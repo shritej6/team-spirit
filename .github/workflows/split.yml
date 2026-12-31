@@ -10,6 +10,9 @@ on:
       worlds: { description: "Worlds in the speed test", default: "1000" }
       chances: { description: "Chance of each error in the NVIDIA case", default: "1/1000 1/10000 1/100000" }
       parallel: { description: "Worlds at one time", default: "4" }
+      cases: { description: "Valkey: sets of broken links", default: "21" }
+      copies: { description: "Valkey: copies at one time", default: "8" }
+      restarts: { description: "Valkey: new clusters at one time", default: "8" }
 permissions:
   contents: read
 jobs:
@@ -149,8 +152,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - run: OUT=$PWD scripts/valkey-restart.sh 8 none {0..19} | tee restart.jsonl && cat restart-cost.json
+      - run: OUT=$PWD scripts/valkey-restart.sh "$CASES" "$RESTARTS" | tee restart.jsonl && cat restart-cost.json
         shell: bash
+        env:
+          CASES: ${{ inputs.cases || '21' }}
+          RESTARTS: ${{ inputs.restarts || '8' }}
       - uses: actions/upload-artifact@v7
         with: { name: valkey-restart, path: "restart*.json*" }
   valkey:
@@ -162,7 +168,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
       - run: scripts/ci-cluster.sh built/virtax-vmm
-      - run: scripts/test-valkey.sh built/qpu.ko valkey 21 8
+      - run: scripts/test-valkey.sh built/qpu.ko valkey "$CASES" "$COPIES"
+        env:
+          CASES: ${{ inputs.cases || '21' }}
+          COPIES: ${{ inputs.copies || '8' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: valkey-copies, path: valkey }
