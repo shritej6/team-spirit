@@ -22,6 +22,7 @@ from qpu import Qpu
 
 NODES = [f"127.0.0.{number}" for number in range(11, 17)]
 PORT, BUS = "7000", "17000"
+PRIMARY_OF = {NODES[3]: NODES[2], NODES[4]: NODES[0], NODES[5]: NODES[1]}
 KEYS = 300
 CUT_SECONDS = 3
 HEAL_SECONDS = 10
@@ -62,13 +63,21 @@ def start():
         "cluster_state:ok" in cli(node, "cluster", "info") and len(view(node)) == 6
         for node in NODES))
     cli(NODES[0], "-c", text="".join(f"set key{n} {n}\n" for n in range(KEYS)))
-    wait("the replicas hold every key", lambda: copied() == KEYS)
+    wait("each replica holds the keys of its primary", copied)
 
 
 def copied():
-    """How many keys the replicas hold: each key has one replica."""
-    return sum(int(cli(node, "dbsize") or 0)
-               for node, (flags, *_) in view(NODES[0]).items() if "slave" in flags)
+    """Whether each replica has its primary's keys. With many clusters starting
+    at once, two replicas may follow one primary: such a one is sent back."""
+    seen = view(NODES[0])
+    astray = [(node, seen[primary][1]) for node, primary in PRIMARY_OF.items()
+              if seen[node][2] != seen[primary][1]]
+    for node, primary in astray:
+        cli(node, "cluster", "replicate", primary)
+    return not astray and all(
+        "master_link_status:up" in cli(node, "info", "replication")
+        and cli(node, "dbsize") == cli(primary, "dbsize")
+        for node, primary in PRIMARY_OF.items())
 
 
 def kill_a_primary():
