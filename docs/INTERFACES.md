@@ -1,31 +1,43 @@
 # Interfaces
 
-Version 0. The two halves depend on this file, not on each other's code. A change here needs both reviewers.
+Version 1. The two halves depend on this file, not on each other's code. A change here needs both reviewers.
 
 ## 1. Software to device: `/dev/qpu0`
-One request at a time for each open file.
+Write one request, then read its answer. The write returns when the device has answered, which can take long: the machine may be saved and copied in between.
 
-| Command | Input | Output |
-|---|---|---|
-| `RESET` | number of qubits, up to 12 | - |
-| `GATE` | gate (`H X Y Z S T CX`), one or two qubits | - |
-| `MEASURE` | qubit | 0 or 1. **May split** |
-| `DRAW` | name of an error model | list of errors that happened. **May split** |
-| `VERDICT` | `pass` or `fail`, short note | - |
+A request is five little-endian 32-bit numbers, then text of up to 4,096 bytes: `what`, `n1`, `n2`, `n3`, length of the text.
 
-Errors use normal Linux codes: `EINVAL` for a bad request, `EIO` when the engine cannot be reached. A request is never answered with a guess.
+| `what` | Numbers | Text | Answer |
+|---|---|---|---|
+| 1 `RESET` | qubits, up to 12 | - | - |
+| 2 `GATE` | gate (0 to 6: `H X Y Z S T CX`), one or two qubits, control first | - | - |
+| 3 `MEASURE` | qubit | - | `0` or `1`. **May split** |
+| 4 `DRAW` | - | name of an error model | errors that happened, such as `3,17`, or `none`. **May split** |
+| 5 `VERDICT` | 1 for pass, 0 for fail | short note | - |
+
+| Error | Meaning |
+|---|---|
+| `EINVAL` | Not a request |
+| `EMSGSIZE` | The text is too long |
+| `EREMOTEIO` | The engine refused the request. The world stays unknown |
+
+A request is never answered with a guess. While the engine cannot be reached, the request waits. [program.sh](../demo/teleport/program.sh) shows all of this in shell.
 
 ## 2. Device to engine
-A Unix socket on the host. Each message is a 4-byte little-endian length, then JSON of up to 1 MiB.
+A Unix socket on the host, `/run/virtax-quantum/engine.sock`. One connection for each question. Each message is a 4-byte little-endian length, then JSON of up to 1 MiB.
 
-| Message | Fields |
+| Question | Fields besides `machine` and `seq` |
 |---|---|
-| `ask` | `world`, `seq`, `kind`, `outcomes` or `model` |
-| `resumed` | `world`, `seq`: "I am a copy, stopped at this request" |
-| `answer` | `world` (the new one), `seq`, `value` |
-| `verdict` | `world`, `result`, `note` |
+| `{"kind": "measure"}` | `one` and `of`: the chance of a 1 is `one`/`of` |
+| `{"kind": "draw"}` | `model` |
+| `{"kind": "verdict"}` | `result` (`pass` or `fail`), `note` |
 
-`world` and `seq` make every message safe to send again.
+The reply is `{"seq": n, "value": "..."}` or `{"seq": n, "error": "..."}`. No reply means: ask again.
+
+- `machine` is Virtax's id of the machine. The engine starts every copy, so it knows which world a machine is.
+- The same `machine` and `seq` always get the same answer, so a question is safe to ask again.
+- A device that is saved with a question open asks it again in every copy, under the copy's own `machine`. This is what lets each copy have another answer.
+- A measurement that can only give one result is answered by the device alone.
 
 ## 3. World record
 ```json
@@ -33,8 +45,11 @@ A Unix socket on the host. Each message is a 4-byte little-endian length, then J
 ```
 - `p` is the probability of this answer after its parent, as an exact fraction in text.
 - A world's own probability is the product along its path.
-- `state` is `planned`, `running`, `passed`, `failed` or `unstable`.
-- `(parent, answer)` is unique.
+- `state` is `planned`, `running`, `passed`, `failed` or `unstable`. A world that was split, or that ended with no verdict, is `running`: it has no verdict of its own.
+- `(parent, answer)` is unique. The first world is `root`, with `null` for `parent` and `answer`.
+- Answers with no record count as unknown.
+
+An error model is JSON: `{"name": ["1/1000", "1/500"]}`, one chance for each error, all independent, each below 1/2.
 
 The checker reads an export with one such record on each line. It shares no code with the engine.
 
