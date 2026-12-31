@@ -27,7 +27,8 @@ def scan(address):
 
 
 def ask_claude(facts):
-    """Text of a proposed plan. Raises when there is no usable answer."""
+    """(text of a proposed plan, model that wrote it). Raises when there is no
+    usable answer. Another model may answer when the first one declines."""
     import anthropic
     client = anthropic.Anthropic(timeout=60, max_retries=1)
     answer = client.beta.messages.create(
@@ -37,7 +38,7 @@ def ask_claude(facts):
         messages=[{"role": "user", "content": TASK + json.dumps(facts)}])
     if answer.stop_reason != "end_turn":
         raise Refused(f"no usable answer: {answer.stop_reason}")
-    return "".join(block.text for block in answer.content if block.type == "text")
+    return "".join(block.text for block in answer.content if block.type == "text"), answer.model
 
 
 def propose(facts, ask=ask_claude):
@@ -46,7 +47,8 @@ def propose(facts, ask=ask_claude):
     if ask is None:
         return {"plan": fallback, "by": "rules", "note": "AI was not asked"}
     try:
-        return {"plan": parse(ask(facts)), "by": MODEL, "note": ""}
+        text, model = ask(facts)
+        return {"plan": parse(text), "by": model, "note": ""}
     except Exception as error:            # any AI failure must end in the rules
         return {"plan": fallback, "by": "rules", "note": f"{type(error).__name__}: {error}"}
 
