@@ -50,8 +50,8 @@ The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
 - `apply` needs root. After `undo` the agent stays loaded but passive.
 
 ## Tests
-`sudo scripts/test-shield.sh` runs a private nginx with 50 open connections and new ones arriving all the time. The load client is written in Go, which has its own TLS library. It checks every byte and never reconnects quietly. Planted faults: wrong OpenSSL version, unknown table layout, damaged provider, damaged agent, unknown group, and a change without effect.
+`sudo scripts/test-shield.sh` runs a private nginx with 50 open connections and new ones arriving all the time. The load client is written in Go, which has its own TLS library. It checks every byte and never reconnects quietly. Planted faults: wrong OpenSSL version, unknown table layout, damaged provider, damaged agent, missing part, unknown group, other groups on an upgraded server, and a change without effect.
 
 The rehearsal tests there use a second nginx in place of a copy. `scripts/test-rehearsal.sh` uses real copies on a Virtax cluster. `python3 shield/tests/thousand.py 1000 FILE 3` repeats the 1,000 upgrades.
 
-[results/shield-upgrades.jsonl](../results/shield-upgrades.jsonl) names `b0155aa` as the tested commit: `44e1312` here has exactly the same files. The agent and the injector have changed since. Newer summaries name the exact code instead: `git rev-parse COMMIT:shield` gives the same id for the commit it came from.
+[The results](../results/README.md#1000-live-upgrades) list each run of 1,000 and the code it tested.

@@ -7,6 +7,18 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [worlds-1000.json](worlds-1000.json) | 1,000 worlds from one saved machine | `scripts/bench-worlds.sh` |
 | [cudaq-qec-1010-virtax.json](cudaq-qec-1010-virtax.json) | NVIDIA cudaq-qec #1010 in real machines, at three error rates | `scripts/test-nvidia.sh` |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
+| [shield-upgrades-3.jsonl](shield-upgrades-3.jsonl), and [first](shield-upgrades.jsonl) and [second](shield-upgrades-2.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
+
+## 1,000 live upgrades
+Each upgrade is a fresh nginx with 20 open connections and new ones arriving all the time. It is switched to the new key exchange and back.
+
+| Version of the shield | Upgrades failed | Connections lost | Answers on open connections, all correct | nginx process paused: median, longest |
+|---|---|---|---|---|
+| 3, now | 0 of 1,000 | 0 of 20,000 | 1,809,211 | 2.4 ms, 20 ms |
+| 2 | 0 of 1,000 | 0 of 20,000 | 3,224,530 | 2.6 ms, 21 ms |
+| 1 | 0 of 1,000 | 0 of 20,000 | 2,013,110 | 2.3 ms, 23 ms |
+
+Nested x86-64, plain Linux, not in a Virtax machine. The number of answers depends on how busy the computer was: it is not a speed test. The `code` in a summary is Git's id of the folder that was tested: `git rev-parse COMMIT:shield`. Version 3 is the first commit of [pull request 15](https://github.com/shritej6/team-spirit/pull/15/commits), `a975384`; only one test has changed since. Version 1 names its commit instead, `b0155aa`, which has the same files as `44e1312` here.
 
 ## NVIDIA cudaq-qec #1010, 1,000 worlds for each row
 | Chance of each error | Second shot wrong, at least | At most | Control | Time | Random shots for a range as narrow, calculated |

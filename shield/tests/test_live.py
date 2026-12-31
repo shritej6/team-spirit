@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench import SHIELD, Load, Nginx, wait_for  # noqa: E402
-from nginx import HOME, MAGIC  # noqa: E402
+from nginx import HOME, MAGIC, PARTS  # noqa: E402
 from probe import CLASSIC, NEW, accepted, chosen  # noqa: E402
 
 
@@ -91,6 +91,22 @@ class Live(unittest.TestCase):
         self.ok(server, "apply", "new")
         self.assertEqual(accepted(self.at), [NEW, "X25519", "P-384"])
 
+    def test_a_server_that_only_takes_p384(self):
+        server = self.nginx(extra="ssl_ecdh_curve secp384r1;")
+        self.ok(server, "status", "old")
+        self.ok(server, "apply", "new")
+        self.assertEqual(accepted(self.at), [NEW, "P-384"])
+        self.ok(server, "undo", "old")
+        self.assertEqual(accepted(self.at), ["P-384"])
+
+    def test_refuses_other_groups_once_upgraded(self):
+        server = self.nginx()
+        groups = self.ok(server, "apply", "new")["groups"]
+        self.ok(server, "apply", "new", "--groups", ":".join(groups))
+        code, reply = server.shield("apply", "--groups", f"{NEW}:X25519")
+        self.assertEqual((code, reply), (1, {"error": "nginx is already upgraded, with other groups"}))
+        self.assertEqual(accepted(self.at), groups)
+
     # Planted faults. Each one must be refused and leave nginx serving.
     def test_refuses_wrong_builds(self):
         server = self.nginx()
@@ -116,6 +132,25 @@ class Live(unittest.TestCase):
         finally:
             subprocess.run(["umount", HOME], check=True)
         self.ok(server, "apply", "new")
+
+    def test_a_missing_part_is_refused_and_leaves_nothing(self):
+        server = self.nginx()
+        for part in PARTS:
+            build = server.home / f"without-{part}"
+            shutil.copytree(SHIELD / "build", build, ignore=lambda folder, names, part=part: [
+                n for n in names if n not in PARTS or n == part])
+            with self.subTest(part):
+                self.refused(server, f"{part} is not built", "--build", build)
+        self.assertFalse(list(HOME.glob(f"{server.pid}-*")))
+
+    def test_says_that_it_needs_root(self):
+        server = self.nginx()
+        # Loaded first: another user may not be able to read the checkout.
+        done = subprocess.run([sys.executable, "-c", "import os, sys; sys.path.insert(0, sys.argv.pop(1));"
+                               "import shield; os.setuid(65534); sys.exit(shield.main())",
+                               SHIELD, "status", "--pid", str(server.pid)], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn("run as root", done.stdout)
 
     def test_agent_refuses_inside_nginx(self):
         """The same faults again, past the check that normally stops them."""
