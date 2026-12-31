@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Loads a built driver in a fresh Virtax machine, checks that Linux registered
+# it, and unloads it. A damaged copy of the driver must be refused.
+# usage: test-driver.sh PATH_TO_QPU_KO
+set -euo pipefail
+MODULE=$(cd "$(dirname "${1:?usage: test-driver.sh PATH_TO_QPU_KO}")" && pwd)/$(basename "$1")
+cd "$(dirname "$0")/.."
+. scripts/env.sh
+P="${AGENT:-claude}-driver-$$"
+M=""
+cleanup() {
+  [ -n "$M" ] || return 0
+  vx machine stop "$M" --wait >/dev/null 2>&1 || true
+  vx machine remove "$M" --disks all >/dev/null || echo "left over: $M" >&2
+}
+trap cleanup EXIT
+
+ARCH=$(vx node list --json | jq -r '[.. | .architecture? // empty] | map(select(. != "")) | first')
+DISK=$(vx disk from-image docker.io/library/busybox:1.37 --architecture "$ARCH" --name "$P" --json | jq -r .id)
+vx disk wait "$DISK" >/dev/null
+M=$(vx machine create "$DISK" --name "$P" --cpus 1 --memory 256M --wait --json -- sleep 600 | jq -r .id)
+ENCODED=$(base64 <"$MODULE" | tr -d '\n')
+for ((i = 0; i < ${#ENCODED}; i += 60000)); do
+  # shellcheck disable=SC2016 # $1 belongs to the shell in the machine
+  vx machine exec "$M" -- sh -c 'printf %s "$1" >>/tmp/qpu.b64' x "${ENCODED:i:60000}"
+done
+# shellcheck disable=SC2016
+vx machine exec "$M" -- sh -ec '
+  base64 -d /tmp/qpu.b64 >/tmp/qpu.ko
+  head -c 2000 /tmp/qpu.ko >/tmp/damaged.ko
+  if insmod /tmp/damaged.ko 2>/dev/null; then echo "FAIL: a damaged driver was accepted"; exit 1; fi
+  insmod /tmp/qpu.ko
+  grep "^qpu " /proc/modules
+  test -d /sys/bus/virtio/drivers/qpu || { echo "FAIL: not registered on the virtio bus"; exit 1; }
+  rmmod qpu
+  if grep -q "^qpu " /proc/modules; then echo "FAIL: still loaded"; exit 1; fi'
+echo "PASS: loaded, registered and unloaded on $ARCH"

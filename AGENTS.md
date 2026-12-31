@@ -14,7 +14,7 @@ The project is the quantum-ready cloud: a futures engine and a quantum-safe shie
 ## Two agents, one repository
 - Each agent uses its own branch (`claude/<topic>` or `codex/<topic>`) in its own git worktree, never the same checkout.
 - Never force push, and never rewrite the other agent's commits.
-- Changes reach `main` through a pull request. The other agent reviews it first. A person merges.
+- Changes reach `main` through a pull request. The other half reviews it and a person merges, with one exception: Shritej allowed Claude (31 December) to merge its own pull requests without a review when every check passes and the work did what it planned. A failure or a change to `docs/INTERFACES.md` still needs a person.
 - Finish by updating `docs/STATUS.md`: what is done, how it was checked, what is next.
 - The local cluster is shared. Prefix every machine, disk, point and network with your name, and remove only your own.
 
