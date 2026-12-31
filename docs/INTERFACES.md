@@ -54,6 +54,9 @@ An error model is JSON: `{"name": ["1/1000", "1/500"]}`, one chance for each err
 A table is JSON too: `{"name": {"one_of": ["201/50000", "..."]}}`. Exactly one of its outcomes happens. They are numbered from 0, no chance is 0, and together they add to exactly 1. It is for recorded data: outcome *n* is the *n*-th different record, and its chance is how often that record was seen, divided by all records.
 
 A world may be a group of machines. Its record is the same as for one machine: `answer` is the answer to the question that split the group, whichever machine asked. Messages between the machines are not random answers, so they are not in the record.
+- The machines share one quantum register if they ask for it. A machine that does not ask has its own.
+- The first verdict of any machine is the verdict of the whole group, and ends it.
+- Several machines can wait with a question at once. The engine takes one, and the others ask again in every copy. The record does not say which machine asked.
 
 The checker reads an export with one such record on each line. It shares no code with the engine.
 
