@@ -24,8 +24,8 @@ Update this file in the same pull request as the work. States: open, claimed, re
 ## Quantum-safe shield: Venkata + Codex
 | Id | Task | Done when | Needs | State |
 |---|---|---|---|---|
-| V1 | Live upgrade of one nginx | New connection uses `X25519MLKEM768`, an old one still answers | | open |
-| V2 | Undo | New connections go back to the old group, nothing drops | V1 | open |
+| V1 | Live upgrade of one nginx | New connection uses `X25519MLKEM768`, an old one still answers | | claimed, `claude/project-thread-bx5hld` (Venkata's Claude), files `shield/`, `scripts/*shield*` |
+| V2 | Undo | New connections go back to the old group, nothing drops | V1 | claimed with V1 |
 | V3 | Rehearsal on a copy | A bad plan is refused, the real server is untouched | V1 | open |
 | V4 | Scanner and AI planner | Plan passes the format check. Rule-based fallback works | V3 | open |
 | V5 | 1,000 upgrades under load | Raw results in `results/` | V2 | open |
