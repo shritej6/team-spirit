@@ -1,0 +1,34 @@
+name: chip
+# Google's recorded chip data through NVIDIA's decoding server, without Virtax.
+on:
+  push:
+    branches: [main]
+    paths: ["chip/**", "scripts/*chip*", "scripts/build-decoder.sh", ".github/workflows/chip.yml"]
+  pull_request:
+    paths: ["chip/**", "scripts/*chip*", "scripts/build-decoder.sh", ".github/workflows/chip.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recordings:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - id: decoder
+        uses: actions/cache@v6
+        with:
+          path: |
+            chip/build/bin
+            chip/build/lib
+          key: decoder-${{ hashFiles('scripts/build-decoder.sh') }}
+      - if: steps.decoder.outputs.cache-hit != 'true'
+        run: scripts/build-decoder.sh
+      - uses: actions/cache@v6
+        with:
+          path: chip/data
+          key: chip-data-${{ hashFiles('scripts/fetch-chip-data.sh') }}
+      - run: scripts/fetch-chip-data.sh
+      - run: python3 -m unittest discover -t . -s chip/tests
+      - name: Every answer on the short recordings must be the published one
+        run: python3 -m chip.compare chip/data/surface_code_b?_d3_r0[13]_*
