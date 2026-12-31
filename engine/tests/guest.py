@@ -44,6 +44,11 @@ def noisy() -> Program:
     return errors == "none" or "," not in errors
 
 
+def recorded() -> Program:
+    """Fails on the third recorded shot."""
+    return (yield {"kind": "draw", "model": "shots"}) != "2"
+
+
 def mute() -> Program:
     """Never says how it went after a 1."""
     if (yield HALF) == "1":
@@ -82,7 +87,7 @@ def fickle() -> Program:
     return True
 
 
-PROGRAMS = {program.__name__: program for program in (two_halves, uneven, noisy, mute, lost,
+PROGRAMS = {program.__name__: program for program in (two_halves, uneven, noisy, recorded, mute, lost,
                                                   endless, flaky, fickle)}
 
 

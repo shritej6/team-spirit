@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 VX = str(Path(__file__).with_name("fake_vx.py"))
 NOISE = [Fraction(1, 10)] * 4
+SHOTS = ["7/10", "1/5", "1/10"]
 
 
 class Run:
@@ -25,7 +26,8 @@ class Run:
         self.ledger = self.folder / "run.db"
         self.environment = {**os.environ, "FAKE_VIRTAX": str(self.folder), "FAKE_LATE": str(late),
                             "ENGINE_SOCKET": str(self.folder / "s")}
-        (self.folder / "models").write_text(json.dumps({"noise": [str(p) for p in NOISE]}))
+        (self.folder / "models").write_text(json.dumps(
+            {"noise": [str(p) for p in NOISE], "shots": {"one_of": SHOTS}}))
         self.machine = json.loads(self._vx("machine", "boot", program))["id"]
 
     def _vx(self, *words: str) -> str:
@@ -101,6 +103,11 @@ class Explore(unittest.TestCase):
         exact = 1 - none - 4 * one
         self.assertLess(Fraction(result["failed"]), exact)
         self.assertEqual(Fraction(result["failed"]) + Fraction(result["unknown"]), exact)
+
+    def test_a_table_of_recorded_shots_is_run_through(self) -> None:
+        result = self.begin("recorded").finish()
+        self.assertEqual((result["failed"], result["passed"], result["unknown"]),
+                         ("1/10", "9/10", "0"))
 
     def test_a_run_cut_short_goes_on_to_the_exact_answer(self) -> None:
         run = self.begin("noisy")
