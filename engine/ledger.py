@@ -47,6 +47,11 @@ class World:
     tries: int
     machine: str | None
 
+    @property
+    def depth(self) -> int:
+        """How many random answers it has had."""
+        return self.name.rstrip("/").count("/")
+
 
 @dataclass(frozen=True)
 class Split:
@@ -121,6 +126,14 @@ class Ledger:
         """The world `machine` is in, or was in last; its `machine` is then none."""
         return next(self._worlds(
             "name = (SELECT world FROM machines WHERE machine = ?)", machine), None)
+
+    def ended(self) -> set[str]:
+        """The machines whose world has ended: they are to be removed."""
+        rows = self._db.execute(
+            "SELECT machines.machine FROM machines JOIN worlds ON worlds.name = machines.world"
+            " WHERE worlds.machine IS NOT machines.machine"
+        )
+        return {machine for (machine,) in rows}
 
     def running(self) -> list[World]:
         return list(self._worlds("state = 'running'"))

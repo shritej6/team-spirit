@@ -81,11 +81,16 @@ class Cluster:
         return {machine["id"] for machine in self._all("machine")}
 
     def remove(self, machine: str) -> None:
-        """Ends `machine` and its disks; one already gone is no error."""
+        """Ends `machine` and its disks; one already gone is no error, nor is
+        one that something else removes at the same time."""
         if machine not in self.machines():
             return
-        self._ask("machine", "stop", machine, "--force", "--wait")
-        self._ask("machine", "remove", machine, "--disks", "all")
+        try:
+            self._ask("machine", "stop", machine, "--force", "--wait")
+            self._ask("machine", "remove", machine, "--disks", "all")
+        except ClusterError:
+            if machine in self.machines():
+                raise
 
     def forget(self, point: str) -> None:
         if any(found["id"] == point for found in self._all("point")):

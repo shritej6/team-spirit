@@ -1,0 +1,82 @@
+name: split
+# Our Virtax monitor and driver, built and tested on x86-64, then every
+# possible world of a teleportation program on a real Virtax cluster.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  monitor:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/virtax-vmm
+          key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
+          mkdir -p out && cp "$VMM" out/virtax-vmm
+      - uses: actions/upload-artifact@v7
+        with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
+  monitor-tests:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          git -C ~/virtax apply "$PWD"/virtax/patches/*.patch
+          scripts/test-vmm.sh ~/virtax
+  driver:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/qpu.ko
+          key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/install-build-tools.sh ~/zig
+          scripts/fetch-virtax.sh ~/virtax
+          scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
+          mkdir -p out && cp ~/driver/qpu.ko out/
+      - uses: actions/upload-artifact@v7
+        with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
+  worlds:
+    needs: [monitor, driver]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, merge-multiple: true }
+      - name: Install Virtax with our monitor
+        run: |
+          scripts/install-single-node.sh
+          chmod +x built/virtax-vmm
+          sudo scripts/install-vmm.sh built/virtax-vmm
+          VIRTAX_API_KEY="$(cat ~/virtax-one/.virtax-state/api-key)"
+          echo "::add-mask::$VIRTAX_API_KEY"
+          echo "VIRTAX_API_KEY=$VIRTAX_API_KEY" >>"$GITHUB_ENV"
+          echo "VIRTAX_API=$(cat ~/virtax-one/address)" >>"$GITHUB_ENV"
+      - run: vx node list
+      - name: Load the driver in a machine
+        run: scripts/test-driver.sh built/qpu.ko
+      - name: Teleportation in every world
+        run: scripts/test-split.sh built/qpu.ko
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 200

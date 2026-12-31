@@ -113,8 +113,15 @@ class Explore(unittest.TestCase):
         self.assertEqual(run.worlds()["/1"]["state"], "silent")
 
     def test_an_unknown_error_model_is_refused(self) -> None:
-        result = self.begin("lost").finish("--world-seconds", "1")
-        self.assertEqual(result["unknown"], "1")
+        run = self.begin("lost")
+        self.assertEqual(run.finish()["unknown"], "1")
+        self.assertIn("no such model", run.worlds()["/"]["note"])
+
+    def test_a_program_that_never_stops_asking_is_ended(self) -> None:
+        run = self.begin("endless")
+        self.assertEqual(run.finish("--depth", "3")["unknown"], "1")
+        self.assertEqual(len(run.worlds()), 1 + 2 + 4 + 8)
+        self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
 
     def test_an_engine_killed_at_any_moment_loses_and_repeats_no_world(self) -> None:
         seed = int(os.environ.get("SEED", random.randrange(1 << 32)))

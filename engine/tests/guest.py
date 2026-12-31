@@ -56,7 +56,13 @@ def lost() -> Program:
     return True
 
 
-PROGRAMS = {program.__name__: program for program in (two_halves, uneven, noisy, mute, lost)}
+def endless() -> Program:
+    while True:
+        yield HALF
+
+
+PROGRAMS = {program.__name__: program for program in (two_halves, uneven, noisy, mute, lost,
+                                                  endless)}
 
 
 def ask(machine: str, seq: int, question: dict) -> str:

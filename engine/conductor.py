@@ -45,6 +45,7 @@ class Limits:
     unknown: Fraction = Fraction(0)
     world_seconds: float = 60.0
     tries: int = 3
+    depth: int = 48  # random questions in one history: each one saves the machine
 
 
 @dataclass
@@ -81,9 +82,15 @@ class Conductor:
                 if machine not in self._saving:
                     break
                 self._changed.wait(1)
-            if question.get("kind") == "verdict":
-                return self._verdict(world, seq, question)
-            children = self._outcomes(question)
+            try:
+                if question.get("kind") == "verdict":
+                    return self._verdict(world, seq, question)
+                children = self._outcomes(question)
+                if world.depth >= self.limits.depth:
+                    raise Refused(f"over {self.limits.depth} random questions in one history")
+            except Refused as refused:
+                self._give_up(world, str(refused))
+                raise
             self._saving.add(machine)
         try:
             return self._split(world, seq, question, children)
@@ -114,6 +121,12 @@ class Conductor:
         self._ended(world)
         self._pool.submit(self._guard, self.virtax.remove, world.machine)
         return ""
+
+    def _give_up(self, world: World, why: str) -> None:
+        """Ends a world that would only ask the same again: it stays unknown."""
+        self.ledger.again(world, why, 0)
+        self._ended(world)
+        self._pool.submit(self._guard, self.virtax.remove, world.machine)
 
     def _ended(self, world: World) -> None:
         self._since.pop(world.name, None)
@@ -175,6 +188,8 @@ class Conductor:
     def _take_up(self) -> None:
         """Goes on from what an engine before this one left."""
         there = self.virtax.machines()
+        for machine in there & self.ledger.ended():
+            self.virtax.remove(machine)
         with self._changed:
             for world in self.ledger.running():
                 if world.machine is None:
