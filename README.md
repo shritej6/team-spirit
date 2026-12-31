@@ -15,6 +15,11 @@
 
 **The quantum device is simulated.** The computer, Linux, the driver, the splitting and the software under test are real.
 
+## Both together
+`scripts/test-join.sh` runs one real machine in which each half needs the other. The shield upgrades a running nginx to quantum-safe key exchange. A program then teleports the state of a qubit, and its two measured bits travel through that nginx. The machine is copied while the connections are open. All 4 possible worlds end right. With one correction left out on purpose, exactly 1/4 fails.
+
+[Results](results/README.md) has every number, and says when the method does not help.
+
 ## Read next
 - [Architecture](docs/ARCHITECTURE.md): how the parts work and fail
 - [Interfaces](docs/INTERFACES.md): the contracts between the two halves

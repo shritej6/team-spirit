@@ -66,7 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { path: built, merge-multiple: true }
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
       - run: scripts/ci-cluster.sh built/virtax-vmm
       - name: Load the driver in a machine
         run: scripts/test-driver.sh built/qpu.ko
@@ -86,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { path: built, merge-multiple: true }
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
       - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
       - name: Install cudaq-qec for the checker, and Virtax
@@ -107,6 +107,43 @@ jobs:
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 200
+  shield:
+    runs-on: ubuntu-24.04 # the OpenSSL of the machine that it runs in
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: shield/build/*.so
+          key: shield-${{ hashFiles('shield/agent/*', 'scripts/build-shield.sh') }}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libssl-dev cmake ninja-build
+          scripts/build-shield.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shield-parts
+          if-no-files-found: error
+          path: |
+            shield/build/*.so
+            shield/build/inject
+  join:
+    needs: [monitor, driver, shield]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: monitor, path: built }
+      - uses: actions/download-artifact@v8
+        with: { name: driver, path: built }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield/build }
+      - run: chmod +x shield/build/inject && scripts/ci-cluster.sh built/virtax-vmm
+      - run: scripts/test-join.sh built/qpu.ko
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 200
   bench:
     if: github.event_name == 'workflow_dispatch'
     needs: [monitor, driver]
@@ -115,7 +152,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { path: built, merge-multiple: true }
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
       - run: scripts/ci-cluster.sh built/virtax-vmm
       - run: scripts/bench-worlds.sh built/qpu.ko "$WORLDS" "$PARALLEL" | tee bench.json
         shell: bash # stops when either side of the pipe fails
