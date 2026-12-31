@@ -29,8 +29,8 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | V3 | Rehearsal on a copy | A bad plan is refused, the real server is untouched | V1 | written, waits for a run on real copies |
 | V4 | Scanner and AI planner | Plan passes the format check. Rule-based fallback works | V3 | review, with V1. AI not tried live |
 | V5 | 1,000 upgrades under load | Raw results in `results/` | V2 | review, with V1 |
-| P1 | Reproduce cudaq-qec #1010 without Virtax | Wrong second shot shown by a script | | open |
-| P2 | Independent checker | Finds each planted ledger fault | | open |
+| P1 | Reproduce cudaq-qec #1010 without Virtax | Wrong second shot shown by a script | | done, #3 (`repro/cudaq-qec-1010`) |
+| P2 | Independent checker | Finds each planted ledger fault | | done, #3 (`checker/`) |
 
 ## Together
 | Id | Task | Done when | Needs | State |
@@ -48,3 +48,5 @@ Update this file in the same pull request as the work. States: open, claimed, re
 - 31 Dec: our own module loads, registers and unloads in an arm64 machine (`scripts/test-driver.sh`). Not run on x86-64. No device exists yet.
 - 31 Dec: a running nginx 1.24 with OpenSSL 3.0.13 (x86-64) switches to `X25519MLKEM768` and back under load, with no lost connection and no wrong byte (`scripts/test-shield.sh`). 1,000 fresh servers upgraded the same way (`results/shield-upgrades.jsonl`). Run on plain Linux in a container, not in a Virtax machine and not on arm64.
 - 31 Dec: the rehearsal refuses bad plans with a stand-in for the copy. `scripts/test-rehearsal.sh` tests real copies and has NOT run yet. The planner's AI call was tested against a stand-in server, never against Claude.
+- 31 Dec: P1. cudaq-qec 0.9.1 gives a wrong second shot after `clear_corrections()`, on an x86-64 CPU without a graphics card. The control is right and 6 tests pass. [How to run it](../repro/cudaq-qec-1010/README.md). Next: E6 runs it inside Virtax.
+- 31 Dec: P2. The checker recalculates F, P and U, and repeats worlds outside Virtax. It finds every planted fault in its 40 tests (`python3 -m unittest discover -t . -s checker/tests`). Only hand-written ledgers so far: the engine has not exported one. Next: Shritej confirms the [assumed format](../checker/README.md#format-we-assumed).
