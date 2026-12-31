@@ -1,0 +1,21 @@
+name: shield
+on:
+  push:
+    branches: [main]
+    paths: ["shield/**", "scripts/*shield*", ".github/workflows/shield.yml"]
+  pull_request:
+    paths: ["shield/**", "scripts/*shield*", ".github/workflows/shield.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-upgrade:
+    runs-on: ubuntu-24.04     # its nginx uses OpenSSL 3.0, the version we target
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with: {go-version: "1.25", cache: false}
+      - run: sudo apt-get update && sudo apt-get install -y nginx-light libssl-dev cmake ninja-build
+      - run: sudo systemctl stop nginx
+      - run: sudo env "PATH=$PATH" scripts/test-shield.sh

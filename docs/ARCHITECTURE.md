@@ -86,6 +86,8 @@ OpenSSL 3.0 reads the key-exchange groups from its providers when a TLS context 
 | Twin context for new connections | Public API | Must copy certificates, keys and callbacks |
 | Move a fresh group table into the old context | Nothing to copy | Depends on the exact OpenSSL build |
 
+V1 uses the second way. The server name can move a connection to another context in mid-handshake, so a twin would have to be kept for each context and the switch between them rebuilt. The agent finds the table by its contents, and refuses when it does not find exactly one. See [shield/README.md](../shield/README.md).
+
 ### 3.3 Limits
 - Connections already open keep their old keys.
 - Key exchange only. Certificates do not change.

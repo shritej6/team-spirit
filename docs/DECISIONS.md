@@ -13,3 +13,4 @@ Newest last. A changed decision gets a new entry that names the old one.
 | 7 | AI proposes upgrade plans, fixed rules approve | A wrong plan must cost only a rehearsal | AI cannot fix a refused plan by itself |
 | 8 | Teleportation runs in one machine first | Virtax captures one machine at a time | Two servers become a stretch goal |
 | 9 | Forks run on x86-64 runners or boxd, never on the Mac | A start from a point crashes the Linux VM there | Slower feedback |
+| 10 | V1 moves the group table and keeps nginx's contexts (`method` would be `group-table`) | Certificates, keys, callbacks and server names stay untouched | Tied to OpenSSL 3.0. `docs/INTERFACES.md` still says `twin-context`; changing it needs both people |
