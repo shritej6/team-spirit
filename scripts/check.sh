@@ -13,7 +13,7 @@ shell_scripts() {
     bash -n "$f" || fail "$f does not parse"
     [ -x "$f" ] || [ "$f" = scripts/env.sh ] || fail "$f is not executable"
   done
-  if command -v shellcheck >/dev/null; then shellcheck -x scripts/*.sh || fail "shellcheck"
+  if command -v shellcheck >/dev/null; then shellcheck -x scripts/*.sh demo/*/program.sh engine/tests/*.sh || fail "shellcheck"
   elif [ "$ALL" = yes ]; then fail "shellcheck is not installed"
   else echo "skipped: shellcheck is not installed"; fi
 }

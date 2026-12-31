@@ -1,0 +1,115 @@
+"""What the engine asks of Virtax, through its `vx` command.
+
+Every point and machine is named after the world it is for. An engine that
+stopped halfway finds by that name what it had already asked for.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import time
+from typing import Any
+
+PATIENCE = 60
+TRIES = 3
+
+
+class ClusterError(Exception):
+    """Virtax did not do what was asked, however often it was asked."""
+
+
+class Cluster:
+    def __init__(self, run: str, vx: str = "vx") -> None:
+        self._prefix = f"qf-{run}-"
+        self._vx = vx
+        self._boots: dict[str, str] = {}  # each point's frozen boot disk
+
+    def _name(self, world: str) -> str:
+        return self._prefix + hashlib.sha256(world.encode()).hexdigest()[:20]
+
+    def _once(self, *words: str) -> Any:
+        try:
+            done = subprocess.run([self._vx, *words, "--json"], capture_output=True, text=True,
+                                  timeout=PATIENCE, check=False)
+        except subprocess.TimeoutExpired as error:
+            raise ClusterError(f"vx {' '.join(words[:2])} took over {PATIENCE} s") from error
+        if done.returncode:
+            raise ClusterError(f"vx {' '.join(words[:2])}: {done.stderr.strip()[-500:]}")
+        return json.loads(done.stdout) if done.stdout.strip() else None
+
+    def _ask(self, *words: str) -> Any:
+        """For what is safe to ask twice."""
+        for tried in range(1, TRIES + 1):
+            try:
+                return self._once(*words)
+            except ClusterError:
+                if tried == TRIES:
+                    raise
+                time.sleep(0.2 * 2**tried)
+        raise AssertionError("unreachable")
+
+    def _all(self, kind: str) -> list[dict[str, Any]]:
+        return self._ask(kind, "list")[f"{kind}s"]
+
+    def _named(self, kind: str, name: str) -> list[dict[str, Any]]:
+        return [thing for thing in self._all(kind) if thing.get("name") == name]
+
+    def capture(self, machine: str, world: str) -> str:
+        """The point of `machine` for `world`, taken now unless it was before."""
+        name = self._name(world)
+        found = self._named("point", name)
+        point = found[0]["id"] if found else self._once(
+            "machine", "capture", machine, "--name", name)["id"]
+        self._ask("point", "wait", point)
+        return point
+
+    def fork(self, point: str, world: str, again: bool) -> str:
+        """The machine of `world`, started from `point`. `again` says that this
+        was tried before, so that what came of it is looked for first."""
+        name = self._name(world)
+        found = self._named("machine", name) if again else []
+        if found:
+            return found[0]["id"]
+        boot = self._boots.get(point) or self._boot_disk(point)
+        copied = self._named("disk", name) if again else []
+        disk = copied[0]["id"] if copied else self._once("disk", "copy", boot, "--name", name)["id"]
+        self._ask("disk", "wait", disk)
+        return self._once("machine", "create", disk, "--point", point, "--name", name)["id"]
+
+    def _boot_disk(self, point: str) -> str:
+        (boot,) = [disk["disk"] for disk in self._ask("point", "get", point)["disks"]
+                   if disk["name"] == "boot"]
+        self._boots[point] = boot
+        return boot
+
+    def machines(self) -> set[str]:
+        return {machine["id"] for machine in self._all("machine")}
+
+    def remove(self, machine: str) -> None:
+        """Ends `machine` and its disks; one already gone is no error, nor is
+        one that something else removes at the same time."""
+        if machine not in self.machines():
+            return
+        try:
+            self._ask("machine", "stop", machine, "--force", "--wait")
+            self._ask("machine", "remove", machine, "--disks", "all")
+        except ClusterError:
+            if machine in self.machines():
+                raise
+
+    def forget(self, point: str) -> None:
+        self._boots.pop(point, None)
+        if any(found["id"] == point for found in self._all("point")):
+            self._ask("point", "remove", point)
+
+    def clear(self) -> None:
+        """Removes whatever of this run is left."""
+        for machine in self._all("machine"):
+            if (machine.get("name") or "").startswith(self._prefix):
+                self.remove(machine["id"])
+        for kind in ("point", "disk"):
+            for thing in self._all(kind):
+                if (thing.get("name") or "").startswith(self._prefix):
+                    self._ask(kind, "remove", thing["id"])

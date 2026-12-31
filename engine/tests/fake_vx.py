@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Stands in for `vx`: machines are processes, a point is a copy of a memory.
+
+It outlives the engine, as Virtax does, so an engine can be killed under it.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import fcntl
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+FOLDER = Path(os.environ["FAKE_VIRTAX"])
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def boot(machine: str) -> int:
+    return subprocess.Popen(
+        [sys.executable, "-m", "engine.tests.guest", str(FOLDER), machine],
+        cwd=ROOT, start_new_session=True, stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).pid
+
+
+def make(things: dict, kind: str, name: str, **more: object) -> dict:
+    thing = {"id": f"{kind}_{uuid.uuid4().hex[:12]}", "name": name, **more}
+    things[kind].append(thing)
+    return thing
+
+
+def memory(identity: str) -> Path:
+    return FOLDER / f"{identity}.json"
+
+
+def act(things: dict, words: list[str], name: str) -> object:
+    match words:
+        case ["machine" | "point" | "disk" as kind, "list"]:
+            return {f"{kind}s": things[kind]}
+        case ["point" | "disk", "wait", _] | ["machine", "stop", _]:
+            return None
+        case ["machine", "boot", program]:
+            machine = make(things, "machine", name)
+            memory(machine["id"]).write_text(json.dumps({"program": program, "answers": []}))
+            machine["pid"] = boot(machine["id"])
+            return machine
+        case ["machine", "capture", machine]:
+            point = make(things, "point", name)
+            point["disks"] = [{"name": "boot", "disk": "disk_of_point"}]
+            shutil.copy(memory(machine), memory(point["id"]))
+            return point
+        case ["point", "get", point]:
+            return next(found for found in things["point"] if found["id"] == point)
+        case ["disk", "copy", _]:
+            return make(things, "disk", name)
+        case ["machine", "create", disk, point]:
+            machine = make(things, "machine", name, disk=disk)
+            shutil.copy(memory(point), memory(machine["id"]))
+            machine["pid"] = boot(machine["id"])
+            return machine
+        case ["machine" | "point" | "disk" as kind, "remove", identity]:
+            gone = next(found for found in things[kind] if found["id"] == identity)
+            things[kind].remove(gone)
+            if kind == "machine":
+                with contextlib.suppress(ProcessLookupError):  # its program had ended
+                    os.kill(gone["pid"], signal.SIGKILL)
+                things["disk"] = [disk for disk in things["disk"] if disk["id"] != gone.get("disk")]
+            return None
+    raise SystemExit(f"fake vx knows no {words}")
+
+
+def main() -> None:
+    words, options = [], {}
+    given = iter(sys.argv[1:])
+    for word in given:
+        if word in ("--name", "--disks", "--point"):
+            options[word] = next(given)
+        elif not word.startswith("--"):
+            words.append(word)
+    if "--point" in options:
+        words.append(options["--point"])
+    with open(FOLDER / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        path = FOLDER / "things"
+        things = json.loads(path.read_text()) if path.exists() else {
+            "machine": [], "point": [], "disk": []}
+        answer = act(things, words, options.get("--name", ""))
+        path.with_suffix(".new").write_text(json.dumps(things))
+        path.with_suffix(".new").rename(path)
+    # A machine runs, and asks, before whoever started it hears its name.
+    if words[:2] == ["machine", "create"]:
+        time.sleep(float(os.environ.get("FAKE_LATE", "0")))
+    if answer is not None:
+        print(json.dumps(answer))
+
+
+if __name__ == "__main__":
+    main()

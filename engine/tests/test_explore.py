@@ -1,0 +1,141 @@
+"""Whole runs, over the real socket, against machines that are processes."""
+
+import contextlib
+import json
+import os
+import random
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from fractions import Fraction
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+VX = str(Path(__file__).with_name("fake_vx.py"))
+NOISE = [Fraction(1, 10)] * 4
+
+
+class Run:
+    def __init__(self, program: str, late: float = 0) -> None:
+        self._folder = tempfile.TemporaryDirectory(prefix="qf")
+        self.folder = Path(self._folder.name)
+        self.ledger = self.folder / "run.db"
+        self.environment = {**os.environ, "FAKE_VIRTAX": str(self.folder), "FAKE_LATE": str(late),
+                            "ENGINE_SOCKET": str(self.folder / "s")}
+        (self.folder / "models").write_text(json.dumps({"noise": [str(p) for p in NOISE]}))
+        self.machine = json.loads(self._vx("machine", "boot", program))["id"]
+
+    def _vx(self, *words: str) -> str:
+        return subprocess.run([VX, *words], env=self.environment, check=True,
+                              capture_output=True, text=True).stdout
+
+    def engine(self, *more: str) -> subprocess.Popen:
+        return subprocess.Popen(
+            [sys.executable, "-m", "engine", "explore", "--ledger", str(self.ledger),
+             "--machine", self.machine, "--models", str(self.folder / "models"),
+             "--socket", str(self.folder / "s"), "--vx", VX, "--parallel", "4", *more],
+            cwd=ROOT, env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True)
+
+    def finish(self, *more: str) -> dict:
+        out, said = self.engine(*more).communicate(timeout=60)
+        if not out:
+            raise AssertionError(said)
+        return json.loads(out)
+
+    def worlds(self) -> dict[str, dict]:
+        lines = subprocess.run([sys.executable, "-m", "engine", "export", "--ledger",
+                                str(self.ledger)], cwd=ROOT, check=True, capture_output=True,
+                               text=True).stdout.splitlines()
+        return {world["world"]: world for world in map(json.loads, lines)}
+
+    def left(self) -> dict:
+        return json.loads((self.folder / "things").read_text())
+
+    def close(self) -> None:
+        for machine in self.left()["machine"]:
+            with contextlib.suppress(ProcessLookupError):  # its program had ended
+                os.kill(machine["pid"], signal.SIGKILL)
+        self._folder.cleanup()
+
+
+class Explore(unittest.TestCase):
+    def begin(self, program: str, late: float = 0) -> Run:
+        run = Run(program, late)
+        self.addCleanup(run.close)
+        return run
+
+    def test_two_even_measurements_make_four_worlds(self) -> None:
+        run = self.begin("two_halves")
+        result = run.finish()
+        self.assertEqual((result["failed"], result["passed"], result["unknown"]), ("0", "1", "0"))
+        ends = {name for name, world in run.worlds().items() if world["state"] == "passed"}
+        self.assertEqual(ends, {"root:0.0", "root:0.1", "root:1.0", "root:1.1"})
+        self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
+
+    def test_a_failure_has_its_exact_chance(self) -> None:
+        result = self.begin("uneven").finish()
+        self.assertEqual((result["failed"], result["unknown"]), ("1/6", "0"))
+
+    def test_a_copy_that_asks_before_the_engine_knows_it_is_not_split(self) -> None:
+        run = self.begin("two_halves", late=0.5)
+        self.assertEqual(run.finish()["passed"], "1")
+        self.assertEqual(len(run.worlds()), 7)
+
+    def test_a_draw_is_bounded_from_part_of_its_patterns(self) -> None:
+        result = self.begin("noisy").finish("--worlds", "7")
+        none, one = Fraction(9, 10) ** 4, Fraction(1, 10) * Fraction(9, 10) ** 3
+        two = Fraction(1, 100) * Fraction(81, 100)
+        self.assertEqual(Fraction(result["passed"]), none + 4 * one)
+        self.assertEqual(Fraction(result["failed"]), 2 * two)
+        # All that pass have run, so the upper bound is the exact rate.
+        exact = 1 - none - 4 * one
+        self.assertLess(Fraction(result["failed"]), exact)
+        self.assertEqual(Fraction(result["failed"]) + Fraction(result["unknown"]), exact)
+
+    def test_a_run_cut_short_goes_on_to_the_exact_answer(self) -> None:
+        run = self.begin("noisy")
+        run.finish("--worlds", "3")
+        # The first machine has ended, so only the saved point can bring more.
+        result = run.finish("--worlds", "100")
+        self.assertEqual(Fraction(result["failed"]), 1 - Fraction(9, 10) ** 4
+                         - 4 * Fraction(1, 10) * Fraction(9, 10) ** 3)
+        self.assertEqual(result["unknown"], "0")
+        self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
+
+    def test_a_world_with_no_verdict_is_unknown_not_passed(self) -> None:
+        run = self.begin("mute")
+        result = run.finish("--world-seconds", "1")
+        self.assertEqual((result["passed"], result["unknown"]), ("1/2", "1/2"))
+        self.assertEqual(run.worlds()["root:1"]["state"], "running")
+
+    def test_an_unknown_error_model_is_refused(self) -> None:
+        run = self.begin("lost")
+        self.assertEqual(run.finish()["unknown"], "1")
+        self.assertIn("no such model", run.worlds()["root"]["note"])
+
+    def test_a_program_that_never_stops_asking_is_ended(self) -> None:
+        run = self.begin("endless")
+        self.assertEqual(run.finish("--depth", "3")["unknown"], "1")
+        self.assertEqual(len(run.worlds()), 1 + 2 + 4 + 8)
+        self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
+
+    def test_an_engine_killed_at_any_moment_loses_and_repeats_no_world(self) -> None:
+        seed = int(os.environ.get("SEED", random.randrange(1 << 32)))
+        chance = random.Random(seed)
+        with self.subTest(seed=seed):
+            run = self.begin("noisy")
+            for _ in range(12):
+                engine = run.engine()
+                time.sleep(chance.uniform(0.05, 0.8))
+                engine.kill()
+                engine.communicate()
+            result = run.finish()
+            self.assertEqual(result["unknown"], "0")
+            self.assertEqual(Fraction(result["failed"]), 1 - Fraction(9, 10) ** 4
+                             - 4 * Fraction(1, 10) * Fraction(9, 10) ** 3)
+            self.assertEqual(len(run.worlds()), 17)
+            self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})

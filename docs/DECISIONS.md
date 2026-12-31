@@ -13,3 +13,6 @@ Newest last. A changed decision gets a new entry that names the old one.
 | 7 | AI proposes upgrade plans, fixed rules approve | A wrong plan must cost only a rehearsal | AI cannot fix a refused plan by itself |
 | 8 | Teleportation runs in one machine first | Virtax captures one machine at a time | Two servers become a stretch goal |
 | 9 | Forks run on x86-64 runners or boxd, never on the Mac | A start from a point crashes the Linux VM there | Slower feedback |
+| 11 | The engine is Python with only its standard library, not Rust | It waits on Virtax and SQLite nearly all the time. It needs no build on the server | Slower for its own arithmetic |
+| 12 | The engine tells copies apart by machine id, not by a "resumed" message | The device keeps no name to be copied wrongly, and Virtax's worker needs no change | The engine must start every copy itself |
+| 13 | An engine that cannot be reached makes the request wait, not fail | The software under test must not see our faults | A stopped engine looks like a slow device |

@@ -1,6 +1,6 @@
 # Architecture
 
-Status: design, 31 December 2026. Nothing here is built unless [STATUS.md](STATUS.md) says so.
+Updated 31 December 2026. Nothing here is built unless [STATUS.md](STATUS.md) says so.
 
 ## 1. Overview
 
@@ -25,7 +25,7 @@ Two halves share one Virtax cluster and one API client. Neither half needs the o
 |---|---|---|---|
 | Quantum device | Virtax machine monitor | Rust | Shritej + Claude |
 | Driver | Guest Linux | C | Shritej + Claude |
-| Engine: ledger and planner | Host | Rust | Shritej + Claude |
+| Engine: ledger and planner | Host | Python | Shritej + Claude |
 | Checker | Anywhere | Python | Venkata + Codex |
 | Shield controller | Host | Python | Venkata + Codex |
 | Shield agent | Inside the TLS server's process | C | Venkata + Codex |
@@ -38,13 +38,13 @@ The checker belongs to the other half on purpose: the person who wrote the engin
 
 ### 2.1 How a split works
 1. The software asks the device for a random result. The driver waits.
-2. The device sends the possible answers and their probabilities to the engine, and leaves the request open.
-3. The engine captures the machine. The open request is saved in the device's state.
-4. The engine starts a copy for each answer it wants to run.
-5. Each copy's device reports to the engine, which gives it one unused answer.
-6. The device completes the request. The software continues and never sees the split.
+2. The device sends the question to the engine and leaves the request open.
+3. The engine captures the machine. The device puts the open request back in its queue, so the saved machine still has it to ask.
+4. The engine records the possible answers as worlds. The machine itself goes on as the likeliest one.
+5. The engine starts a copy for each other answer it wants to run. The copy's device finds the request in its queue and asks again.
+6. The engine knows which world it started the copy for, and gives it that world's answer. The software continues and never sees the split.
 
-Virtax offers the hooks for steps 3 and 5: a device's `Backend` has `quiesce`, `save_more` and `restore_more` (`worker/vmm/src/vm/virtio/mod.rs`).
+Virtax offers the hooks for steps 3 and 5: a device's `Backend` has `quiesce`, `save_more` and `restore_more` (`worker/vmm/src/vm/virtio/mod.rs`). Only the machine monitor is changed. Virtax's other programs run as released.
 
 ### 2.2 Two kinds of random request
 | Request | Use | Copies |
@@ -65,7 +65,7 @@ Virtax offers the hooks for steps 3 and 5: a device's `Backend` has `quiesce`, `
 The range covers the random results and the stated error model. It does not cover thread timing inside the software.
 
 ### 2.4 Planner
-Runs the most probable unfinished world first. It reaches a world from the nearest point, or replays answers from an older point when that is cheaper by measured cost.
+Runs the most probable unfinished world first, from the point of its parent. One history may ask 48 random questions, so a program that never stops asking cannot fill the server.
 
 ## 3. Quantum-safe shield
 
@@ -106,11 +106,11 @@ One machine, because Virtax captures one machine at a time and a copy keeps loop
 | Failure | Response |
 |---|---|
 | Engine stops | Ledger is on disk. Open requests wait. The engine continues from the ledger |
-| Copy dies before a verdict | Its lease ends and the same world runs again |
+| Copy gives no verdict in time | The same world runs again, three times at most. Then it stays in U |
 | Two copies ask for the same answer | One transaction gives each answer to one copy |
 | Same verdict arrives twice | A unique key keeps one |
-| Repeated world gives another verdict | Marked unstable. Its probability moves to U |
-| Pool runs out of space | Planner stops making points and replays instead |
+| Repeated world gives another verdict | Marked unstable. Its probability moves to U. **Not built yet: the engine runs each world once** |
+| Virtax refuses a copy | Tried again, then the world stays in U |
 | Rehearsal fails | The real machine is not touched |
 | Agent fails during apply | The old context stays in use until one final pointer change |
 
@@ -118,7 +118,7 @@ One machine, because Virtax captures one machine at a time and a copy keeps loop
 
 ```
 driver/          Linux driver (GPL-2.0)
-engine/          Device protocol, ledger, planner (Rust)
+engine/          Device protocol, ledger, planner (Python)
 checker/         Independent checker (Python)
 shield/          Controller and in-process agent
 virtax/patches/  Our changes to Virtax v0.1.29
@@ -141,9 +141,7 @@ A folder appears with its first working code, not before.
 | It is worth it | Compare with random sampling and plain replay | Publish every result |
 
 ## 8. Open questions, in order of danger
-1. Does a changed machine monitor start a machine with our device?
-2. Does an open request survive capture and copy?
-3. Can a running nginx move to a new TLS context without dropping a connection?
-4. How many worlds can we run each minute?
+1. Can a running nginx move to a new TLS context without dropping a connection?
+2. How many worlds can we run each minute?
 
 Already known: the guest kernel (6.18.66, arm64) loads an unsigned driver by hand, tested with Virtax's own module on 31 December. Not tested on x86-64.
