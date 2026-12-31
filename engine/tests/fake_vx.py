@@ -19,6 +19,7 @@ import uuid
 from pathlib import Path
 
 FOLDER = Path(os.environ["FAKE_VIRTAX"])
+CONFLICT = "the machine cannot do this in the phase it is in"
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -67,6 +68,9 @@ def act(things: dict, words: list[str], name: str) -> object:
             return machine
         case ["machine" | "point" | "disk" as kind, "remove", identity]:
             gone = next(found for found in things[kind] if found["id"] == identity)
+            if kind == "machine" and gone.setdefault("busy", int(os.environ.get("FAKE_BUSY", 0))):
+                gone["busy"] -= 1
+                return CONFLICT
             things[kind].remove(gone)
             if kind == "machine":
                 with contextlib.suppress(ProcessLookupError):  # its program had ended
@@ -94,6 +98,8 @@ def main() -> None:
         answer = act(things, words, options.get("--name", ""))
         path.with_suffix(".new").write_text(json.dumps(things))
         path.with_suffix(".new").rename(path)
+    if answer is CONFLICT:
+        sys.exit(answer)
     # A machine runs, and asks, before whoever started it hears its name.
     if words[:2] == ["machine", "create"]:
         time.sleep(float(os.environ.get("FAKE_LATE", "0")))

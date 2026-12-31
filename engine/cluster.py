@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import subprocess
 import time
 from typing import Any
 
 PATIENCE = 60
 TRIES = 3
+log = logging.getLogger("engine")
 
 
 class ClusterError(Exception):
@@ -90,14 +92,18 @@ class Cluster:
     def remove(self, machine: str) -> None:
         """Ends `machine` and its disks; one already gone is no error, nor is
         one that something else removes at the same time."""
-        if machine not in self.machines():
-            return
-        try:
-            self._ask("machine", "stop", machine, "--force", "--wait")
-            self._ask("machine", "remove", machine, "--disks", "all")
-        except ClusterError:
-            if machine in self.machines():
-                raise
+        until = time.monotonic() + PATIENCE
+        while machine in self.machines():
+            try:
+                self._once("machine", "stop", machine, "--force", "--wait")
+                self._once("machine", "remove", machine, "--disks", "all")
+            except ClusterError as error:
+                # A busy server has answered the wait while the machine still
+                # ran, and refuses to remove it until it has stopped.
+                if time.monotonic() > until:
+                    raise
+                log.info("%s is not removed yet: %s", machine, error)
+                time.sleep(0.5)
 
     def forget(self, point: str) -> None:
         self._boots.pop(point, None)
