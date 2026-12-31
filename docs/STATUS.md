@@ -50,7 +50,7 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | R4 | Two servers | Shritej + Claude | The same exact result with worlds on both, and after one server is stopped | 1 Jan 14:00 without shared storage | claimed, after R2 |
 | R5 | Google's recorded chip data through NVIDIA's decoding server | Venkata + Codex | First check: start time and memory, stop above 1 GB. Then the failure rate agrees with the published decoder answers, except for ties | 1 Jan 20:00 | open |
 | R6 | Checker for groups and for recorded data | Venkata + Codex | Finds each planted fault in both new formats | 1 Jan 20:00 | open, needs the formats |
-| R7 | Upgrade planner with real Claude | Venkata + Codex | One plan passes the format check and the rehearsal. The key stays out of Git | 1 Jan 20:00 | open |
+| R7 | Upgrade planner with real Claude | Venkata + Codex | One plan passes the format check and the rehearsal. The key stays out of Git | 1 Jan 20:00 | claimed (`scripts/try-planner.sh`), needs one run with a key |
 
 Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.md) first. Both review them.
 
