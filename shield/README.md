@@ -1,0 +1,57 @@
+# Quantum-safe shield
+
+Switches a **running** nginx to the key exchange `X25519MLKEM768`, and back. No restart, no new configuration, and open connections stay open.
+
+**Why:** someone can record encrypted traffic today and open it later with a large quantum computer. The new key exchange combines today's X25519 with ML-KEM-768 (FIPS 203), which is designed to resist that. nginx on Ubuntu 24.04 uses OpenSSL 3.0, which does not know it.
+
+## Use
+```
+scripts/build-shield.sh
+sudo python3 shield/shield.py status --pid "$(cat /run/nginx.pid)"
+sudo python3 shield/shield.py apply  --pid "$(cat /run/nginx.pid)"
+sudo python3 shield/shield.py undo   --pid "$(cat /run/nginx.pid)"
+```
+`python3 shield/probe.py HOST:443` shows what any TLS 1.3 server picks. It needs no crypto library.
+
+`apply` alone changes a server directly. On Virtax, rehearse first, from any place that has `vx`:
+```
+python3 shield/planner.py HOST:443 --openssl 3.0.13 >proposal.json   # scan and propose
+jq .plan proposal.json >plan.json
+python3 shield/rehearse.py plan.json --machine ID                    # copy, try, judge, apply
+```
+The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
+
+## Rehearsal
+1. **Format:** `plan.py` accepts only the fields and names it knows. A plan holds no commands.
+2. **Copy:** `virtax.py` captures the live machine and starts a copy from its memory, alone on its own network with no way out. The copy has the same keys and the same random state, so it must never meet a real client. It is always removed.
+3. **Trial:** `trial.py` runs in the copy. It holds connections open, applies the plan, makes old and quantum-safe requests, and undoes the plan.
+4. **Judge:** `judge.py` compares the facts with fixed rules. One broken rule refuses the plan, and the real server stays as it was.
+5. **Apply:** the same plan goes to the real machine, which verifies itself again.
+
+**Planner:** Claude proposes a plan from the OpenSSL version and the list of groups; nothing else is sent. If it fails or its plan does not pass the format check, fixed rules make the plan. Claude has no vote in the judgement.
+
+## How it works
+1. **Ask:** the controller finds nginx's listening ports and asks which key exchanges they accept.
+2. **Check:** the files are loaded in a throwaway program first. A damaged file crashes there, not in nginx.
+3. **Enter:** `inject` waits until nginx's main thread waits for events. There it holds no lock. It then calls `dlopen` in that thread and lets go.
+4. **Prepare:** the agent loads the provider and finds OpenSSL's group table by its contents. It must find exactly one. It then points two of nginx's imports at itself. Nothing has changed for clients yet.
+5. **Switch:** one 4-byte write to a page that all nginx processes share. From then on, each accepted connection gets the new group first, then the groups it had.
+6. **Verify:** new connections must use the new group, and the old groups must still be accepted. If not, the switch goes back.
+
+**Undo** is the same 4-byte write. Workers that nginx starts later, after a reload or a crash, inherit the agent from the master process.
+
+## Limits
+- Connections that are already open keep their old keys. Only new ones are quantum-safe.
+- Key exchange only. Certificates and signatures do not change.
+- The client must support it too, and must send a key for it at once. Others keep the old key exchange. TLS 1.2 does not change.
+- nginx with shared OpenSSL 3.0 on x86-64. Any other version is refused.
+- A full restart or a binary upgrade of nginx goes back to the old state. Run `apply` again.
+- All ports of one nginx must accept the same groups, or `apply` refuses. Ports without TLS 1.3 are listed by `status`.
+- `apply` needs root. After `undo` the agent stays loaded but passive.
+
+## Tests
+`sudo scripts/test-shield.sh` runs a private nginx with 50 open connections and new ones arriving all the time. The load client is written in Go, which has its own TLS library. It checks every byte and never reconnects quietly. Planted faults: wrong OpenSSL version, unknown table layout, damaged provider, damaged agent, unknown group, and a change without effect.
+
+The rehearsal tests there use a second nginx in place of a copy. `scripts/test-rehearsal.sh` uses real copies on a Virtax cluster. `python3 shield/tests/thousand.py 1000 FILE 3` repeats the 1,000 upgrades.
+
+[results/shield-upgrades.jsonl](../results/shield-upgrades.jsonl) names `b0155aa` as the tested commit: `44e1312` here has exactly the same files. The agent and the injector have changed since. Newer summaries name the exact code instead: `git rev-parse COMMIT:shield` gives the same id for the commit it came from.

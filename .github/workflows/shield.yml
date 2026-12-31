@@ -1,0 +1,45 @@
+name: shield
+on:
+  push:
+    branches: [main, "venky-*", "claude/*"]
+    paths: ["shield/**", "scripts/*shield*", "scripts/test-rehearsal.sh", ".github/workflows/shield.yml"]
+  pull_request:
+    paths: ["shield/**", "scripts/*shield*", "scripts/test-rehearsal.sh", ".github/workflows/shield.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-upgrade:
+    runs-on: ubuntu-24.04     # its nginx uses OpenSSL 3.0, the version we target
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with: {go-version: "1.25", cache: false}
+      - run: sudo apt-get update && sudo apt-get install -y nginx-light libssl-dev cmake ninja-build
+      - run: sudo systemctl stop nginx
+      - run: sudo env "PATH=$PATH" scripts/test-shield.sh
+      - run: tar -czf shield-build.tgz --exclude=build/src --exclude=build/liboqs --exclude=build/provider --exclude=build/oqs -C shield build
+      - uses: actions/upload-artifact@v7
+        with: {name: shield-build, path: shield-build.tgz, retention-days: 3}
+  rehearsal:
+    needs: live-upgrade
+    runs-on: ubuntu-26.04     # Virtax needs this kernel. nginx runs in an Ubuntu 24.04 machine
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {name: shield-build}
+      - run: tar -xzf shield-build.tgz -C shield
+      - name: Install Virtax on this runner
+        run: scripts/install-single-node.sh
+      - name: Rehearse on real copies
+        run: |
+          VIRTAX_API="$(cat ~/virtax-one/address)"
+          VIRTAX_API_KEY="$(cat ~/virtax-one/.virtax-state/api-key)"
+          echo "::add-mask::$VIRTAX_API_KEY"
+          export VIRTAX_API VIRTAX_API_KEY
+          scripts/test-rehearsal.sh
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 150

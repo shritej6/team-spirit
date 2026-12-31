@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Tests the live upgrade on a private nginx. Needs root, nginx and Linux x86-64.
+# Any argument goes to Python's unittest, for example one test name.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ "$(id -u)" = 0 ] || { echo "run as root: attaching to nginx needs it" >&2; exit 1; }
+scripts/build-shield.sh --faults
+cd shield/tests
+[ $# -gt 0 ] || set -- test_live test_rehearsal
+python3 -W ignore::ResourceWarning -m unittest -v "$@"
