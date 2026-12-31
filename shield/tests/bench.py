@@ -12,7 +12,7 @@ from pathlib import Path
 SHIELD = Path(__file__).resolve().parents[1]
 CONFIG = """
 user www-data; worker_processes {workers}; pid {home}/pid; error_log {home}/error.log notice;
-events {{ worker_connections 4096; }}
+events {{ worker_connections 1000; }}
 http {{
   access_log off; keepalive_timeout 600s; keepalive_requests 100000000;
   ssl_protocols {protocols}; {extra}
@@ -31,6 +31,7 @@ class Nginx:
         self.count = workers
         for i, name in enumerate("ab"):
             (self.home / f"{name}.test").mkdir()
+            (self.home / f"{name}.test/index.html").write_text("hello")
             (self.home / f"{name}.test/body").write_bytes(random.Random(i).randbytes(65536))
             subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt",
                             "ec_paramgen_curve:P-256", "-nodes", "-days", "2", "-subj",

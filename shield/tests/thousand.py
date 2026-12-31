@@ -45,6 +45,14 @@ def upgrade(number):
     return record
 
 
+def code_id():
+    """Git's id of the shield folder. Unlike a commit id, it depends on the files only."""
+    def git(*words):
+        return subprocess.run(["git", *words], capture_output=True, text=True,
+                              cwd=Path(__file__).parents[1]).stdout.strip()
+    return git("rev-parse", "HEAD:shield") + (" with changes" if git("status", "--porcelain", ".") else "")
+
+
 def summary(records, seconds):
     paused = sorted(p for r in records for p in r.get("apply", {}).get("paused_us", []))
     loads = [r["load"] for r in records if "load" in r]
@@ -62,8 +70,7 @@ def summary(records, seconds):
                      "max": paused[-1]} if paused else None,
         "seconds": round(seconds, 1), "finished": datetime.now(timezone.utc).isoformat("T", "seconds"),
         "where": f"nested, {platform.machine()}, Linux {platform.release()}, not a Virtax machine",
-        "commit": subprocess.run(["git", "describe", "--always", "--dirty"], capture_output=True,
-                                 text=True, cwd=Path(__file__).parent).stdout.strip()}
+        "code": code_id()}
 
 
 def main():

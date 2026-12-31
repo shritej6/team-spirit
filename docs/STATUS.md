@@ -24,11 +24,11 @@ Update this file in the same pull request as the work. States: open, claimed, re
 ## Quantum-safe shield: Venkata + Codex
 | Id | Task | Done when | Needs | State |
 |---|---|---|---|---|
-| V1 | Live upgrade of one nginx | New connection uses `X25519MLKEM768`, an old one still answers | | review, `claude/project-thread-bx5hld` (Venkata's Claude), files `shield/`, `scripts/*shield*` |
+| V1 | Live upgrade of one nginx | New connection uses `X25519MLKEM768`, an old one still answers | | review, `venky-shield` (Venkata's Claude), files `shield/`, `scripts/*shield*` |
 | V2 | Undo | New connections go back to the old group, nothing drops | V1 | review, with V1 |
-| V3 | Rehearsal on a copy | A bad plan is refused, the real server is untouched | V1 | claimed, same branch |
-| V4 | Scanner and AI planner | Plan passes the format check. Rule-based fallback works | V3 | claimed, same branch |
-| V5 | 1,000 upgrades under load | Raw results in `results/` | V2 | claimed, same branch |
+| V3 | Rehearsal on a copy | A bad plan is refused, the real server is untouched | V1 | written, waits for a run on real copies |
+| V4 | Scanner and AI planner | Plan passes the format check. Rule-based fallback works | V3 | review, with V1. AI not tried live |
+| V5 | 1,000 upgrades under load | Raw results in `results/` | V2 | review, with V1 |
 | P1 | Reproduce cudaq-qec #1010 without Virtax | Wrong second shot shown by a script | | open |
 | P2 | Independent checker | Finds each planted ledger fault | | open |
 
@@ -46,4 +46,5 @@ Update this file in the same pull request as the work. States: open, claimed, re
 ## Checked so far
 - 31 Dec: a fork carries on from memory on a GitHub x86-64 runner (`fork smoke test`).
 - 31 Dec: our own module loads, registers and unloads in an arm64 machine (`scripts/test-driver.sh`). Not run on x86-64. No device exists yet.
-- 31 Dec: a running nginx 1.24 with OpenSSL 3.0.13 (x86-64) switches to `X25519MLKEM768` and back under load, with no lost connection and no wrong byte (`scripts/test-shield.sh`). Run on plain Linux in a container, not in a Virtax machine and not on arm64.
+- 31 Dec: a running nginx 1.24 with OpenSSL 3.0.13 (x86-64) switches to `X25519MLKEM768` and back under load, with no lost connection and no wrong byte (`scripts/test-shield.sh`). 1,000 fresh servers upgraded the same way (`results/shield-upgrades.jsonl`). Run on plain Linux in a container, not in a Virtax machine and not on arm64.
+- 31 Dec: the rehearsal refuses bad plans with a stand-in for the copy. `scripts/test-rehearsal.sh` tests real copies and has NOT run yet. The planner's AI call was tested against a stand-in server, never against Claude.

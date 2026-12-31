@@ -50,7 +50,7 @@ def widened(ports):
 def status(server, _groups=None):
     ports, silent = tls_ports(server)
     return {"state": "new" if uses_new(server, ports) else "old",
-            "connections": server.connections(),
+            "openssl": server.openssl(), "connections": server.connections(),
             "ports": [p for _, p in ports], "ports_without_tls13": [p for _, p in silent]}
 
 
@@ -65,8 +65,8 @@ def apply(server, groups=None):
         server.set_mode(1)
         if not uses_new(server, ports):
             raise Refused("new connections still use the old key exchange")
-        if groups is None and widened(ports) != before:
-            raise Refused("the server no longer accepts the same groups")
+        if sorted(widened(ports)) != sorted(server.groups()):
+            raise Refused("the server does not accept the planned groups")
     except BaseException:
         server.set_mode(0)
         server.clean()

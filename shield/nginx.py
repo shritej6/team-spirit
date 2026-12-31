@@ -1,6 +1,7 @@
 """One running nginx: its processes, its sockets, and the agent inside it."""
 import mmap
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -63,8 +64,24 @@ class Server:
 
     def processes(self):
         """Master first: every worker it starts later then has the agent too."""
-        children = Path(f"/proc/{self.master}/task/{self.master}/children")
-        return [self.master] + [int(p) for p in children.read_text().split()]
+        children = []
+        for stat in Path("/proc").glob("[0-9]*/stat"):
+            try:
+                parent = stat.read_text().rpartition(")")[2].split()[1]
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            if int(parent) == self.master:
+                children.append(int(stat.parent.name))
+        return [self.master] + sorted(children)
+
+    def openssl(self):
+        """Version of the OpenSSL library that this nginx has loaded."""
+        maps = Path(f"/proc/{self.master}/maps").read_text()
+        path = re.search(r"/\S*/libcrypto\.so\.3$", maps, re.M)
+        found = path and re.search(rb"OpenSSL (\d+\.\d+\.\d+) ", Path(path[0]).read_bytes())
+        if not found:
+            raise Refused("nginx does not use a shared OpenSSL 3")
+        return found[1].decode()
 
     def _with(self, name):
         """Processes that have this file of ours loaded, and those that do not."""

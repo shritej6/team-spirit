@@ -123,13 +123,15 @@ func openNew(k kind, done *sync.WaitGroup) {
 }
 
 func kinds() []kind {
+	// Named here because Go's own defaults differ between its versions.
 	classic := []tls.CurveID{tls.X25519, tls.CurveP256}
+	modern := []tls.CurveID{tls.X25519MLKEM768, tls.X25519, tls.CurveP256}
 	all := []kind{
-		{"modern", &tls.Config{ServerName: "a.test"}},
-		{"modern-second-name", &tls.Config{ServerName: "b.test"}},
+		{"modern", &tls.Config{ServerName: "a.test", CurvePreferences: modern}},
+		{"modern-second-name", &tls.Config{ServerName: "b.test", CurvePreferences: modern}},
 		{"classic", &tls.Config{ServerName: "a.test", CurvePreferences: classic}},
 		{"p384-second-name", &tls.Config{ServerName: "b.test", CurvePreferences: []tls.CurveID{tls.CurveP384}}},
-		{"tls12", &tls.Config{ServerName: "a.test", MaxVersion: tls.VersionTLS12}},
+		{"tls12", &tls.Config{ServerName: "a.test", MaxVersion: tls.VersionTLS12, CurvePreferences: classic}},
 	}
 	for i := range all {
 		all[i].config.InsecureSkipVerify = true // test certificates

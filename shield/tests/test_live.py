@@ -1,5 +1,6 @@
 """V1 and V2 on a real nginx, with planted faults. Needs root: run scripts/test-shield.sh"""
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -47,8 +48,8 @@ class Live(unittest.TestCase):
         print("\nunder load:", got)
         self.assertEqual(got["error_count"], 0, got["errors"])
         self.assertGreater(got["old_answers_min"], 10)
-        for kind, group in [("modern", NEW), ("modern", "CurveP384"), ("modern-second-name", NEW),
-                            ("classic", "X25519"), ("p384-second-name", "CurveP384"), ("tls12", "CurveP384")]:
+        for kind, group in [("modern", NEW), ("modern", "X25519"), ("modern-second-name", NEW),
+                            ("classic", "X25519"), ("p384-second-name", "CurveP384"), ("tls12", "X25519")]:
             self.assertGreater(got["new"].get(f"{kind} {group}", 0), 0, (kind, group))
         self.assertEqual(server.workers(), workers, "nginx was restarted")
 
@@ -112,11 +113,16 @@ class Live(unittest.TestCase):
         load = Load(server, old=20, churn=1)
         control = server.home / "control"
         control.write_bytes(struct.pack("II248s", MAGIC, 1, f"{NEW}:X25519".encode()))
-        provider = SHIELD / "build/oqsprovider.so"
+        # Workers may not read the checkout, so they get copies, as in real use.
+        for name in ("faults/version/agent.so", "faults/layout/agent.so", "oqsprovider.so"):
+            copy = server.home / name.replace("/", "-")
+            shutil.copy(SHIELD / "build" / name, copy)
+            copy.chmod(0o755)
+        provider = server.home / "oqsprovider.so"
         for pid in [server.pid, *server.workers()]:
-            for agent, reason in [("faults/version", "OpenSSL version is not supported"),
-                                  ("faults/layout", "group table was not recognised")]:
-                done = subprocess.run([SHIELD / "build/inject", str(pid), SHIELD / "build" / agent / "agent.so",
+            for agent, reason in [("faults-version-agent.so", "OpenSSL version is not supported"),
+                                  ("faults-layout-agent.so", "group table was not recognised")]:
+                done = subprocess.run([SHIELD / "build/inject", str(pid), server.home / agent,
                                        control, provider], capture_output=True, text=True)
                 self.assertEqual((done.returncode, done.stderr), (1, f"refused: {reason}\n"))
         self.assertEqual({chosen(self.at) for _ in range(8)}, {"X25519"})

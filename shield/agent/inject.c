@@ -9,6 +9,7 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -16,7 +17,6 @@
 #include <string.h>
 #include <sys/ptrace.h>
 #include <sys/syscall.h>
-#include <sys/uio.h>
 #include <sys/user.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -115,14 +115,18 @@ static uint64_t libc_base(pid_t pid, char *file, size_t n) {
 /* Copies the strings below the stack in use. Returns where each one landed. */
 static int put_strings(pid_t pid, uint64_t sp, char **s, uint64_t *at, int n) {
   uint64_t to = (sp - 128 - 8192) & ~15ULL;
-  for (int i = 0; i < n; i++) {
+  char path[64];
+  int fd, ok = 1;
+  snprintf(path, sizeof path, "/proc/%d/mem", pid);
+  if ((fd = open(path, O_RDWR | O_CLOEXEC)) < 0) return 0;
+  for (int i = 0; ok && i < n; i++) {
     size_t len = strlen(s[i]) + 1;
-    struct iovec l = {s[i], len}, r = {(void *)to, len};
-    if (len > 1024 || process_vm_writev(pid, &l, 1, &r, 1, 0) != (ssize_t)len) return 0;
+    ok = len <= 1024 && pwrite(fd, s[i], len, (off_t)to) == (ssize_t)len;
     at[i] = to;
     to += (len + 15) & ~15ULL;
   }
-  return 1;
+  close(fd);
+  return ok;
 }
 
 /* Loads and starts the agent. Unloads it again when it refuses. */

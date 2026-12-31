@@ -15,7 +15,6 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/mman.h>
-#include <sys/uio.h>
 #include <unistd.h>
 #include <openssl/crypto.h>
 #include <openssl/err.h>
@@ -52,8 +51,12 @@ static size_t table_at;                   /* offset of the table in SSL_CTX */
 
 /* Copies memory that may not be mapped. A bad address is an error, not a crash. */
 static int peek(void *to, const void *from, size_t n) {
-  struct iovec l = {to, n}, r = {(void *)from, n};
-  return process_vm_readv(getpid(), &l, 1, &r, 1, 0) == (ssize_t)n;
+  int fd[2], ok;
+  if (pipe2(fd, O_CLOEXEC)) return 0;
+  ok = write(fd[1], from, n) == (ssize_t)n && read(fd[0], to, n) == (ssize_t)n;
+  close(fd[0]);
+  close(fd[1]);
+  return ok;
 }
 
 /* True when *t really is a group table: every entry readable, X25519 named. */

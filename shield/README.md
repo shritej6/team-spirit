@@ -13,6 +13,23 @@ sudo python3 shield/shield.py undo   --pid "$(cat /run/nginx.pid)"
 ```
 `python3 shield/probe.py HOST:443` shows what any TLS 1.3 server picks. It needs no crypto library.
 
+`apply` alone changes a server directly. On Virtax, rehearse first, from any place that has `vx`:
+```
+python3 shield/planner.py HOST:443 --openssl 3.0.13 >proposal.json   # scan and propose
+jq .plan proposal.json >plan.json
+python3 shield/rehearse.py plan.json --machine ID                    # copy, try, judge, apply
+```
+The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
+
+## Rehearsal
+1. **Format:** `plan.py` accepts only the fields and names it knows. A plan holds no commands.
+2. **Copy:** `virtax.py` captures the live machine and starts a copy from its memory, alone on its own network with no way out. The copy has the same keys and the same random state, so it must never meet a real client. It is always removed.
+3. **Trial:** `trial.py` runs in the copy. It holds connections open, applies the plan, makes old and quantum-safe requests, and undoes the plan.
+4. **Judge:** `judge.py` compares the facts with fixed rules. One broken rule refuses the plan, and the real server stays as it was.
+5. **Apply:** the same plan goes to the real machine, which verifies itself again.
+
+**Planner:** Claude proposes a plan from the OpenSSL version and the list of groups; nothing else is sent. If it fails or its plan does not pass the format check, fixed rules make the plan. Claude has no vote in the judgement.
+
 ## How it works
 1. **Ask:** the controller finds nginx's listening ports and asks which key exchanges they accept.
 2. **Check:** the files are loaded in a throwaway program first. A damaged file crashes there, not in nginx.
@@ -35,4 +52,6 @@ sudo python3 shield/shield.py undo   --pid "$(cat /run/nginx.pid)"
 ## Tests
 `sudo scripts/test-shield.sh` runs a private nginx with 50 open connections and new ones arriving all the time. The load client is written in Go, which has its own TLS library. It checks every byte and never reconnects quietly. Planted faults: wrong OpenSSL version, unknown table layout, damaged provider, damaged agent, unknown group, and a change without effect.
 
-[results/shield-upgrades.jsonl](../results/shield-upgrades.jsonl) names `b0155aa` as the tested commit. Its author was changed before the push: `44e1312` here has exactly the same files.
+The rehearsal tests there use a second nginx in place of a copy. `scripts/test-rehearsal.sh` uses real copies on a Virtax cluster. `python3 shield/tests/thousand.py 1000 FILE 3` repeats the 1,000 upgrades.
+
+Each summary in `results/` names the exact code it tested: `git rev-parse COMMIT:shield` gives the same id for the commit it came from.
