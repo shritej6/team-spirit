@@ -54,4 +54,4 @@ The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
 
 The rehearsal tests there use a second nginx in place of a copy. `scripts/test-rehearsal.sh` uses real copies on a Virtax cluster. `python3 shield/tests/thousand.py 1000 FILE 3` repeats the 1,000 upgrades.
 
-Each summary in `results/` names the exact code it tested: `git rev-parse COMMIT:shield` gives the same id for the commit it came from.
+[results/shield-upgrades.jsonl](../results/shield-upgrades.jsonl) names `b0155aa` as the tested commit: `44e1312` here has exactly the same files. The agent and the injector have changed since. Newer summaries name the exact code instead: `git rev-parse COMMIT:shield` gives the same id for the commit it came from.
