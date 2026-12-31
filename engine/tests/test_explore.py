@@ -20,7 +20,9 @@ SHOTS = ["7/10", "1/5", "1/10"]
 
 
 class Run:
-    def __init__(self, program: str, late: float = 0) -> None:
+    module = "engine"
+
+    def __init__(self, *programs: str, late: float = 0) -> None:
         self._folder = tempfile.TemporaryDirectory(prefix="qf")
         self.folder = Path(self._folder.name)
         self.ledger = self.folder / "run.db"
@@ -28,16 +30,18 @@ class Run:
                             "ENGINE_SOCKET": str(self.folder / "s")}
         (self.folder / "models").write_text(json.dumps(
             {"noise": [str(p) for p in NOISE], "shots": {"one_of": SHOTS}}))
-        self.machine = json.loads(self._vx("machine", "boot", program))["id"]
+        self.machines = [json.loads(self._vx("machine", "boot", program))["id"]
+                         for program in programs]
 
     def _vx(self, *words: str) -> str:
         return subprocess.run([VX, *words], env=self.environment, check=True,
                               capture_output=True, text=True).stdout
 
     def engine(self, *more: str) -> subprocess.Popen:
+        group = [word for machine in self.machines for word in ("--machine", machine)]
         return subprocess.Popen(
-            [sys.executable, "-m", "engine", "explore", "--ledger", str(self.ledger),
-             "--machine", self.machine, "--models", str(self.folder / "models"),
+            [sys.executable, "-m", self.module, "explore", "--ledger", str(self.ledger),
+             *group, "--models", str(self.folder / "models"),
              "--socket", str(self.folder / "s"), "--vx", VX, "--parallel", "4", *more],
             cwd=ROOT, env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True)
@@ -65,8 +69,8 @@ class Run:
 
 
 class Explore(unittest.TestCase):
-    def begin(self, program: str, late: float = 0) -> Run:
-        run = Run(program, late)
+    def begin(self, *programs: str, late: float = 0) -> Run:
+        run = Run(*programs, late=late)
         self.addCleanup(run.close)
         return run
 

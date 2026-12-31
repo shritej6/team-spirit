@@ -10,6 +10,7 @@ import contextlib
 import fcntl
 import json
 import os
+import random
 import shutil
 import signal
 import subprocess
@@ -90,6 +91,8 @@ def main() -> None:
             words.append(word)
     if "--point" in options:
         words.append(options["--point"])
+    if words[:2] == ["machine", "capture"]:  # the machines of a group at different times
+        time.sleep(random.uniform(0, float(os.environ.get("FAKE_SPREAD", "0"))))
     with open(FOLDER / "lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         path = FOLDER / "things"
