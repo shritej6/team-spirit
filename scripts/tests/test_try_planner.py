@@ -72,10 +72,11 @@ class TryPlanner(unittest.TestCase):
                 self.assertEqual(tool.key(), key)
                 self.assertEqual(os.environ["ANTHROPIC_API_KEY"], key)
                 self.assertNotIn("ANTHROPIC_BASE_URL", os.environ)
-        for text in ("my password", "sk-ant-", "my sk-ant-usr-planted"):
+        for text in ("my password", "sk-ant-x", "my sk-ant-usr-planted", "sk-ant-admin-planted", "sk-ant-oat-planted"):
             with self.subTest(text), mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": text}):
-                with self.assertRaisesRegex(SystemExit, "Nothing was sent"):
+                with self.assertRaisesRegex(SystemExit, "Nothing was sent") as refusal:
                     tool.key()
+                self.assertNotIn(text, str(refusal.exception))
 
 
 if __name__ == "__main__":

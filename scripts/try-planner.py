@@ -30,7 +30,8 @@ CASES = {
 HINTS = {
     "AuthenticationError": "Claude refused the key. Copy it again and rerun.",
     "PermissionDeniedError": "This key may not use the model.",
-    "BadRequestError": "Is there credit at https://platform.claude.com/settings/billing ?",
+    "BadRequestError": "Does the key have Scope set to one workspace, and is there credit at "
+                       "https://platform.claude.com/settings/billing ?",
     "APIConnectionError": "Claude could not be reached. Check the internet connection.",
 }
 
