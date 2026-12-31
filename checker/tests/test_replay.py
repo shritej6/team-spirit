@@ -1,0 +1,128 @@
+"""Run the command line on a real program, with right and wrong ledgers."""
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from checker.__main__ import main
+from checker.tests.test_ledger import row
+
+PROGRAM = [sys.executable, str(Path(__file__).with_name("teleport.py"))]
+MODELS = {"three": ["1/10", "1/20", "1/2"]}
+
+
+def teleport_rows(forget_z=False):
+    """Written by hand: four equal worlds, and one certain last answer in each."""
+    rows = [row("root:0", state="running"), row("root:1", state="running")]
+    for z, x in ("00", "01", "10", "11"):
+        last = "1" if forget_z and z == "1" else "0"
+        rows += [row(f"root:{z}.{x}", state="running"),
+                 row(f"root:{z}.{x}.{last}", "1", "failed" if last == "1" else "passed")]
+    return rows
+
+
+def draw_rows():
+    return [row("root:none", "171/400"), row("root:0", "19/400"),
+            row("root:1", "9/400", "failed"), row("root:1,2", "9/400", "failed")]
+
+
+class Replay(unittest.TestCase):
+    def check(self, rows, *flags, options=()):
+        """Return exit code, report and problems."""
+        with tempfile.TemporaryDirectory() as folder:
+            export, models = Path(folder, "export"), Path(folder, "models")
+            export.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            models.write_text(json.dumps(MODELS))
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main([*options, "--models", str(models), str(export), "--", *PROGRAM, *flags])
+        return code, json.loads(out.getvalue() or "{}"), err.getvalue()
+
+    def problem(self, why, rows, *flags, options=()):
+        code, report, problems = self.check(rows, *flags, options=options)
+        self.assertEqual((code, report), (1, {}))  # no failure rate from a bad ledger
+        self.assertIn(why, problems)
+
+    def test_correct_teleportation(self):
+        code, report, _ = self.check(teleport_rows())
+        self.assertEqual((code, report["repeated"], report["F"], report["P"]), (0, 4, "0", "1"))
+
+    def test_failures_repeat(self):
+        code, report, _ = self.check(teleport_rows(True), "--forget-z")
+        self.assertEqual((code, report["failure_rate_between"]), (0, ["1/2", "1/2"]))
+
+    def test_draw(self):
+        code, report, _ = self.check(draw_rows(), "--draw")
+        self.assertEqual((code, report["F"], report["P"], report["U"]), (0, "9/200", "19/40", "12/25"))
+
+    def test_probabilities_swapped_with_the_same_sum(self):
+        rows = teleport_rows()
+        rows[0]["p"], rows[1]["p"] = "1/4", "3/4"
+        self.problem("should be 0.5", rows)
+
+    def test_probability_too_small(self):
+        rows = teleport_rows()
+        rows[0]["p"] = "1/4"  # the ledger alone would only call the rest unknown
+        self.problem("should be 0.5", rows)
+        rows = draw_rows()
+        rows[2]["p"] = "8/400"
+        self.problem("should be 0.0225", rows, "--draw")
+
+    def test_rounding_is_allowed_but_not_more(self):
+        rows = teleport_rows()
+        rows[0]["p"] = "4999999999999/10000000000000"
+        self.assertEqual(self.check(rows)[0], 0)
+        self.problem("should be 0.5", rows, options=["--tolerance", "0"])
+
+    def test_verdict_changed_either_way(self):
+        rows = teleport_rows(True)
+        rows[-1]["state"] = "passed"
+        self.problem("the ledger says passed, the repeated run failed", rows, "--forget-z")
+        rows = teleport_rows()
+        rows[-1]["state"] = "failed"
+        self.problem("the ledger says failed, the repeated run passed", rows)
+
+    def test_only_failed_skips_passed_worlds(self):
+        code, report, _ = self.check(teleport_rows(True), "--forget-z", options=["--only-failed"])
+        self.assertEqual((code, report["repeated"]), (0, 2))
+
+    def test_impossible_answer(self):
+        rows = teleport_rows()
+        rows[-1] = row("root:1.1.1", "1", "failed")
+        self.problem("impossible", rows)
+
+    def test_wrong_number_of_answers(self):
+        self.problem("asks for more than the 1 recorded", [row("root:0"), row("root:1")])
+        self.problem("asks for more than", teleport_rows(), "--fault=extra")
+        self.problem("a verdict after 0 of 3 answers", teleport_rows(), "--fault=early")
+
+    def test_answers_of_the_wrong_kind(self):
+        self.problem("cannot give '2'", [row("root:2")])
+        for bad in ("3", "2,1", "1,1", "01", "x", "1,"):
+            with self.subTest(answer=bad):
+                self.problem("list of errors", [row(f"root:{bad}")], "--draw")
+
+    def test_software_that_misbehaves(self):
+        self.problem("not JSON", teleport_rows(), "--fault=garbage")
+        self.problem("stopped without a verdict", teleport_rows(), "--fault=silent")
+        self.problem("no verdict within 1 seconds", teleport_rows()[:4], "--fault=hang",
+                     options=["--timeout", "1"])
+
+    def test_flaky_software(self):
+        self.problem("the repeated run", teleport_rows(), "--fault=flaky", options=["--repeat", "30"])
+
+    def test_claim(self):
+        good, bad = ["--claim", "1/2", "1/2", "0"], ["--claim", "1/4", "1/2", "1/4"]
+        self.assertEqual(self.check(teleport_rows(True), "--forget-z", options=good)[0], 0)
+        self.problem("the engine reports F = 1/4", teleport_rows(True), "--forget-z", options=bad)
+
+    def test_cannot_check(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["/does/not/exist"]), 2)
+            with tempfile.NamedTemporaryFile("w") as file:
+                file.write(json.dumps(row("root:0")))
+                file.flush()
+                self.assertEqual(main([file.name, "--", "/does/not/exist"]), 2)
