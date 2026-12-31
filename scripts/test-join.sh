@@ -13,7 +13,7 @@ WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/files/shield/build" "$WORK/files/join"
 cp shield/*.py "$WORK/files/shield/"
 cp shield/build/{agent.so,inject,oqsprovider.so} "$WORK/files/shield/build/"
-cp demo/join/* "$WORK/files/join/"
+cp demo/join/* demo/qpu.py "$WORK/files/join/"
 export BOOT_DISK MEMORY=512M
 INSTALLED=$(scripts/make-disk.sh join docker.io/library/ubuntu:24.04 "$WORK/files" 'sh /opt/join/setup.sh')
 

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# A Valkey cluster of six nodes in one machine. It is copied after a primary
+# failed and before the election, once for each set of links that may break.
+# usage: test-valkey.sh PATH_TO_QPU_KO DIRECTORY WORLDS PARALLEL
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. scripts/env.sh
+MODULE=${1:?driver}; OUT=${2:?directory}; WORLDS=${3:?worlds}; PARALLEL=${4:?parallel}
+mkdir -p "$OUT"
+FILES=$(mktemp -d); trap 'rm -rf "$FILES"' EXIT
+mkdir "$FILES/valkey"
+cp demo/valkey/*.py demo/qpu.py "$FILES/valkey/"
+python3 -c 'import json; print(json.dumps({"links": ["1/100"] * 20}))' >"$OUT/models.json"
+INSTALLED=$(scripts/make-disk.sh valkey docker.io/valkey/valkey:9.2.2 "$FILES" \
+  'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 iptables >/dev/null')
+export BOOT_DISK MEMORY=1G
+
+explore() { # ignore|draw WORLDS
+  local machine
+  BOOT_DISK=$(vx disk copy "$INSTALLED" --name "valkey-$1" --json | jq -r .id)
+  vx disk wait "$BOOT_DISK" >/dev/null
+  machine=$(scripts/start-machine.sh "valkey-$1-$$" "$MODULE" demo/valkey/program.sh "$1")
+  scripts/cpu-seconds.sh "$OUT/$1-cost.json" scripts/explore.sh "$machine" "$OUT" "$1" \
+    --models "$OUT/models.json" --worlds "$2" --parallel "$PARALLEL" --world-seconds 60 ||
+    { cat "$OUT/$1.log" >&2; exit 1; }
+  jq -c 'select(.state != "running") | [.world, .answer, .state, .note]' "$OUT/$1.worlds"
+  cat "$OUT/$1.json" "$OUT/$1-cost.json"
+}
+explore ignore 20 # nothing is cut: a copy alone must not disturb the cluster
+[ "$(jq -r .failed "$OUT/ignore.json")" = 0 ] || { echo "FAIL: copies fail with no link cut" >&2; exit 1; }
+explore draw "$WORLDS"
+vx disk remove "$INSTALLED" >/dev/null

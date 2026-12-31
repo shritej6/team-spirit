@@ -26,5 +26,10 @@ class Qpu:
     def measure(self, qubit):
         return int(self._ask(3, qubit))
 
+    def draw(self, model):
+        """The numbers of the errors that happen, by the named error model."""
+        text = self._ask(4, text=model)
+        return [] if text == "none" else [int(number) for number in text.split(",")]
+
     def verdict(self, passed, note):
         self._ask(5, int(passed), text=note)

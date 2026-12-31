@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Runs a command and writes how long it took, and how many seconds of processor
+# time this whole server spent meanwhile, as JSON to FILE.
+# usage: cpu-seconds.sh FILE COMMAND...
+set -euo pipefail
+OUT=${1:?file}; shift
+busy() { awk -v hz="$(getconf CLK_TCK)" '/^cpu /{ print ($2 + $3 + $4 + $7 + $8 + $9) / hz }' /proc/stat; }
+CPU=$(busy); START=$(date +%s%N)
+"$@"
+awk -v a="$CPU" -v b="$(busy)" -v ns=$(($(date +%s%N) - START)) \
+  'BEGIN { printf "{\"seconds\": %.1f, \"processor_seconds\": %.1f}\n", ns / 1e9, b - a }' >"$OUT"

@@ -144,6 +144,28 @@ jobs:
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 200
+  valkey-restart:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: OUT=$PWD scripts/valkey-restart.sh 8 none {0..19} | tee restart.jsonl && cat restart-cost.json
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with: { name: valkey-restart, path: "restart*.json*" }
+  valkey:
+    needs: [monitor, driver]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - run: scripts/test-valkey.sh built/qpu.ko valkey 21 8
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: valkey-copies, path: valkey }
   bench:
     if: github.event_name == 'workflow_dispatch'
     needs: [monitor, driver]
