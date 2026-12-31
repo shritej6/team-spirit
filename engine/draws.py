@@ -68,9 +68,43 @@ class Model:
                 heapq.heappush(heap, (moved, (*places[:-1], last)))
 
 
-def load(path: Path) -> dict[str, Model]:
-    """The models of a JSON file: {"name": ["1/1000", ...]}."""
-    models = {}
-    for name, chances in json.loads(path.read_text()).items():
-        models[name] = Model(tuple(Fraction(chance) for chance in chances))
+@dataclass(frozen=True)
+class Record:
+    """One recorded outcome of a table, by its place there, and its share."""
+
+    number: int
+    chance: Fraction
+
+    @property
+    def text(self) -> str:
+        return str(self.number)
+
+
+@dataclass(frozen=True)
+class Table:
+    """Outcomes of which exactly one happens, such as shots of a real chip."""
+
+    chances: tuple[Fraction, ...]
+
+    def __post_init__(self) -> None:
+        if not all(chance > 0 for chance in self.chances):
+            raise ValueError("an outcome of a table has no chance")
+        if sum(self.chances) != 1:
+            raise ValueError(f"the chances of a table add to {sum(self.chances)}, not to 1")
+
+    def patterns(self) -> Iterator[Record]:
+        """Every outcome once, likeliest first, and in the table's order when equal."""
+        order = sorted(range(len(self.chances)), key=lambda number: -self.chances[number])
+        return (Record(number, self.chances[number]) for number in order)
+
+
+def load(path: Path) -> dict[str, Model | Table]:
+    """The models of a JSON file: {"name": ["1/1000", ...]} for independent
+    errors, {"name": {"one_of": ["3/4", "1/4"]}} for a table."""
+    models: dict[str, Model | Table] = {}
+    for name, model in json.loads(path.read_text()).items():
+        if isinstance(model, dict):
+            models[name] = Table(tuple(map(Fraction, model["one_of"])))
+        else:
+            models[name] = Model(tuple(map(Fraction, model)))
     return models

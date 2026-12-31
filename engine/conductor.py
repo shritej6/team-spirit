@@ -19,7 +19,7 @@ from itertools import islice
 from typing import Protocol
 
 from .cluster import ClusterError
-from .draws import Model
+from .draws import Model, Table
 from .ledger import Ledger, Split, Totals, World
 
 log = logging.getLogger("engine")
@@ -53,7 +53,7 @@ class Limits:
 class Conductor:
     ledger: Ledger
     virtax: Virtax
-    models: dict[str, Model]
+    models: dict[str, Model | Table]
     limits: Limits = field(default_factory=Limits)
 
     def __post_init__(self) -> None:
