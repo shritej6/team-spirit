@@ -6,6 +6,9 @@ Raw output behind every number we publish. Each file names the run that made it,
 |---|---|---|
 | [worlds-1000.json](worlds-1000.json) | 1,000 worlds from one saved machine | `scripts/bench-worlds.sh` |
 | [cudaq-qec-1010-virtax.json](cudaq-qec-1010-virtax.json) | NVIDIA cudaq-qec #1010 in real machines, at three error rates | `scripts/test-nvidia.sh` |
+| [chip-recordings.json](chip-recordings.json) | 26 recordings of Google's chip through NVIDIA's decoding server, without Virtax | `python3 -m chip.compare` |
+| [chip-weights.jsonl](chip-weights.jsonl) | Which answer is likelier where it differs from Google's | `python3 -m chip.explain weights` |
+| [chip-old-pymatching.jsonl](chip-old-pymatching.jsonl) | The same shots with the decoder of 2022 | `python3 -m chip.explain old` |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
 
 ## NVIDIA cudaq-qec #1010, 1,000 worlds for each row
