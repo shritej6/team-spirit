@@ -12,6 +12,8 @@ usage: cluster.py draw|ignore     ask /dev/qpu0 which links; ignore cuts none
 
 import itertools
 import json
+import os
+import signal
 import subprocess
 import sys
 import time
@@ -72,7 +74,7 @@ def kill_a_primary():
     for node in alive:
         cli(node, "config", "set", "cluster-replica-no-failover", "yes")
     with open(f"/tmp/{dead}.pid") as pid:
-        subprocess.run(["kill", "-9", pid.read().strip()], check=True)
+        os.kill(int(pid.read()), signal.SIGKILL)
     wait("all agree that it failed",
          lambda: all("fail" in view(node)[dead][0] for node in alive), 90)
     return alive

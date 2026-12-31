@@ -20,6 +20,8 @@ explore() { # ignore|draw WORLDS
   BOOT_DISK=$(vx disk copy "$INSTALLED" --name "valkey-$1" --json | jq -r .id)
   vx disk wait "$BOOT_DISK" >/dev/null
   machine=$(scripts/start-machine.sh "valkey-$1-$$" "$MODULE" demo/valkey/program.sh "$1")
+  # What the program says if it stops before its question.
+  (sleep 50; vx machine exec "$machine" -- cat /log >"$OUT/$1.guest" 2>&1 || true) &
   scripts/cpu-seconds.sh "$OUT/$1-cost.json" scripts/explore.sh "$machine" "$OUT" "$1" \
     --models "$OUT/models.json" --worlds "$2" --parallel "$PARALLEL" --world-seconds 60 ||
     { cat "$OUT/$1.log" >&2; exit 1; }
@@ -27,6 +29,7 @@ explore() { # ignore|draw WORLDS
   cat "$OUT/$1.json" "$OUT/$1-cost.json"
 }
 explore ignore 20 # nothing is cut: a copy alone must not disturb the cluster
-[ "$(jq -r .failed "$OUT/ignore.json")" = 0 ] || { echo "FAIL: copies fail with no link cut" >&2; exit 1; }
+jq -e '.failed == "0" and .worlds.passed == 20' "$OUT/ignore.json" >/dev/null ||
+  { echo "FAIL: 20 copies with no link cut must all heal" >&2; cat "$OUT/ignore.guest" >&2; exit 1; }
 explore draw "$WORLDS"
 vx disk remove "$INSTALLED" >/dev/null
