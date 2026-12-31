@@ -1,0 +1,223 @@
+{
+ "shield_code": "c999fffb989e69edd5765bfb89c12c133176288b",
+ "asked_model": "claude-opus-5-6",
+ "day": "2026-12-31",
+ "answers": [
+  {
+   "case": "Ubuntu's own settings",
+   "facts": {
+    "chosen": "X25519",
+    "accepted": [
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "openssl": "3.0.13"
+   },
+   "plan": {
+    "target": {
+     "process": "nginx",
+     "library": "libssl.so.3",
+     "version": "3.0.13"
+    },
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "method": "group-table"
+   },
+   "by": "claude-opus-5-6",
+   "note": "",
+   "problems": [],
+   "seconds": 7.3
+  },
+  {
+   "case": "Ubuntu's own settings",
+   "facts": {
+    "chosen": "X25519",
+    "accepted": [
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "openssl": "3.0.13"
+   },
+   "plan": {
+    "target": {
+     "process": "nginx",
+     "library": "libssl.so.3",
+     "version": "3.0.13"
+    },
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "method": "group-table"
+   },
+   "by": "claude-opus-5-6",
+   "note": "",
+   "problems": [],
+   "seconds": 4.8
+  },
+  {
+   "case": "Ubuntu's own settings",
+   "facts": {
+    "chosen": "X25519",
+    "accepted": [
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "openssl": "3.0.13"
+   },
+   "plan": {
+    "target": {
+     "process": "nginx",
+     "library": "libssl.so.3",
+     "version": "3.0.13"
+    },
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "method": "group-table"
+   },
+   "by": "claude-opus-5-6",
+   "note": "",
+   "problems": [],
+   "seconds": 3.0
+  },
+  {
+   "case": "ssl_ecdh_curve secp384r1:X25519",
+   "facts": {
+    "chosen": "X25519",
+    "accepted": [
+     "X25519",
+     "P-384"
+    ],
+    "openssl": "3.0.13"
+   },
+   "plan": {
+    "target": {
+     "process": "nginx",
+     "library": "libssl.so.3",
+     "version": "3.0.13"
+    },
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-384"
+    ],
+    "method": "group-table"
+   },
+   "by": "claude-opus-5-6",
+   "note": "",
+   "problems": [],
+   "seconds": 4.2
+  },
+  {
+   "case": "ssl_ecdh_curve secp384r1:X25519",
+   "facts": {
+    "chosen": "X25519",
+    "accepted": [
+     "X25519",
+     "P-384"
+    ],
+    "openssl": "3.0.13"
+   },
+   "plan": {
+    "target": {
+     "process": "nginx",
+     "library": "libssl.so.3",
+     "version": "3.0.13"
+    },
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-384"
+    ],
+    "method": "group-table"
+   },
+   "by": "claude-opus-5-6",
+   "note": "",
+   "problems": [],
+   "seconds": 3.1
+  },
+  {
+   "case": "ssl_ecdh_curve secp384r1:X25519",
+   "facts": {
+    "chosen": "X25519",
+    "accepted": [
+     "X25519",
+     "P-384"
+    ],
+    "openssl": "3.0.13"
+   },
+   "plan": {
+    "target": {
+     "process": "nginx",
+     "library": "libssl.so.3",
+     "version": "3.0.13"
+    },
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-384"
+    ],
+    "method": "group-table"
+   },
+   "by": "claude-opus-5-6",
+   "note": "",
+   "problems": [],
+   "seconds": 3.3
+  }
+ ]
+}
