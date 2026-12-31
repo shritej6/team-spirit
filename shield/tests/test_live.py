@@ -145,8 +145,9 @@ class Live(unittest.TestCase):
 
     def test_says_that_it_needs_root(self):
         server = self.nginx()
-        done = subprocess.run([sys.executable, "-c", "import os, sys; os.setuid(65534);"
-                               "sys.path.insert(0, sys.argv.pop(1)); import shield; sys.exit(shield.main())",
+        # Loaded first: another user may not be able to read the checkout.
+        done = subprocess.run([sys.executable, "-c", "import os, sys; sys.path.insert(0, sys.argv.pop(1));"
+                               "import shield; os.setuid(65534); sys.exit(shield.main())",
                                SHIELD, "status", "--pid", str(server.pid)], capture_output=True, text=True)
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertIn("run as root", done.stdout)
