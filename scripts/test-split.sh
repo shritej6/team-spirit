@@ -13,19 +13,11 @@ MODULE=${1:?usage: test-split.sh PATH_TO_QPU_KO}
 [ "$(uname -m)" = x86_64 ] || { echo "refused: only on an x86-64 server" >&2; exit 2; }
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 
-explore() { # right|wrong -> its result in $WORK/$1.json
-  local machine engine
+explore() { # right|wrong -> its results in $WORK
+  local machine
   machine=$(scripts/start-machine.sh "teleport-$1-$$" "$MODULE" demo/teleport/program.sh "$1")
-  # shellcheck disable=SC2024 # the results are to be this user's files
-  sudo --preserve-env=VIRTAX_API,VIRTAX_API_KEY timeout 240 python3 -m engine explore \
-    --ledger "$WORK/$1.db" --machine "$machine" --parallel 4 >"$WORK/$1.json" 2>"$WORK/$1.log" &
-  engine=$!
-  vx machine exec "$machine" -- touch /go
-  wait "$engine" || { cat "$WORK/$1.log" >&2; return 1; }
-  python3 -m engine export --ledger "$WORK/$1.db" | tee "$WORK/$1.worlds"
-  cat "$WORK/$1.json"
-  # shellcheck disable=SC2046 # three fractions, three words
-  python3 -m checker --claim $(jq -r '.failed, .passed, .unknown' "$WORK/$1.json") "$WORK/$1.worlds"
+  scripts/explore.sh "$machine" "$WORK" "$1"
+  cat "$WORK/$1.worlds" "$WORK/$1.json"
 }
 
 expect() { # right|wrong, failed, passed, unknown, worlds that ended

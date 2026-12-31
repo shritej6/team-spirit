@@ -78,6 +78,33 @@ jobs:
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 200
+  nvidia:
+    needs: [monitor, driver]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, merge-multiple: true }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - name: Install cudaq-qec for the checker, and Virtax
+        run: |
+          python3 -m venv ~/check
+          ~/check/bin/pip install -q -r repro/cudaq-qec-1010/requirements.txt &
+          scripts/ci-cluster.sh built/virtax-vmm
+          wait $!
+      - run: scripts/test-nvidia.sh built/qpu.ko "$WORLDS" "$PARALLEL" | tee nvidia.json
+        shell: bash # stops when either side of the pipe fails
+        env:
+          CHECK_PYTHON: /home/runner/check/bin/python
+          WORLDS: ${{ inputs.worlds || '140' }}
+          PARALLEL: ${{ inputs.parallel || '4' }}
+      - uses: actions/upload-artifact@v7
+        with: { name: nvidia, path: nvidia.json }
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 200
   bench:
     if: github.event_name == 'workflow_dispatch'
     needs: [monitor, driver]
