@@ -9,11 +9,14 @@ A request is five little-endian 32-bit numbers, then text of up to 4,096 bytes: 
 
 | `what` | Numbers | Text | Answer |
 |---|---|---|---|
-| 1 `RESET` | qubits, up to 12 | - | - |
+| 1 `RESET` | qubits, up to 12; 1 to use the group's shared register, 0 for its own. With no qubits, a machine joins the shared register as it is | - | - |
 | 2 `GATE` | gate (0 to 6: `H X Y Z S T CX`), one or two qubits, control first | - | - |
 | 3 `MEASURE` | qubit | - | `0` or `1`. **May split** |
 | 4 `DRAW` | - | name of an error model or table | errors that happened, such as `3,17`, or `none`. For a table, the number of the one outcome. **May split** |
 | 5 `VERDICT` | 1 for pass, 0 for fail | short note | - |
+| 6 `SEND` | number of the machine in the group, from 0 | message | - |
+| 7 `RECEIVE` | - | - | the next message to this machine. Waits for one |
+| 8 `GIVE` | qubit of the shared register, number of the machine that gets it | - | - |
 
 | Error | Meaning |
 |---|---|
@@ -21,7 +24,9 @@ A request is five little-endian 32-bit numbers, then text of up to 4,096 bytes: 
 | `EMSGSIZE` | The text is too long |
 | `EREMOTEIO` | The engine refused the request. The world stays unknown |
 
-A request is never answered with a guess. While the engine cannot be reached, the request waits. [program.sh](../demo/teleport/program.sh) shows all of this in shell.
+A request is never answered with a guess. While the engine cannot be reached, the request waits. [program.sh](../demo/teleport/program.sh) shows this in shell, and [its version for two machines](../demo/pair/program.sh) the last three.
+
+The machine that resets the shared register holds all its qubits. A machine can use only the qubits it holds.
 
 ## 2. Device to engine
 A Unix socket on the host, `/run/virtax-quantum/engine.sock`. One connection for each question. Each message is a 4-byte little-endian length, then JSON of up to 1 MiB.
@@ -31,13 +36,17 @@ A Unix socket on the host, `/run/virtax-quantum/engine.sock`. One connection for
 | `{"kind": "measure"}` | `one` and `of`: the chance of a 1 is `one`/`of` |
 | `{"kind": "draw"}` | `model` |
 | `{"kind": "verdict"}` | `result` (`pass` or `fail`), `note` |
+| `{"kind": "send"}` | `to`, `text` |
+| `{"kind": "receive"}` | - |
+| `{"kind": "register"}` | `step`, one of `["reset", qubits]`, `["gate", name, qubit...]`, `["give", qubit, machine]`, `["measure", qubit]` |
 
 The reply is `{"seq": n, "value": "..."}` or `{"seq": n, "error": "..."}`. No reply means: ask again.
 
 - `machine` is Virtax's id of the machine. The engine starts every copy, so it knows which world a machine is.
 - The same `machine` and `seq` always get the same answer, so a question is safe to ask again.
 - A device that is saved with a question open asks it again in every copy, under the copy's own `machine`. This is what lets each copy have another answer.
-- A measurement that can only give one result is answered by the device alone.
+- A measurement that can only give one result is answered by the device alone, or by the engine on the shared register. It has no record.
+- When one machine of a group asks a random question, the engine answers none of them until all are saved.
 
 ## 3. World record
 ```json
