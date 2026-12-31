@@ -1,15 +1,33 @@
-# Team Spirit
+# Quantum-ready cloud
 
-Team Spirit's entry for the Virtax Holiday Hackathon (21 December 2026 to 2 January 2027). The project is not chosen yet: this repository holds the test bench only.
+**Team Spirit's entry for the Virtax Holiday Hackathon 2026.**
 
-## What works
-- `scripts/install-single-node.sh` installs a pinned one-server Virtax 0.1.29 cluster on a Linux host with KVM.
-- `scripts/smoke-fork.sh` forks a running machine and checks that the copy carries on from memory, with a fresh machine as the control. The `fork smoke test` workflow runs it on a GitHub runner.
-- `scripts/local-cluster.sh` builds a cluster on a Mac with an M3 or newer. It runs normal machines, not forks: on Apple silicon a start from a point crashes the Linux VM ([details](https://github.com/boxd-sh/virtax/issues/2030)).
+> Run software that depends on quantum results, check its possible futures, and protect its connections against quantum attacks, on [Virtax](https://github.com/boxd-sh/virtax).
 
-## Run
+**Status: in design.** The test bench works. The parts marked "planned" do not exist yet.
+
+| Part | What it does | State |
+|---|---|---|
+| Futures engine | Splits a whole running computer at a random result and calculates how often its software fails | Planned |
+| Quantum-safe shield | Moves a running server to quantum-safe key exchange without a restart | Planned |
+| Test bench | Installs a pinned Virtax and proves that a fork carries on from memory | Works |
+
+**The quantum device is simulated.** The computer, Linux, the driver, the splitting and the software under test are real.
+
+## Read next
+- [Architecture](docs/ARCHITECTURE.md): how the parts work and fail
+- [Interfaces](docs/INTERFACES.md): the contracts between the two halves
+- [Decisions](docs/DECISIONS.md): what we chose, and why
+- [Status and tasks](docs/STATUS.md): who does what
+- [Contributing](CONTRIBUTING.md): branches, reviews and checks
+
+## Run the test bench
 ```bash
-scripts/install-single-node.sh        # on an x86-64 Linux server
+scripts/install-single-node.sh        # on an x86-64 Linux server with KVM
 export VIRTAX_API=$(cat ~/virtax-one/address) VIRTAX_API_KEY=$(cat ~/virtax-one/.virtax-state/api-key)
 scripts/smoke-fork.sh
 ```
+`scripts/local-cluster.sh` builds a cluster on a Mac with an M3 or newer. It runs normal machines only: on Apple silicon, a start from a point crashes the Linux VM ([details](https://github.com/boxd-sh/virtax/issues/2030)).
+
+## Licence
+Our own code is Apache-2.0. The Linux driver and the changes to Virtax have other licences: see [Licensing](docs/LICENSING.md).
