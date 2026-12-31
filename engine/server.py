@@ -1,0 +1,90 @@
+"""Hears the questions of quantum devices, one on each connection."""
+
+from __future__ import annotations
+
+import json
+import logging
+import socket
+import socketserver
+import struct
+import threading
+from pathlib import Path
+
+from .conductor import Conductor, Refused
+
+log = logging.getLogger("engine")
+LARGEST = 1 << 20
+SOCKET = Path("/run/virtax-quantum/engine.sock")
+
+
+def receive(stream: socket.socket) -> dict[str, object]:
+    """One message: a JSON object after its length."""
+    (length,) = struct.unpack("<I", _exactly(stream, 4))
+    if length > LARGEST:
+        raise ValueError(f"a message of {length} bytes is too long")
+    message = json.loads(_exactly(stream, length))
+    if not isinstance(message, dict):
+        raise ValueError("a message is not an object")
+    return message
+
+
+def _question(stream: socket.socket) -> tuple[str, int, dict[str, object]]:
+    question = receive(stream)
+    machine, seq = question.get("machine"), question.get("seq")
+    if not isinstance(machine, str) or not isinstance(seq, int):
+        raise ValueError("a question names no machine or no number")
+    return machine, seq, question
+
+
+def _exactly(stream: socket.socket, count: int) -> bytes:
+    data = b""
+    while len(data) < count:
+        more = stream.recv(count - len(data))
+        if not more:
+            raise ConnectionError("the device hung up")
+        data += more
+    return data
+
+
+def send(stream: socket.socket, message: dict[str, object]) -> None:
+    data = json.dumps(message).encode()
+    stream.sendall(struct.pack("<I", len(data)) + data)
+
+
+class _Handler(socketserver.BaseRequestHandler):
+    def handle(self) -> None:
+        conductor: Conductor = self.server.conductor  # type: ignore[attr-defined]
+        try:
+            machine, seq, question = _question(self.request)
+            try:
+                value = conductor.answer(machine, seq, question)
+            except Refused as refused:
+                log.warning("refused %s's question %d: %s", machine, seq, refused)
+                send(self.request, {"seq": seq, "error": str(refused)})
+                return
+            if value is not None:
+                send(self.request, {"seq": seq, "value": value})
+        except (ConnectionError, TimeoutError):
+            # The usual end while a machine is saved: its device hangs up and
+            # asks again once the machine goes on.
+            log.debug("a device hung up")
+        except ValueError as error:
+            log.warning("a question is not one: %s", error)
+
+
+class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+    request_queue_size = 128
+
+    def __init__(self, path: Path, conductor: Conductor) -> None:
+        path.unlink(missing_ok=True)
+        super().__init__(str(path), _Handler)
+        self.conductor = conductor
+
+    def __enter__(self) -> "Server":
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.shutdown()
+        self.server_close()

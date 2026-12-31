@@ -29,10 +29,14 @@ esac
 install -m 0755 "$FROM" "$INSTALLED.new"
 mv -f "$INSTALLED.new" "$INSTALLED"
 # The worker keeps monitors started ahead of need, which would run the next
-# machines in the program before this one. One that has no machine has no KVM
-# machine open, and is ended.
+# machines in the program before this one. Stopped, it gives them none, and
+# its machines run on. A monitor is ended only when its files were all read
+# and none is a KVM machine: when in doubt it stays.
+systemctl stop virtax-worker
 for pid in $(pgrep -x virtax-vmm || true); do
-  if ! find "/proc/$pid/fd" -lname 'anon_inode:kvm-vm' 2>/dev/null | grep -q .; then kill "$pid" || true; fi
+  if held=$(find "/proc/$pid/fd" -ignore_readdir_race -lname 'anon_inode:kvm-vm') && [ -z "$held" ]; then
+    kill "$pid" || echo "monitor $pid ended by itself" >&2
+  fi
 done
-systemctl restart virtax-worker
+systemctl start virtax-worker
 systemctl is-active virtax-worker
