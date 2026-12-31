@@ -1,16 +1,12 @@
-"""Repeat a world outside Virtax: run the software and give it the recorded answers.
+"""Play the part of /dev/qpu0: give the software the recorded answers of one world.
 
-The checker plays the part of /dev/qpu0 over the program's stdin and stdout, one JSON
-object per line. It works out each probability itself and compares it with the record.
+Each probability is worked out here and compared with the record. `run` starts the software.
 """
 import json
-import os
-import signal
-import subprocess
-import threading
+from collections import Counter
 from fractions import Fraction
 
-from .ledger import fraction
+from .ledger import fraction, no_repeated_keys
 from .qsim import State, as_fraction
 
 NOTHING = "none"  # the DRAW answer in which no error happened
@@ -20,15 +16,53 @@ class Mismatch(Exception):
     """The repeated run does not agree with the ledger."""
 
 
+def _chances(name, model):
+    """The fractions of an error model, or of a table: exactly one of its outcomes happens."""
+    table = isinstance(model, dict)
+    if table and set(model) != {"one_of"}:
+        raise ValueError(f"table {name!r} needs the field one_of and no other")
+    listed = model["one_of"] if table else model
+    if not isinstance(listed, list):
+        raise ValueError(f"model {name!r} is not a list of fractions")
+    chances = [fraction(p) for p in listed]
+    if not table and any(p > 1 for p in chances):
+        raise ValueError(f"model {name!r}: an error chance is more than 1")
+    if table and 0 in chances:
+        raise ValueError(f"table {name!r}: outcome {chances.index(0)} has no chance")
+    if table and sum(chances) != 1:
+        raise ValueError(f"table {name!r}: the chances add up to {sum(chances)}, not to 1")
+    return tuple(chances) if table else chances
+
+
 def read_models(text):
-    """{"name": ["1/1000", ...]}: the chance of each error, all independent."""
-    models = json.loads(text)
-    if not isinstance(models, dict) or not all(isinstance(m, list) for m in models.values()):
-        raise ValueError("error models must be lists of fractions, by name")
-    models = {name: [fraction(p) for p in chances] for name, chances in models.items()}
-    if any(p > 1 for chances in models.values() for p in chances):
-        raise ValueError("an error chance is more than 1")
-    return models
+    """{name: chances}. A list holds independent errors, a tuple the outcomes of a table."""
+    models = json.loads(text, object_pairs_hook=no_repeated_keys)
+    if not isinstance(models, dict):
+        raise ValueError("models must be a JSON object, by name")
+    return {name: _chances(name, model) for name, model in models.items()}
+
+
+def table_problem(name, models, lines):
+    """Count the recorded shots again, one on each line, and compare with table `name`."""
+    table = models.get(name)
+    if not isinstance(table, tuple):
+        return f"there is no table {name!r} to compare with the records"
+    seen = Counter(lines)  # keeps the order in which each record was first seen
+    if len(seen) != len(table):
+        return f"table {name!r} has {len(table)} outcomes, the records {len(seen)}"
+    for number, (chance, count) in enumerate(zip(table, seen.values())):
+        if chance != Fraction(count, len(lines)):
+            return (f"table {name!r}: outcome {number} has the chance {chance}, "
+                    f"the records give {count}/{len(lines)}")
+    return None
+
+
+def outcome_in(answer, count):
+    """'7' means that outcome 7 of a table happened."""
+    if not (answer.isascii() and answer.isdigit() and len(answer) < 10
+            and str(int(answer)) == answer and int(answer) < count):
+        raise Mismatch(f"answer {answer[:40]!r} is not the number of an outcome in the table")
+    return int(answer)
 
 
 def errors_in(answer, count):
@@ -44,46 +78,66 @@ def errors_in(answer, count):
     return errors
 
 
-class Device:
-    """Answers one program with the answers of one world."""
+class Answers:
+    """The recorded answers of one world, in order. All machines of a group share them."""
 
-    def __init__(self, steps, models, tolerance):
-        self.steps, self.models, self.tolerance = steps, models, tolerance
-        self.used, self.state = 0, None
+    def __init__(self, steps):
+        self.steps, self.used = steps, 0
 
-    def _next(self):
+    def next(self):
         if self.used == len(self.steps):
             raise Mismatch(f"the software asks for more than the {self.used} recorded answers")
         self.used += 1
         return self.steps[self.used - 1]
 
-    def _measure(self, qubit):
+
+class Device:
+    """One quantum device. `random` tells which requests take a recorded answer."""
+
+    def __init__(self, answers, models, tolerance):
+        self.answers, self.models, self.tolerance = answers, models, tolerance
+        self.state = None
+
+    def _chance_of_one(self, qubit):
         if self.state is None:
             raise ValueError("no RESET yet")
-        self.state.check([qubit], 1)
-        step = self._next()
+        return as_fraction(self.state.probability(qubit, 1))
+
+    def random(self, request):
+        """Whether this request has a recorded answer. A certain measurement has none."""
+        if request.get("cmd") == "MEASURE":
+            return self._chance_of_one(request.get("qubit")) not in (0, 1)
+        return request.get("cmd") == "DRAW"
+
+    def _measure(self, qubit):
+        one = self._chance_of_one(qubit)
+        if one in (0, 1):
+            return {"value": int(one)}
+        step = self.answers.next()
         if step.answer not in ("0", "1"):
             raise Mismatch(f"{step.name!r}: a measurement cannot give {step.answer!r}")
         value = int(step.answer)
-        exact = self.state.probability(qubit, value)
-        if exact == (0, 0):
-            raise Mismatch(f"{step.name!r}: this answer is impossible")
-        if abs(as_fraction(exact) - step.p) > self.tolerance:
-            raise Mismatch(f"{step.name!r}: p is {float(step.p):.12g}, "
-                           f"should be {float(as_fraction(exact)):.12g}")
+        exact = one if value else 1 - one
+        if abs(exact - step.p) > self.tolerance:
+            raise _wrong_chance(step, exact)
         self.state.collapse(qubit, value)
         return {"value": value}
 
     def _draw(self, name):
         if not isinstance(name, str) or name not in self.models:
-            raise Mismatch(f"the error model {name!r} was not given to the checker")
-        chances, step = self.models[name], self._next()
-        errors, p = errors_in(step.answer, len(chances)), Fraction(1)
-        for i, chance in enumerate(chances):
-            p *= chance if i in errors else 1 - chance
+            raise Mismatch(f"the model {name!r} was not given to the checker")
+        chances, step = self.models[name], self.answers.next()
+        if isinstance(chances, tuple):
+            outcome = outcome_in(step.answer, len(chances))
+            reply, p = {"outcome": outcome}, chances[outcome]
+        else:
+            errors, p = set(errors_in(step.answer, len(chances))), Fraction(1)
+            for i, chance in enumerate(chances):
+                p *= chance if i in errors else 1 - chance
+            reply = {"errors": sorted(errors)}
         if p != step.p:
-            raise Mismatch(f"{step.name!r}: p is {float(step.p):.12g}, should be {float(p):.12g}")
-        return {"errors": errors}
+            raise _wrong_chance(step, p)
+        return reply
 
     def reply(self, request):
         """The reply to everything except VERDICT. ValueError stands for EINVAL."""
@@ -103,79 +157,5 @@ class Device:
         return {"ok": True}
 
 
-def _talk(process, device):
-    """Serve the program until it gives its verdict."""
-    for line in process.stdout:
-        try:
-            request = json.loads(line)
-        except ValueError:
-            raise Mismatch(f"the software sent {line[:40]!r}, which is not JSON") from None
-        if not isinstance(request, dict):
-            raise Mismatch("the software sent something that is not a request")
-        if request.get("cmd") == "VERDICT" and request.get("result") in ("pass", "fail"):
-            if device.used < len(device.steps):
-                raise Mismatch(f"a verdict after {device.used} of {len(device.steps)} answers")
-            return {"pass": "passed", "fail": "failed"}[request["result"]]
-        try:
-            reply = device.reply(request)
-        except ValueError:
-            reply = {"error": "EINVAL"}
-        process.stdin.write(json.dumps(reply) + "\n")
-        process.stdin.flush()
-    raise Mismatch("the software stopped without a verdict")
-
-
-def _kill(process):
-    """Stop the software and everything it started."""
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    except PermissionError:
-        # macOS answers this when the whole group has already ended.
-        try:
-            process.wait(5)
-        except subprocess.TimeoutExpired:
-            raise PermissionError("cannot stop the software") from None
-
-
-def run_once(command, steps, models, tolerance, timeout):
-    """Run the software with the answers of one world and return its verdict."""
-    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                               text=True, encoding="utf-8", errors="replace",
-                               start_new_session=True)
-    late = threading.Event()
-
-    def stop():
-        late.set()
-        _kill(process)
-
-    timer = threading.Timer(timeout, stop)
-    timer.start()
-    try:
-        return _talk(process, Device(steps, models, tolerance))
-    except (Mismatch, BrokenPipeError) as error:
-        if late.is_set():
-            raise Mismatch(f"no verdict within {timeout:g} seconds") from None
-        raise Mismatch(str(error)) from None
-    finally:
-        timer.cancel()
-        _kill(process)
-        process.stdout.close()
-        try:
-            process.stdin.close()
-        except BrokenPipeError:
-            pass
-        process.wait()
-
-
-def world_problem(command, steps, state, models, tolerance, timeout, repeat):
-    """Repeat one world. Return None when every run agrees with the ledger."""
-    for _ in range(repeat):
-        try:
-            verdict = run_once(command, steps, models, tolerance, timeout)
-        except Mismatch as error:
-            return str(error)
-        if verdict != state:
-            return f"the ledger says {state}, the repeated run {verdict}"
-    return None
+def _wrong_chance(step, exact):
+    return Mismatch(f"{step.name!r}: p is {float(step.p):.12g}, should be {float(exact):.12g}")

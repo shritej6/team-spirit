@@ -46,7 +46,7 @@ def fraction(text):
         raise ValueError(f"{text[:40]!r} divides by zero") from None
 
 
-def _no_repeated_keys(pairs):
+def no_repeated_keys(pairs):
     record = dict(pairs)
     if len(record) != len(pairs):
         raise ValueError("a field appears twice")
@@ -71,7 +71,7 @@ def _check_name(record):
 
 
 def parse_line(line):
-    record = json.loads(line, object_pairs_hook=_no_repeated_keys)
+    record = json.loads(line, object_pairs_hook=no_repeated_keys)
     if not isinstance(record, dict) or set(record) != FIELDS:
         raise ValueError(f"a record needs exactly these fields: {', '.join(sorted(FIELDS))}")
     _check_name(record)

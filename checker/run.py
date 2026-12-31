@@ -1,0 +1,256 @@
+"""Repeat a world outside Virtax: start its software and serve its requests.
+
+Each program sends one JSON object per line on stdout and reads the replies on stdin.
+A group of machines is several programs that run together. A world's record does not say
+which machine asked each question. So when several wait at the same moment, the checker
+tries one order after the other until the world repeats.
+"""
+import contextlib
+import json
+import os
+import queue
+import signal
+import subprocess
+import threading
+from dataclasses import dataclass, replace
+from fractions import Fraction
+
+from .replay import Answers, Device, Mismatch
+
+ORDERS = 64  # tried for one world before the checker gives up
+RANDOM = {"MEASURE", "DRAW"}
+PATIENCE = 8  # times longer to wait for a question, when a group does not repeat
+VERDICTS = {"pass": "passed", "fail": "failed"}
+
+
+@dataclass(frozen=True)
+class Setup:
+    commands: list      # one for each machine
+    models: dict
+    shared: bool = False  # the machines of a group use one quantum register
+    tolerance: Fraction = Fraction(1, 10**9)
+    timeout: float = 30
+    repeat: int = 2
+    settle: float = 0.25  # how long another machine may take to ask as well
+
+
+class Machine:
+    """One program, and the thread that waits for its next request."""
+
+    def __init__(self, command, heard):
+        self.heard, self.thread = heard, None
+        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        text=True, encoding="utf-8", errors="replace",
+                                        start_new_session=True)
+
+    def listen(self):
+        self.thread = threading.Thread(target=self._hear, daemon=True)
+        self.thread.start()
+
+    def _hear(self):
+        with contextlib.suppress(ValueError, OSError):  # closed while we waited
+            self.heard.put((self, self.process.stdout.readline()))
+
+    def tell(self, reply):
+        try:
+            self.process.stdin.write(json.dumps(reply) + "\n")
+            self.process.stdin.flush()
+        except BrokenPipeError:
+            pass  # it has ended, and the next line we hear says so
+        self.listen()
+
+    def kill(self):
+        """Stop the software and everything it started."""
+        try:
+            os.killpg(self.process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            # macOS answers this when the whole group has already ended.
+            try:
+                self.process.wait(5)
+            except subprocess.TimeoutExpired:
+                raise PermissionError("cannot stop the software") from None
+
+    def close(self):
+        self.kill()
+        self.process.wait()
+        if self.thread:
+            self.thread.join(1)
+        if not (self.thread and self.thread.is_alive()):
+            self.process.stdout.close()
+        with contextlib.suppress(BrokenPipeError):
+            self.process.stdin.close()
+
+
+class Group:
+    """Serves the machines of one world until one gives the verdict."""
+
+    def __init__(self, setup, steps, order):
+        self.settle, self.order = setup.settle, order
+        self.answers, self.heard = Answers(steps), queue.Queue()
+        self.choices = []  # how many machines could have been next, for each choice
+        self.machines, self.devices, self.waiting, self.ended = [], {}, {}, set()
+        one = Device(self.answers, setup.models, setup.tolerance)
+        try:
+            for command in setup.commands:
+                self.machines.append(Machine(command, self.heard))
+                self.devices[self.machines[-1]] = one if setup.shared else Device(
+                    self.answers, setup.models, setup.tolerance)
+        except OSError:
+            self.close()
+            raise
+
+    def close(self):
+        for machine in self.machines:
+            machine.close()
+
+    def kill(self):
+        for machine in self.machines:
+            machine.kill()
+
+    def _take(self, machine, line):
+        """Reply at once, or keep a request that needs a recorded answer or is a verdict."""
+        try:
+            request = json.loads(line)
+        except (ValueError, RecursionError):
+            raise Mismatch(f"the software sent {line[:40]!r}, which is not JSON") from None
+        if not isinstance(request, dict):
+            raise Mismatch("the software sent something that is not a request")
+        if self._must_wait(machine, request):
+            self.waiting[machine] = request
+        else:
+            self._answer(machine, request)
+
+    def _must_wait(self, machine, request):
+        if request.get("cmd") == "VERDICT":
+            return request.get("result") in ("pass", "fail")
+        try:
+            return self.devices[machine].random(request)
+        except ValueError:
+            return False  # its answer is EINVAL
+
+    def _answer(self, machine, request):
+        try:
+            reply = self.devices[machine].reply(request)
+        except ValueError:
+            reply = {"error": "EINVAL"}
+        machine.tell(reply)
+
+    def _listen(self):
+        """Hear requests until every machine waits or ended, or none speaks for a while."""
+        while set(self.machines) - set(self.waiting) - self.ended:
+            try:
+                machine, line = self.heard.get(timeout=self.settle if self.waiting else None)
+            except queue.Empty:
+                return
+            if line:
+                self._take(machine, line)
+            else:
+                self.ended.add(machine)
+
+    def _choose(self, asking):
+        """One of the machines that ask. `order` holds the choices to make."""
+        if len(asking) == 1:
+            return asking[0]
+        turn = len(self.choices)
+        self.choices.append(len(asking))
+        return asking[min(self.order[turn] if turn < len(self.order) else 0, len(asking) - 1)]
+
+    def _verdict(self):
+        """The verdict, when a machine gave one and every recorded answer was used."""
+        given = {VERDICTS[r["result"]] for r in self.waiting.values() if r["cmd"] == "VERDICT"}
+        used, recorded = self.answers.used, len(self.answers.steps)
+        if len(given) > 1:
+            raise Mismatch("the machines of the group gave different verdicts")
+        if used == recorded or len(given) == 0:
+            return given.pop() if given else None
+        if all(request["cmd"] == "VERDICT" for request in self.waiting.values()):
+            raise Mismatch(f"a verdict after {used} of {recorded} answers")
+        return None
+
+    def serve(self):
+        for machine in self.machines:
+            machine.listen()
+        while True:
+            self._listen()
+            verdict = self._verdict()
+            if verdict:
+                return verdict
+            asking = [m for m in self.machines if self.waiting.get(m, {}).get("cmd") in RANDOM]
+            if not asking:
+                raise Mismatch("the software stopped without a verdict")
+            # With one register, an answer to one machine can settle what another asked.
+            settled = [m for m in asking if not self._must_wait(m, self.waiting[m])]
+            machine = settled[0] if settled else self._choose(asking)
+            self._answer(machine, self.waiting.pop(machine))
+
+
+def run_once(setup, steps, order=()):
+    """Run the software once. Return its verdict or the Mismatch, and the group that ran."""
+    group, late = Group(setup, steps, order), threading.Event()
+
+    def stop():
+        late.set()
+        group.kill()
+
+    timer = threading.Timer(setup.timeout, stop)
+    timer.start()
+    try:
+        return group.serve(), group
+    except Mismatch as error:
+        if late.is_set():
+            error = Mismatch(f"no verdict within {setup.timeout:g} seconds")
+        return error, group
+    finally:
+        timer.cancel()
+        group.close()
+
+
+def _next_order(order, choices):
+    """The order to try after `order`, or None after the last one."""
+    order = [*order, *[0] * len(choices)][:len(choices)]
+    while order:
+        last = order.pop()
+        if last + 1 < choices[len(order)]:
+            return [*order, last + 1]
+    return None
+
+
+def _attempt(setup, steps, state, order):
+    """Why this order does not repeat the world, or None. How far it came, and its choices."""
+    result, group = run_once(setup, steps, order)
+    if isinstance(result, Mismatch):
+        return str(result), group.answers.used, group.choices
+    if result != state:
+        problem = f"the ledger says {state}, the repeated run {result}"
+        return problem, len(steps) + 1, group.choices
+    return None, 0, group.choices
+
+
+def world_problem(setup, steps, state):
+    """Repeat one world. Return None when some order of the questions agrees every time."""
+    problem = _search(setup, steps, state)
+    if problem and len(setup.commands) > 1:
+        # Before the engine is blamed: a slow machine may have been the first to ask.
+        problem = _search(replace(setup, settle=PATIENCE * setup.settle), steps, state)
+    return problem
+
+
+def _search(setup, steps, state):
+    order, furthest, why, tried = [], -1, None, 0
+    while order is not None and tried < ORDERS:
+        problem, used, choices = _attempt(setup, steps, state, order)
+        tried += 1
+        if problem is None:
+            break
+        if used > furthest:
+            furthest, why = used, problem
+        order = _next_order(order, choices)
+    else:
+        return why + (f" (tried {tried} orders of the questions)" if tried > 1 else "")
+    for _ in range(setup.repeat - 1):
+        problem = _attempt(setup, steps, state, order)[0]
+        if problem:
+            return problem
+    return None

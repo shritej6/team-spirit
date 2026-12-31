@@ -6,6 +6,8 @@ The futures engine says "this software fails between F and F + U of the time". T
 python3 -m checker EXPORT                          # recalculate F, P and U
 python3 -m checker --claim 1/2 1/2 0 EXPORT        # also compare with the engine's own totals
 python3 -m checker --models models.json EXPORT -- PROGRAM ARGS   # also repeat every verdict
+python3 -m checker --models models.json --records shots=shots.txt EXPORT    # also count recorded data again
+python3 -m checker --group shared EXPORT -- PROGRAM ARGS -- PROGRAM ARGS   # repeat a group of machines
 python3 -m unittest discover -t . -s checker/tests
 ```
 Exit code 0: agrees. 1: problems, listed on stderr, and no failure rate is printed. 2: could not check.
@@ -14,24 +16,36 @@ Exit code 0: agrees. 1: problems, listed on stderr, and no failure rate is print
 1. **The records.** Exact fractions only, no duplicate or missing parents, names that match their answers, no verdict on a world that was split, and answers that never add up to more than 1.
 2. **The totals.** It walks the tree with exact fractions. Answers without a record count as unknown.
 3. **The worlds, when given PROGRAM.** It runs the software again, twice for each verdict, and plays the quantum device itself. It gives the recorded answers, works out each probability with its own exact simulator, and compares both the probability and the verdict. `--only-failed` skips passed worlds.
+4. **The recorded data, with `--records TABLE=FILE`.** FILE has one recorded shot on each line, in the original order. The checker numbers the different lines as they first appear, counts them, and compares every chance with the table that the engine used.
+
+## Groups of machines
+A group has the same records as one machine, so steps 1 and 2 do not change. To repeat its worlds, give one PROGRAM for each machine, with `--` between them. They run together as normal processes and reach each other over local sockets of their own.
+
+- `--group own`: each machine has its own quantum register. `--group shared`: all use one.
+- The first verdict ends the world, once every recorded answer is used. Two machines that wait with different verdicts are a problem.
+- A record does not say **which machine asked**. When several wait with a question at the same moment, the checker tries one order after the other, up to 64, and agrees when one of them gives the recorded chances and verdict. So it proves that the world can happen as recorded, not that the machines asked in that order.
+- "The same moment" is `--settle`, a quarter of a second. Before the checker reports a problem it tries again with eight times as long. A machine that is slower than that to ask first can still give a false alarm.
 
 ## What it cannot find
 - **From the records alone:** a missing record, a changed verdict or a probability that is too small. A missing record or a small probability only makes "unknown" larger. Use `--claim` and PROGRAM to find these.
 - **Inside Virtax:** step 3 runs the software as a normal process. It does not repeat the machine, the driver or the splitting.
 - **Rounding below 1/1,000,000,000** in a measurement is allowed. Some true values, such as (2 + √2)/4 after `H T H`, are not fractions, so the engine must round them. F and P are then exact sums of rounded numbers. `DRAW` must match exactly.
 
-## Format we assumed
-[INTERFACES.md](../docs/INTERFACES.md) leaves these open. Shritej should confirm or correct each one.
+## Format
+[INTERFACES.md](../docs/INTERFACES.md#3-world-record) has the agreed format. The checker reads it like this:
 
-| Question | Assumed |
+| Question | Answer |
 |---|---|
 | Name of a world | `root:0` is the first answer after the root, and its parent is `root`. Later answers follow a dot |
 | Record for the root itself | Optional. `parent` and `answer` are `null`, `p` is `"1"` |
 | State of a world that was split | `running` |
+| Measurement that can give only one result | Not random, so it has no record. The checker answers it alone |
 | Answers that were never planned | May be left out. They count as unknown |
 | Roots in one export | One |
-| `DRAW` answer | Sorted error numbers from 0, such as `3,7`, or `none` |
 | Error model | JSON: `{"name": ["1/1000", "1/500"]}`, one chance for each error, all independent |
+| `DRAW` answer from an error model | Sorted error numbers from 0, such as `3,7`, or `none` |
+| Table | JSON: `{"name": {"one_of": ["3/4", "1/4"]}}`. Exactly one outcome happens. No chance is 0, and they add up to exactly 1 |
+| `DRAW` answer from a table | The number of the outcome, from 0. Never `none` |
 
 ## Software that can be repeated
 PROGRAM sends one JSON request per line on stdout and reads one reply per line on stdin. The commands are those of `/dev/qpu0`:
@@ -40,7 +54,11 @@ PROGRAM sends one JSON request per line on stdout and reads one reply per line o
 {"cmd": "RESET", "qubits": 3}                      -> {"ok": true}
 {"cmd": "GATE", "gate": "CX", "qubits": [0, 1]}    -> {"ok": true}     control first
 {"cmd": "MEASURE", "qubit": 0}                     -> {"value": 1}
-{"cmd": "DRAW", "model": "name"}                   -> {"errors": [3, 7]}
+{"cmd": "DRAW", "model": "name"}                   -> {"errors": [3, 7]}  error model
+                                                   -> {"outcome": 7}      table
 {"cmd": "VERDICT", "result": "fail", "note": ""}   -> no reply, the run ends
 ```
-A bad request gets `{"error": "EINVAL"}`. [teleport.py](tests/teleport.py) is a complete example. Software written for `/dev/qpu0` needs a small adapter, which does not exist yet.
+A bad request gets `{"error": "EINVAL"}`. [teleport.py](tests/teleport.py) is a complete example. Software written for `/dev/qpu0` needs a small adapter: [two_shots.py](../demo/nvidia/two_shots.py) speaks both ways.
+
+## Where it runs
+`scripts/explore.sh` has it recalculate every engine run on real machines. `scripts/test-nvidia.sh` can also have it repeat each failed world.
