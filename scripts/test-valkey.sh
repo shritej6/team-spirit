@@ -13,7 +13,7 @@ cp demo/valkey/*.py demo/qpu.py "$FILES/valkey/"
 python3 -c 'import json; print(json.dumps({"links": ["1/100"] * 20}))' >"$OUT/models.json"
 INSTALLED=$(scripts/make-disk.sh valkey docker.io/valkey/valkey:9.2.2 "$FILES" \
   'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 iptables >/dev/null')
-export BOOT_DISK MEMORY=1G
+export BOOT_DISK MEMORY=512M
 
 explore() { # ignore|draw WORLDS
   local machine

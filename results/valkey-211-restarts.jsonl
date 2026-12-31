@@ -1,0 +1,211 @@
+{"links": ["4"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 27.431507709, "seconds": 27.582966835999997}
+{"links": [], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.247268015000003, "seconds": 28.464267911000007}
+{"links": ["1"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 29.069351795000017, "seconds": 29.252775791999994}
+{"links": ["3"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.959389555000016, "seconds": 29.256770859000014}
+{"links": ["5"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 29.072725430999995, "seconds": 29.399467398999988}
+{"links": ["0", "5"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.486003518000004, "seconds": 28.92561964299999}
+{"links": ["0", "3"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 29.463516673, "seconds": 29.949414298000008}
+{"links": ["17"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 28.417870555999983, "seconds": 29.047617679999988}
+{"links": ["0", "1"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 29.753488622000006, "seconds": 30.423959640000007}
+{"links": ["16"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 29.655405004000002, "seconds": 30.30571954}
+{"links": ["0", "4"], "healed": true, "note": "healed in 0.4 s, 0 keys missing", "warm_seconds": 29.357001532000012, "seconds": 29.971548072000004}
+{"links": ["0", "11"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 30.39718488599999, "seconds": 31.07270090099999}
+{"links": ["9"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 30.882319937999995, "seconds": 31.51915468300001}
+{"links": ["15"], "healed": true, "note": "healed in 2.2 s, 0 keys missing", "warm_seconds": 29.295482776, "seconds": 31.840152724999996}
+{"links": ["0", "7"], "healed": true, "note": "healed in 0.4 s, 0 keys missing", "warm_seconds": 29.450898449000007, "seconds": 30.221928929000015}
+{"links": ["8"], "healed": true, "note": "healed in 0.4 s, 0 keys missing", "warm_seconds": 28.790234486000003, "seconds": 29.619738237000007}
+{"links": ["0", "10"], "healed": true, "note": "healed in 0.4 s, 0 keys missing", "warm_seconds": 30.17012121100001, "seconds": 30.938289690000005}
+{"links": ["11"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 29.485060699, "seconds": 29.915487144999986}
+{"links": ["0", "9"], "healed": true, "note": "healed in 0.5 s, 0 keys missing", "warm_seconds": 29.672424851999992, "seconds": 30.334789595999993}
+{"links": ["7"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 30.939660386, "seconds": 31.575074015}
+{"links": ["18"], "healed": true, "note": "healed in 0.4 s, 0 keys missing", "warm_seconds": 30.605414470000014, "seconds": 31.205200320000003}
+{"links": ["10"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 31.579963547999995, "seconds": 31.994346056000012}
+{"links": ["19"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 31.355172905999993, "seconds": 31.964770623999996}
+{"links": ["0", "8"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 30.815294724999987, "seconds": 31.265711392}
+{"links": ["14"], "healed": true, "note": "healed in 1.0 s, 0 keys missing", "warm_seconds": 30.40649807599999, "seconds": 31.756131150000016}
+{"links": ["0"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 33.6652189, "seconds": 34.279003970000005}
+{"links": ["2"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.30961529400001, "seconds": 38.343422026}
+{"links": ["6"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.380041160999994, "seconds": 39.396265267000004}
+{"links": ["13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.323677958000005, "seconds": 40.36934502000001}
+{"links": ["12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.473027032999994, "seconds": 39.48429486699999}
+{"links": ["0", "6"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.385476485000012, "seconds": 40.41743735199999}
+{"links": ["0", "2"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.380931474999983, "seconds": 40.430815781999996}
+{"links": ["1", "7"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 27.305518483000014, "seconds": 27.488091013000002}
+{"links": ["0", "18"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 29.223294576, "seconds": 29.48194267300002}
+{"links": ["0", "17"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 30.424204105, "seconds": 30.722229623000004}
+{"links": ["0", "14"], "healed": true, "note": "healed in 2.9 s, 0 keys missing", "warm_seconds": 29.425025309000006, "seconds": 32.615229731}
+{"links": ["1", "3"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 29.043270285999995, "seconds": 29.51500095200001}
+{"links": ["1", "5"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 28.853983911, "seconds": 29.224771782999994}
+{"links": ["1", "8"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 28.425400669999988, "seconds": 28.88842584699998}
+{"links": ["0", "19"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 29.96728787400002, "seconds": 30.347339191000003}
+{"links": ["0", "15"], "healed": true, "note": "healed in 3.2 s, 0 keys missing", "warm_seconds": 29.463656665000002, "seconds": 32.797061721999995}
+{"links": ["1", "17"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 28.208747015, "seconds": 28.812759142999994}
+{"links": ["1", "9"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 29.377434064, "seconds": 29.943727981000023}
+{"links": ["1", "18"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 28.239603437, "seconds": 28.68739084699999}
+{"links": ["1", "4"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 30.64793508599999, "seconds": 31.018436759999986}
+{"links": ["1", "10"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 29.392552378999994, "seconds": 29.889104216999982}
+{"links": ["1", "11"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 30.406928480999994, "seconds": 30.95541381000001}
+{"links": ["1", "19"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 29.22823209400002, "seconds": 29.672884552}
+{"links": ["0", "16"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 33.967077867, "seconds": 34.410073364}
+{"links": ["1", "16"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 30.45674952799999, "seconds": 30.883449856}
+{"links": ["0", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.734590888000014, "seconds": 39.77745795500002}
+{"links": ["0", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.261574517000014, "seconds": 39.316526729}
+{"links": ["1", "14"], "healed": true, "note": "healed in 3.2 s, 0 keys missing", "warm_seconds": 30.486173084, "seconds": 33.89988045200002}
+{"links": ["1", "15"], "healed": true, "note": "healed in 2.2 s, 0 keys missing", "warm_seconds": 32.52124835400002, "seconds": 34.931884091}
+{"links": ["1", "2"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.462128347000004, "seconds": 39.49511477500002}
+{"links": ["1", "6"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.423802077000005, "seconds": 40.45251511500001}
+{"links": ["1", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.95370252700002, "seconds": 39.96770834}
+{"links": ["1", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.44273921499999, "seconds": 40.470416535}
+{"links": ["2", "4"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.710183591999993, "seconds": 38.717240868999994}
+{"links": ["2", "3"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.661212936999988, "seconds": 40.708519881}
+{"links": ["2", "5"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.360872967000006, "seconds": 39.40370637700002}
+{"links": ["2", "8"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.08011506400001, "seconds": 38.127984603000016}
+{"links": ["2", "7"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.51017473600001, "seconds": 40.52940072800001}
+{"links": ["2", "6"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 32.23280751799999, "seconds": 42.251125505000005}
+{"links": ["3", "5"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 27.259067775000005, "seconds": 27.472720381000016}
+{"links": ["3", "9"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.273303053000006, "seconds": 28.49714980799999}
+{"links": ["3", "7"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.83721099600001, "seconds": 29.110732818000002}
+{"links": ["3", "4"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 30.10889978, "seconds": 30.382131785000013}
+{"links": ["3", "10"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 28.79160551199999, "seconds": 29.288513833999986}
+{"links": ["3", "11"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 27.940488152, "seconds": 28.459996296000014}
+{"links": ["3", "8"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 29.33987406700001, "seconds": 29.871322676000005}
+{"links": ["2", "10"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.311383930000005, "seconds": 38.357410990999995}
+{"links": ["2", "9"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.275550486000014, "seconds": 39.27895600900001}
+{"links": ["2", "14"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.301524097999987, "seconds": 38.330847397999975}
+{"links": ["3", "16"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.197310700000003, "seconds": 28.412760574000004}
+{"links": ["2", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.246596044, "seconds": 39.294638641999995}
+{"links": ["2", "11"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.264930848000006, "seconds": 40.275983818000014}
+{"links": ["3", "14"], "healed": true, "note": "healed in 3.1 s, 0 keys missing", "warm_seconds": 30.382659276, "seconds": 33.790321049}
+{"links": ["2", "16"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.31073640599999, "seconds": 39.334889584999985}
+{"links": ["2", "15"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.78030043299998, "seconds": 39.82546422599998}
+{"links": ["2", "18"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.866228823, "seconds": 38.89737279600001}
+{"links": ["2", "17"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.43126802500001, "seconds": 39.45714143800001}
+{"links": ["2", "19"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.304369551000008, "seconds": 39.338469428999986}
+{"links": ["2", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 31.287534752, "seconds": 41.33827501000002}
+{"links": ["3", "15"], "healed": true, "note": "healed in 3.1 s, 0 keys missing", "warm_seconds": 29.24170582900001, "seconds": 32.698912940000014}
+{"links": ["3", "6"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.29545707699998, "seconds": 40.31395532899998}
+{"links": ["3", "17"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 31.28636852599999, "seconds": 31.624563064}
+{"links": ["3", "18"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 31.327907613999997, "seconds": 31.697779580000002}
+{"links": ["4", "7"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 26.179987582000024, "seconds": 26.615128647000006}
+{"links": ["3", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.357188973000007, "seconds": 39.377313547}
+{"links": ["3", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.21670830300002, "seconds": 39.22383937000001}
+{"links": ["3", "19"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 28.738766149000014, "seconds": 29.17078792000001}
+{"links": ["4", "5"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 29.341178875999987, "seconds": 29.605913716999993}
+{"links": ["4", "8"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.063693261999987, "seconds": 28.278587356999992}
+{"links": ["4", "9"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 27.068340662999987, "seconds": 27.377751561999986}
+{"links": ["4", "6"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.31306858100001, "seconds": 40.333655201}
+{"links": ["4", "10"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 27.720943037000012, "seconds": 27.87850595500001}
+{"links": ["4", "11"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.726122753999988, "seconds": 28.891201298}
+{"links": ["4", "18"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 29.232481449999995, "seconds": 29.400769165999975}
+{"links": ["4", "14"], "healed": true, "note": "healed in 3.0 s, 0 keys missing", "warm_seconds": 30.292912795999996, "seconds": 33.559075252000014}
+{"links": ["4", "15"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 33.28889885799998, "seconds": 33.599993442}
+{"links": ["4", "16"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 33.26395261600001, "seconds": 33.715746161}
+{"links": ["4", "17"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 30.272773545000007, "seconds": 30.793892108000023}
+{"links": ["4", "19"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 30.319947130000003, "seconds": 30.486285921000018}
+{"links": ["5", "8"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 29.267064441000002, "seconds": 29.543657298}
+{"links": ["5", "10"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 28.896057721000005, "seconds": 29.17593560200001}
+{"links": ["5", "16"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 28.325159689000003, "seconds": 28.573069656}
+{"links": ["5", "9"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 30.318755565999993, "seconds": 30.520477276999998}
+{"links": ["4", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.774893183000017, "seconds": 38.780628414999995}
+{"links": ["4", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.02343478900002, "seconds": 39.04063075600001}
+{"links": ["5", "11"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 30.336609724, "seconds": 30.796566243}
+{"links": ["5", "7"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 33.24630327600002, "seconds": 33.43190300400002}
+{"links": ["5", "19"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 29.294821973000012, "seconds": 29.56014112600002}
+{"links": ["5", "17"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 30.331534604000012, "seconds": 30.59545215600002}
+{"links": ["5", "18"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 30.319604220000002, "seconds": 30.837597305999992}
+{"links": ["5", "14"], "healed": true, "note": "healed in 1.0 s, 0 keys missing", "warm_seconds": 32.304836099, "seconds": 33.377079071}
+{"links": ["5", "15"], "healed": true, "note": "healed in 3.1 s, 0 keys missing", "warm_seconds": 30.276303087000002, "seconds": 33.447569045999984}
+{"links": ["5", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 26.305754765000017, "seconds": 36.30579515100001}
+{"links": ["5", "6"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 33.432460797000005, "seconds": 43.45483976599999}
+{"links": ["5", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 32.05379136600001, "seconds": 42.07186560600002}
+{"links": ["6", "7"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.352031797999985, "seconds": 39.3776062}
+{"links": ["6", "8"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.34919454499999, "seconds": 39.38740214799998}
+{"links": ["6", "9"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.24585447199999, "seconds": 39.26144882899999}
+{"links": ["6", "10"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.585097173999998, "seconds": 40.60651267899999}
+{"links": ["6", "11"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.234428707999996, "seconds": 40.25654461799999}
+{"links": ["6", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.24071907000001, "seconds": 39.249818601000015}
+{"links": ["6", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 31.293363690000007, "seconds": 41.297329491}
+{"links": ["6", "14"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.14087765100001, "seconds": 38.19229164999999}
+{"links": ["6", "15"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 27.211744280999994, "seconds": 37.262793183999975}
+{"links": ["7", "10"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.216312622000004, "seconds": 28.445061417000005}
+{"links": ["7", "9"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 30.251316816000013, "seconds": 30.480933948}
+{"links": ["6", "16"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.248351807999995, "seconds": 38.26319457699998}
+{"links": ["7", "8"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 31.197338889000008, "seconds": 31.42248558700001}
+{"links": ["7", "19"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 25.32674478499996, "seconds": 25.621638528999995}
+{"links": ["7", "11"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 29.612713456999984, "seconds": 29.979756027999997}
+{"links": ["7", "16"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 29.03607491799997, "seconds": 29.266872206999977}
+{"links": ["7", "17"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 29.275210434, "seconds": 29.663144748999997}
+{"links": ["7", "18"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 28.317702244999964, "seconds": 28.667392636999978}
+{"links": ["8", "9"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 29.299352631999966, "seconds": 29.480364775999988}
+{"links": ["6", "18"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 27.216858128999974, "seconds": 37.266315452999976}
+{"links": ["7", "14"], "healed": true, "note": "healed in 3.1 s, 0 keys missing", "warm_seconds": 30.33419464900004, "seconds": 33.62373305099999}
+{"links": ["8", "11"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 29.301565563999986, "seconds": 29.774980905000007}
+{"links": ["7", "15"], "healed": true, "note": "healed in 0.8 s, 0 keys missing", "warm_seconds": 32.56018944400003, "seconds": 33.588240060000004}
+{"links": ["8", "10"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 31.323690049999982, "seconds": 31.697933612999975}
+{"links": ["6", "19"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.352566779, "seconds": 39.39879488300002}
+{"links": ["6", "17"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.289723414000008, "seconds": 40.31231427200001}
+{"links": ["8", "18"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 23.212384660999987, "seconds": 23.405869944000017}
+{"links": ["7", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 27.236763094999986, "seconds": 37.26600015400001}
+{"links": ["8", "16"], "healed": true, "note": "healed in 0.4 s, 0 keys missing", "warm_seconds": 27.242270572000024, "seconds": 27.779236791999978}
+{"links": ["8", "15"], "healed": true, "note": "healed in 1.0 s, 0 keys missing", "warm_seconds": 27.302104285000013, "seconds": 28.46277520800001}
+{"links": ["7", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 32.380256508, "seconds": 42.42308482300001}
+{"links": ["8", "14"], "healed": true, "note": "healed in 3.0 s, 0 keys missing", "warm_seconds": 28.27779459399997, "seconds": 31.37399156699999}
+{"links": ["8", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.549092938, "seconds": 38.574492856999996}
+{"links": ["8", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 27.278694473, "seconds": 37.281074802999996}
+{"links": ["8", "17"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 30.352746610999986, "seconds": 30.681105978999994}
+{"links": ["8", "19"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 29.320004984999997, "seconds": 29.780862305}
+{"links": ["9", "10"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 30.35128148000001, "seconds": 30.65543728}
+{"links": ["9", "11"], "healed": true, "note": "healed in 0.3 s, 0 keys missing", "warm_seconds": 30.34678181199999, "seconds": 30.80407274799998}
+{"links": ["9", "14"], "healed": true, "note": "healed in 1.1 s, 0 keys missing", "warm_seconds": 29.264010402999986, "seconds": 30.472728968000013}
+{"links": ["9", "16"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 29.287056043999996, "seconds": 29.45460787899998}
+{"links": ["9", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.767929427000013, "seconds": 40.76903668299997}
+{"links": ["9", "19"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 29.19857377300002, "seconds": 29.388313529000015}
+{"links": ["10", "11"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 29.25039627900003, "seconds": 29.477191860000005}
+{"links": ["9", "18"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 30.326183149999963, "seconds": 30.697191456999974}
+{"links": ["9", "15"], "healed": true, "note": "healed in 3.0 s, 0 keys missing", "warm_seconds": 30.208681348000027, "seconds": 33.31715416100002}
+{"links": ["9", "17"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 32.38057091799999, "seconds": 32.64282168799997}
+{"links": ["10", "15"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 29.167551764999985, "seconds": 29.36587374999999}
+{"links": ["10", "18"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 27.23859664700001, "seconds": 27.519909341000016}
+{"links": ["10", "17"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.968570679000038, "seconds": 29.134978310999998}
+{"links": ["10", "19"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.666182429999992, "seconds": 28.941072317999954}
+{"links": ["9", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.72652563700001, "seconds": 40.745194551}
+{"links": ["10", "16"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 30.302333557999987, "seconds": 30.609530928000027}
+{"links": ["11", "16"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 30.248152919999995, "seconds": 30.454344950000007}
+{"links": ["10", "14"], "healed": true, "note": "healed in 3.2 s, 0 keys missing", "warm_seconds": 33.45109593300003, "seconds": 36.806453508000004}
+{"links": ["11", "14"], "healed": true, "note": "healed in 3.1 s, 0 keys missing", "warm_seconds": 30.44607399900002, "seconds": 33.65162211400002}
+{"links": ["11", "17"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.780568460999973, "seconds": 29.05294001499999}
+{"links": ["11", "19"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 28.288683667999976, "seconds": 28.663549371999977}
+{"links": ["10", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.296924542, "seconds": 39.33728894500001}
+{"links": ["11", "15"], "healed": true, "note": "healed in 3.2 s, 0 keys missing", "warm_seconds": 30.740578999000036, "seconds": 34.03258768400002}
+{"links": ["10", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.530484990000048, "seconds": 40.550403397000025}
+{"links": ["11", "18"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 30.914249126000016, "seconds": 31.08050343399998}
+{"links": ["11", "12"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.273601007000025, "seconds": 40.31223953099999}
+{"links": ["11", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 31.283720630000005, "seconds": 41.284812733000024}
+{"links": ["12", "14"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.782045417000006, "seconds": 38.83062282999998}
+{"links": ["12", "16"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 29.428502221999963, "seconds": 39.47823371499999}
+{"links": ["12", "13"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.715110625999955, "seconds": 40.77114055699997}
+{"links": ["12", "18"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.827282859000036, "seconds": 38.840559650000046}
+{"links": ["12", "15"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.377970645000005, "seconds": 40.419387207}
+{"links": ["12", "17"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 31.253415449999977, "seconds": 41.30259404599997}
+{"links": ["13", "14"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 23.207856908999986, "seconds": 33.24253519400003}
+{"links": ["12", "19"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 33.24211754800001, "seconds": 43.26126230800003}
+{"links": ["14", "15"], "healed": true, "note": "healed in 3.1 s, 0 keys missing", "warm_seconds": 28.14626053400002, "seconds": 31.28584110999998}
+{"links": ["14", "17"], "healed": true, "note": "healed in 1.0 s, 0 keys missing", "warm_seconds": 29.18367710800004, "seconds": 30.280359513000008}
+{"links": ["14", "18"], "healed": true, "note": "healed in 3.2 s, 0 keys missing", "warm_seconds": 27.218405367000003, "seconds": 30.441411139999957}
+{"links": ["14", "16"], "healed": true, "note": "healed in 3.1 s, 0 keys missing", "warm_seconds": 29.15829970599998, "seconds": 32.30455941499997}
+{"links": ["15", "16"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 30.304652068999985, "seconds": 30.444982462999974}
+{"links": ["14", "19"], "healed": true, "note": "healed in 3.0 s, 0 keys missing", "warm_seconds": 29.293967199999997, "seconds": 32.330346539999994}
+{"links": ["15", "17"], "healed": true, "note": "healed in 3.0 s, 0 keys missing", "warm_seconds": 28.410215761000018, "seconds": 31.496353632000023}
+{"links": ["13", "17"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.043643403999965, "seconds": 38.04662772099999}
+{"links": ["13", "15"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.18786366300003, "seconds": 40.21722118400004}
+{"links": ["15", "18"], "healed": true, "note": "healed in 1.8 s, 0 keys missing", "warm_seconds": 30.376655954, "seconds": 32.227091443000006}
+{"links": ["13", "19"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 28.653869635999968, "seconds": 38.671876865}
+{"links": ["13", "16"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.305490222999993, "seconds": 40.32412233399998}
+{"links": ["16", "19"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 27.22698884299996, "seconds": 27.350770658999977}
+{"links": ["13", "18"], "healed": false, "note": "not healed in 10 s", "warm_seconds": 30.254627674999995, "seconds": 40.25904437599996}
+{"links": ["16", "18"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 30.216332349000027, "seconds": 30.44817492300001}
+{"links": ["15", "19"], "healed": true, "note": "healed in 3.1 s, 0 keys missing", "warm_seconds": 30.13658545300001, "seconds": 33.297876376999966}
+{"links": ["16", "17"], "healed": true, "note": "healed in 0.5 s, 0 keys missing", "warm_seconds": 32.67807709099998, "seconds": 33.21857556200001}
+{"links": ["18", "19"], "healed": true, "note": "healed in 0.2 s, 0 keys missing", "warm_seconds": 30.33036418300003, "seconds": 30.613621887000022}
+{"links": ["17", "18"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 31.188627889999964, "seconds": 31.361476552}
+{"links": ["17", "19"], "healed": true, "note": "healed in 0.1 s, 0 keys missing", "warm_seconds": 32.194946695, "seconds": 32.31547784199995}
