@@ -4,12 +4,12 @@
 
 > Run software that depends on quantum results, check its possible futures, and protect its connections against quantum attacks, on [Virtax](https://github.com/boxd-sh/virtax).
 
-**Status: in progress.** The parts marked "planned" do not exist yet. [Status](docs/STATUS.md) says what was checked, and where.
+**Status:** all parts below work on x86-64. [Status](docs/STATUS.md) says what was checked, and where.
 
 | Part | What it does | State |
 |---|---|---|
 | Futures engine | Splits a whole running computer at a random result and calculates how often its software fails | Works on x86-64: [engine](engine/README.md) |
-| Quantum-safe shield | Moves a running server to quantum-safe key exchange without a restart | Planned |
+| Quantum-safe shield | Moves a running server to quantum-safe key exchange without a restart | Works for nginx with OpenSSL 3.0: [shield](shield/README.md) |
 | Independent checker | Recalculates the engine's result and repeats its worlds without Virtax | Works: [checker](checker/README.md) |
 | Test bench | Installs a pinned Virtax and proves that a fork carries on from memory | Works |
 
