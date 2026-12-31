@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "shield"))
 import planner  # noqa: E402
 from probe import CLASSIC, NEW  # noqa: E402
 
+KEYS = ("sk-ant-api", "sk-ant-usr")  # the Console makes both kinds
 CASES = {
     "Ubuntu's own settings":
         {"chosen": "X25519", "accepted": list(CLASSIC), "openssl": "3.0.13"},
@@ -76,8 +77,8 @@ def key():
     typed = os.environ.get("ANTHROPIC_API_KEY") or getpass.getpass(
         "Paste your Claude API key and press Enter (nothing will show): ")
     typed = typed.strip()
-    if not typed.startswith("sk-ant-api"):
-        raise SystemExit("That is not a Claude API key. It starts with sk-ant-api. Nothing was sent.")
+    if not typed.startswith(KEYS):
+        raise SystemExit(f"That is not a Claude API key. It starts with {' or '.join(KEYS)}. Nothing was sent.")
     os.environ["ANTHROPIC_API_KEY"] = typed
     return typed
 

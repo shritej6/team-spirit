@@ -13,7 +13,7 @@ SPEC = importlib.util.spec_from_file_location(
     "try_planner", Path(__file__).resolve().parents[1] / "try-planner.py")
 tool = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(tool)
-KEY = "sk-ant-api-planted"
+KEYS = ("sk-ant-api-planted", "sk-ant-usr-planted")
 
 
 class AuthenticationError(Exception):
@@ -56,21 +56,26 @@ class TryPlanner(unittest.TestCase):
             self.run_quietly(refused)
 
     def test_the_key_is_never_saved(self):
-        with tempfile.TemporaryDirectory() as folder:
-            out = Path(folder) / "out.json"
-            with self.assertRaisesRegex(SystemExit, "nothing saved"):
-                tool.save(out, [{"note": f"error with {KEY}"}], KEY)
-            self.assertFalse(out.exists())
-            tool.save(out, self.run_quietly(answer()), KEY)
-            self.assertNotIn(KEY, out.read_text())
+        for key in KEYS:
+            with self.subTest(key), tempfile.TemporaryDirectory() as folder:
+                out = Path(folder) / "out.json"
+                with self.assertRaisesRegex(SystemExit, "nothing saved"):
+                    tool.save(out, [{"note": f"error with {key}"}], key)
+                self.assertFalse(out.exists())
+                tool.save(out, self.run_quietly(answer()), key)
+                self.assertNotIn(key, out.read_text())
 
     def test_only_a_key_is_accepted_and_it_only_goes_to_claude(self):
-        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": KEY, "ANTHROPIC_BASE_URL": "http://x"}):
-            self.assertEqual(tool.key(), KEY)
-            self.assertNotIn("ANTHROPIC_BASE_URL", os.environ)
-            os.environ["ANTHROPIC_API_KEY"] = "my password"
-            with self.assertRaisesRegex(SystemExit, "Nothing was sent"):
-                tool.key()
+        for key in KEYS:
+            with self.subTest(key), mock.patch.dict(
+                    os.environ, {"ANTHROPIC_API_KEY": f" {key}\r\n", "ANTHROPIC_BASE_URL": "http://x"}):
+                self.assertEqual(tool.key(), key)
+                self.assertEqual(os.environ["ANTHROPIC_API_KEY"], key)
+                self.assertNotIn("ANTHROPIC_BASE_URL", os.environ)
+        for text in ("my password", "sk-ant-", "my sk-ant-usr-planted"):
+            with self.subTest(text), mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": text}):
+                with self.assertRaisesRegex(SystemExit, "Nothing was sent"):
+                    tool.key()
 
 
 if __name__ == "__main__":
