@@ -257,7 +257,8 @@ class Conductor:
             while not self._error:
                 self._watch()
                 begun = self._begin_next()
-                if not begun and not self.ledger.running():
+                held_back = time.monotonic() < self._full_until
+                if not begun and not held_back and not self.ledger.running():
                     break
                 if not begun:
                     self._changed.wait(0.5)
