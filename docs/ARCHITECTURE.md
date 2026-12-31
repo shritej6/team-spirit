@@ -111,7 +111,7 @@ One machine, because Virtax captures one machine at a time and a copy keeps loop
 | Copy gives no verdict in time | The same world runs again, three times at most. Then it stays in U |
 | Two copies ask for the same answer | One transaction gives each answer to one copy |
 | Same verdict arrives twice | A unique key keeps one |
-| Repeated world gives another verdict | Marked unstable. Its probability moves to U. **Not built yet: the engine runs each world once** |
+| Repeated world gives another verdict | Marked unstable. Its probability moves to U. Only with `--repeat`: a world runs once otherwise |
 | Virtax refuses a copy | Tried again, then the world stays in U |
 | Rehearsal fails | The real machine is not touched |
 | Agent fails during apply | The old context stays in use until one final pointer change |

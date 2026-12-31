@@ -45,6 +45,7 @@ class Limits:
     unknown: Fraction = Fraction(0)
     world_seconds: float = 60.0
     tries: int = 3
+    repeat: int = 0  # how often each verdict must come again before it counts
     depth: int = 48  # random questions in one history: each one saves the machine
 
 
@@ -86,6 +87,8 @@ class Conductor:
                 if question.get("kind") == "verdict":
                     return self._verdict(world, seq, question)
                 children = self._outcomes(question)
+                if world.runs:
+                    raise Refused(f"it {world.seen} before, and now asks for more")
                 if world.depth >= self.limits.depth:
                     raise Refused(f"over {self.limits.depth} random questions in one history")
             except Refused as refused:
@@ -117,14 +120,18 @@ class Conductor:
         if result not in ("pass", "fail"):
             raise Refused(f"{result!r} is no verdict")
         assert world.machine is not None
-        self.ledger.verdict(world, seq, result == "pass", str(question.get("note", "")))
+        self.ledger.verdict(world, seq, result == "pass", str(question.get("note", "")),
+                            1 + self.limits.repeat)
         self._ended(world)
         self._pool.submit(self._guard, self.virtax.remove, world.machine)
         return ""
 
     def _give_up(self, world: World, why: str) -> None:
         """Ends a world that would only ask the same again: it stays unknown."""
-        self.ledger.again(world, why, 0)
+        if world.runs:
+            self.ledger.unstable(world, why)
+        else:
+            self.ledger.again(world, why, 0)
         self._ended(world)
         self._pool.submit(self._guard, self.virtax.remove, world.machine)
 
@@ -202,10 +209,12 @@ class Conductor:
 
     def _begin_next(self) -> bool:
         """Starts the likeliest world there is room for; whether it did."""
-        if len(self.ledger.running()) >= self.limits.parallel or self._enough():
+        if len(self.ledger.running()) >= self.limits.parallel:
             return False
-        self._list_more()
-        world = self.ledger.likeliest()
+        enough = self._enough()
+        if not enough:
+            self._list_more()
+        world = self.ledger.likeliest(begun=enough)
         if world is None:
             return False
         self.ledger.starting(world)
@@ -213,10 +222,8 @@ class Conductor:
         return True
 
     def _enough(self) -> bool:
-        totals = self.ledger.totals()
-        done = sum(totals.counts.get(state, 0) for state in ("passed", "failed", "silent"))
-        begun = done + totals.counts.get("running", 0)
-        return begun >= self.limits.worlds or totals.unknown <= self.limits.unknown
+        return (self.ledger.begun() >= self.limits.worlds
+                or self.ledger.totals().unknown <= self.limits.unknown)
 
     def _list_more(self) -> None:
         """Keeps one more pattern listed than can be started at once."""
@@ -234,7 +241,7 @@ class Conductor:
         with self._changed:
             split = self.ledger.split_of(world.parent)
         try:
-            machine = self.virtax.fork(split.point, world.name, world.tries > 0)
+            machine = self.virtax.fork(split.point, world.run, world.tries > 0)
         except ClusterError as error:
             with self._changed:
                 log.warning("%s did not start: %s", world.name, error)

@@ -123,17 +123,36 @@ class Explore(unittest.TestCase):
         self.assertEqual(len(run.worlds()), 1 + 2 + 4 + 8)
         self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
 
+    def test_a_verdict_that_comes_again_counts_once(self) -> None:
+        run = self.begin("uneven")
+        result = run.finish("--repeat", "2")
+        self.assertEqual((result["failed"], result["passed"]), ("1/6", "5/6"))
+        self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
+
+    def test_repeats_do_not_use_up_the_worlds(self) -> None:
+        result = self.begin("noisy").finish("--repeat", "1", "--worlds", "7")
+        self.assertEqual(result["worlds"]["passed"] + result["worlds"]["failed"], 7)
+
+    def test_a_world_that_changes_its_verdict_is_unknown(self) -> None:
+        for program in ("flaky", "fickle"):
+            with self.subTest(program):
+                self.assertEqual(self.begin(program).finish()["unknown"], "0")
+                run = self.begin(program)
+                result = run.finish("--repeat", "1")
+                self.assertEqual((result["passed"], result["unknown"]), ("1/2", "1/2"))
+                self.assertEqual(run.worlds()["root:1"]["state"], "unstable")
+
     def test_an_engine_killed_at_any_moment_loses_and_repeats_no_world(self) -> None:
         seed = int(os.environ.get("SEED", random.randrange(1 << 32)))
         chance = random.Random(seed)
         with self.subTest(seed=seed):
             run = self.begin("noisy")
             for _ in range(12):
-                engine = run.engine()
+                engine = run.engine("--repeat", str(seed % 2))
                 time.sleep(chance.uniform(0.05, 0.8))
                 engine.kill()
                 engine.communicate()
-            result = run.finish()
+            result = run.finish("--repeat", str(seed % 2))
             self.assertEqual(result["unknown"], "0")
             self.assertEqual(Fraction(result["failed"]), 1 - Fraction(9, 10) ** 4
                              - 4 * Fraction(1, 10) * Fraction(9, 10) ** 3)

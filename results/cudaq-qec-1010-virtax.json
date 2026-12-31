@@ -1,0 +1,94 @@
+{
+  "run": "https://github.com/shritej6/team-spirit/actions/runs/52974151112",
+  "commit": "bd834ea",
+  "command": "scripts/test-nvidia.sh built/qpu.ko 1000 4 1/1000 1/10000 1/100000",
+  "results": [
+    {
+      "issue": "https://github.com/NVIDIA/cudaq-qec/issues/1010",
+      "chance_of_each_error": "1/1000",
+      "possible_errors": 136,
+      "parallel": 4,
+      "clear_corrections": {
+        "wrong_at_least": 0.003516490879789762,
+        "wrong_at_most": 0.011161190446545023,
+        "worlds": {
+          "failed": 29,
+          "passed": 971,
+          "planned": 2,
+          "split": 1
+        },
+        "seconds": 135.5
+      },
+      "reset_decoder": {
+        "wrong_at_least": 0.0,
+        "wrong_at_most": 0.00764469956675526,
+        "worlds": {
+          "passed": 1000,
+          "planned": 2,
+          "split": 1
+        },
+        "seconds": 130.8
+      },
+      "failed_worlds_repeated_without_virtax": 29,
+      "calculated_random_shots_for_the_same_width": 1915
+    },
+    {
+      "issue": "https://github.com/NVIDIA/cudaq-qec/issues/1010",
+      "chance_of_each_error": "1/10000",
+      "possible_errors": 136,
+      "parallel": 4,
+      "clear_corrections": {
+        "wrong_at_least": 0.0003948826923097288,
+        "wrong_at_most": 0.0004773515644539417,
+        "worlds": {
+          "failed": 29,
+          "passed": 971,
+          "planned": 2,
+          "split": 1
+        },
+        "seconds": 135.8
+      },
+      "reset_decoder": {
+        "wrong_at_least": 0.0,
+        "wrong_at_most": 8.246887214421291e-05,
+        "worlds": {
+          "passed": 1000,
+          "planned": 2,
+          "split": 1
+        },
+        "seconds": 141.1
+      },
+      "failed_worlds_repeated_without_virtax": 29,
+      "calculated_random_shots_for_the_same_width": 984931
+    },
+    {
+      "issue": "https://github.com/NVIDIA/cudaq-qec/issues/1010",
+      "chance_of_each_error": "1/100000",
+      "possible_errors": 136,
+      "parallel": 4,
+      "clear_corrections": {
+        "wrong_at_least": 3.994853281619226e-05,
+        "wrong_at_most": 4.077952871019512e-05,
+        "worlds": {
+          "failed": 29,
+          "passed": 971,
+          "planned": 2,
+          "split": 1
+        },
+        "seconds": 147.4
+      },
+      "reset_decoder": {
+        "wrong_at_least": 0.0,
+        "wrong_at_most": 8.309958940028618e-07,
+        "worlds": {
+          "passed": 1000,
+          "planned": 2,
+          "split": 1
+        },
+        "seconds": 142.2
+      },
+      "failed_worlds_repeated_without_virtax": 29,
+      "calculated_random_shots_for_the_same_width": 898155175
+    }
+  ]
+}

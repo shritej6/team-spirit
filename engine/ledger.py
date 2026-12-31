@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS worlds (
   state TEXT NOT NULL CHECK (state IN
     ('planned','running','split','passed','failed','silent','unstable')),
   note TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0, machine TEXT,
+  runs INTEGER NOT NULL DEFAULT 0, seen TEXT,
   UNIQUE (parent, answer));
 CREATE INDEX IF NOT EXISTS next ON worlds (state, chance DESC, name);
 CREATE TABLE IF NOT EXISTS splits (
@@ -49,6 +50,13 @@ class World:
     state: str
     tries: int
     machine: str | None
+    runs: int  # how many verdicts it has given
+    seen: str | None  # the verdict of those before, when it is to be repeated
+
+    @property
+    def run(self) -> str:
+        """A name for this run of it alone."""
+        return f"{self.name}#{self.runs}"
 
     @property
     def depth(self) -> int:
@@ -141,17 +149,26 @@ class Ledger:
     def running(self) -> list[World]:
         return list(self._worlds("state = 'running'"))
 
-    def likeliest(self) -> World | None:
-        return next(self._worlds("state = 'planned' ORDER BY chance DESC, name LIMIT 1"), None)
+    def likeliest(self, begun: bool) -> World | None:
+        """The next world to run; with `begun`, only one that is to be repeated."""
+        which = "state = 'planned' AND runs > 0" if begun else "state = 'planned'"
+        return next(self._worlds(f"{which} ORDER BY chance DESC, name LIMIT 1"), None)
+
+    def begun(self) -> int:
+        """How many worlds have run, or run now, that were not split."""
+        return self._db.execute(
+            "SELECT count(*) FROM worlds WHERE state NOT IN ('planned', 'split')"
+            " OR (state = 'planned' AND runs > 0)"
+        ).fetchone()[0]
 
     def _worlds(self, which: str, *values: object) -> Iterator[World]:
         rows = self._db.execute(
-            "SELECT name, parent, answer, weight, state, tries, machine"
+            "SELECT name, parent, answer, weight, state, tries, machine, runs, seen"
             f" FROM worlds WHERE {which}",
             values,
         )
-        for name, parent, answer, weight, state, tries, machine in rows.fetchall():
-            yield World(name, parent, answer, Fraction(weight), state, tries, machine)
+        for name, parent, answer, weight, *rest in rows.fetchall():
+            yield World(name, parent, answer, Fraction(weight), *rest)
 
     def answer(self, machine: str, seq: int) -> str | None:
         row = self._db.execute(
@@ -244,15 +261,32 @@ class Ledger:
         self._db.execute("INSERT OR REPLACE INTO machines VALUES (?, ?)", (machine, name))
         self._db.execute("INSERT INTO answers VALUES (?, ?, ?)", (machine, seq, value))
 
-    def verdict(self, world: World, seq: int, passed: bool, note: str) -> None:
-        state = "passed" if passed else "failed"
+    def verdict(self, world: World, seq: int, passed: bool, note: str, runs: int) -> None:
+        """Records a verdict. It counts once `runs` runs have given the same;
+        until then the world is planned again. The first world has no point to
+        run from again, so its one verdict counts."""
+        result = "passed" if passed else "failed"
+        if world.seen not in (None, result):
+            state, note = "unstable", f"{world.seen} before, now {result}: {note}"
+        elif world.runs + 1 < runs and world.parent is not None:
+            state = "planned"
+        else:
+            state = result
         with self._whole():
             self._db.execute(
-                "UPDATE worlds SET state = ?, note = ?, machine = NULL WHERE name = ?",
-                (state, note, world.name),
+                "UPDATE worlds SET state = ?, note = ?, seen = ?, runs = runs + 1, tries = 0,"
+                " machine = NULL WHERE name = ?",
+                (state, note, result, world.name),
             )
             self._db.execute("INSERT INTO answers VALUES (?, ?, '')", (world.machine, seq))
-        self._sums[state] += world.weight
+        if state in self._sums:
+            self._sums[state] += world.weight
+
+    def unstable(self, world: World, note: str) -> None:
+        self._db.execute(
+            "UPDATE worlds SET state = 'unstable', note = ?, machine = NULL WHERE name = ?",
+            (note, world.name),
+        )
 
     def again(self, world: World, note: str, most: int) -> None:
         """A world that ended with no verdict is planned once more, or given up."""
