@@ -11,6 +11,7 @@ BUILD = Path(__file__).resolve().parent / "build"
 # Not /run: many systems mount it so that no library can be loaded from it.
 HOME = Path("/var/lib/qshield")
 MAGIC = 0x444C4853
+PARTS = ("inject", "agent.so", "oqsprovider.so")
 LISTEN, ESTABLISHED = "0A", "01"
 
 
@@ -120,12 +121,13 @@ class Server:
             return
         if len(text) > 247:
             raise Refused("the list of groups is too long")
+        for name in PARTS:
+            if not (self.build / name).exists():
+                raise Refused(f"{name} is not built, run scripts/build-shield.sh")
         forget_ended()
         self.home = self.base / str(int(self.home.name) + 1)
         self.home.mkdir(parents=True, mode=0o755)
-        for name in ("agent.so", "oqsprovider.so"):
-            if not (self.build / name).exists():
-                raise Refused(f"{name} is not built, run scripts/build-shield.sh")
+        for name in PARTS[1:]:
             shutil.copy(self.build / name, self.home / name)
             (self.home / name).chmod(0o755)
         self.control.write_bytes(struct.pack("II248s", MAGIC, 0, text))
