@@ -1,8 +1,48 @@
 # Status
 
-| Task | Owner | Branch | Files | State |
-|---|---|---|---|---|
-| Decide the project | people | | | open |
-| boxd server | people sign in, then an agent installs | | `scripts/install-single-node.sh` | waiting for sign-in |
+Update this file in the same pull request as the work. States: open, claimed, review, done, cut.
 
-Suggested split after the decision: Claude takes the platform (Virtax, forks, search). Codex takes the workload that runs inside the machine.
+## Gates (Milwaukee time, CST)
+| Time | Must be true, or it is cut |
+|---|---|
+| 1 Jan 10:00 | Four worlds from one point (E3). One live upgrade (V1) |
+| 1 Jan 20:00 | Halves joined (J1). Unfinished features are cut |
+| 2 Jan 09:00 | Feature freeze. Only proof, fixes, README and video |
+| 2 Jan 13:00 | First hand-in |
+| 2 Jan 15:30 | Final hand-in (rules deadline 16:59) |
+
+## Futures engine: Shritej + Claude
+| Id | Task | Done when | Needs | State |
+|---|---|---|---|---|
+| E1 | Driver that loads | Our own module loads in a Virtax machine | | open |
+| E2 | Device in the monitor | `/dev/qpu0` answers `MEASURE` with a fixed result | E1 | open |
+| E3 | Split | One open request, four copies, four different answers | E2 | open |
+| E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | E3 | open |
+| E5 | `DRAW` | 1,000 worlds from one point, worlds per minute recorded | E4 | open |
+| E6 | NVIDIA cudaq-qec #1010 | Fault repeated and its rate bounded | E5, P1 | open |
+
+## Quantum-safe shield: Venkata + Codex
+| Id | Task | Done when | Needs | State |
+|---|---|---|---|---|
+| V1 | Live upgrade of one nginx | New connection uses `X25519MLKEM768`, an old one still answers | | open |
+| V2 | Undo | New connections go back to the old group, nothing drops | V1 | open |
+| V3 | Rehearsal on a copy | A bad plan is refused, the real server is untouched | V1 | open |
+| V4 | Scanner and AI planner | Plan passes the format check. Rule-based fallback works | V3 | open |
+| V5 | 1,000 upgrades under load | Raw results in `results/` | V2 | open |
+| P1 | Reproduce cudaq-qec #1010 without Virtax | Wrong second shot shown by a script | | open |
+| P2 | Independent checker | Finds each planted ledger fault | | open |
+
+## Together
+| Id | Task | Done when | Needs | State |
+|---|---|---|---|---|
+| J1 | Teleportation over the upgraded connection | Four worlds right, probabilities add to 1 | E4, V1 | open |
+| J2 | README, video of 3 minutes or less, hand-in | Handed in by 13:00, then improved | J1 | open |
+| S1 | Stretch: two servers | | all | open |
+
+## People only
+- Both members are in #virtax-hackathon on Discord.
+- Email the boxd org id for the larger servers, if it is not sent yet.
+
+## Checked so far
+- 31 Dec: a fork carries on from memory on a GitHub x86-64 runner (`fork smoke test`).
+- 31 Dec: the arm64 guest loads a driver by hand. Virtax's own module was used, not ours.

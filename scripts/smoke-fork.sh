@@ -28,6 +28,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# shellcheck disable=SC2016 # expanded by the shell in the machine
 PROGRAM='t=$(cat /proc/sys/kernel/random/uuid); n=0; while :; do n=$((n+1)); echo "$t $n" > /s.new; mv /s.new /state; sleep 0.1; done'
 state() { vx machine exec "$1" -- cat /state; }
 id() { jq -r .id; }

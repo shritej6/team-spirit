@@ -1,0 +1,149 @@
+# Architecture
+
+Status: design, 31 December 2026. Nothing here is built unless [STATUS.md](STATUS.md) says so.
+
+## 1. Overview
+
+```mermaid
+flowchart LR
+  subgraph M[Virtax machine]
+    W[Software under test] --> D[Driver /dev/qpu0]
+    S[TLS server] --- A[Shield agent]
+  end
+  D --> Q[Quantum device in the machine monitor]
+  Q <--> E[Engine]
+  E --> L[(World ledger)]
+  E --> V[Virtax API: capture, copy, start]
+  C[Checker] --> L
+  H[Shield controller] --> V
+  H --> A
+```
+
+Two halves share one Virtax cluster and one API client. Neither half needs the other to run.
+
+| Component | Runs in | Language | Owner |
+|---|---|---|---|
+| Quantum device | Virtax machine monitor | Rust | Shritej + Claude |
+| Driver | Guest Linux | C | Shritej + Claude |
+| Engine: ledger and planner | Host | Rust | Shritej + Claude |
+| Checker | Anywhere | Python | Venkata + Codex |
+| Shield controller | Host | Python | Venkata + Codex |
+| Shield agent | Inside the TLS server's process | C | Venkata + Codex |
+
+The checker belongs to the other half on purpose: the person who wrote the engine must not also write its judge.
+
+## 2. Futures engine
+
+**World:** one copy of the machine, named by its root point and the list of random answers it received.
+
+### 2.1 How a split works
+1. The software asks the device for a random result. The driver waits.
+2. The device sends the possible answers and their probabilities to the engine, and leaves the request open.
+3. The engine captures the machine. The open request is saved in the device's state.
+4. The engine starts a copy for each answer it wants to run.
+5. Each copy's device reports to the engine, which gives it one unused answer.
+6. The device completes the request. The software continues and never sees the split.
+
+Virtax offers the hooks for steps 3 and 5: a device's `Backend` has `quiesce`, `save_more` and `restore_more` (`worker/vmm/src/vm/virtio/mod.rs`).
+
+### 2.2 Two kinds of random request
+| Request | Use | Copies |
+|---|---|---|
+| `MEASURE` | Read a qubit of the small built-in simulator | One for each possible result |
+| `DRAW` | Choose a whole error pattern from a stated error model | One for each pattern the planner picks |
+
+`DRAW` matters. Asking 200 separate yes/no questions would need up to 200 layers of copies, and Virtax allows 64. One `DRAW` gives thousands of copies from one point.
+
+### 2.3 The result
+`failure rate is between F and F + U`
+
+- **F:** total probability of worlds that failed.
+- **P:** total probability of worlds that passed.
+- **U:** everything else: not run, no verdict, or different verdicts when repeated.
+- **Invariant:** F + P + U = 1. The checker recomputes it with exact fractions.
+
+The range covers the random results and the stated error model. It does not cover thread timing inside the software.
+
+### 2.4 Planner
+Runs the most probable unfinished world first. It reaches a world from the nearest point, or replays answers from an older point when that is cheaper by measured cost.
+
+## 3. Quantum-safe shield
+
+### 3.1 Flow
+1. **Scan:** connect to each server and record the key exchange it accepts.
+2. **Plan:** AI proposes a plan as data in a fixed format. A rule-based plan is the fallback.
+3. **Rehearse:** copy the live machine and apply the plan to the copy.
+4. **Judge:** fixed rules accept or refuse. AI has no vote.
+5. **Apply:** the agent changes the real process.
+6. **Verify:** a new connection must use `X25519MLKEM768`. Old connections must still answer.
+7. **Undo:** if a check fails, the agent switches new connections back to the old settings.
+
+### 3.2 The hard part
+OpenSSL 3.0 reads the key-exchange groups from its providers when a TLS context is created (`ssl_load_groups`, called from `SSL_CTX_new_ex`). A provider loaded later is not seen by a context that already exists. So the agent must load the provider **and** give new connections a context that knows the new groups. Task V1 compares two ways:
+
+| Way | Good | Bad |
+|---|---|---|
+| Twin context for new connections | Public API | Must copy certificates, keys and callbacks |
+| Move a fresh group table into the old context | Nothing to copy | Depends on the exact OpenSSL build |
+
+### 3.3 Limits
+- Connections already open keep their old keys.
+- Key exchange only. Certificates do not change.
+- First target: nginx with shared OpenSSL 3.0. Not Go, Java, OpenSSL 1.1.1 or static builds.
+- Undo is a switch in the process. Going back to a point would drop connections, so it is only for a dead machine.
+
+## 4. Where the halves meet
+The demonstration is quantum teleportation. Two programs, sender and receiver, run in **one machine** and talk over loopback TLS.
+
+1. The sender measures two qubits: four possible results, so four worlds.
+2. The sender passes the two result bits over the connection that the shield upgraded.
+3. The receiver corrects its qubit. All four worlds must end in the right state, and their probabilities must add to 1.
+
+One machine, because Virtax captures one machine at a time and a copy keeps loopback connections but not outside ones. Two machines on two servers is a stretch goal.
+
+## 5. Failures
+
+| Failure | Response |
+|---|---|
+| Engine stops | Ledger is on disk. Open requests wait. The engine continues from the ledger |
+| Copy dies before a verdict | Its lease ends and the same world runs again |
+| Two copies ask for the same answer | One transaction gives each answer to one copy |
+| Same verdict arrives twice | A unique key keeps one |
+| Repeated world gives another verdict | Marked unstable. Its probability moves to U |
+| Pool runs out of space | Planner stops making points and replays instead |
+| Rehearsal fails | The real machine is not touched |
+| Agent fails during apply | The old context stays in use until one final pointer change |
+
+## 6. Repository layout
+
+```
+driver/          Linux driver (GPL-2.0)
+engine/          Device protocol, ledger, planner (Rust)
+checker/         Independent checker (Python)
+shield/          Controller and in-process agent
+virtax/patches/  Our changes to Virtax v0.1.29
+demo/            Teleportation and the NVIDIA case
+infra/ scripts/  Test bench
+results/         Raw output behind every published number
+docs/
+```
+A folder appears with its first working code, not before.
+
+## 7. Proof
+
+| Claim | Check | Target |
+|---|---|---|
+| Probabilities are right | Compare small circuits with exact answers | All equal within rounding |
+| Faults are found | Plant known faults | All found, none in the clean version |
+| No world is lost | Stop the engine and copies at random | F + P + U = 1 every time |
+| Upgrades are safe | 1,000 live upgrades under load | 0 dropped connections, 0 wrong bytes |
+| It works on real software | Reproduce NVIDIA [cudaq-qec #1010](https://github.com/NVIDIA/cudaq-qec/issues/1010) | Fault repeated and its rate bounded |
+| It is worth it | Compare with random sampling and plain replay | Publish every result |
+
+## 8. Open questions, in order of danger
+1. Does a changed machine monitor start a machine with our device?
+2. Does an open request survive capture and copy?
+3. Can a running nginx move to a new TLS context without dropping a connection?
+4. How many worlds can we run each minute?
+
+Already known: the guest kernel (6.18.66, arm64) loads an unsigned driver by hand, tested with Virtax's own module on 31 December. Not tested on x86-64.

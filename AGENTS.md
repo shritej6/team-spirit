@@ -4,7 +4,7 @@ Claude Code and Codex work on this repository at the same time. Both follow this
 
 ## Goal
 Entry for the Virtax Holiday Hackathon. Final hand-in target: 2 January 2027, 15:30 CST (rules deadline 16:59 CST).
-**The project is not decided. Do not build any idea until Shritej and Venkata choose one.** Private research is at `../virtax-hackathon/research/` (its recommendation is only a suggestion); do not copy it here.
+The project is the quantum-ready cloud: a futures engine and a quantum-safe shield. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/INTERFACES.md](docs/INTERFACES.md) before you write code. No new ideas: a change of scope needs both people. Private research stays outside this repository.
 
 ## Before any work
 1. `git fetch`, then read `docs/STATUS.md`.
@@ -26,6 +26,9 @@ Entry for the Virtax Holiday Hackathon. Final hand-in target: 2 January 2027, 15
 | boxd machine, region `fra` (`scripts/install-single-node.sh`) | Long runs | Expected to work; not tested by us yet |
 
 ## Engineering rules
+- Run `scripts/check.sh` before each pull request.
+- Do not change `docs/INTERFACES.md` alone: the other half depends on it.
+- Say that the quantum device is simulated. Never claim quantum speed, or to be the first.
 - Virtax is pinned to 0.1.29 for the cluster, `vx` and SDK. Nobody upgrades it alone.
 - Report only numbers that a script in this repository produced. Keep the raw results. Mark them "nested".
 - A failed test is reported as failed.
