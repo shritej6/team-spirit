@@ -35,7 +35,7 @@ Update this file in the same pull request as the work. States: open, claimed, re
 ## Together
 | Id | Task | Done when | Needs | State |
 |---|---|---|---|---|
-| J1 | Teleportation over the upgraded connection | Four worlds right, probabilities add to 1 | E4, V1 | open |
+| J1 | Teleportation over the upgraded connection | Four worlds right, probabilities add to 1 | E4, V1 | claimed, `claude/join` |
 | J2 | README, video of 3 minutes or less, hand-in | Handed in by 13:00, then improved | J1 | open |
 | S1 | Stretch: two servers | | all | open |
 
