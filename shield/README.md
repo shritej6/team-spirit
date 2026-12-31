@@ -34,3 +34,5 @@ sudo python3 shield/shield.py undo   --pid "$(cat /run/nginx.pid)"
 
 ## Tests
 `sudo scripts/test-shield.sh` runs a private nginx with 50 open connections and new ones arriving all the time. The load client is written in Go, which has its own TLS library. It checks every byte and never reconnects quietly. Planted faults: wrong OpenSSL version, unknown table layout, damaged provider, damaged agent, unknown group, and a change without effect.
+
+[results/shield-upgrades.jsonl](../results/shield-upgrades.jsonl) names `b0155aa` as the tested commit. Its author was changed before the push: `44e1312` here has exactly the same files.
