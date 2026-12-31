@@ -152,7 +152,7 @@ static int check(char **paths) {
   void *agent = dlopen(paths[0], RTLD_NOW);
   unsigned code;
   if (!agent || !(start = dlsym(agent, "shield_start"))) {
-    fprintf(stderr, "refused: the agent did not load\n");
+    fprintf(stderr, "refused: the agent did not load: %s\n", dlerror());
     return 1;
   }
   code = start(paths[1], paths[2]);

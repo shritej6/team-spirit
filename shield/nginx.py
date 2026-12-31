@@ -8,7 +8,8 @@ import subprocess
 from pathlib import Path
 
 BUILD = Path(__file__).resolve().parent / "build"
-RUN = Path("/run/qshield")
+# Not /run: many systems mount it so that no library can be loaded from it.
+HOME = Path("/var/lib/qshield")
 MAGIC = 0x444C4853
 LISTEN, ESTABLISHED = "0A", "01"
 
@@ -33,7 +34,7 @@ def _address(text):
 
 def forget_ended():
     """Removes the files of servers that are no longer running."""
-    for base in RUN.glob("*-*"):
+    for base in HOME.glob("*-*"):
         pid, _, started = base.name.partition("-")
         try:
             running = _start_time(pid) == started
@@ -50,7 +51,7 @@ class Server:
             if Path(f"/proc/{master}/comm").read_text().strip() != "nginx":
                 raise Refused(f"process {master} is not nginx")
             # The start time keeps a reused process number from matching.
-            self.base = RUN / f"{master}-{_start_time(master)}"
+            self.base = HOME / f"{master}-{_start_time(master)}"
         except (FileNotFoundError, ProcessLookupError):
             raise Refused(f"no process {master}") from None
         # One numbered directory for each attempt. OpenSSL keeps a provider's
@@ -64,7 +65,7 @@ class Server:
 
     def processes(self):
         """Master first: every worker it starts later then has the agent too."""
-        children = []
+        children = []                     # Virtax's guest kernel has no /proc/.../children
         for stat in Path("/proc").glob("[0-9]*/stat"):
             try:
                 parent = stat.read_text().rpartition(")")[2].split()[1]

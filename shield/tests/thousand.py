@@ -5,6 +5,7 @@ One raw line for each upgrade, then a summary. Any lost connection, wrong byte
 or wrong key exchange makes the run fail, and stays in the output.
 """
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -47,6 +48,9 @@ def upgrade(number):
 
 def code_id():
     """Git's id of the shield folder. Unlike a commit id, it depends on the files only."""
+    if "SHIELD_CODE" in os.environ:       # given from outside, where there is no git
+        return os.environ["SHIELD_CODE"]
+
     def git(*words):
         return subprocess.run(["git", *words], capture_output=True, text=True,
                               cwd=Path(__file__).parents[1]).stdout.strip()
@@ -69,7 +73,8 @@ def summary(records, seconds):
         "pause_us": {"median": paused[len(paused) // 2], "p99": paused[len(paused) * 99 // 100],
                      "max": paused[-1]} if paused else None,
         "seconds": round(seconds, 1), "finished": datetime.now(timezone.utc).isoformat("T", "seconds"),
-        "where": f"nested, {platform.machine()}, Linux {platform.release()}, not a Virtax machine",
+        "where": f"nested, {platform.machine()}, Linux {platform.release()}, "
+                 + ("in" if os.environ.get("IN_VIRTAX") else "not in") + " a Virtax machine",
         "code": code_id()}
 
 

@@ -3,13 +3,18 @@ import json
 import os
 import random
 import shutil
+import signal as signals
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 
 SHIELD = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SHIELD))
+from nginx import HOME, Refused, Server  # noqa: E402
+
 CONFIG = """
 user www-data; worker_processes {workers}; pid {home}/pid; error_log {home}/error.log notice;
 events {{ worker_connections 1000; }}
@@ -49,11 +54,13 @@ class Nginx:
         wait_for(lambda: len(self.workers()) == self.count)
 
     def workers(self):
-        path = Path(f"/proc/{self.pid}/task/{self.pid}/children")
-        return [int(p) for p in path.read_text().split()] if path.exists() else []
+        try:
+            return Server(self.pid).processes()[1:]
+        except Refused:
+            return []
 
     def signal(self, name):
-        subprocess.run(["kill", f"-{name}", str(self.pid)], check=True)
+        os.kill(self.pid, getattr(signals, f"SIG{name}"))
 
     def log(self):
         return (self.home / "error.log").read_text()
@@ -73,7 +80,7 @@ class Nginx:
     def close(self):
         if self.running():
             self.end()
-        for left in Path("/run/qshield").glob(f"{self.pid}-*"):
+        for left in HOME.glob(f"{self.pid}-*"):
             shutil.rmtree(left)
         shutil.rmtree(self.home)
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench import SHIELD, Load, Nginx, wait_for  # noqa: E402
-from nginx import MAGIC  # noqa: E402
+from nginx import HOME, MAGIC  # noqa: E402
 from probe import CLASSIC, NEW, accepted, chosen  # noqa: E402
 
 
@@ -101,11 +101,21 @@ class Live(unittest.TestCase):
                               ("agent", "the files crash when loaded")]:
             with self.subTest(fault):
                 self.refused(server, reason, "--build", SHIELD / "build/faults" / fault)
-        self.assertFalse(list(Path("/run/qshield").glob(f"{server.pid}-*/*")))
+        self.assertFalse(list(HOME.glob(f"{server.pid}-*/*")))
         self.refused(server, "a requested group is unknown", "--groups", f"{NEW}:nonsense")
         self.ok(server, "apply", "new")           # and a good build still works
         got = load.stop()
         self.assertEqual(got["error_count"], 0, got["errors"])
+
+    def test_refuses_a_folder_that_forbids_libraries(self):
+        server = self.nginx()
+        HOME.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["mount", "-t", "tmpfs", "-o", "noexec", "tmpfs", HOME], check=True)
+        try:
+            self.refused(server, "the agent did not load: ")
+        finally:
+            subprocess.run(["umount", HOME], check=True)
+        self.ok(server, "apply", "new")
 
     def test_agent_refuses_inside_nginx(self):
         """The same faults again, past the check that normally stops them."""
