@@ -1,0 +1,1348 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 6f2dce3..8f1daff 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -6201,6 +6201,7 @@ dependencies = [
+  "opentelemetry",
+  "prost",
+  "protox",
++ "serde_json",
+  "sha2 0.11.1",
+  "tempfile",
+  "thiserror",
+diff --git a/worker/vmm/Cargo.toml b/worker/vmm/Cargo.toml
+index c791eab..ee790e1 100644
+--- a/worker/vmm/Cargo.toml
++++ b/worker/vmm/Cargo.toml
+@@ -14,6 +14,7 @@ kvm-bindings = { workspace = true, features = ["serde"] }
+ kvm-ioctls.workspace = true
+ libc.workspace = true
+ prost.workspace = true
++serde_json.workspace = true
+ sha2.workspace = true
+ thiserror.workspace = true
+ tokio.workspace = true
+diff --git a/worker/vmm/proto/virtax/vmm/saved.proto b/worker/vmm/proto/virtax/vmm/saved.proto
+index d1f7260..022a2ad 100644
+--- a/worker/vmm/proto/virtax/vmm/saved.proto
++++ b/worker/vmm/proto/virtax/vmm/saved.proto
+@@ -122,6 +122,7 @@ enum Kind {
+   ASSETS = 3;
+   MEMORY = 4;
+   BALLOON = 5;
++  QUANTUM = 6;
+ }
+ 
+ message Device {
+diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
+index 1e90998..b756479 100644
+--- a/worker/vmm/src/vm/mod.rs
++++ b/worker/vmm/src/vm/mod.rs
+@@ -1332,6 +1332,17 @@ impl Built {
+                 Box::new(virtio::balloon::Balloon::new(given.clone(), giver.clone())),
+             )?;
+         }
++        if virtio::quantum::engine::served_here() {
++            maker.add(
++                Label {
++                    kind: saved::Kind::Quantum,
++                    name: "quantum".to_owned(),
++                },
++                Box::new(virtio::quantum::Quantum::new(
++                    virtio::quantum::engine::Engine::new(machine.id.as_str()),
++                )),
++            )?;
++        }
+ 
+         let hotplug = Arc::new(
+             Hotplug::new(root.clone(), vm.clone(), arch::EVENT_INTERRUPT)
+diff --git a/worker/vmm/src/vm/pci.rs b/worker/vmm/src/vm/pci.rs
+index 577fc5a..cd020ec 100644
+--- a/worker/vmm/src/vm/pci.rs
++++ b/worker/vmm/src/vm/pci.rs
+@@ -316,7 +316,8 @@ impl Root {
+             saved::Kind::Vsock
+             | saved::Kind::Assets
+             | saved::Kind::Memory
+-            | saved::Kind::Balloon => true,
++            | saved::Kind::Balloon
++            | saved::Kind::Quantum => true,
+         };
+         kept.then_some(label)
+     }
+diff --git a/worker/vmm/src/vm/virtio/mod.rs b/worker/vmm/src/vm/virtio/mod.rs
+index 9c421f8..958971a 100644
+--- a/worker/vmm/src/vm/virtio/mod.rs
++++ b/worker/vmm/src/vm/virtio/mod.rs
+@@ -5,6 +5,7 @@ mod loop_bench;
+ pub mod mem;
+ pub mod net;
+ pub mod pmem;
++pub mod quantum;
+ mod ring;
+ pub mod stand_in;
+ #[cfg(test)]
+@@ -238,6 +239,7 @@ impl Label {
+             saved::Kind::Assets => "assets",
+             saved::Kind::Memory => "memory",
+             saved::Kind::Balloon => "balloon",
++            saved::Kind::Quantum => "quantum",
+         };
+         if self.name == kind {
+             self.name.clone()
+diff --git a/worker/vmm/src/vm/virtio/quantum/device_tests.rs b/worker/vmm/src/vm/virtio/quantum/device_tests.rs
+new file mode 100644
+index 0000000..7683067
+--- /dev/null
++++ b/worker/vmm/src/vm/virtio/quantum/device_tests.rs
+@@ -0,0 +1,274 @@
++//! A machine's request left open by a state is answered in every machine
++//! started from it, each by its own answer.
++
++use std::io::{Read, Write};
++use std::os::unix::net::UnixListener;
++use std::path::Path;
++use std::sync::mpsc;
++use std::time::{Duration, Instant};
++
++use virtio_queue::QueueT;
++use vmm_sys_util::eventfd::EventFd;
++
++use super::super::{Activated, Interrupt};
++use super::*;
++
++const TABLE: u64 = 0x1000;
++const AVAILABLE: u64 = 0x3000;
++const USED: u64 = 0x4000;
++const ASK: u64 = 0x5000;
++const REPLY: u64 = 0x7000;
++const ROOM: u32 = 64;
++
++/// A machine's memory with one ring, and what drives a device on it.
++struct Guest {
++    memory: GuestMemoryMmap,
++    given: u16,
++    kick: EventFd,
++    msix: Arc<crate::vm::interrupts::Msix>,
++}
++
++impl Guest {
++    fn new() -> Self {
++        let vm = Arc::new(crate::vm::arch::machine_for_tests());
++        let routes = Arc::new(crate::vm::interrupts::Routes::new(vm, Default::default()).unwrap());
++        Self {
++            memory: GuestMemoryMmap::from_ranges(&[(GuestAddress(0), 0x10000)]).unwrap(),
++            given: 0,
++            kick: EventFd::new(0).unwrap(),
++            msix: Arc::new(crate::vm::interrupts::Msix::new(routes, 1, 0).unwrap()),
++        }
++    }
++
++    /// Another machine with the same memory, as a fork has.
++    fn copy(&self) -> Self {
++        let copy = Self {
++            given: self.given,
++            ..Self::new()
++        };
++        let mut bytes = vec![0; 0x10000];
++        self.memory.read_slice(&mut bytes, GuestAddress(0)).unwrap();
++        copy.memory.write_slice(&bytes, GuestAddress(0)).unwrap();
++        copy
++    }
++
++    fn activation(&self, activated: Activated, at: Option<Position>) -> Activation {
++        let mut queue = Queue::new(QUEUE_SIZE).unwrap();
++        queue.set_desc_table_address(Some(TABLE as u32), Some(0));
++        queue.set_avail_ring_address(Some(AVAILABLE as u32), Some(0));
++        queue.set_used_ring_address(Some(USED as u32), Some(0));
++        if let Some(at) = at {
++            queue.set_next_avail(at.next_avail);
++            queue.set_next_used(at.next_used);
++        }
++        queue.set_ready(true);
++        Activation {
++            activated,
++            memory: self.memory.clone(),
++            features: VERSION_1,
++            queues: vec![Some(Active {
++                queue,
++                kick: self.kick.try_clone().unwrap(),
++                interrupt: Interrupt {
++                    msix: self.msix.clone(),
++                    vector: 0,
++                },
++            })],
++        }
++    }
++
++    fn give(&mut self, what: u32, numbers: [u32; 3], text: &str) {
++        let mut bytes = Vec::new();
++        for number in [what, numbers[0], numbers[1], numbers[2], text.len() as u32] {
++            bytes.extend_from_slice(&number.to_le_bytes());
++        }
++        bytes.extend_from_slice(text.as_bytes());
++        let memory = &self.memory;
++        memory.write_slice(&bytes, GuestAddress(ASK)).unwrap();
++        for (index, (at, length, flags)) in [(ASK, bytes.len() as u32, 1u16), (REPLY, ROOM, 2)]
++            .into_iter()
++            .enumerate()
++        {
++            let place = TABLE + index as u64 * 16;
++            memory.write_obj(at, GuestAddress(place)).unwrap();
++            memory.write_obj(length, GuestAddress(place + 8)).unwrap();
++            memory.write_obj(flags, GuestAddress(place + 12)).unwrap();
++            memory.write_obj(1u16, GuestAddress(place + 14)).unwrap();
++        }
++        let slot = AVAILABLE + 4 + u64::from(self.given % QUEUE_SIZE) * 2;
++        memory.write_obj(0u16, GuestAddress(slot)).unwrap();
++        self.given = self.given.wrapping_add(1);
++        memory
++            .write_obj(self.given, GuestAddress(AVAILABLE + 2))
++            .unwrap();
++        self.kick.write(1).unwrap();
++    }
++
++    fn used(&self) -> u16 {
++        self.memory.read_obj(GuestAddress(USED + 2)).unwrap()
++    }
++
++    /// The answer to the last request given: its error number and text.
++    fn answer(&self) -> (u32, String) {
++        let since = Instant::now();
++        while self.used() != self.given {
++            assert!(since.elapsed() < Duration::from_secs(5), "no answer came");
++            std::thread::sleep(Duration::from_micros(200));
++        }
++        let error = self.memory.read_obj(GuestAddress(REPLY)).unwrap();
++        let length: u32 = self.memory.read_obj(GuestAddress(REPLY + 4)).unwrap();
++        let mut text = vec![0; length as usize];
++        self.memory
++            .read_slice(&mut text, GuestAddress(REPLY + 8))
++            .unwrap();
++        (error, String::from_utf8(text).unwrap())
++    }
++
++    fn call(&mut self, what: u32, numbers: [u32; 3], text: &str) -> (u32, String) {
++        self.give(what, numbers, text);
++        self.answer()
++    }
++}
++
++/// An engine that answers each question as `answers` says, or holds it, and
++/// tells of every question.
++fn engine(
++    socket: &Path,
++    answers: impl Fn(&serde_json::Value) -> Option<&'static str> + Send + 'static,
++) -> mpsc::Receiver<serde_json::Value> {
++    let listener = UnixListener::bind(socket).unwrap();
++    let (tell, told) = mpsc::channel();
++    std::thread::spawn(move || {
++        let mut holding = Vec::new();
++        for stream in listener.incoming() {
++            let mut stream = stream.unwrap();
++            let mut length = [0; 4];
++            stream.read_exact(&mut length).unwrap();
++            let mut bytes = vec![0; u32::from_le_bytes(length) as usize];
++            stream.read_exact(&mut bytes).unwrap();
++            let question: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
++            match answers(&question) {
++                Some(value) => {
++                    let text =
++                        serde_json::json!({"seq": question["seq"], "value": value}).to_string();
++                    stream
++                        .write_all(&(text.len() as u32).to_le_bytes())
++                        .unwrap();
++                    stream.write_all(text.as_bytes()).unwrap();
++                }
++                None => holding.push(stream),
++            }
++            if tell.send(question).is_err() {
++                return;
++            }
++        }
++    });
++    told
++}
++
++fn started(guest: &Guest, socket: &Path, machine: &str) -> Quantum {
++    let mut device = Quantum::new(Engine::at(machine, socket.to_owned()));
++    device
++        .activate(guest.activation(Activated::ByDriver, None))
++        .unwrap();
++    device
++}
++
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn a_request_open_in_a_state_is_answered_anew_in_every_machine_started_from_it() {
++    let folder = tempfile::tempdir().unwrap();
++    let socket = folder.path().join("engine.sock");
++    let told = engine(&socket, |question| match question["machine"].as_str() {
++        Some("mch_one") => Some("1"),
++        Some("mch_zero") => Some("0"),
++        _ => None,
++    });
++    let mut guest = Guest::new();
++    let mut device = started(&guest, &socket, "mch_first");
++    assert_eq!(guest.call(1, [2, 0, 0], "").0, 0);
++    assert_eq!(guest.call(2, [0, 0, 0], "").0, 0);
++    assert_eq!(guest.call(2, [6, 0, 1], "").0, 0);
++    guest.give(3, [0, 0, 0], "");
++    let question = told.recv_timeout(Duration::from_secs(5)).unwrap();
++    assert_eq!(
++        (question["one"].as_u64(), question["seq"].as_u64()),
++        (Some(PARTS / 2), Some(0))
++    );
++
++    let positions = device.quiesce().unwrap();
++    assert_eq!(guest.used(), 3, "the open request is not used");
++    let mut state = saved::Device::default();
++    device.save_more(&mut state);
++    for (machine, reads) in [("mch_one", "1"), ("mch_zero", "0")] {
++        let mut copy = guest.copy();
++        let mut fork = Quantum::new(Engine::at(machine, socket.clone()));
++        fork.restore_more(&state).unwrap();
++        fork.activate(copy.activation(Activated::FromState, positions[0]))
++            .unwrap();
++        assert_eq!(copy.answer(), (0, reads.to_owned()));
++        // The other qubit is linked to it, so nothing more is random.
++        assert_eq!(copy.call(3, [1, 0, 0], ""), (0, reads.to_owned()));
++        assert_eq!(
++            told.recv_timeout(Duration::from_secs(5)).unwrap()["machine"],
++            machine
++        );
++    }
++    assert!(
++        told.try_recv().is_err(),
++        "a certain result is not asked about"
++    );
++}
++
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn wrong_requests_are_answered_with_an_error_and_the_device_goes_on() {
++    let folder = tempfile::tempdir().unwrap();
++    let socket = folder.path().join("engine.sock");
++    let _told = engine(&socket, |question| match question["kind"].as_str() {
++        Some("draw") => {
++            Some("an answer of more bytes than the sixty-four that the machine left room for")
++        }
++        Some("measure") => Some("2"),
++        _ => Some(""),
++    });
++    let mut guest = Guest::new();
++    let _device = started(&guest, &socket, "mch_first");
++    for (what, numbers) in [
++        (0, [0; 3]),
++        (1, [0; 3]),
++        (1, [13, 0, 0]),
++        (2, [7, 0, 0]),
++        (2, [0; 3]),
++        (3, [0; 3]),
++        (4, [0; 3]),
++        (5, [2, 0, 0]),
++    ] {
++        assert_eq!(
++            guest.call(what, numbers, "").0,
++            EINVAL,
++            "{what} {numbers:?}"
++        );
++    }
++    assert_eq!(guest.call(4, [0; 3], "noise").0, EMSGSIZE);
++    assert_eq!(guest.call(1, [1, 0, 0], "").0, 0);
++    assert_eq!(guest.call(2, [0, 0, 0], "").0, 0);
++    assert_eq!(
++        guest.call(3, [0; 3], "").0,
++        EREMOTEIO,
++        "a result of 2 is no result"
++    );
++    assert_eq!(guest.call(5, [1, 0, 0], "fine"), (0, String::new()));
++}
++
++#[test]
++fn a_damaged_state_is_refused() {
++    let folder = tempfile::tempdir().unwrap();
++    let mut device = Quantum::new(Engine::at("mch_a", folder.path().join("none.sock")));
++    let mut state = saved::Device::default();
++    assert!(device.restore_more(&state).is_err());
++    device.save_more(&mut state);
++    device.restore_more(&state).unwrap();
++    state.device_config.push(0);
++    assert!(device.restore_more(&state).is_err());
++}
+diff --git a/worker/vmm/src/vm/virtio/quantum/engine.rs b/worker/vmm/src/vm/virtio/quantum/engine.rs
+new file mode 100644
+index 0000000..04564cf
+--- /dev/null
++++ b/worker/vmm/src/vm/virtio/quantum/engine.rs
+@@ -0,0 +1,155 @@
++//! The quantum device's link to the engine that decides each random result.
++//!
++//! Each question is asked on a connection of its own: a 4-byte little-endian
++//! length and JSON, answered the same way. A question the engine does not
++//! answer is asked again until it does or the device is told to stop: a
++//! result is never made up here. The engine must therefore answer the same
++//! question, by machine and number, the same way every time.
++
++use std::io::{Read, Write};
++use std::os::fd::AsRawFd;
++use std::os::unix::net::UnixStream;
++use std::path::PathBuf;
++use std::time::Duration;
++
++use anyhow::Context;
++
++use super::super::ring::Stop;
++
++/// Beside it, a machine is given the device: the folder says that this host
++/// serves one, even while the engine itself is down.
++pub const FOLDER: &str = "/run/virtax-quantum";
++const SOCKET: &str = "engine.sock";
++const LARGEST: usize = 1 << 20;
++const AGAIN: Duration = Duration::from_millis(200);
++const SENT_WITHIN: Duration = Duration::from_secs(5);
++
++#[derive(Debug, PartialEq, Eq)]
++pub enum Answer {
++    Value(String),
++    /// The engine will not serve this question, however often it is asked.
++    Refused(String),
++}
++
++#[derive(Clone)]
++pub struct Engine {
++    machine: String,
++    socket: PathBuf,
++}
++
++/// Whether machines on this host are given a quantum device.
++pub fn served_here() -> bool {
++    std::path::Path::new(FOLDER).is_dir()
++}
++
++impl Engine {
++    pub fn new(machine: &str) -> Self {
++        Self::at(machine, PathBuf::from(FOLDER).join(SOCKET))
++    }
++
++    pub fn at(machine: &str, socket: PathBuf) -> Self {
++        Self {
++            machine: machine.to_owned(),
++            socket,
++        }
++    }
++
++    /// Asks question `number`, what it is about in `question`. `None` when
++    /// told to stop before an answer came.
++    pub fn ask(&self, stop: &Stop, number: u64, question: serde_json::Value) -> Option<Answer> {
++        let mut question = question;
++        question["machine"] = self.machine.clone().into();
++        question["seq"] = number.into();
++        let mut said = false;
++        while !stop.is_set() {
++            match self.once(stop, number, &question) {
++                Ok(Some(answer)) => return Some(answer),
++                Ok(None) => return None,
++                Err(error) if !said => {
++                    tracing::warn!(
++                        error = format!("{error:#}"),
++                        number,
++                        "the quantum engine gave no answer; the machine's request waits and is asked again"
++                    );
++                    said = true;
++                }
++                Err(_) => {}
++            }
++            if waited(stop, None, Some(AGAIN)) {
++                return None;
++            }
++        }
++        None
++    }
++
++    fn once(
++        &self,
++        stop: &Stop,
++        number: u64,
++        question: &serde_json::Value,
++    ) -> anyhow::Result<Option<Answer>> {
++        let mut stream = UnixStream::connect(&self.socket)
++            .with_context(|| format!("cannot reach {}", self.socket.display()))?;
++        stream.set_write_timeout(Some(SENT_WITHIN))?;
++        stream.set_read_timeout(Some(SENT_WITHIN))?;
++        let bytes = serde_json::to_vec(question)?;
++        stream.write_all(&u32::try_from(bytes.len())?.to_le_bytes())?;
++        stream.write_all(&bytes)?;
++        // An answer may take as long as the engine likes: it may first save
++        // this very machine, which stops this device.
++        if waited(stop, Some(&stream), None) {
++            return Ok(None);
++        }
++        let mut length = [0; 4];
++        stream.read_exact(&mut length)?;
++        let length = usize::try_from(u32::from_le_bytes(length))?;
++        anyhow::ensure!(length <= LARGEST, "an answer of {length} bytes is too long");
++        let mut bytes = vec![0; length];
++        stream.read_exact(&mut bytes)?;
++        read(number, &bytes).map(Some)
++    }
++}
++
++fn read(number: u64, bytes: &[u8]) -> anyhow::Result<Answer> {
++    let answer: serde_json::Value = serde_json::from_slice(bytes)?;
++    anyhow::ensure!(
++        answer["seq"].as_u64() == Some(number),
++        "the answer is to another question than {number}"
++    );
++    match (answer["value"].as_str(), answer["error"].as_str()) {
++        (Some(value), None) => Ok(Answer::Value(value.to_owned())),
++        (None, Some(error)) => Ok(Answer::Refused(error.to_owned())),
++        _ => anyhow::bail!("the answer has neither one value nor one error"),
++    }
++}
++
++/// Waits until `stream` can be read or `longest` passed; whether the device
++/// was told to stop meanwhile.
++fn waited(stop: &Stop, stream: Option<&UnixStream>, longest: Option<Duration>) -> bool {
++    let entry = |fd| libc::pollfd {
++        fd,
++        events: libc::POLLIN,
++        revents: 0,
++    };
++    let timeout = longest.map_or(-1, |longest| {
++        i32::try_from(longest.as_millis()).unwrap_or(i32::MAX)
++    });
++    loop {
++        // An entry of -1 is passed over.
++        let mut polled = [
++            entry(stop.fd()),
++            entry(stream.map_or(-1, AsRawFd::as_raw_fd)),
++        ];
++        // SAFETY: polled is a valid array of two pollfd that outlives the call.
++        let ready = unsafe { libc::poll(polled.as_mut_ptr(), 2, timeout) };
++        let interrupted =
++            ready < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted;
++        if !interrupted {
++            return stop.is_set();
++        }
++    }
++}
++
++#[cfg(test)]
++#[path = "engine_tests.rs"]
++mod tests;
+diff --git a/worker/vmm/src/vm/virtio/quantum/engine_tests.rs b/worker/vmm/src/vm/virtio/quantum/engine_tests.rs
+new file mode 100644
+index 0000000..da99013
+--- /dev/null
++++ b/worker/vmm/src/vm/virtio/quantum/engine_tests.rs
+@@ -0,0 +1,95 @@
++use std::os::unix::net::UnixListener;
++
++use super::*;
++
++fn listening() -> (tempfile::TempDir, UnixListener, Engine) {
++    let folder = tempfile::tempdir().unwrap();
++    let socket = folder.path().join("engine.sock");
++    let listener = UnixListener::bind(&socket).unwrap();
++    let engine = Engine::at("mch_a", socket);
++    (folder, listener, engine)
++}
++
++fn heard(listener: &UnixListener) -> (UnixStream, serde_json::Value) {
++    let (mut stream, _) = listener.accept().unwrap();
++    let mut length = [0; 4];
++    stream.read_exact(&mut length).unwrap();
++    let mut bytes = vec![0; u32::from_le_bytes(length) as usize];
++    stream.read_exact(&mut bytes).unwrap();
++    (stream, serde_json::from_slice(&bytes).unwrap())
++}
++
++fn answer(stream: &mut UnixStream, text: &str) {
++    let length = u32::try_from(text.len()).unwrap();
++    stream.write_all(&length.to_le_bytes()).unwrap();
++    stream.write_all(text.as_bytes()).unwrap();
++}
++
++#[test]
++fn a_question_carries_its_machine_and_number_and_brings_its_answer() {
++    let (_folder, listener, engine) = listening();
++    let served = std::thread::spawn(move || {
++        let (mut stream, question) = heard(&listener);
++        answer(&mut stream, r#"{"seq": 7, "value": "1"}"#);
++        question
++    });
++    let got = engine.ask(
++        &Stop::new().unwrap(),
++        7,
++        serde_json::json!({"kind": "draw"}),
++    );
++    assert_eq!(got, Some(Answer::Value("1".into())));
++    let question = served.join().unwrap();
++    assert_eq!(
++        question,
++        serde_json::json!({"kind": "draw", "machine": "mch_a", "seq": 7})
++    );
++}
++
++/// A dropped connection, an answer to another question and one with nothing
++/// in it are each asked again, never taken for an answer.
++#[test]
++fn what_is_no_answer_is_asked_again() {
++    let (_folder, listener, engine) = listening();
++    let served = std::thread::spawn(move || {
++        drop(heard(&listener));
++        for wrong in [r#"{"seq": 2, "value": "0"}"#, r#"{"seq": 1}"#, "{"] {
++            answer(&mut heard(&listener).0, wrong);
++        }
++        answer(
++            &mut heard(&listener).0,
++            r#"{"seq": 1, "error": "no such model"}"#,
++        );
++    });
++    let got = engine.ask(&Stop::new().unwrap(), 1, serde_json::json!({}));
++    assert_eq!(got, Some(Answer::Refused("no such model".into())));
++    served.join().unwrap();
++}
++
++#[test]
++fn a_device_told_to_stop_leaves_its_question_open() {
++    let (_folder, listener, engine) = listening();
++    let stop = Stop::new().unwrap();
++    let asking = {
++        let stop = stop.clone();
++        std::thread::spawn(move || engine.ask(&stop, 0, serde_json::json!({})))
++    };
++    let _unanswered = heard(&listener);
++    stop.set();
++    assert_eq!(asking.join().unwrap(), None);
++}
++
++#[test]
++fn with_no_engine_a_question_waits_until_the_device_stops() {
++    let folder = tempfile::tempdir().unwrap();
++    let engine = Engine::at("mch_a", folder.path().join("none.sock"));
++    let stop = Stop::new().unwrap();
++    let asking = {
++        let stop = stop.clone();
++        std::thread::spawn(move || engine.ask(&stop, 0, serde_json::json!({})))
++    };
++    std::thread::sleep(AGAIN * 2);
++    assert!(!asking.is_finished());
++    stop.set();
++    assert_eq!(asking.join().unwrap(), None);
++}
+diff --git a/worker/vmm/src/vm/virtio/quantum/mod.rs b/worker/vmm/src/vm/virtio/quantum/mod.rs
+new file mode 100644
+index 0000000..08eda70
+--- /dev/null
++++ b/worker/vmm/src/vm/virtio/quantum/mod.rs
+@@ -0,0 +1,362 @@
++//! A simulated quantum device. Gates and measurements act on a small
++//! register held here; which result a random request gives is decided by an
++//! engine outside the machine ([`engine`]).
++//!
++//! A request the engine has not answered when the device is stopped (a
++//! pause, or a state taken) is put back in the machine's ring as if never
++//! taken. The state then holds the machine with its request open, and every
++//! machine started from it asks again, under its own name, and may be given
++//! another result. That is how one machine becomes several.
++
++pub mod engine;
++mod register;
++
++use std::os::fd::AsRawFd;
++use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
++use std::thread::JoinHandle;
++
++use anyhow::Context;
++use virtio_queue::{Queue, QueueT};
++use vm_memory::{Bytes, GuestAddress, GuestMemoryMmap};
++
++use self::engine::{Answer, Engine};
++use self::register::{Gate, PARTS, Register};
++use super::ring::{self, Stop};
++use super::{Activation, Active, Backend, Ending, Position, Positions, VERSION_1};
++use crate::proto::saved;
++
++/// Not one the virtio rules assign: this project's own.
++const ID: u16 = 0x3f;
++const QUEUE_SIZE: u16 = 8;
++const MAGIC: &[u8; 4] = b"qpu1";
++
++/// A request: what is asked, three numbers for it, and the length of the
++/// text after it, each a little-endian u32.
++const ASKED: usize = 20;
++/// An answer: 0 or an error number, and the length of the text after it.
++const ANSWERED: usize = 8;
++const LONGEST_TEXT: usize = 4096;
++
++const EINVAL: u32 = 22;
++const EMSGSIZE: u32 = 90;
++const EREMOTEIO: u32 = 121;
++
++/// What a pause or a state must keep: all of the device but its ring.
++#[derive(Default)]
++struct Core {
++    register: Register,
++    /// The number of questions the engine answered: the next one's number.
++    asked: u64,
++}
++
++struct Request {
++    what: u32,
++    numbers: [u32; 3],
++    text: String,
++}
++
++/// A request's end: its text, or an error number. `Open` when the device was
++/// told to stop before the engine answered.
++#[derive(Debug, PartialEq, Eq)]
++enum End {
++    Done(String),
++    Error(u32),
++    Open,
++}
++
++pub struct Quantum {
++    engine: Engine,
++    core: Arc<Mutex<Core>>,
++    worker: Option<(Stop, JoinHandle<Option<Queue>>)>,
++}
++
++fn held(core: &Mutex<Core>) -> MutexGuard<'_, Core> {
++    core.lock().unwrap_or_else(PoisonError::into_inner)
++}
++
++impl Quantum {
++    pub fn new(engine: Engine) -> Self {
++        Self {
++            engine,
++            core: Arc::default(),
++            worker: None,
++        }
++    }
++}
++
++impl Backend for Quantum {
++    fn id(&self) -> u16 {
++        ID
++    }
++
++    /// A co-processor.
++    fn class(&self) -> u32 {
++        0x0b_40_00
++    }
++
++    fn features(&self) -> u64 {
++        VERSION_1
++    }
++
++    fn queues(&self) -> u16 {
++        1
++    }
++
++    fn queue_size(&self) -> u16 {
++        QUEUE_SIZE
++    }
++
++    fn read_config(&self, _offset: u64, data: &mut [u8]) {
++        data.fill(0);
++    }
++
++    fn activate(&mut self, activation: Activation) -> anyhow::Result<()> {
++        self.reset().end();
++        let Some(active) = activation.queues.into_iter().next().flatten() else {
++            return Ok(());
++        };
++        let stop = Stop::new()?;
++        let serving = Serving {
++            memory: activation.memory,
++            engine: self.engine.clone(),
++            core: self.core.clone(),
++            stop: stop.clone(),
++        };
++        let thread = std::thread::Builder::new()
++            .name("virtax-quantum".into())
++            .spawn(move || serving.run(active))?;
++        self.worker = Some((stop, thread));
++        Ok(())
++    }
++
++    fn quiesce(&mut self) -> anyhow::Result<Positions> {
++        let Some((stop, thread)) = self.worker.take() else {
++            return Ok(vec![None]);
++        };
++        stop.set();
++        let queue = thread
++            .join()
++            .map_err(|_| anyhow::anyhow!("the quantum device's thread panicked"))?;
++        Ok(vec![queue.as_ref().map(Position::of)])
++    }
++
++    fn reset(&mut self) -> Ending {
++        let mut ending = Ending::default();
++        if let Some((stop, thread)) = self.worker.take() {
++            stop.set();
++            ending.join(thread);
++        }
++        ending
++    }
++
++    fn save_more(&self, device: &mut saved::Device) {
++        let core = held(&self.core);
++        let mut bytes = MAGIC.to_vec();
++        bytes.extend_from_slice(&core.asked.to_le_bytes());
++        core.register.save(&mut bytes);
++        device.device_config = bytes;
++    }
++
++    fn restore_more(&mut self, device: &saved::Device) -> anyhow::Result<()> {
++        let (asked, register) = device
++            .device_config
++            .strip_prefix(MAGIC)
++            .and_then(|rest| rest.split_first_chunk::<8>())
++            .context("it is not a state of a quantum device")?;
++        *held(&self.core) = Core {
++            asked: u64::from_le_bytes(*asked),
++            register: Register::restore(register).context("its register is damaged")?,
++        };
++        Ok(())
++    }
++}
++
++impl Drop for Quantum {
++    fn drop(&mut self) {
++        self.reset().end();
++    }
++}
++
++struct Serving {
++    memory: GuestMemoryMmap,
++    engine: Engine,
++    core: Arc<Mutex<Core>>,
++    stop: Stop,
++}
++
++impl Serving {
++    fn run(self, mut active: Active) -> Option<Queue> {
++        loop {
++            if let Err(error) = self.serve(&mut active) {
++                ring::wrong(&mut active.queue, &format!("{error:#}"));
++            }
++            if self.stop.is_set() || !self.kicked(&active) {
++                return Some(active.queue);
++            }
++        }
++    }
++
++    /// Waits for the driver's kick: false when the device is to stop.
++    fn kicked(&self, active: &Active) -> bool {
++        let entry = |fd| libc::pollfd {
++            fd,
++            events: libc::POLLIN,
++            revents: 0,
++        };
++        let mut polled = [entry(self.stop.fd()), entry(active.kick.as_raw_fd())];
++        // SAFETY: polled is a valid array of two pollfd that outlives the call.
++        let ready = unsafe { libc::poll(polled.as_mut_ptr(), 2, -1) };
++        if ready < 0 && std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
++            return false;
++        }
++        // Read only when kicked: a read of a kick not given may wait for one.
++        if polled[1].revents != 0 {
++            let _ = active.kick.read();
++        }
++        !self.stop.is_set()
++    }
++
++    /// Serves what waits in the ring, in order, until it is empty or the
++    /// device is to stop.
++    fn serve(&self, active: &mut Active) -> anyhow::Result<()> {
++        let (queue, memory) = (&mut active.queue, &self.memory);
++        while !self.stop.is_set() && ring::reachable(queue, memory) {
++            let Some(chain) = queue.pop_descriptor_chain(memory) else {
++                break;
++            };
++            let head = chain.head_index();
++            let parts = ring::parts(chain, queue.size()).context("a request has too many parts")?;
++            let [asked, answered] = parts.as_slice() else {
++                anyhow::bail!("a request has {} parts, not 2", parts.len());
++            };
++            anyhow::ensure!(
++                !asked.is_write_only() && answered.is_write_only(),
++                "a request is not one part to read and one to write"
++            );
++            let room = usize::try_from(answered.len())?;
++            anyhow::ensure!(room >= ANSWERED, "a request has no room for its answer");
++            let end = match self.request(asked.addr(), usize::try_from(asked.len())?)? {
++                Some(request) => self.carry_out(&request),
++                None => End::Error(EINVAL),
++            };
++            let (error, text) = match end {
++                End::Open => {
++                    // As if never taken: whoever goes on from here asks again.
++                    queue.set_next_avail(queue.next_avail().wrapping_sub(1));
++                    return Ok(());
++                }
++                End::Done(text) if text.len() > room - ANSWERED => (EMSGSIZE, String::new()),
++                End::Done(text) => (0, text),
++                End::Error(error) => (error, String::new()),
++            };
++            let length = u32::try_from(text.len())?;
++            let mut bytes = error.to_le_bytes().to_vec();
++            bytes.extend_from_slice(&length.to_le_bytes());
++            bytes.extend_from_slice(text.as_bytes());
++            memory.write_slice(&bytes, answered.addr())?;
++            queue.add_used(memory, head, u32::try_from(bytes.len())?)?;
++            active.interrupt.trigger();
++        }
++        Ok(())
++    }
++
++    /// The request at `at`; `None` when its text is not one.
++    fn request(&self, at: GuestAddress, length: usize) -> anyhow::Result<Option<Request>> {
++        if !(ASKED..=ASKED + LONGEST_TEXT).contains(&length) {
++            return Ok(None);
++        }
++        let mut bytes = vec![0; length];
++        self.memory.read_slice(&mut bytes, at)?;
++        let (numbers, text) = bytes.split_at(ASKED);
++        let number = |index: usize| {
++            let mut four = [0; 4];
++            four.copy_from_slice(&numbers[index * 4..][..4]);
++            u32::from_le_bytes(four)
++        };
++        let text = usize::try_from(number(4))
++            .ok()
++            .filter(|said| *said == text.len())
++            .and_then(|_| String::from_utf8(text.to_vec()).ok());
++        Ok(text.map(|text| Request {
++            what: number(0),
++            numbers: [number(1), number(2), number(3)],
++            text,
++        }))
++    }
++
++    fn carry_out(&self, request: &Request) -> End {
++        let mut core = held(&self.core);
++        let [first, second, third] = request.numbers;
++        let done = |done: Option<()>| match done {
++            Some(()) => End::Done(String::new()),
++            None => End::Error(EINVAL),
++        };
++        match request.what {
++            1 => done(Register::new(first).map(|register| core.register = register)),
++            2 => done(Gate::of(first).and_then(|gate| core.register.apply(gate, second, third))),
++            3 => self.measure(&mut core, first),
++            4 if !request.text.is_empty() => self.ask(
++                &mut core,
++                serde_json::json!({"kind": "draw", "model": request.text}),
++            ),
++            5 if first <= 1 => {
++                let result = if first == 1 { "pass" } else { "fail" };
++                self.ask(
++                    &mut core,
++                    serde_json::json!({"kind": "verdict", "result": result, "note": request.text}),
++                )
++            }
++            _ => End::Error(EINVAL),
++        }
++    }
++
++    fn measure(&self, core: &mut Core, qubit: u32) -> End {
++        let Some(one) = core.register.one_in_parts(qubit) else {
++            return End::Error(EINVAL);
++        };
++        // A result with no chance of another is no random one: nothing is
++        // asked, and the machine is not split over it.
++        let end = match one {
++            0 => End::Done("0".to_owned()),
++            PARTS => End::Done("1".to_owned()),
++            one => self.ask(
++                core,
++                serde_json::json!({"kind": "measure", "one": one, "of": PARTS}),
++            ),
++        };
++        let one = match &end {
++            End::Done(value) if value == "0" => false,
++            End::Done(value) if value == "1" => true,
++            End::Done(value) => {
++                tracing::error!(
++                    value,
++                    "the quantum engine answered a measurement with neither 0 nor 1"
++                );
++                return End::Error(EREMOTEIO);
++            }
++            End::Error(_) | End::Open => return end,
++        };
++        match core.register.collapse(qubit, one) {
++            Some(()) => end,
++            None => End::Error(EREMOTEIO),
++        }
++    }
++
++    fn ask(&self, core: &mut Core, question: serde_json::Value) -> End {
++        match self.engine.ask(&self.stop, core.asked, question) {
++            None => End::Open,
++            Some(Answer::Value(value)) => {
++                core.asked += 1;
++                End::Done(value)
++            }
++            Some(Answer::Refused(error)) => {
++                tracing::warn!(error, "the quantum engine refused a request");
++                End::Error(EREMOTEIO)
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++#[path = "device_tests.rs"]
++mod tests;
+diff --git a/worker/vmm/src/vm/virtio/quantum/register.rs b/worker/vmm/src/vm/virtio/quantum/register.rs
+new file mode 100644
+index 0000000..d9474b9
+--- /dev/null
++++ b/worker/vmm/src/vm/virtio/quantum/register.rs
+@@ -0,0 +1,209 @@
++//! A small quantum register, simulated exactly: up to [`MOST`] qubits, held
++//! as the amplitude of each basis state. Qubit 0 is the lowest bit.
++
++/// 4,096 amplitudes: 64 KiB in a machine's saved state.
++pub const MOST: u8 = 12;
++/// Probabilities leave here as whole parts of this many, so that the two
++/// results of a measurement always add to exactly one.
++pub const PARTS: u64 = 1 << 40;
++
++const HALF: f64 = std::f64::consts::FRAC_1_SQRT_2;
++
++#[derive(Debug, Clone, Copy, PartialEq)]
++struct Amplitude {
++    re: f64,
++    im: f64,
++}
++
++impl Amplitude {
++    const ZERO: Self = Self { re: 0.0, im: 0.0 };
++    const ONE: Self = Self { re: 1.0, im: 0.0 };
++
++    fn times(self, re: f64, im: f64) -> Self {
++        Self {
++            re: self.re * re - self.im * im,
++            im: self.re * im + self.im * re,
++        }
++    }
++
++    fn weight(self) -> f64 {
++        self.re * self.re + self.im * self.im
++    }
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Gate {
++    H,
++    X,
++    Y,
++    Z,
++    S,
++    T,
++    Cx,
++}
++
++impl Gate {
++    pub fn of(code: u32) -> Option<Self> {
++        [
++            Self::H,
++            Self::X,
++            Self::Y,
++            Self::Z,
++            Self::S,
++            Self::T,
++            Self::Cx,
++        ]
++        .get(usize::try_from(code).ok()?)
++        .copied()
++    }
++}
++
++#[derive(Debug, Clone, PartialEq, Default)]
++pub struct Register {
++    qubits: u8,
++    amplitudes: Vec<Amplitude>,
++}
++
++impl Register {
++    /// All qubits 0; `None` for no qubits, or more than [`MOST`].
++    pub fn new(qubits: u32) -> Option<Self> {
++        let qubits = u8::try_from(qubits)
++            .ok()
++            .filter(|qubits| (1..=MOST).contains(qubits))?;
++        let mut amplitudes = vec![Amplitude::ZERO; 1 << qubits];
++        amplitudes[0] = Amplitude::ONE;
++        Some(Self { qubits, amplitudes })
++    }
++
++    fn bit(&self, qubit: u32) -> Option<usize> {
++        (qubit < u32::from(self.qubits)).then(|| 1 << qubit)
++    }
++
++    /// Applies `gate` to qubit `a`, and to `b` for [`Gate::Cx`], whose
++    /// control is `a`. `None`, with nothing changed, for a qubit the
++    /// register lacks or a gate between a qubit and itself.
++    pub fn apply(&mut self, gate: Gate, a: u32, b: u32) -> Option<()> {
++        let bit = self.bit(a)?;
++        match gate {
++            Gate::Cx => {
++                let target = self.bit(b).filter(|target| *target != bit)?;
++                for index in 0..self.amplitudes.len() {
++                    if index & bit != 0 && index & target == 0 {
++                        self.amplitudes.swap(index, index | target);
++                    }
++                }
++            }
++            Gate::H => self.pairs(bit, |zero, one| {
++                (
++                    Amplitude {
++                        re: (zero.re + one.re) * HALF,
++                        im: (zero.im + one.im) * HALF,
++                    },
++                    Amplitude {
++                        re: (zero.re - one.re) * HALF,
++                        im: (zero.im - one.im) * HALF,
++                    },
++                )
++            }),
++            Gate::X => self.pairs(bit, |zero, one| (one, zero)),
++            Gate::Y => self.pairs(bit, |zero, one| {
++                (one.times(0.0, -1.0), zero.times(0.0, 1.0))
++            }),
++            Gate::Z => self.pairs(bit, |zero, one| (zero, one.times(-1.0, 0.0))),
++            Gate::S => self.pairs(bit, |zero, one| (zero, one.times(0.0, 1.0))),
++            Gate::T => self.pairs(bit, |zero, one| (zero, one.times(HALF, HALF))),
++        }
++        Some(())
++    }
++
++    fn pairs(
++        &mut self,
++        bit: usize,
++        change: impl Fn(Amplitude, Amplitude) -> (Amplitude, Amplitude),
++    ) {
++        for index in 0..self.amplitudes.len() {
++            if index & bit == 0 {
++                let (zero, one) = change(self.amplitudes[index], self.amplitudes[index | bit]);
++                self.amplitudes[index] = zero;
++                self.amplitudes[index | bit] = one;
++            }
++        }
++    }
++
++    /// The probability that `qubit` reads 1, in parts of [`PARTS`].
++    pub fn one_in_parts(&self, qubit: u32) -> Option<u64> {
++        let bit = self.bit(qubit)?;
++        let one: f64 = self
++            .amplitudes
++            .iter()
++            .enumerate()
++            .filter(|(index, _)| index & bit != 0)
++            .map(|(_, amplitude)| amplitude.weight())
++            .sum();
++        // In range: a register's weight is 1 but for rounding, clamped here.
++        Some((one.clamp(0.0, 1.0) * PARTS as f64).round() as u64)
++    }
++
++    /// Leaves `qubit` reading `one`. `None`, with nothing changed, when that
++    /// result has no chance.
++    pub fn collapse(&mut self, qubit: u32, one: bool) -> Option<()> {
++        let bit = self.bit(qubit)?;
++        let kept = |index: usize| (index & bit != 0) == one;
++        let weight: f64 = self
++            .amplitudes
++            .iter()
++            .enumerate()
++            .filter(|(index, _)| kept(*index))
++            .map(|(_, amplitude)| amplitude.weight())
++            .sum();
++        if weight * (PARTS as f64) < 0.5 {
++            return None;
++        }
++        let scale = weight.sqrt().recip();
++        for (index, amplitude) in self.amplitudes.iter_mut().enumerate() {
++            *amplitude = match kept(index) {
++                true => amplitude.times(scale, 0.0),
++                false => Amplitude::ZERO,
++            };
++        }
++        Some(())
++    }
++
++    pub fn save(&self, out: &mut Vec<u8>) {
++        out.push(self.qubits);
++        for amplitude in &self.amplitudes {
++            out.extend_from_slice(&amplitude.re.to_le_bytes());
++            out.extend_from_slice(&amplitude.im.to_le_bytes());
++        }
++    }
++
++    /// The register `bytes` holds: `None` unless they are exactly one that
++    /// [`Register::save`] wrote.
++    pub fn restore(bytes: &[u8]) -> Option<Self> {
++        let (&qubits, rest) = bytes.split_first()?;
++        if qubits == 0 {
++            return rest.is_empty().then(Self::default);
++        }
++        if qubits > MOST || rest.len() != 16 << qubits {
++            return None;
++        }
++        let number = |at: &[u8]| at.try_into().ok().map(f64::from_le_bytes);
++        let amplitudes = rest
++            .as_chunks::<16>()
++            .0
++            .iter()
++            .map(|both| {
++                Some(Amplitude {
++                    re: number(&both[..8])?,
++                    im: number(&both[8..])?,
++                })
++            })
++            .collect::<Option<Vec<_>>>()?;
++        let weight: f64 = amplitudes.iter().map(|amplitude| amplitude.weight()).sum();
++        ((weight - 1.0).abs() < 1e-6).then_some(Self { qubits, amplitudes })
++    }
++}
++
++#[cfg(test)]
++#[path = "register_tests.rs"]
++mod tests;
+diff --git a/worker/vmm/src/vm/virtio/quantum/register_tests.rs b/worker/vmm/src/vm/virtio/quantum/register_tests.rs
+new file mode 100644
+index 0000000..113269d
+--- /dev/null
++++ b/worker/vmm/src/vm/virtio/quantum/register_tests.rs
+@@ -0,0 +1,101 @@
++use super::*;
++
++fn with(qubits: u32, gates: &[(Gate, u32, u32)]) -> Register {
++    let mut register = Register::new(qubits).unwrap();
++    for (gate, a, b) in gates {
++        register.apply(*gate, *a, *b).unwrap();
++    }
++    register
++}
++
++#[test]
++fn a_qubit_put_halfway_reads_one_in_exactly_half() {
++    let register = with(1, &[(Gate::H, 0, 0)]);
++    assert_eq!(register.one_in_parts(0), Some(PARTS / 2));
++}
++
++#[test]
++fn linked_qubits_read_the_same() {
++    for one in [false, true] {
++        let mut register = with(2, &[(Gate::H, 0, 0), (Gate::Cx, 0, 1)]);
++        register.collapse(0, one).unwrap();
++        assert_eq!(register.one_in_parts(1), Some(if one { PARTS } else { 0 }));
++    }
++}
++
++/// H, T, H gives sin^2(pi/8): each gate's phase matters to it.
++#[test]
++fn a_phase_shows_as_a_probability() {
++    let register = with(1, &[(Gate::H, 0, 0), (Gate::T, 0, 0), (Gate::H, 0, 0)]);
++    let expected = (std::f64::consts::PI / 8.0).sin().powi(2) * PARTS as f64;
++    assert_eq!(register.one_in_parts(0), Some(expected.round() as u64));
++    let turned = |gate| with(1, &[(Gate::H, 0, 0), (gate, 0, 0), (Gate::H, 0, 0)]).one_in_parts(0);
++    assert_eq!(turned(Gate::S), Some(PARTS / 2));
++    assert_eq!(turned(Gate::Z), Some(PARTS));
++    assert_eq!(turned(Gate::Y), Some(PARTS));
++    assert_eq!(turned(Gate::X), Some(0));
++}
++
++/// Teleports T·H|0> from qubit 0 to 2: each of the four results has a
++/// quarter's chance, and the corrected qubit undoes to 0 in all of them.
++#[test]
++fn teleportation_is_right_in_all_four_worlds() {
++    for (first, second) in [(false, false), (false, true), (true, false), (true, true)] {
++        let mut register = with(
++            3,
++            &[
++                (Gate::H, 0, 0),
++                (Gate::T, 0, 0),
++                (Gate::H, 1, 0),
++                (Gate::Cx, 1, 2),
++                (Gate::Cx, 0, 1),
++                (Gate::H, 0, 0),
++            ],
++        );
++        assert_eq!(register.one_in_parts(0), Some(PARTS / 2));
++        register.collapse(0, first).unwrap();
++        assert_eq!(register.one_in_parts(1), Some(PARTS / 2));
++        register.collapse(1, second).unwrap();
++        if second {
++            register.apply(Gate::X, 2, 0).unwrap();
++        }
++        if first {
++            register.apply(Gate::Z, 2, 0).unwrap();
++        }
++        // T undone is T seven times; then H undoes itself.
++        for _ in 0..7 {
++            register.apply(Gate::T, 2, 0).unwrap();
++        }
++        register.apply(Gate::H, 2, 0).unwrap();
++        assert_eq!(register.one_in_parts(2), Some(0), "{first} {second}");
++    }
++}
++
++#[test]
++fn what_cannot_be_is_refused_and_changes_nothing() {
++    assert_eq!(Register::new(0), None);
++    assert_eq!(Register::new(u32::from(MOST) + 1), None);
++    let mut register = with(2, &[]);
++    let before = register.clone();
++    assert_eq!(register.apply(Gate::X, 2, 0), None);
++    assert_eq!(register.apply(Gate::Cx, 1, 1), None);
++    assert_eq!(register.apply(Gate::Cx, 0, 2), None);
++    assert_eq!(register.collapse(0, true), None);
++    assert_eq!(register.one_in_parts(9), None);
++    assert_eq!(register, before);
++}
++
++#[test]
++fn a_register_reads_back_as_saved_and_a_damaged_one_is_refused() {
++    let register = with(3, &[(Gate::H, 0, 0), (Gate::T, 0, 0), (Gate::Cx, 0, 2)]);
++    let mut bytes = Vec::new();
++    register.save(&mut bytes);
++    assert_eq!(Register::restore(&bytes), Some(register));
++    assert_eq!(Register::restore(&bytes[..bytes.len() - 1]), None);
++    assert_eq!(Register::restore(&[]), None);
++    bytes[1..9].copy_from_slice(&9f64.to_le_bytes());
++    assert_eq!(Register::restore(&bytes), None, "its weight is not 1");
++    let mut empty = Vec::new();
++    Register::default().save(&mut empty);
++    assert_eq!(Register::restore(&empty), Some(Register::default()));
++}
+diff --git a/worker/vmm/src/vm/virtio/waiting_tests.rs b/worker/vmm/src/vm/virtio/waiting_tests.rs
+index 7d75708..b06135c 100644
+--- a/worker/vmm/src/vm/virtio/waiting_tests.rs
++++ b/worker/vmm/src/vm/virtio/waiting_tests.rs
+@@ -337,3 +337,19 @@ both!(
+     &[24, 10],
+     unknown
+ );
++
++/// Answered an error, with no engine asked: a request of nothing is no request.
++fn quantum() -> Box<dyn Backend> {
++    Box::new(super::quantum::Quantum::new(
++        super::quantum::engine::Engine::new("waiting"),
++    ))
++}
++both!(
++    quantum_requests_waiting_at_a_pause_are_each_served_once_after_it,
++    quantum_requests_waiting_in_a_state_are_each_served_once_by_a_fresh_device,
++    quantum,
++    1,
++    0,
++    &[20, 8],
++    flush
++);
