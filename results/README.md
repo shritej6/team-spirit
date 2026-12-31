@@ -7,6 +7,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [worlds-1000.json](worlds-1000.json) | 1,000 worlds from one saved machine | `scripts/bench-worlds.sh` |
 | [cudaq-qec-1010-virtax.json](cudaq-qec-1010-virtax.json) | NVIDIA cudaq-qec #1010 in real machines, at three error rates | `scripts/test-nvidia.sh` |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
+| [planner-claude.json](planner-claude.json) | Six upgrade plans from real Claude, each equal to the plan from the fixed rules | `scripts/try-planner.sh` |
 
 ## NVIDIA cudaq-qec #1010, 1,000 worlds for each row
 | Chance of each error | Second shot wrong, at least | At most | Control | Time | Random shots for a range as narrow, calculated |
