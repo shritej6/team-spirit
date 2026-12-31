@@ -14,7 +14,10 @@ server {
   ssl_certificate_key /etc/nginx/demo.private;
   keepalive_timeout 1h;
   location / { root /var/www/html; }
-  location /bits/ { proxy_pass http://127.0.0.1:8080; }
+  location /bits/ {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Key-Exchange $ssl_curve;
+  }
 }
 N
 echo "a page" >/var/www/html/index.html

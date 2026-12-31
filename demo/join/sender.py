@@ -39,7 +39,7 @@ class Connection:
         answer.begin()
         body = answer.read()
         if answer.status != 200:
-            sys.exit(f"{path} was answered with {answer.status}")
+            sys.exit(f"{path} was answered with {answer.status} {answer.reason}")
         return body
 
 

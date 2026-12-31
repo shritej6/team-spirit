@@ -35,7 +35,7 @@ Update this file in the same pull request as the work. States: open, claimed, re
 ## Together
 | Id | Task | Done when | Needs | State |
 |---|---|---|---|---|
-| J1 | Teleportation over the upgraded connection | Four worlds right, probabilities add to 1 | E4, V1 | claimed, `claude/join` |
+| J1 | Teleportation over the upgraded connection | Four worlds right, probabilities add to 1 | E4, V1 | done |
 | J2 | README, video of 3 minutes or less, hand-in | Handed in by 13:00, then improved | J1 | open |
 | S1 | Stretch: two servers | | all | open |
 
@@ -59,3 +59,4 @@ Update this file in the same pull request as the work. States: open, claimed, re
 - 31 Dec: the engine can repeat each world (`--repeat`) and counts one that changes its verdict as unknown.
 - 31 Dec: E6 with 1,000 worlds at each of three error rates ([same run](https://github.com/shritej6/team-spirit/actions/runs/52974151112), [table](../results/README.md)). At a chance of 1/100,000 for each error, the wrong decodes are between 0.003995% and 0.004078%.
 - 31 Dec: `--repeat 1` on real machines too: every teleportation world gave the same verdict twice.
+- 31 Dec: J1 on a GitHub x86-64 runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52978949353)). nginx is upgraded while it runs, then teleportation sends its bits through it. The machine is copied with an old and a quantum-safe connection open, and both go on in every copy: 4 worlds, failure rate 0. With one correction left out: exactly 1/4 (`scripts/test-join.sh`).
