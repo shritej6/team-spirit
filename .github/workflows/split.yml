@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       worlds: { description: "Worlds in the speed test", default: "1000" }
+      chances: { description: "Chance of each error in the NVIDIA case", default: "1/1000 1/10000 1/100000" }
       parallel: { description: "Worlds at one time", default: "4" }
 permissions:
   contents: read
@@ -94,9 +95,10 @@ jobs:
           ~/check/bin/pip install -q -r repro/cudaq-qec-1010/requirements.txt &
           scripts/ci-cluster.sh built/virtax-vmm
           wait $!
-      - run: scripts/test-nvidia.sh built/qpu.ko "$WORLDS" "$PARALLEL" | tee nvidia.json
+      - run: scripts/test-nvidia.sh built/qpu.ko "$WORLDS" "$PARALLEL" $CHANCES | tee nvidia.json
         shell: bash # stops when either side of the pipe fails
         env:
+          CHANCES: ${{ inputs.chances || '1/1000' }}
           CHECK_PYTHON: /home/runner/check/bin/python
           WORLDS: ${{ inputs.worlds || '140' }}
           PARALLEL: ${{ inputs.parallel || '4' }}
