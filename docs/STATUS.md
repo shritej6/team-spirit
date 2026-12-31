@@ -29,8 +29,8 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | V3 | Rehearsal on a copy | A bad plan is refused, the real server is untouched | V1 | open |
 | V4 | Scanner and AI planner | Plan passes the format check. Rule-based fallback works | V3 | open |
 | V5 | 1,000 upgrades under load | Raw results in `results/` | V2 | open |
-| P1 | Reproduce cudaq-qec #1010 without Virtax | Wrong second shot shown by a script | | open |
-| P2 | Independent checker | Finds each planted ledger fault | | open |
+| P1 | Reproduce cudaq-qec #1010 without Virtax | Wrong second shot shown by a script | | review, `venky-p1-p2` (`repro/cudaq-qec-1010`) |
+| P2 | Independent checker | Finds each planted ledger fault | | review, `venky-p1-p2` (`checker/`) |
 
 ## Together
 | Id | Task | Done when | Needs | State |
@@ -48,3 +48,5 @@ Update this file in the same pull request as the work. States: open, claimed, re
 - 31 Dec: our own module loads, registers and unloads in an arm64 machine (`scripts/test-driver.sh`). Not run on x86-64. No device exists yet.
 - 31 Dec: E2 and E3 on a GitHub x86-64 runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52970386570)). Teleportation in a real machine, copied with its measurement still open: 4 worlds, failure rate 0. With one correction left out: 6 worlds, failure rate exactly 1/4, as worked out by hand (`scripts/test-split.sh`).
 - 31 Dec: the format that the checker (P2) assumes is right, and [INTERFACES.md](INTERFACES.md) now says so. The checker agrees with six exports of the engine, from simulated machines.
+- 31 Dec: P1. cudaq-qec 0.9.1 gives a wrong second shot after `clear_corrections()`, on an x86-64 CPU without a graphics card. The control is right and 6 tests pass. [How to run it](../repro/cudaq-qec-1010/README.md). Next: E6 runs it inside Virtax.
+- 31 Dec: P2. The checker recalculates F, P and U, and repeats worlds outside Virtax. It finds every planted fault in its 40 tests (`python3 -m unittest discover -t . -s checker/tests`). Only hand-written ledgers so far: the engine has not exported one. Next: Shritej confirms the [assumed format](../checker/README.md#format-we-assumed).
