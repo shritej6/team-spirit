@@ -14,8 +14,8 @@ Update this file in the same pull request as the work. States: open, claimed, re
 ## Futures engine: Shritej + Claude
 | Id | Task | Done when | Needs | State |
 |---|---|---|---|---|
-| E1 | Driver that loads | Our own module loads in a Virtax machine | | review, `claude/driver` |
-| E2 | Device in the monitor | `/dev/qpu0` answers `MEASURE` with a fixed result | E1 | open |
+| E1 | Driver that loads | Our own module loads in a Virtax machine | | done |
+| E2 | Device in the monitor | `/dev/qpu0` answers `MEASURE` with a fixed result | E1 | claimed, `claude/device` |
 | E3 | Split | One open request, four copies, four different answers | E2 | open |
 | E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | E3 | open |
 | E5 | `DRAW` | 1,000 worlds from one point, worlds per minute recorded | E4 | open |
