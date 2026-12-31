@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Teleportation in every possible world, on this server's Virtax cluster: the
 # running machine is copied while a random request is open, and each copy is
-# given another answer, twice, and must give the same verdict both times. Done right it never fails; with one correction left
-# out it fails in exactly a quarter of the worlds, by weight.
+# given another answer. Each world runs twice and must give the same verdict.
+# Done right it never fails; with one correction left out it fails in exactly a
+# quarter of the worlds, by weight.
 # usage: test-split.sh PATH_TO_QPU_KO
 # Needs the patched monitor (install-vmm.sh). Never run it on a Mac's cluster:
 # starting a machine from a point crashes the Linux VM there.
