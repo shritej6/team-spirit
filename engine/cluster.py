@@ -24,6 +24,7 @@ class Cluster:
     def __init__(self, run: str, vx: str = "vx") -> None:
         self._prefix = f"qf-{run}-"
         self._vx = vx
+        self._boots: dict[str, str] = {}  # each point's frozen boot disk
 
     def _name(self, world: str) -> str:
         return self._prefix + hashlib.sha256(world.encode()).hexdigest()[:20]
@@ -64,18 +65,24 @@ class Cluster:
         self._ask("point", "wait", point)
         return point
 
-    def fork(self, point: str, world: str) -> str:
-        """The machine of `world`, started from `point` unless it was before."""
+    def fork(self, point: str, world: str, again: bool) -> str:
+        """The machine of `world`, started from `point`. `again` says that this
+        was tried before, so that what came of it is looked for first."""
         name = self._name(world)
-        found = self._named("machine", name)
+        found = self._named("machine", name) if again else []
         if found:
             return found[0]["id"]
-        (boot,) = [disk["disk"] for disk in self._ask("point", "get", point)["disks"]
-                   if disk["name"] == "boot"]
-        copied = self._named("disk", name)
+        boot = self._boots.get(point) or self._boot_disk(point)
+        copied = self._named("disk", name) if again else []
         disk = copied[0]["id"] if copied else self._once("disk", "copy", boot, "--name", name)["id"]
         self._ask("disk", "wait", disk)
         return self._once("machine", "create", disk, "--point", point, "--name", name)["id"]
+
+    def _boot_disk(self, point: str) -> str:
+        (boot,) = [disk["disk"] for disk in self._ask("point", "get", point)["disks"]
+                   if disk["name"] == "boot"]
+        self._boots[point] = boot
+        return boot
 
     def machines(self) -> set[str]:
         return {machine["id"] for machine in self._all("machine")}
@@ -93,6 +100,7 @@ class Cluster:
                 raise
 
     def forget(self, point: str) -> None:
+        self._boots.pop(point, None)
         if any(found["id"] == point for found in self._all("point")):
             self._ask("point", "remove", point)
 

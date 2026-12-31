@@ -10,6 +10,7 @@ import struct
 import threading
 from pathlib import Path
 
+from .cluster import ClusterError
 from .conductor import Conductor, Refused
 
 log = logging.getLogger("engine")
@@ -68,6 +69,10 @@ class _Handler(socketserver.BaseRequestHandler):
             # The usual end while a machine is saved: its device hangs up and
             # asks again once the machine goes on.
             log.debug("a device hung up")
+        except ClusterError as error:
+            # No answer, so the device asks again. A world that gets no further
+            # runs out of time.
+            log.warning("a machine was not saved, its device asks again: %s", error)
         except ValueError as error:
             log.warning("a question is not one: %s", error)
 

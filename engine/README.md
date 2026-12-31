@@ -1,0 +1,51 @@
+# Futures engine
+
+Software that uses a quantum computer gets random answers, so one test run shows one possible future. This engine runs the others too. When a program in a Virtax machine asks for a random answer, the whole machine is saved with the question still open, and a copy is started for each answer. Adding up the exact chances of the copies gives:
+
+> This software fails between **F** and **F + U** of the time.
+
+F is what failed and U is what is not known: not run, or no verdict. A world without a verdict is never counted as passed.
+
+## Try it
+On an x86-64 Linux server with KVM, not on a Mac ([why](https://github.com/boxd-sh/virtax/issues/2030)):
+
+```bash
+PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"      # Rust 1.100 comes from rustup
+scripts/fetch-virtax.sh ~/virtax
+scripts/build-vmm.sh ~/virtax
+scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
+scripts/install-single-node.sh
+sudo scripts/install-vmm.sh ~/virtax/target/release/virtax-vmm
+export VIRTAX_API=$(cat ~/virtax-one/address) VIRTAX_API_KEY=$(cat ~/virtax-one/.virtax-state/api-key)
+scripts/test-split.sh ~/driver/qpu.ko
+```
+The [split workflow](../.github/workflows/split.yml) does the same on a GitHub runner for each pull request.
+
+## Parts
+| File | Does |
+|---|---|
+| `server.py` | Hears the devices' questions |
+| `conductor.py` | Decides each answer, and which world runs next |
+| `draws.py` | Lists the error patterns of a model, likeliest first |
+| `ledger.py` | Records every world on disk before anything acts on it |
+| `cluster.py` | Saves, copies and removes machines through `vx` |
+
+The device is in [virtax/patches](../virtax/patches), its driver in [driver](../driver).
+
+## Commands
+```bash
+sudo -E python3 -m engine explore --ledger run.db --machine ID [--models models.json]
+python3 -m engine report --ledger run.db     # F, P and U so far
+python3 -m engine export --ledger run.db     # one world a line, for the checker
+sudo -E python3 -m engine clear --ledger run.db    # removes what a stopped run left in Virtax
+```
+An engine that was stopped or killed goes on when the same `explore` is run again.
+
+## Tests
+`scripts/test-engine.sh` needs only Python: machines are ordinary processes. `scripts/test-split.sh`, `test-kills.sh` and `test-nvidia.sh` use real machines.
+
+## Limits
+- **The quantum device is a simulator** of up to 12 qubits. Its numbers are rounded to 1/2^40.
+- The range covers the random answers and the stated error model. It does not cover other chance in the software, such as thread timing. Each world runs once, so a program that behaves differently when repeated is not noticed yet.
+- A copy shares its memory with the others at the start, secrets and random seeds of the guest included.
+- One server, one engine for each ledger, and one run at a time.

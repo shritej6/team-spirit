@@ -17,7 +17,7 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | E1 | Driver that loads | Our own module loads in a Virtax machine | | done |
 | E2 | Device in the monitor | `/dev/qpu0` answers `MEASURE` with a fixed result | E1 | review, `claude/device` |
 | E3 | Split | One open request, four copies, four different answers | E2 | review, `claude/device` |
-| E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | E3 | claimed, `claude/device` |
+| E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | E3 | review, `claude/device` |
 | E5 | `DRAW` | 1,000 worlds from one point, worlds per minute recorded | E4 | claimed, `claude/device` |
 | E6 | NVIDIA cudaq-qec #1010 | Fault repeated and its rate bounded | E5, P1 | open |
 
@@ -50,3 +50,4 @@ Update this file in the same pull request as the work. States: open, claimed, re
 - 31 Dec: the format that the checker (P2) assumes is right, and [INTERFACES.md](INTERFACES.md) now says so. The checker agrees with six exports of the engine, from simulated machines.
 - 31 Dec: P1. cudaq-qec 0.9.1 gives a wrong second shot after `clear_corrections()`, on an x86-64 CPU without a graphics card. The control is right and 6 tests pass. [How to run it](../repro/cudaq-qec-1010/README.md). Next: E6 runs it inside Virtax.
 - 31 Dec: P2. The checker recalculates F, P and U, and repeats worlds outside Virtax. It finds every planted fault in its 40 tests (`python3 -m unittest discover -t . -s checker/tests`). Only hand-written ledgers so far: the engine has not exported one. Next: Shritej confirms the [assumed format](../checker/README.md#format-we-assumed).
+- 31 Dec: E4 on the same kind of runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52971592877)). The engine was killed 6 times at random while it ran real machines, and ended with F = 1/4, P = 3/4, U = 0, no world lost or repeated and nothing left behind (`scripts/test-kills.sh`). Against simulated machines: 36 seeds of 12 kills each.
