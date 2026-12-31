@@ -131,6 +131,12 @@ def _kill(process):
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+    except PermissionError:
+        # macOS answers this when the whole group has already ended.
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            raise PermissionError("cannot stop the software") from None
 
 
 def run_once(command, steps, models, tolerance, timeout):
