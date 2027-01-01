@@ -2,6 +2,7 @@
 Run: python3 -m unittest discover -s demo/group/tests"""
 
 import contextlib
+import gzip
 import io
 import json
 import os
@@ -117,6 +118,23 @@ class Summary(unittest.TestCase):
         self.assertFalse(summary.began_equal([later, later, other], [[], []]))
         self.assertFalse(summary.began_equal([copy, later, other], [[[9, 9]], []]))
         self.assertIsNone(summary.began_equal([copy, later], [[], []]))
+
+    def test_the_published_totals_come_out_again_from_the_published_logs(self):
+        results = Path(__file__).resolve().parents[3] / "results"
+        runs = {}
+        for name, lines in (("copies", (results / "group-copies.jsonl").read_bytes()),
+                            ("logs", gzip.decompress((results / "group-logs.jsonl.gz").read_bytes()))):
+            for line in map(json.loads, lines.splitlines()):
+                runs.setdefault(line["run"], {"copies": [], "logs": []})[name].append(line)
+        for published in json.loads((results / "group.json").read_text()):
+            if published["run"] not in runs:                 # the one over the network has its own count
+                self.assertEqual(published["run"], "network-1")
+                continue
+            copies, ended = runs[published["run"]].values()
+            worlds = [None] * (len(copies) + len(ended) + published["worlds_without"])
+            found = summary.totals(published["run"], worlds, ended, copies, [], published["link"])
+            del found["planted_failures"]                    # in the calls, which are not published
+            self.assertEqual(found, {name: value for name, value in published.items() if name != "planted_failures"})
 
 
 class Copies(unittest.TestCase):
