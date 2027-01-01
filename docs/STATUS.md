@@ -88,7 +88,7 @@ Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.m
 | N6 | Missions 2 and 4: disk and network failures, before and after a fix | Shritej + Claude | Finds a planted double charge. The fixed version has none in the same worlds | | 20:00 | done, #26. [Three versions](../results/README.md#a-payment-whose-messages-get-lost) of a payment. Lost messages and a killed service. A disk that fails is not in it |
 | N7 | Mission 3 on the screen | Venkata + Codex | A run of the NVIDIA fault and one of Google's data open in Mission Control | N4, #19 | 20:00 | review, #24 |
 | N8 | Replay page with recorded real runs | Shritej + Claude | Opens in a browser with nothing to install, and says that it is recorded | N4 | 20:00 | done. One file of about 200 KB, `./run demo`, and https://shritej6.github.io/team-spirit/ |
-| N9 | README and script of the video | Claude drafts, both review | Every number comes from a file in `results/` | | 21:00 | open |
+| N9 | README and script of the video | Claude drafts, both review | Every number comes from a file in `results/` | | 21:00 | review. [README](../README.md), and the [script](VIDEO.md) |
 | N10 | Video of 3 minutes or less | Shritej | The five scenes below, filmed on real runs | N2, N3, N4 | 1 Jan, night | open. [Script](VIDEO.md) |
 | N11 | Hand-in, which is J2 | Shritej, Venkata checks it | The form is sent, and the link opens without signing in | N9, N10 | 2 Jan, 13:00 | open |
 | N12 | `./run demo`, `./run verify`, `./run doctor`: one command, no server needed | Shritej + Claude | On a fresh copy of the repository, a recorded run opens, the checker checks a real run, and `doctor` says in plain words what is missing | N8 | 12:00 | done |
