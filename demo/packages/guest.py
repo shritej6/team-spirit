@@ -83,6 +83,8 @@ def wait():
     order = inside.wait_for("order")
     point = inside.json.loads((inside.NOTES / "points").read_text())[order["number"] - 1] if order["number"] else None
     steps, code = change(order["how"], point)
+    if point and not (inside.NOTES / "held").exists():
+        raise SystemExit(f"the change ended with {code} and never came to {point}")
     facts = {"boot": me["boot"], "ended": code, "steps": None if steps is None else len(steps),
              "said": SAID.read_text(errors="replace")[-1500:]}
     if order.get("only_steps"):
