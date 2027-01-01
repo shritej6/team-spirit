@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -25,6 +27,7 @@ CREATE TABLE IF NOT EXISTS machines (
   machine TEXT PRIMARY KEY, world TEXT NOT NULL REFERENCES worlds(name));
 CREATE TABLE IF NOT EXISTS answers (
   machine TEXT NOT NULL, seq INTEGER NOT NULL, value TEXT NOT NULL,
+  question TEXT, -- what it was the answer to; none from an engine that did not keep it
   PRIMARY KEY (machine, seq));
 -- A world that is being saved. Nobody in it is answered until it is split, so
 -- that no machine is saved with news that another was saved without.
@@ -53,6 +56,37 @@ WHEN NEW.state != OLD.state BEGIN
 CREATE TABLE IF NOT EXISTS explorations (
   n INTEGER PRIMARY KEY AUTOINCREMENT, began REAL NOT NULL, ended REAL, reason TEXT, why TEXT);
 """
+# Columns that ledgers from before lack: (table, column, what it holds).
+LATER = (("answers", "question", "TEXT"),)
+PLAIN = 200  # a longer question is kept as its SHA-256
+
+
+def plain(question: dict[str, object]) -> str:
+    """A question without who asks it: the same text each time it is asked. On a
+    shared register the engine works the chances out, so they are left out too."""
+    if "qubit" in question:
+        question = {"kind": "register", "step": ["measure", question["qubit"]]}
+    text = json.dumps({word: said for word, said in question.items() if word not in ("machine", "seq")},
+                      sort_keys=True)
+    return text if len(text) <= PLAIN else hashlib.sha256(text.encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class Asked:
+    """A machine's question, by the number that its device gave it."""
+
+    machine: str
+    seq: int
+    question: dict[str, object]
+
+
+@dataclass(frozen=True)
+class Answer:
+    value: str
+    question: str | None  # as `plain` has it; none when it was not kept
+
+    def is_to(self, question: dict[str, object]) -> bool:
+        return self.question in (None, plain(question))
 
 
 @dataclass(frozen=True)
@@ -93,7 +127,7 @@ class Split:
 class Shared:
     """What a group's machines share, as it was when they were saved."""
 
-    answers: list[list]  # each machine's last answer, [seq, value], or []
+    answers: list[list]  # each machine's last answer, [seq, value, question], or []
     messages: list[list[str]]
     steps: list[list]
 

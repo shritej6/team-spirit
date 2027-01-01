@@ -18,7 +18,8 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, wait
-from dataclasses import dataclass, field
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from itertools import islice
 from typing import Protocol
@@ -27,7 +28,7 @@ from .cluster import ClusterError, NoRoom
 from .draws import Model, Table
 from .ledger import Ledger
 from .limits import Limits, Stop
-from .records import Split, Totals, World
+from .records import Answer, Asked, Split, Totals, World
 from .register import ONE, NotAllowed, Register
 
 log = logging.getLogger("engine")
@@ -73,48 +74,55 @@ class Conductor:
 
     def answer(self, machine: str, seq: int, question: dict[str, object]) -> str | None:
         """The answer to a machine's question: `None` when it is to ask again."""
+        asked = Asked(machine, seq, question)
         with self._changed:
             while True:
                 world = self._world_asking(machine)
                 # Looked up after the world: a machine that asked before the
                 # engine knew it is given its answer as it becomes known.
                 known = self.ledger.answer(machine, seq)
-                if known is not None:
-                    return known
+                if known is not None and known.is_to(question):
+                    return known.value
                 if world is None or self._error or world.name in self._ending:
                     return None
                 if machine not in world.machines:
                     raise Refused("this world has had its verdict")
                 if (world.name not in self._saving
                         and self.ledger.frozen_by(world) in (None, machine)):
-                    try:
-                        settled, value = self._settle(world, machine, seq, question)
-                    except Refused as refused:
-                        self._give_up(world, str(refused))
-                        raise
-                    if not settled:
-                        question = value or question
-                        break
+                    with self._ending_if_refused(world):
+                        settled, value = self._settle(world, asked, known)
+                        if not settled:
+                            asked = replace(asked, question=value or question)
+                            outcomes = self._begin_save(world, asked)
+                            break
                     if value is not None:
                         return value
                 self._changed.wait(1)
-            try:
-                children = self._outcomes(question)
-                if world.runs:
-                    raise Refused(f"it {world.seen} before, and now asks for more")
-                if world.depth >= self.limits.depth:
-                    raise Refused(f"over {self.limits.depth} random questions in one history")
-            except Refused as refused:
-                self._give_up(world, str(refused))
-                raise
-            self._saving.add(world.name)
-            self.ledger.freeze(world, machine)
         try:
-            return self._split(world, machine, seq, question, children)
+            return self._split(world, asked, outcomes)
         finally:
             with self._changed:
                 self._saving.discard(world.name)
                 self._changed.notify_all()
+
+    @contextmanager
+    def _ending_if_refused(self, world: World) -> Iterator[None]:
+        try:
+            yield
+        except Refused as refused:
+            self._give_up(world, str(refused))
+            raise
+
+    def _begin_save(self, world: World, asked: Asked) -> Iterator[tuple[str, Fraction]]:
+        """Holds the whole world for a random question; its possible answers."""
+        outcomes = self._outcomes(asked.question)
+        if world.runs:
+            raise Refused(f"it {world.seen} before, and now asks for more")
+        if world.depth >= self.limits.depth:
+            raise Refused(f"over {self.limits.depth} random questions in one history")
+        self._saving.add(world.name)
+        self.ledger.freeze(world, asked.machine)
+        return outcomes
 
     def _world_asking(self, machine: str) -> World | None:
         """The world `machine` is in, or was in last. One just started may ask
@@ -129,32 +137,36 @@ class Conductor:
                 return None
             self._changed.wait(min(left, 1))
 
-    def _settle(self, world: World, machine: str, seq: int, question: dict[str, object]
+    def _settle(self, world: World, asked: Asked, known: Answer | None
                 ) -> tuple[bool, str | dict[str, object] | None]:
         """Answers what is not random: (True, answer), with none for a message
-        that is still to come. Else (False, the question with its chances)."""
-        me = world.machines.index(machine)
+        that is still to come. Else (False, the question with its chances).
+        `known` is the answer to another question that had this number: a
+        device counts anew when its machine restarts."""
+        question = asked.question
+        if known is not None:
+            raise Refused(f"question {asked.seq} was another before: the machine has restarted")
         match question.get("kind"):
             case "verdict":
-                return True, self._verdict(world, machine, seq, question)
+                return True, self._verdict(world, asked)
             case "send":
                 to, text = question.get("to"), question.get("text")
                 if not (isinstance(to, int) and 0 <= to < len(world.machines)
                         and isinstance(text, str)):
                     raise Refused(f"there is no machine {to!r} to send to")
-                self.ledger.send(world.machines[to], text, machine, seq)
+                self.ledger.send(world.machines[to], text, asked)
                 self._changed.notify_all()
                 return True, ""
             case "receive":
-                return True, self.ledger.receive(machine, seq)
+                return True, self.ledger.receive(asked)
             case "register":
-                return self._register(world, me, machine, seq, question.get("step"))
+                return self._register(world, asked)
         return False, None
 
-    def _register(self, world: World, me: int, machine: str, seq: int, asked: object
-                  ) -> tuple[bool, str | dict[str, object] | None]:
+    def _register(self, world: World, asked: Asked) -> tuple[bool, str | dict[str, object] | None]:
+        me = world.machines.index(asked.machine)
         try:
-            word, *rest = asked  # type: ignore[misc]
+            word, *rest = asked.question["step"]  # type: ignore[misc]
             step = [word, me, *rest]
             register = Register(self.ledger.steps(world.machines[0]))
             register.check(step)
@@ -162,22 +174,22 @@ class Conductor:
                 if word == "give" and not 0 <= rest[1] < len(world.machines):
                     raise NotAllowed(f"there is no machine {rest[1]}")
                 register.take(step)
-                self.ledger.step(world, step, machine, seq, "")
+                self.ledger.step(world, step, asked, "")
                 return True, ""
-        except (NotAllowed, TypeError, ValueError, IndexError) as error:
+        except (NotAllowed, KeyError, TypeError, ValueError, IndexError) as error:
             raise Refused(f"not on this register: {error}") from error
         one = register.chance(rest[0])
         if 0 < one < ONE:
             return False, {"kind": "measure", "one": one, "of": ONE, "qubit": rest[0]}
         value = int(one > 0)
-        self.ledger.step(world, ["measured", me, rest[0], value], machine, seq, str(value))
+        self.ledger.step(world, ["measured", me, rest[0], value], asked, str(value))
         return True, str(value)
 
-    def _verdict(self, world: World, machine: str, seq: int, question: dict[str, object]) -> str:
-        result = question.get("result")
+    def _verdict(self, world: World, asked: Asked) -> str:
+        result = asked.question.get("result")
         if result not in ("pass", "fail"):
             raise Refused(f"{result!r} is no verdict")
-        self.ledger.verdict(world, machine, seq, result == "pass", str(question.get("note", "")),
+        self.ledger.verdict(world, asked, result == "pass", str(asked.question.get("note", "")),
                             1 + self.limits.repeat)
         self._ended(world)
         # With repeats, a world that failed is to run again under the same name.
@@ -229,21 +241,20 @@ class Conductor:
         wait(tasks)
         return tuple(task.result() for task in tasks)
 
-    def _split(self, world: World, machine: str, seq: int, question: dict[str, object],
-               outcomes: Iterator[tuple[str, Fraction]]) -> str:
+    def _split(self, world: World, asked: Asked, outcomes: Iterator[tuple[str, Fraction]]) -> str:
         points = self._each(self.virtax.capture, world.machines,
                             _names(world.name, len(world.machines)))
         first = list(islice(outcomes, 2))
         with self._changed:
-            whole = question["kind"] == "measure" or len(first) < 2
-            split = Split(world.name, seq, question, points, len(first), whole,
-                          world.machines.index(machine))
+            whole = asked.question["kind"] == "measure" or len(first) < 2
+            split = Split(world.name, asked.seq, asked.question, points, len(first), whole,
+                          world.machines.index(asked.machine))
             self.ledger.split(world, split, first)
             if not whole:
                 self._listings[world.name] = outcomes
             self._since.pop(world.name, None)
             self._changed.notify_all()
-        log.info("split %s at question %d", world.name, seq)
+        log.info("split %s at question %d", world.name, asked.seq)
         return first[0][0]
 
     # Running

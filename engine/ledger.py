@@ -17,7 +17,7 @@ from dataclasses import asdict
 from fractions import Fraction
 from pathlib import Path
 
-from .records import ROOT, SCHEMA, Shared, Split, Totals, World
+from .records import LATER, ROOT, SCHEMA, Answer, Asked, Shared, Split, Totals, World, plain
 
 # How an export calls the states that only the engine tells apart. Neither has a
 # verdict of its own, so both count as unknown.
@@ -33,6 +33,9 @@ class Ledger:
         self._db.execute("PRAGMA synchronous=FULL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
+        for table, column, kind in LATER:
+            if column not in {row[1] for row in self._db.execute(f"PRAGMA table_info({table})")}:
+                self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self._sums = {state: self._sum(state) for state in ("failed", "passed")}
 
     def _sum(self, state: str) -> Fraction:
@@ -114,11 +117,11 @@ class Ledger:
             yield World(name, parent, answer, Fraction(weight), state, tries,
                         tuple(json.loads(machines)), *rest)
 
-    def answer(self, machine: str, seq: int) -> str | None:
+    def answer(self, machine: str, seq: int) -> Answer | None:
         row = self._db.execute(
-            "SELECT value FROM answers WHERE machine = ? AND seq = ?", (machine, seq)
+            "SELECT value, question FROM answers WHERE machine = ? AND seq = ?", (machine, seq)
         ).fetchone()
-        return row[0] if row else None
+        return Answer(*row) if row else None
 
     def settled(self, parent: str) -> bool:
         """Whether no child of a split world is to start from its point again."""
@@ -212,15 +215,19 @@ class Ledger:
                          (json.dumps(machines), name))
         self._db.executemany("INSERT OR REPLACE INTO machines VALUES (?, ?)",
                              [(machine, name) for machine in machines])
-        self._answered(machines[split.asker], split.seq, value)
+        self._answered(Asked(machines[split.asker], split.seq, split.question), value)
         if "qubit" in split.question:
             step = ["measured", split.asker, split.question["qubit"], int(value)]
             self._step(machines[0], step)
 
     # What a group shares
 
-    def _answered(self, machine: str, seq: int, value: str) -> None:
-        self._db.execute("INSERT INTO answers VALUES (?, ?, ?)", (machine, seq, value))
+    def _answered(self, asked: Asked, value: str) -> None:
+        self._keep_answer(asked.machine, asked.seq, value, plain(asked.question))
+
+    def _keep_answer(self, machine: str, seq: int, value: str, question: str | None = None) -> None:
+        self._db.execute("INSERT INTO answers (machine, seq, value, question) VALUES (?, ?, ?, ?)",
+                         (machine, seq, value, question))
 
     def _step(self, first: str, step: list) -> None:
         self._db.execute("INSERT INTO steps (machine, step) VALUES (?, ?)",
@@ -230,7 +237,7 @@ class Ledger:
         self._db.execute("INSERT INTO messages (machine, text) VALUES (?, ?)", (machine, text))
 
     def _shared(self, world: World) -> Shared:
-        last = [self._db.execute("SELECT seq, value FROM answers WHERE machine = ?"
+        last = [self._db.execute("SELECT seq, value, question FROM answers WHERE machine = ?"
                                  " ORDER BY seq DESC LIMIT 1", (machine,)).fetchone()
                 for machine in world.machines]
         messages = [[text for (text,) in self._db.execute(
@@ -245,7 +252,7 @@ class Ledger:
         for machine, answer, messages in zip(machines, shared.answers, shared.messages,
                                              strict=True):
             if answer:
-                self._answered(machine, *answer)
+                self._keep_answer(machine, *answer)
             for text in messages:
                 self._send(machine, text)
         for step in shared.steps:
@@ -256,25 +263,25 @@ class Ledger:
         rows = self._db.execute("SELECT step FROM steps WHERE machine = ? ORDER BY n", (first,))
         return [json.loads(step) for (step,) in rows]
 
-    def step(self, world: World, step: list, asker: str, seq: int, value: str) -> None:
+    def step(self, world: World, step: list, asked: Asked, value: str) -> None:
         with self._whole():
             self._step(world.machines[0], step)
-            self._answered(asker, seq, value)
+            self._answered(asked, value)
 
-    def send(self, to: str, text: str, asker: str, seq: int) -> None:
+    def send(self, to: str, text: str, asked: Asked) -> None:
         with self._whole():
             self._send(to, text)
-            self._answered(asker, seq, "")
+            self._answered(asked, "")
 
-    def receive(self, machine: str, seq: int) -> str | None:
-        """The next message for `machine`, which is then its answer; none if there is none."""
+    def receive(self, asked: Asked) -> str | None:
+        """The next message for who asks, which is then its answer; none if there is none."""
         with self._whole():
             found = self._db.execute("SELECT n, text FROM messages WHERE machine = ?"
-                                     " ORDER BY n LIMIT 1", (machine,)).fetchone()
+                                     " ORDER BY n LIMIT 1", (asked.machine,)).fetchone()
             if found is None:
                 return None
             self._db.execute("DELETE FROM messages WHERE n = ?", (found[0],))
-            self._answered(machine, seq, found[1])
+            self._answered(asked, found[1])
         return found[1]
 
     def freeze(self, world: World, machine: str) -> None:
@@ -286,8 +293,7 @@ class Ledger:
             "SELECT machine FROM freezes WHERE world = ?", (world.name,)).fetchone()
         return found[0] if found else None
 
-    def verdict(self, world: World, asker: str, seq: int, passed: bool, note: str,
-                runs: int) -> None:
+    def verdict(self, world: World, asked: Asked, passed: bool, note: str, runs: int) -> None:
         """Records a verdict. It counts once `runs` runs have given the same;
         until then the world is planned again. The first world has no point to
         run from again, so its one verdict counts."""
@@ -304,7 +310,7 @@ class Ledger:
                 " machines = '[]' WHERE name = ?",
                 (state, note, result, world.name),
             )
-            self._answered(asker, seq, "")
+            self._answered(asked, "")
         if state in self._sums:
             self._sums[state] += world.weight
 
