@@ -92,7 +92,7 @@ Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.m
 | N10 | Video of 3 minutes or less | Shritej | The five scenes below, filmed on real runs | N2, N3, N4 | 1 Jan, night | open |
 | N11 | Hand-in, which is J2 | Shritej, Venkata checks it | The form is sent, and the link opens without signing in | N9, N10 | 2 Jan, 13:00 | open |
 | N12 | `./run demo`, `./run verify`, `./run doctor`: one command, no server needed | Shritej + Claude | On a fresh copy of the repository, a recorded run opens, the checker checks a real run, and `doctor` says in plain words what is missing | N8 | 12:00 | review |
-| N13 | Compare two runs: what the fix removed, and what it added | Shritej + Claude | The payment and the upgrade before and after. Steps are matched by what they do, not by their number. What cannot be matched is shown as that | N6 | 16:00 | open |
+| N13 | Compare two runs: what the fix removed, and what it added | Shritej + Claude | The payment and the upgrade before and after. Steps are matched by what they do, not by their number. What cannot be matched is shown as that | N6 | 16:00 | review. The button "Before and after", and `python3 -m app.compare` |
 | N14 | Evidence package: one folder for each run that anyone can check | Venkata + Codex | Says which checks were done and which not. A missing, double or changed record is found. Holds no key, address or machine memory | | 14:00 | open |
 | N15 | Release decision: PASS, BLOCK or REVIEW | Venkata + Codex | The older shield gives BLOCK, the fixed one PASS, half a run REVIEW. A changed or missing result never gives PASS. The exit code can stop a release in CI | N14 | 18:00 | open |
 | N16 | How slow must a start be before copies beat restarts? | Shritej + Claude | The same program with starts of several lengths, both ways, three runs of each. Also published if restarts win | | 18:00 | open |
@@ -103,7 +103,7 @@ Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.m
 | | Shritej + Claude | Venkata + Codex |
 |---|---|---|
 | Tasks, in this order | N8, N12, N13, N16, N9 | N7, N14, N15, N17 |
-| Folders | `app/`, `engine/`, `demo/pay/`, `run`, `compare/`, `README.md` | `checker/`, `shield/`, `chip/`, `repro/`, `evidence/`, `release/` |
+| Folders | `app/`, `engine/`, `demo/pay/`, `run`, `README.md` | `checker/`, `shield/`, `chip/`, `repro/`, `evidence/`, `release/` |
 | Needs a server | N16, N10 | nothing: recorded runs in `results/` are enough |
 
 The two halves meet in one place: the evidence package. Venkata writes its format into [INTERFACES.md](INTERFACES.md) first, by 10:00, and both approve it. `app/` then shows the decision, and `./run verify` uses the checker as it is today until the package is there. In `results/README.md` and this file, each changes only the rows and sections of their own tasks.

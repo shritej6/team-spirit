@@ -55,6 +55,8 @@ The time is for the program with the bug, on a GitHub runner with 4 CPUs, withou
 
 Mission Control shows a later run of the second row. Its counts and both ends of its range are the same, but it was slower: 173 s with the start of the machine.
 
+**The same futures, before and after the fix:** all 52 steps of the fixed upgrade are also in the older one. Of the 33 failures, 6 were at such a step, and now pass. The other 27 were at steps that the fix took out. No failure is new (`python3 -m app.compare`).
+
 ## A Valkey cluster whose links break, 211 cases
 Six unchanged Valkey 9 servers run in one machine. One primary is killed. Before the others elect a new one, some of the 20 directed links between them break: none, one or two, so 211 cases. Each link breaks with a chance of 1/100.
 

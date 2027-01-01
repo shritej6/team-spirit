@@ -1,4 +1,5 @@
 import { closing, drawClosing, ends, percent } from "/closing.js";
+import { Comparison } from "/compare.js";
 import { MANY, Picture, colours, layout, mark, nearest } from "/draw.js";
 import { Terminal } from "/terminal.js";
 
@@ -26,6 +27,7 @@ const get = async (path, options) => {
 };
 const post = (path, value = {}) => get(path, { method: "POST", headers: { "X-Key": key }, body: JSON.stringify(value) });
 const terminal = new Terminal((asked) => post("/api/inside", asked));
+const comparison = new Comparison((name) => get(`/api/compare/${encodeURIComponent(name)}`));
 const node = (kind, text, name = "") => Object.assign(document.createElement(kind), { textContent: text, className: name });
 const count = (value) => value.toLocaleString("en");
 const remOf = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -43,6 +45,7 @@ function shown() {
 }
 
 function render() {
+  if (!canvas.clientWidth) return; // hidden: it is drawn again when it has a size
   const { run } = state, worlds = shown(), rem = remOf();
   $("empty").textContent = worlds.length ? "" : emptyWords();
   $("rate").hidden = !run?.worlds;
@@ -232,7 +235,9 @@ async function open(name) {
   const seen = (run.worlds ?? []).map((world) => world.server).filter(Boolean);
   run.servers = [...new Set([...seen, ...(run.active ? state.health.keys() : [])])].sort();
   if (state.run?.name !== run.name) { state.chosen = null; state.replay = null; forget(); terminal.at && terminal.close(); }
+  if (state.run?.name !== run.name) comparison.close();
   state.run = run;
+  $("versions").hidden = !run.comparable || run.active;
   // Why one failed is seen at once, with nothing to click first.
   if (!run.active) state.chosen ??= likeliestFailure(run.worlds);
   $("replay").disabled = run.active || !run.worlds;
@@ -255,6 +260,7 @@ async function list(choose) {
 }
 
 function replay() {
+  comparison.close();
   const most = Math.max(...state.run.worlds.map((world) => world.order ?? 0));
   const began = performance.now(), lasts = Math.min(14000, 1500 + most * 40), name = state.run.name;
   state.chosen = null; forget();
@@ -296,6 +302,9 @@ function walk(event) {
 
 $("runs").addEventListener("change", (event) => open(event.target.value));
 $("replay").addEventListener("click", replay);
+$("versions").addEventListener("click", async () => {
+  try { await comparison.toggle(state.run.name, state.run.about); } catch (error) { $("said").textContent = error.message; }
+});
 canvas.addEventListener("keydown", walk);
 canvas.addEventListener("click", (event) => { state.chosen = nearest(state.view, event.offsetX, event.offsetY, remOf()); render(); });
 $("cut").addEventListener("click", async () => {
