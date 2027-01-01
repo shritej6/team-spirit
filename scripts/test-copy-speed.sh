@@ -15,7 +15,7 @@
 # each is also run without: compare times only among those.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-WHAT=${1:?what}; FOLDER=$(cd "${2:?directory}" && pwd); RUN=${RUN:-0}
+WHAT=${1:?what}; FOLDER=$(cd "${2:?directory}" && pwd); RUN=${RUN:-0} HOST=${RUN:-0}
 PROBE=demo/copy-speed; export MODULE RUN
 
 counted() { # way, command...: runs it while the kernel counts, and adds its split
@@ -89,18 +89,18 @@ memory)
 parts) # off, as before the patch, comes first and last: does the host drift?
   for turn in 1-off 2-on 3-read 4-on 5-off; do
     trial "${turn#*-}"
-    (export RUN="$RUN-$turn-4"; TAG=$turn scripts/test-nginx-start.sh copies "$FOLDER" now 4)
-    (export RUN="$RUN-$turn"; counted copies env TAG=$turn scripts/test-nginx-start.sh copies "$FOLDER" now 1)
+    RUN=$HOST-$turn-4; TAG=$turn scripts/test-nginx-start.sh copies "$FOLDER" now 4
+    RUN=$HOST-$turn; counted copies env TAG=$turn scripts/test-nginx-start.sh copies "$FOLDER" now 1
   done ;;
 cause)
   for way in copies fresh; do
     TAG=plain scripts/test-nginx-start.sh "$way" "$FOLDER" now 1
-    (export RUN="$RUN-counted"; counted "$way" env TAG=counted scripts/test-nginx-start.sh "$way" "$FOLDER" now 1)
+    RUN=$HOST-counted; counted "$way" env TAG=counted scripts/test-nginx-start.sh "$way" "$FOLDER" now 1
   done ;;
 size)
   for part in off on; do
     trial "$part"
-    (export RUN="$RUN-${3:?memory}-$part"; counted copies sized "$3")
+    RUN=$HOST-${3:?memory}-$part; counted copies sized "$3"
   done ;;
 *) echo "nothing called $WHAT" >&2; exit 2 ;;
 esac
