@@ -1,7 +1,8 @@
 """What the engine asks of Virtax, through its `vx` command.
 
-Every point and machine is named after the world it is for. An engine that
-stopped halfway finds by that name what it had already asked for.
+Every machine is named after the world it is for, and every point after its
+world and the machine it is of. An engine that stopped halfway finds by that
+name what it had already asked for.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ REMOVING = 150  # Virtax lets a lost server's machines be removed once it is giv
 TRIES = 3
 KEPT = "kept-"  # the names of machines and disks that no run removes
 HELD = "has not let the disk go"  # Virtax, of a disk on a server it cannot reach
+LOST = "never becomes ready"  # Virtax, of a point that failed: it can only be removed
 log = logging.getLogger("engine")
 
 
@@ -69,12 +71,19 @@ class Cluster:
         return [thing for thing in self._all(kind) if thing.get("name") == name]
 
     def capture(self, machine: str, world: str) -> str:
-        """The point of `machine` for `world`, taken now unless it was before."""
-        name = self._name(world)
+        """The point of `machine` for `world`, taken now unless it was before.
+        A world that starts over has a new machine, which the point of the one
+        before does not hold; that one fails if its machine went too early."""
+        name = self._name(f"{world}@{machine}")
         found = self._named("point", name)
         point = found[0]["id"] if found else self._once(
             "machine", "capture", machine, "--name", name)["id"]
-        self._ask("point", "wait", point)
+        try:
+            self._ask("point", "wait", point)
+        except ClusterError as error:
+            if LOST in str(error):  # the machine asks again, and is saved anew
+                self.forget(point)
+            raise
         return point
 
     def fork(self, point: str, world: str, again: bool) -> str:

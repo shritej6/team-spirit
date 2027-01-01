@@ -22,6 +22,8 @@ from pathlib import Path
 FOLDER = Path(os.environ["FAKE_VIRTAX"])
 CONFLICT = "the machine cannot do this in the phase it is in"
 HELD = "a worker has not let the disk go yet"
+UNKEPT = "the point could not be kept, and never becomes ready"
+NOT_YET = "the point is still being kept"
 NO_ANSWER = "the server of this machine is lost"
 FULL = '{"failure":"exhausted","reason":"no worker has room for the machine"}'
 ROOM = int(os.environ.get("FAKE_ROOM", 1000))
@@ -51,13 +53,32 @@ def lost(things: dict) -> set[str]:
     return {machine["id"] for machine in things["machine"] if "disk" in machine} if "FAKE_LOST" in os.environ else set()
 
 
+def capture(things: dict, machine: str, name: str) -> dict:
+    """A new point. The one of number FAKE_SLOW is still being kept when its
+    machine is removed, and has then failed."""
+    with open(FOLDER / "captures", "a+") as captures:
+        captures.write(".")
+        slow = captures.tell() == int(os.environ.get("FAKE_SLOW", 0))
+    point = make(things, "point", name, of=machine, state="being kept" if slow else "ready")
+    point["disks"] = [{"name": "boot", "disk": "disk_of_point"}]
+    shutil.copy(memory(machine), memory(point["id"]))
+    return point
+
+
+def wait_for(things: dict, point: str) -> object:
+    state = next(found for found in things["point"] if found["id"] == point)["state"]
+    return {"ready": None, "being kept": NOT_YET, "failed": UNKEPT}[state]
+
+
 def act(things: dict, words: list[str], name: str) -> object:
     match words:
         case ["machine" | "point" | "disk" as kind, "list"]:
             return {f"{kind}s": things[kind]}
         case ["machine", "stop", machine] if machine in lost(things):
             return NO_ANSWER
-        case ["point" | "disk", "wait", _] | ["machine", "stop", _]:
+        case ["point", "wait", point]:
+            return wait_for(things, point)
+        case ["disk", "wait", _] | ["machine", "stop", _]:
             return None
         case ["machine", "boot", program]:
             machine = make(things, "machine", name)
@@ -65,10 +86,7 @@ def act(things: dict, words: list[str], name: str) -> object:
             machine["pid"] = boot(machine["id"])
             return machine
         case ["machine", "capture", machine]:
-            point = make(things, "point", name)
-            point["disks"] = [{"name": "boot", "disk": "disk_of_point"}]
-            shutil.copy(memory(machine), memory(point["id"]))
-            return point
+            return capture(things, machine, name)
         case ["machine", "get", machine]:
             found = next(found for found in things["machine"] if found["id"] == machine)
             disks = [found["disk"]] if "disk" in found else []
@@ -100,6 +118,9 @@ def act(things: dict, words: list[str], name: str) -> object:
             if kind == "machine":
                 with contextlib.suppress(ProcessLookupError):  # its program had ended
                     os.kill(gone["pid"], signal.SIGKILL)
+                for point in things["point"]:
+                    if point["of"] == identity and point["state"] == "being kept":
+                        point["state"] = "failed"
                 things["disk"] = [disk for disk in things["disk"] if disk["id"] != gone.get("disk")]
             return None
     raise SystemExit(f"fake vx knows no {words}")
@@ -127,7 +148,7 @@ def main() -> None:
         path.with_suffix(".new").rename(path)
     if answer is NO_ANSWER:
         time.sleep(60)
-    if answer in (CONFLICT, FULL, HELD):
+    if answer in (CONFLICT, FULL, HELD, NOT_YET, UNKEPT):
         sys.exit(answer)
     # A machine runs, and asks, before whoever started it hears its name.
     if words[:2] == ["machine", "create"]:
