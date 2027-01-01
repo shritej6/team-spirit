@@ -1,6 +1,6 @@
 // The picture of the futures. Each server has one half: a copy is on the side of
 // the server it ran on, and crosses over when it starts again on the other one.
-const MANY = 24; // more answers than this to one question are drawn as a field
+export const MANY = 24; // more answers than this to one question are drawn as a field
 const SETTLE = 160; // ms: how fast a copy goes to its place
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();

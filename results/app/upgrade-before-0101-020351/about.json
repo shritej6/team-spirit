@@ -1,0 +1,1 @@
+{"program": "upgrade-before", "title": "Safe upgrade, before the fix", "question": "A web server gets quantum-safe encryption while customers are connected. What if the upgrade is killed halfway?", "exact": "", "worlds": 1000, "parallel": 8, "began": 1798769031.8247604, "ended": 1798769090.5089622, "failed_to_run": false}

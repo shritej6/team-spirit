@@ -1,0 +1,1 @@
+{"program": "upgrade-now", "title": "Safe upgrade, after the fix", "question": "The same upgrade with our fix, killed at every step again. Is any customer cut off?", "exact": "", "worlds": 1000, "parallel": 8, "began": 1798769329.8384335, "ended": 1798769348.1302178, "failed_to_run": false}

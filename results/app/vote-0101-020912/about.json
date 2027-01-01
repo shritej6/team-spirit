@@ -1,0 +1,1 @@
+{"program": "vote", "title": "Rare memory errors", "question": "60 bits are each kept three times. How often do two copies of a bit flip?", "exact": "0.000179864", "worlds": 1000, "parallel": 16, "began": 1798769352.8129315, "cut": {"server": "worker-1", "at": 1798769364.9637322, "order": 316}, "ended": 1798769429.3262222, "failed_to_run": false}

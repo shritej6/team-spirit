@@ -1,5 +1,5 @@
 import { closing, drawClosing, ends, percent } from "/closing.js";
-import { Picture, colours, layout, mark, nearest } from "/draw.js";
+import { MANY, Picture, colours, layout, mark, nearest } from "/draw.js";
 import { Terminal } from "/terminal.js";
 
 const $ = (id) => document.getElementById(id);
@@ -29,7 +29,8 @@ function shown() {
   const lost = cut()?.server;
   // What ran on a server without power runs no more: its result is not known.
   const worlds = (state.run?.worlds ?? []).map((world) => (lost && world.state === "running" && world.server === lost ? { ...world, state: "silent" } : world));
-  if (state.replay === null) return worlds;
+  // Of many answers only the next few are listed: they are no part of the picture until they start.
+  if (state.replay === null) return worlds.length > MANY ? worlds.filter((world) => world.order !== null || world.state === "split") : worlds;
   return worlds.filter((world) => world.state === "split" || (world.order ?? Infinity) <= state.replay);
 }
 
