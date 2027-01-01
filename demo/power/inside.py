@@ -35,7 +35,7 @@ def steps_file(how):
 
 def tell(name, value):
     """Whole or not there: the host looks at any time."""
-    (NOTES / "new").write_text(json.dumps(value))
+    (NOTES / "new").write_text(json.dumps(value) + "\n")
     (NOTES / "new").rename(NOTES / name)
 
 

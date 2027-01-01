@@ -3,6 +3,8 @@
 # the whole machine loses its power. Leaves HOW-PART.jsonl in DIRECTORY, one
 # line for each machine. demo/power/summary.py judges all of them together.
 # usage: test-power.sh DIRECTORY HOW[:PART/OF]... (now, before, cut, config, page, part, clean)
+# sleep-HOW hibernates the machine at each step instead, and lets the change end:
+# demo/power/slept.py judges that.
 # Needs the shield in shield/build and its older parts in shield/build-before.
 # PARALLEL is the number of steps at one time, 6 unless given.
 set -euo pipefail
@@ -35,9 +37,10 @@ vx machine exec "$BASE" --no-terminal -- sh -ec '
 for what; do
   how=${what%%:*}; part=1/1; [ "$how" = "$what" ] || part=${what#*:}
   if [ "$how" = clean ]; then python3 demo/power/clean.py "$BASE" "$OUT/clean-1.jsonl"; continue; fi
+  program=power.py; [ "${how#sleep-}" = "$how" ] || { program=sleep.py; how=${how#sleep-}; }
   folder=upgrade; case "$how" in config | page | part) folder=power ;; esac
   vx machine exec "$BASE" --no-terminal -- cat "/opt/$folder/steps-$how" >"$OUT/$how.steps"
-  python3 demo/power/power.py "$OUT" "$BASE" "$how" "$OUT/$how.steps" "${part%/*}" "${part#*/}" "${PARALLEL:-6}"
+  python3 "demo/power/$program" "$OUT" "$BASE" "$how" "$OUT/$how.steps" "${part%/*}" "${part#*/}" "${PARALLEL:-6}"
 done
 vx machine stop "$BASE" --force --wait >/dev/null
 vx machine remove "$BASE" --disks all >/dev/null

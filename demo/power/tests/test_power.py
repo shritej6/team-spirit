@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import inside  # noqa: E402
 import judge  # noqa: E402
 import power  # noqa: E402
 import summary  # noqa: E402
@@ -54,6 +55,20 @@ class Torn(unittest.TestCase):
             with mock.patch.object(torn.os, "write", watched):
                 torn.rewrite(file)
             self.assertEqual([*seen, file.read_bytes()], [b"", b"1234", b"12345678"])
+
+
+class Note(unittest.TestCase):
+    def test_a_note_as_the_machine_writes_it_is_read_with_the_clock(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(inside, "NOTES", Path(folder)):
+            inside.tell("held", 5.83)
+            said = (Path(folder) / "held").read_text() + "12.30 4.5\n"
+        with mock.patch.object(power, "inside", return_value=said):
+            self.assertEqual(power.note("m", "held"), (5.83, 12.3))
+
+    def test_a_program_that_broke_gives_no_verdict(self):
+        with mock.patch.object(power, "inside", return_value=json.dumps("Traceback\nwhy") + "\n"):
+            with self.assertRaisesRegex(power.Broken, "why"):
+                power.note("m", "held")
 
 
 class Verdict(unittest.TestCase):
