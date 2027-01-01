@@ -3,7 +3,7 @@ name: instant
 # The parts are made as in split.yml, and share its caches.
 # On a push, the words [instants], [many], [sample] and [pairs] in the commit
 # message choose what runs, and by hand the same words, also [survivors] and
-# [reporter]. Four machines at once at most: [survivors] has four, [many]
+# [reporter]. Four machines at once at most: [survivors] and [many] have
 # three, [pairs] two, and the others one.
 on:
   push:
@@ -14,6 +14,8 @@ on:
       what: { description: "[instants] [many] [sample] [pairs]", default: "[instants]" }
 permissions:
   contents: read
+defaults:
+  run: { shell: bash } # so that a check that fails before a pipe stops the job
 jobs:
   monitor:
     runs-on: ubuntu-26.04
@@ -193,7 +195,7 @@ jobs:
     if: contains(inputs.what || github.event.head_commit.message, '[survivors]')
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 3
       matrix: { runner: [1, 2, 3, 4] }
     runs-on: ubuntu-26.04
     timeout-minutes: 75

@@ -24,15 +24,21 @@ SHUFFLES, SEED, SURE = 10_000, 1, 0.01
 GOES_ON, KILLED, ALONE = 0, 1, 2
 
 
+def apart(note):
+    """(the words, the facts). The words can have several lines: what a program said."""
+    words, _, facts = note.rpartition("\n")
+    return (words, json.loads(facts)) if facts.startswith("{") else (note, {})
+
+
 def futures(path):
     """(the futures with a verdict, how many have none)"""
     rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
     parents, found, unknown = {row["parent"] for row in rows}, [], 0
     for row in rows:
         if row["state"] in ("passed", "failed"):
-            words, _, facts = row["note"].partition("\n")
+            words, facts = apart(row["note"])
             found.append({"file": Path(path).stem, "world": row["world"], "passed": row["state"] == "passed",
-                          "words": words, **(json.loads(facts) if facts else {})})
+                          "words": words, **facts})
         elif row["world"] not in parents:
             unknown += 1
     return found, unknown
@@ -235,9 +241,9 @@ def lines(paths):
         rows = [json.loads(row) for row in path.read_text().splitlines()]
         split = {row["parent"] for row in rows}
         for row in rows:
-            words, _, facts = row.pop("note").partition("\n")
+            words, facts = apart(row.pop("note"))
             if row["world"] not in split:                       # one that was split has no verdict
-                yield {"from": path.stem, **row, "note": words, **({"facts": json.loads(facts)} if facts else {})}
+                yield {"from": path.stem, **row, "note": words, **({"facts": facts} if facts else {})}
 
 
 def main(what, *words):
