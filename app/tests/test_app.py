@@ -27,6 +27,7 @@ from app.keep import keep
 from app.programs import PROGRAMS
 from app.runs import RECORDED, NotAllowed, Runs
 from app.verify import change_one, totals
+from evidence.pack import code_ids
 
 WORLDS = [("root", None, "", "1", 1.0, "1", "split", ""),
           ("root:0", "root", "0", "3/4", 0.75, "3/4", "passed", "fine"),
@@ -299,22 +300,64 @@ class Inside(Served):
 
 
 class Released(unittest.TestCase):
-    """The page must not keep a decision that is no longer true."""
+    """The page must not keep a decision that is no longer true, nor borrow one without saying so."""
+
+    def copied(self, program: str, tested: dict | None) -> Path:
+        """A recorded run as if it was made here, of a build that said this about itself."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        source = next(RECORDED.glob(f"{program}-0*"))
+        run = Path(shutil.copytree(source, Path(folder.name) / source.name))
+        (run / "about.json").write_text(json.dumps(json.loads((run / "about.json").read_text()) | {"tested": tested}))
+        (run / "models.json").write_text(json.dumps({"kill": {"one_of": [f"1/{n}"] * n}})
+                                         if (n := len(json.loads((run / "steps.json").read_text())) + 1) else "")
+        return run
+
+    def code(self, commit: str) -> dict:
+        if subprocess.run(["git", "cat-file", "-e", commit], cwd=ROOT, capture_output=True).returncode:
+            self.skipTest(f"commit {commit} is not in this copy of the repository")
+        return {"commit": commit, "code": code_ids(commit, json.loads((ROOT / "release/upgrade.json").read_text())["code"])}
 
     def test_deciding_again_gives_the_same(self):
-        for mission, (_, _, commit) in released.PACKAGES.items():
-            if subprocess.run(["git", "cat-file", "-e", commit], cwd=ROOT, capture_output=True).returncode:
-                self.skipTest(f"commit {commit} is not in this copy of the repository")
-            self.assertEqual(released.decided(mission), released.read()[mission], "run python3 -m app.released")
+        for _, _, commit in released.PACKAGES.values():
+            self.code(commit)
+        self.assertEqual(released.recorded(), released.read(), "run python3 -m app.released")
 
-    def test_only_a_recorded_run_has_one(self):
+    def test_a_run_that_did_not_note_its_code_is_review_beside_the_decision_of_another_run(self):
         runs = Runs(RECORDED, None)
-        decisions = {one["name"].split("-0")[0]: runs.show(one["name"]).get("released", {}).get("decision") for one in runs.names()}
-        self.assertEqual((decisions["upgrade-before"], decisions["upgrade-now"], decisions["vote"]), ("BLOCK", "PASS", None))
-        with tempfile.TemporaryDirectory() as folder:
-            name = next(one["name"] for one in runs.names() if one["name"].startswith("upgrade-now"))
-            shutil.copytree(RECORDED / name, Path(folder) / name)
-            self.assertNotIn("released", Runs(Path(folder), None).show(name))
+        for program, other in (("upgrade-before", "BLOCK"), ("upgrade-now", "PASS")):
+            made = runs.show(next(RECORDED.glob(f"{program}-0*")).name)["release"]
+            self.assertEqual((made["own"]["decision"], made["reference"]["decision"]), ("REVIEW", other))
+            self.assertNotEqual(made["own"]["evidence"], made["reference"]["evidence"])
+        self.assertIsNone(runs.show(next(RECORDED.glob("vote-0*")).name)["release"])
+
+    def test_a_run_of_known_code_is_decided_from_its_own_evidence(self):
+        older = self.code(released.PACKAGES["upgrade-before"][2])
+        now = self.code(subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip())
+        self.assertEqual(released.own(self.copied("upgrade-before", older))["decision"], "BLOCK")
+        made = released.own(self.copied("upgrade-now", now))
+        self.assertEqual((made["decision"], made["level"], made["commit"]), ("PASS", "arithmetic", now["commit"]))
+
+    def test_other_code_than_the_commit_says_is_review(self):
+        now, older = self.code("HEAD"), self.code(released.PACKAGES["upgrade-before"][2])
+        self.assertEqual(released.own(self.copied("upgrade-now", {"commit": "HEAD", "code": older["code"]}))["decision"], "REVIEW")
+        self.assertEqual(released.own(self.copied("upgrade-now", {"commit": "no-such", "code": now["code"]}))["decision"], "REVIEW")
+
+    def test_a_run_made_here_never_gets_the_decision_of_a_recorded_one(self):
+        run = self.copied("upgrade-now", None)
+        self.assertIsNone(Runs(run.parent, None).show(run.name)["release"])
+
+
+class Reporting(Served):
+    def test_a_report_is_given_for_a_failed_future_only(self) -> None:
+        runs = Runs(RECORDED, None)
+        name = next(RECORDED.glob("upgrade-before-0*")).name
+        self.assertEqual(runs.report(name, "root:30")["future"], "root:30")
+        for world in ("root:0", "root:999", "../x"):
+            with self.assertRaises(NotAllowed):
+                runs.report(name, world)
+        with self.assertRaises(NotAllowed):
+            runs.report("../" + name, "root:30")
 
 
 if __name__ == "__main__":

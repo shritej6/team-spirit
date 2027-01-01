@@ -63,12 +63,18 @@
       <p id="decision"></p>
       <p id="reason"></p>
       <p id="basis"></p>
+      <p id="alone" hidden></p>
     </section>
     <section id="future" aria-live="polite"></section>
     <p id="gone" hidden>This machine was removed. The first three that failed still run.</p>
     <button id="enter" type="button" hidden>Step inside this failed machine</button>
+    <button id="full" type="button" hidden>Full report</button>
   </aside>
 </main>
+<dialog id="report" aria-labelledby="about-report">
+  <div id="top"><h2 id="about-report"></h2><button id="shut" type="button">Close</button></div>
+  <div id="whole" tabindex="0"></div>
+</dialog>
 <footer><dl id="facts"></dl><p>The quantum device is simulated. The machines and their copies are real. <a href="https://github.com/shritej6/team-spirit">Code, and how to check it</a></p></footer>
 </body>
 </html>

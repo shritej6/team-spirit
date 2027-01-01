@@ -13,6 +13,7 @@ import secrets
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 from .cluster import ROOT, servers
 from .programs import PROGRAMS
@@ -21,7 +22,7 @@ from .runs import NotAllowed, Runs
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/draw.js": ("draw.js", "text/javascript"), "/closing.js": ("closing.js", "text/javascript"),
-         "/terminal.js": ("terminal.js", "text/javascript"), "/compare.js": ("compare.js", "text/javascript"),
+         "/terminal.js": ("terminal.js", "text/javascript"), "/report.js": ("report.js", "text/javascript"), "/compare.js": ("compare.js", "text/javascript"),
          "/style.css": ("style.css", "text/css")}
 MOST_BYTES = 4096
 
@@ -57,6 +58,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(servers() if self.server.runs.module else [])
         elif self.path.startswith("/api/compare/"):
             self._try(lambda: self.server.runs.compare(self.path.removeprefix("/api/compare/")))
+        elif self.path.startswith("/api/report/"):
+            name, _, world = unquote(self.path.removeprefix("/api/report/")).partition("/")
+            self._try(lambda: self.server.runs.report(name, world))
         elif self.path.startswith("/api/runs/"):
             self._try(lambda: self.server.runs.show(self.path.removeprefix("/api/runs/")))
         else:

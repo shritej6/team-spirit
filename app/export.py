@@ -6,17 +6,30 @@ disk: nothing to install, no server, and no request to any other place."""
 from __future__ import annotations
 
 import base64
+import contextlib
 import gzip
 import json
 import sys
 import webbrowser
 from pathlib import Path
+from urllib.parse import quote
 
 from .programs import PROGRAMS
-from .runs import RECORDED, Runs
+from .runs import RECORDED, NotAllowed, Runs
 
 STATIC = Path(__file__).resolve().parent / "static"
-PARTS = ("closing.js", "compare.js", "draw.js", "terminal.js")
+PARTS = ("closing.js", "compare.js", "draw.js", "report.js", "terminal.js")
+
+
+def reports(runs: Runs, name: str) -> dict[str, object]:
+    """Of every failed upgrade, and of the one that the page shows first for the other missions: all would make the page slow."""
+    shown = runs.show(name)
+    failed = sorted((world for world in shown.get("worlds", []) if world["state"] == "failed"), key=lambda world: ("seen" not in world, -world["chance"]))
+    found = {}
+    for world in failed if shown["about"]["steps"] else failed[:1]:
+        with contextlib.suppress(NotAllowed):  # its records do not fit its program: then the page offers none
+            found[f"/api/report/{name}/{quote(world['name'], safe='')}"] = runs.report(name, world["name"])
+    return found
 
 
 def answers(runs: Runs) -> dict[str, object]:
@@ -26,7 +39,8 @@ def answers(runs: Runs) -> dict[str, object]:
     return {"/api/runs": {"runs": names, "active": None, "can_start": False, "second": None, "programs": {}},
             **{f"/api/runs/{run['name']}": runs.show(run["name"]) for run in names},
             **{f"/api/compare/{run['name']}": runs.compare(run["name"]) for run in names
-               if runs.show(run["name"])["comparable"]}}
+               if runs.show(run["name"])["comparable"]},
+            **{path: report for run in names for path, report in reports(runs, run["name"]).items()}}
 
 
 def script(name: str) -> str:
