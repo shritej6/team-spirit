@@ -14,6 +14,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 MODULE=${1:?driver}; OUT=${2:?directory}; PART=${3:?loss or cleanup}
 WORLDS=${WORLDS:-60}; SILENT=10; SOCKET=/run/virtax-quantum/engine.sock
 [ "$(uname -m)" = x86_64 ] || { echo "refused: only on an x86-64 server" >&2; exit 2; }
@@ -129,7 +130,7 @@ run() { # name, kind, after how many futures
 
 plant() { # a machine and a disk of somebody else
   local disk
-  disk=$(vx disk from-image docker.io/library/busybox:1.37 --architecture x86-64 --name "somebody-$$" --json | jq -r .id)
+  disk=$(vx disk from-image "$BUSYBOX" --architecture x86-64 --name "somebody-$$" --json | jq -r .id)
   vx disk wait "$disk" >/dev/null
   vx disk copy "$disk" --name "somebody-else-$$" --json | jq -r .id >"$OUT/foreign-disk"
   vx machine create "$disk" --name "somebody-$$" --cpus 1 --memory 128M --wait --json -- sleep 7200 | jq -r .id >"$OUT/foreign-machine"

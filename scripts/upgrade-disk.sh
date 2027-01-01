@@ -5,6 +5,7 @@
 # usage: upgrade-disk.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/images.sh
 FILES=$(mktemp -d); trap 'rm -rf "$FILES"' EXIT
 mkdir "$FILES/shield" "$FILES/upgrade" "$FILES/same"
 cp shield/*.py "$FILES/shield/"
@@ -14,4 +15,4 @@ for build in build build-before; do
 done
 cp demo/upgrade/*.py demo/upgrade/*.sh demo/qpu.py "$FILES/upgrade/"
 cp demo/same/*.py "$FILES/same/"
-scripts/cached-disk.sh upgrade docker.io/library/ubuntu:24.04 "$FILES" 'sh /opt/upgrade/setup.sh'
+scripts/cached-disk.sh upgrade "$UBUNTU" "$FILES" 'sh /opt/upgrade/setup.sh'

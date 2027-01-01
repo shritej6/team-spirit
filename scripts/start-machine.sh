@@ -8,6 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 . scripts/made.sh
 NAME=${1:?name}; MODULE=${2:?driver}; PROGRAM=${3:?program}; ARGUMENT=${4:-}
 
@@ -24,7 +25,7 @@ put() { # machine, file here, file there
 DISK=${BOOT_DISK:-}
 if [ -z "$DISK" ]; then
   ARCH=$(vx node list --json | jq -r '[.. | .architecture? // empty] | map(select(. != "")) | first')
-  DISK=$(vx disk from-image docker.io/library/busybox:1.37 --architecture "$ARCH" --name "$NAME" "${MINE[@]}" --json | jq -r .id)
+  DISK=$(vx disk from-image "$BUSYBOX" --architecture "$ARCH" --name "$NAME" "${MINE[@]}" --json | jq -r .id)
   vx disk wait "$DISK" >/dev/null
 fi
 # The disk is quiet before the program asks anything: what was written is on it,

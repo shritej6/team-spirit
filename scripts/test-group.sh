@@ -15,6 +15,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 MODULE=${1:?driver}; OUT=${2:?directory}; shift 2
 [ $# -gt 0 ] || { echo "usage: test-group.sh PATH_TO_QPU_KO DIRECTORY RUN..." >&2; exit 2; }
 [ "$(uname -m)" = x86_64 ] || { echo "refused: only on an x86-64 server" >&2; exit 2; }
@@ -23,7 +24,7 @@ RANDOM=${SEED:=$$}; echo "seed $SEED"
 FILES=$(mktemp -d); trap 'rm -rf "$FILES"' EXIT
 mkdir "$FILES/group"
 cp demo/group/group.py demo/qpu.py "$FILES/group/"
-INSTALLED=$(scripts/cached-disk.sh group docker.io/library/python:3.13-slim "$FILES" true)
+INSTALLED=$(scripts/cached-disk.sh group "$PYTHON_SLIM" "$FILES" true)
 export BOOT_DISK MEMORY=256M
 echo '{"cut": {"one_of": ["1/4", "1/4", "1/4", "1/4"]}}' >"$OUT/models.json"
 

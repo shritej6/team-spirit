@@ -5,13 +5,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 MODULE=${1:?driver}; OUT=${2:?directory}; WORLDS=${3:?worlds}; PARALLEL=${4:?parallel}
 mkdir -p "$OUT"
 FILES=$(mktemp -d); trap 'rm -rf "$FILES"' EXIT
 mkdir "$FILES/valkey"
 cp demo/valkey/*.py demo/qpu.py "$FILES/valkey/"
 python3 -c 'import json; print(json.dumps({"links": ["1/100"] * 20}))' >"$OUT/models.json"
-INSTALLED=$(scripts/make-disk.sh valkey docker.io/valkey/valkey:9.2.2 "$FILES" \
+INSTALLED=$(scripts/make-disk.sh valkey "$VALKEY" "$FILES" \
   'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 iptables >/dev/null')
 export BOOT_DISK MEMORY=512M
 

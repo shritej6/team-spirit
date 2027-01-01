@@ -7,6 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 ARCH=$(vx node list --json | jq -r '[.. | .architecture? // empty] | map(select(. != "")) | first')
 [ "$ARCH" = x86-64 ] || { echo "refused: needs an x86-64 cluster, this is $ARCH" >&2; exit 2; }
 export AGENT="${AGENT:-claude}"
@@ -28,7 +29,7 @@ state() { status | jq -r .state; }
 start_machine() {
   local disk
   NET=$(vx network create --name "$P" --json | jq -r .id)
-  disk=$(vx disk from-image docker.io/library/ubuntu:24.04 --architecture "$ARCH" --name "$P" --json | jq -r .id)
+  disk=$(vx disk from-image "$UBUNTU" --architecture "$ARCH" --name "$P" --json | jq -r .id)
   vx disk wait "$disk" >/dev/null
   M=$(vx machine create "$disk" --name "$P" --cpus 2 --memory 2G --net "eth0=$NET" --wait --json -- sleep infinity | jq -r .id)
   tar -C shield --exclude=build/src --exclude=build/liboqs --exclude=build/provider --exclude=build/oqs -czf "$TMP/shield.tgz" .

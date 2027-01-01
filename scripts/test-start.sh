@@ -8,11 +8,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 MODULE=${1:?driver}; RESULTS=${2:?directory}; FUTURES=${3:?futures}; PARALLEL=${4:?parallel}; shift 4
 mkdir -p "$RESULTS"
 TOOLS=$(mktemp -d); trap 'rm -rf "$TOOLS"' EXIT
 # The same BusyBox that the machine has, so that both do the same work.
-BOX=$(docker create docker.io/library/busybox:1.37)
+BOX=$(docker create "$BUSYBOX")
 docker cp -q "$BOX:/bin/busybox" "$TOOLS/busybox"; docker rm "$BOX" >/dev/null
 export PATH="$TOOLS:$PATH"
 python3 -c 'import json, sys; n = int(sys.argv[1]); print(json.dumps({"case": {"one_of": [f"1/{n}"] * n}}))' "$FUTURES" >"$RESULTS/models.json"

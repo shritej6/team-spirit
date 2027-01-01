@@ -6,6 +6,7 @@ set -euo pipefail
 MODULE=$(cd "$(dirname "${1:?usage: test-driver.sh PATH_TO_QPU_KO}")" && pwd)/$(basename "$1")
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 P="${AGENT:-claude}-driver-$$"
 M=""
 cleanup() {
@@ -16,7 +17,7 @@ cleanup() {
 trap cleanup EXIT
 
 ARCH=$(vx node list --json | jq -r '[.. | .architecture? // empty] | map(select(. != "")) | first')
-DISK=$(vx disk from-image docker.io/library/busybox:1.37 --architecture "$ARCH" --name "$P" --json | jq -r .id)
+DISK=$(vx disk from-image "$BUSYBOX" --architecture "$ARCH" --name "$P" --json | jq -r .id)
 vx disk wait "$DISK" >/dev/null
 M=$(vx machine create "$DISK" --name "$P" --cpus 1 --memory 256M --wait --json -- sleep 600 | jq -r .id)
 ENCODED=$(base64 <"$MODULE" | tr -d '\n')

@@ -9,6 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 MODULE=${1:?driver}; DATA=${2:?data set}; OUT=${3:?folder}; PARALLEL=${4:?parallel}
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$OUT" "$WORK/disk/ibm" "$WORK/disk/demo" "$WORK/runs"
@@ -17,7 +18,7 @@ read -r SOURCE CIRCUITS <<<"$(python3 -m ibm.prepare "$DATA" "$WORK/disk/records
 echo "the records in $DATA are $SOURCE" >&2
 cp ibm/{__init__,decode,world}.py "$WORK/disk/ibm/"; cp demo/qpu.py "$WORK/disk/demo/"
 # The last command fails here, not in every world, when the program cannot run.
-INSTALLED=$(scripts/make-disk.sh ibm docker.io/library/python:3.13-slim "$WORK/disk" '
+INSTALLED=$(scripts/make-disk.sh ibm "$PYTHON_SLIM" "$WORK/disk" '
   cd /opt; echo "{\"outcome\": 0}" | python3 -m ibm.world /opt/records/bell')
 cat >"$WORK/program.sh" <<'P'
 cd /opt && exec python3 -m ibm.world "/opt/records/$1" /dev/qpu0

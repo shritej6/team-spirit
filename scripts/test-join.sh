@@ -7,6 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 MODULE=${1:?usage: test-join.sh PATH_TO_QPU_KO}
 [ -f shield/build/oqsprovider.so ] || { echo "build the shield first: scripts/build-shield.sh" >&2; exit 1; }
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
@@ -15,7 +16,7 @@ cp shield/*.py "$WORK/files/shield/"
 cp shield/build/{agent.so,inject,oqsprovider.so} "$WORK/files/shield/build/"
 cp demo/join/* demo/qpu.py "$WORK/files/join/"
 export BOOT_DISK MEMORY=512M
-INSTALLED=$(scripts/make-disk.sh join docker.io/library/ubuntu:24.04 "$WORK/files" 'sh /opt/join/setup.sh')
+INSTALLED=$(scripts/make-disk.sh join "$UBUNTU" "$WORK/files" 'sh /opt/join/setup.sh')
 
 explore() { # right|wrong -> its results in $WORK
   local machine

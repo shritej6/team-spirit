@@ -23,7 +23,7 @@ engine() { # words before the engine, such as a time after which it is killed
 check() { # the exact result as JSON, machine...
   local expected=$1 killed=0 machine i left; shift
   MACHINES=("$@")
-  rm -f "$WORK"/*
+  rm -f "${WORK:?}"/*
   for machine; do vx machine exec "$machine" -- touch /go; done
   for ((i = 0; i < KILLS; i++)); do
     if engine timeout -s KILL "0.$((RANDOM % 7 + 2))$((RANDOM % 10))"; then echo "finished before kill $((i + 1))"; break; fi

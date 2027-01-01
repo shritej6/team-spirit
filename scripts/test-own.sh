@@ -10,6 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 MODULE=${1:?driver}; OUT=${2:?directory}; shift 2
 [ $# -gt 0 ] || set -- demo/own before now
 FOLDER=$1; shift
@@ -21,7 +22,7 @@ mkdir "$FILES/own"
 cp -R "$FOLDER/." "$FILES/own"
 rm -rf "$FILES/own/tests" "$FILES/own/__pycache__"
 cp demo/qpu.py "$FILES/own/"
-INSTALLED=$(scripts/cached-disk.sh own "${IMAGE:-docker.io/library/python:3.13-slim}" "$FILES" "${INSTALL:-true}")
+INSTALLED=$(scripts/cached-disk.sh own "${IMAGE:-$PYTHON_SLIM}" "$FILES" "${INSTALL:-true}")
 export BOOT_DISK MEMORY=${MEMORY:-256M}
 
 in_machines() { # argument -> ARGUMENT.worlds and run-ARGUMENT
