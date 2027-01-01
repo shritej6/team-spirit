@@ -1,0 +1,115 @@
+"""python3 -m unittest discover -s demo/packages/tests"""
+import copy
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import disk_steps  # noqa: E402
+import judge  # noqa: E402
+import points  # noqa: E402
+
+OLD, NEW = {"libc6": "1 ii"}, {"libc6": "2 ii"}
+CLEAN = {"audit": {"code": 0, "said": ""}, "damaged": [], "files": {}, "versions": NEW}
+START = {"runs": True, "new": {"good": 8}, "code": 0, "said": ""}
+KILL = {"boot": "a", "boot_now": "a", "ended": "killed", "start": START,
+        "customers": {"old": {"good": 9}, "runs": True, "new": {"good": 8}, "download": []},
+        "found": {**CLEAN, "versions": OLD}, "repaired": {**CLEAN, "start": START, "commands": [{}]},
+        "again": {**CLEAN, "start": START, "command": {"code": 0, "said": ""}}}
+POWER = {**{name: KILL[name] for name in ("start", "found", "repaired", "again")}, "boot": "b", "memory_notes": []}
+DOWN = {"runs": False, "new": {}, "said": "no such symbol"}
+
+
+def put(facts, path, value):
+    facts = copy.deepcopy(facts)
+    *way, last = path.split(".")
+    inner = facts
+    for name in way:
+        inner = inner[name]
+    inner[last] = value
+    return facts
+
+
+class Judge(unittest.TestCase):
+    def says(self, fate, facts, how="apt"):
+        return judge.wrong(fate, how, facts, "a", NEW)
+
+    def test_nothing_is_lost(self):
+        self.assertEqual(self.says("kill", KILL), [])
+        self.assertEqual(self.says("power", POWER), [])
+        self.assertEqual(self.says("end", put(put(KILL, "ended", 0), "found.versions", NEW)), [])
+
+    def test_each_loss_is_found(self):
+        for path, value, word in (("customers.old", {"good": 8, "cut off": 1}, "from before: 1 times cut off"),
+                                  ("customers.old", {}, "no customer"),
+                                  ("customers.new", {"wrong page": 8}, "wrong page"),
+                                  ("customers.runs", False, "while the server runs on"),
+                                  ("customers.download", ["a download was cut off"], "download"),
+                                  ("start", DOWN, "does not start before the repair: no such symbol"),
+                                  ("start.new", {"cut off": 8}, "cut off"), ("start.new", {}, "no answer"),
+                                  ("repaired.audit.said", "half installed", "after the repair: half installed"),
+                                  ("repaired.audit.code", 2, "after the repair"),
+                                  ("repaired.damaged", ["??5?????? /usr/sbin/nginx"], "damaged files after the repair"),
+                                  ("repaired.start", DOWN, "does not start after the repair"),
+                                  ("again.command.code", 100, "cannot be run again"),
+                                  ("again.versions", OLD, "not every package is new"),
+                                  ("again.start", DOWN, "after the second update")):
+            with self.subTest(path):
+                found = self.says("kill", put(KILL, path, value))
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(word, found[0])
+
+    def test_what_the_manual_of_dpkg_allows_is_a_note_and_no_loss(self):
+        facts = put(KILL, "found.audit.said", "libc6 is half installed")
+        self.assertEqual(self.says("kill", facts), [])
+        self.assertIn("dpkg reports an unfinished package", judge.notes(facts, OLD, NEW))
+
+    def test_an_update_that_ended_may_need_no_repair(self):
+        facts = put(put(KILL, "ended", 0), "found.versions", NEW)
+        self.assertEqual(len(self.says("end", put(facts, "found.audit.said", "half installed"))), 1)
+        self.assertEqual(len(self.says("end", put(facts, "found.versions", OLD))), 1)
+        self.assertEqual(len(self.says("end", put(facts, "ended", 1))), 1)
+        self.assertEqual(self.says("end", put(facts, "found.versions", OLD), "config"), [])
+
+    def test_no_verdict_when_the_machine_is_not_the_planned_one(self):
+        for fate, facts in (("power", put(POWER, "boot", "a")), ("power", put(POWER, "memory_notes", ["held"])),
+                            ("kill", put(KILL, "boot_now", "b")), ("kill", put(KILL, "ended", 0))):
+            with self.subTest(fate), self.assertRaises(ValueError):
+                self.says(fate, facts)
+
+    def test_a_server_that_looks_healthy_and_will_not_start(self):
+        self.assertTrue(judge.healthy_but_not("kill", put(KILL, "start", DOWN)))
+        self.assertFalse(judge.healthy_but_not("kill", KILL))
+        self.assertFalse(judge.healthy_but_not("kill", put(put(KILL, "start", DOWN), "customers.runs", False)))
+
+    def test_connecting_again_is_no_loss(self):
+        self.assertEqual(self.says("kill", put(KILL, "customers.old", {judge.AGAIN: 9})), [])
+
+    def test_notes_name_where_the_versions_are(self):
+        for versions, word in ((OLD, "all old"), (NEW, "all new"), ({"libc6": "2 iU"}, "between old and new")):
+            self.assertIn(word, judge.notes(put(KILL, "found.versions", versions), OLD, NEW))
+
+
+class Points(unittest.TestCase):
+    def test_every_step_on_what_nginx_needs_and_others_at_equal_distances(self):
+        names = ["open /var/lib/dpkg/x", *["write /usr/lib/gconv/A.so.dpkg-new"] * 50,
+                 "rename /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-new", "rename /etc/ld.so.cache~", "sync /var/lib/dpkg/status-new"]
+        found = points.chosen(names, 5)
+        self.assertEqual(found, [["open /var/lib/dpkg/x", 1], ["write /usr/lib/gconv/A.so.dpkg-new", 25],
+                                 ["rename /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-new", 1], ["rename /etc/ld.so.cache~", 1],
+                                 ["sync /var/lib/dpkg/status-new", 1]])
+        self.assertEqual(points.chosen(names, 99), points.numbered(names))
+
+    def test_other_libraries_with_a_like_name_are_not_needed(self):
+        self.assertIsNone(points.NEEDED.search("open /usr/lib/x86_64-linux-gnu/libc_malloc_debug.so.0.dpkg-new"))
+
+
+class Names(unittest.TestCase):
+    def test_letters_drawn_for_a_temporary_name_are_left_out(self):
+        for path, name in (("/var/lib/apt/extended_states.Xa81bQ", "/var/lib/apt/extended_states.?"), ("/tmp/a/b", "/tmp/?"),
+                           ("//usr/lib/libc.so.6.dpkg-new", "/usr/lib/libc.so.6.dpkg-new"), ("/etc/ld.so.cache~", "/etc/ld.so.cache~")):
+            self.assertEqual(disk_steps.plain(path), name)
+
+
+if __name__ == "__main__":
+    unittest.main()
