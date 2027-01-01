@@ -15,6 +15,7 @@ from pathlib import Path
 
 from app import verify
 from app.cluster import ROOT
+from app.record import ENDED
 
 RECORDED = ROOT / "results/app"
 
@@ -172,6 +173,100 @@ class Damaged(Folders):
         for name in ("run", "totals"):
             with self.subTest(name), unittest.mock.patch.object(verify, name, side_effect=RuntimeError("surprise")):
                 self.refused("could not run", "surprise", "upgrade-now")
+
+
+class Control(unittest.TestCase):
+    """Step 3 with the real checker and the real shop, on three futures of the real run."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temporary.cleanup)
+        cls.work = Path(temporary.name)
+        [recorded] = RECORDED.glob("pay-before-*")
+        verify.ended(recorded, cls.work)
+        cls.records = cls.work / "few.worlds"
+        cls.records.write_text("\n".join(cls.few(verify.export(recorded, cls.work))) + "\n")
+
+    @staticmethod
+    def few(records: Path) -> list[str]:
+        """A passed future, two failed ones, and all that came before them."""
+        worlds = {world["world"]: world for world in map(json.loads, records.read_text().splitlines())}
+        ended = [world for world in worlds.values() if world["state"] in ENDED]
+        chosen = [next(w for w in ended if w["state"] == "passed"), *[w for w in ended if w["state"] == "failed"][:2]]
+        kept = set()
+        for world in chosen:
+            while world:
+                kept.add(world["world"])
+                world = worlds.get(world["parent"])
+        return [json.dumps(world) for name, world in worlds.items() if name in kept]
+
+    def program(self, name: str, text: str) -> None:
+        """Puts this program in the place of the shop, or of its chances."""
+        file = self.work / f"{name}.py"
+        file.write_text(text)
+        self.put(name, str(file))
+
+    def put(self, name: str, value: object) -> None:
+        patch = unittest.mock.patch.object(verify, name, value)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def not_found(self, why: str) -> None:
+        """Neither "found", nor "not found": the control could not run."""
+        with self.assertRaisesRegex(verify.Problem, why) as caught:
+            verify.control(self.records, self.work)
+        self.assertIs(type(caught.exception), verify.Problem)
+
+    def test_unchanged_records_agree_and_a_changed_one_is_found(self) -> None:
+        self.assertEqual(verify.repeat(self.records, "before", self.work), 3)
+        self.assertIn("only it: root:", verify.control(self.records, self.work))
+
+    def test_the_program_is_missing(self) -> None:
+        self.put("SHOP", "demo/pay/none.py")
+        self.not_found("stopped without a verdict")
+        with self.assertRaises(verify.Problem) as caught:
+            verify.repeat(self.records, "before", self.work)
+        self.assertEqual(caught.exception.word, "could not run")
+
+    def test_the_program_gives_no_answer(self) -> None:
+        for text, why in (("", "without a verdict"), ("raise RuntimeError('surprise')", "without a verdict"),
+                          ("print('hello')", "not JSON")):
+            with self.subTest(text):
+                self.program("SHOP", text)
+                self.not_found(why)
+
+    def test_the_time_limit(self) -> None:
+        self.put("SECONDS", 0.5)
+        self.program("SHOP", "import time; time.sleep(60)")
+        self.not_found("no verdict within 0.5 seconds")
+
+    def test_other_chances(self) -> None:
+        self.program("MODELS", """print('{"request_lost": ["1/7"], "killed": ["1/1000"], "answer_lost": ["1/100"]}')""")
+        self.not_found("should be")
+        self.program("MODELS", "print('{}')")
+        self.not_found("was not given")
+        self.program("MODELS", "raise SystemExit(1)")
+        self.not_found("chances cannot be made")
+
+    def test_another_future_differs_too(self) -> None:
+        more = verify.change_one(self.records, self.work).rename(self.work / "more.worlds")
+        with self.assertRaisesRegex(verify.Problem, "not only to the changed future"):
+            verify.control(more, self.work)
+
+    def test_a_checker_that_finds_nothing(self) -> None:
+        with unittest.mock.patch.object(verify, "run_again", lambda *_: {"ok": True, "repeated": 3}), \
+                self.assertRaisesRegex(verify.Disagreed, "did not find it"):
+            verify.control(self.records, self.work)
+
+    def test_a_checker_that_breaks(self) -> None:
+        real = verify.run
+        for code, said in ((0, ""), (1, ""), (1, '{"ok": true}'), (-9, "{}")):
+            def broken(*words: object, **more: str) -> object:
+                return type("Done", (), {"returncode": code, "stdout": said, "stderr": "Traceback"}) \
+                    if "checker" in words else real(*words, **more)
+            with self.subTest(code=code, said=said), unittest.mock.patch.object(verify, "run", broken):
+                self.not_found("gave no answer")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,24 @@ python3 -m checker --models models.json --records shots=shots.txt EXPORT    # al
 python3 -m checker --group EXPORT -- PROGRAM ARGS -- PROGRAM ARGS   # repeat a group of machines
 python3 -m unittest discover -t . -s checker/tests
 ```
-Exit code 0: agrees. 1: problems, listed on stderr, and no failure rate is printed. 2: could not check.
+Exit code 0: agrees. 1: something disagrees. 2: nothing disagrees, but not all could be checked. Problems are listed on stderr, and then no failure rate is printed.
+
+## For a program that reads the answer
+On a problem, stdout stays empty. With `--json` it says what is wrong instead:
+```json
+{"ok": false, "repeated": 149, "differs": ["root:7"],
+ "problems": [{"kind": "differs", "text": "the ledger says passed, the repeated run failed", "world": "root:7"}]}
+```
+`repeated` counts the worlds that ended as recorded. `differs` names those that gave a verdict, and another one than recorded. `world` is `null` when the problem is about the whole export.
+
+| `kind` | Means | Exit code |
+|---|---|---|
+| `differs` | The world ended with the other verdict | 1 |
+| `asks` | The software asks for more, fewer or other answers than recorded, or with other chances | 1 |
+| `records`, `totals`, `table` | The records contradict themselves, the engine's totals or the recorded data | 1 |
+| `stopped`, `time`, `output` | The software gave no verdict, took too long, or sent no requests in JSON | 2 |
+| `model` | The software asks for an error model that was not given | 2 |
+| `input` | A file cannot be read, or the software cannot be started | 2 |
 
 ## What it checks
 1. **The records.** Exact fractions only, no duplicate or missing parents, names that match their answers, no verdict on a world that was split, and answers that never add up to more than 1.

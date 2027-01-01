@@ -35,6 +35,8 @@ from .record import ENDED, read
 # A new recorded run needs a line here: what is not on this list is not checked.
 WANTED = {"upgrade-before": 95, "upgrade-now": 53, "vote": 1000, "nvidia": 1000, "chip": 284,
           "pay-before": 150, "pay-usual": 150, "pay-now": 150}
+MODELS, SHOP = "demo/pay/models.py", "demo/pay/pay.py"
+SECONDS = 30  # for one future of the shop
 PAY = {"pay-before": "before", "pay-usual": "usual", "pay-now": "now"}
 NAME = re.compile(r"(.+)-\d{4}-\d{6}")  # MISSION-MMDD-HHMMSS, as the app names a run
 
@@ -143,25 +145,41 @@ def check_totals(recorded: Path, program: str, work: Path) -> Path:
     return records
 
 
-def repeat(records: Path, how: str, work: Path) -> int:
-    """Runs the shop again for each future, and gives how many. Raises what differs."""
-    made = run("demo/pay/models.py", "model")
+def verdicts(records: Path) -> int:
+    return sum(json.loads(line)["state"] in ENDED for line in records.read_text().splitlines())
+
+
+def run_again(records: Path, how: str, work: Path) -> dict[str, object]:
+    """Runs the shop again for each future, and gives the checker's answer, good or bad."""
+    made = run(MODELS, "model")
     if made.returncode:
         raise Problem(f"the chances cannot be made: {last_line(made.stderr)}")
     models = work / "models.json"
     models.write_text(made.stdout)
-    done = run("-m", "checker", "--models", models, "--repeat", 1, records, "--",
-               sys.executable, "-B", "demo/pay/pay.py", how, work, more_path="demo/played")
-    if done.returncode == 1 and "PROBLEM: " in done.stderr:
-        found = [line for line in done.stderr.splitlines() if line.startswith("PROBLEM: ")]
-        raise Disagreed("\n".join(found[:5]))
-    if done.returncode:
-        raise Problem(f"the checker: {last_line(done.stderr)}")
-    repeated = json.loads(done.stdout)["repeated"]
-    wanted = sum(json.loads(line)["state"] in ENDED for line in records.read_text().splitlines())
-    if repeated != wanted or not wanted:
-        raise Problem(f"the checker repeated {repeated} of {wanted} futures")
-    return repeated
+    done = run("-m", "checker", "--json", "--models", models, "--repeat", 1, "--timeout", SECONDS, records, "--",
+               sys.executable, "-B", SHOP, how, work, more_path="demo/played")
+    try:
+        answer = json.loads(done.stdout)
+        if answer["ok"] is not (done.returncode == 0) or done.returncode not in (0, 1, 2):
+            raise ValueError("its exit code and its answer do not match")
+    except (ValueError, KeyError, TypeError) as error:
+        raise Problem(f"the checker gave no answer: {last_line(done.stderr)}") from error
+    return answer | {"disagreed": done.returncode == 1}
+
+
+def objections(answer: dict[str, object]) -> str:
+    """The first of them. Each says which future, when it is about one."""
+    return "\n".join(f"{one['world'] or 'all'}: {one['text']}" for one in answer["problems"][:5])
+
+
+def repeat(records: Path, how: str, work: Path) -> int:
+    """How many futures of the shop ended as recorded, which must be all."""
+    answer, wanted = run_again(records, how, work), verdicts(records)
+    if not answer["ok"]:
+        raise (Disagreed if answer["disagreed"] else Problem)(objections(answer))
+    if answer["repeated"] != wanted or not wanted:
+        raise Problem(f"the checker repeated {answer['repeated']} of {wanted} futures")
+    return wanted
 
 
 def change_one(records: Path, work: Path) -> Path:
@@ -177,12 +195,17 @@ def change_one(records: Path, work: Path) -> Path:
 
 
 def control(records: Path, work: Path) -> str:
-    """The checker must object to a changed result, or it proves nothing."""
-    try:
-        repeat(change_one(records, work), "before", work)
-    except Disagreed:
-        return "the checker found it"
-    raise Disagreed("the checker did not find it")
+    """The checker must object to a changed result, or it proves nothing. Only this
+    counts: the changed future ended otherwise than recorded, and all others agree."""
+    changed = change_one(records, work)
+    pairs = zip(records.read_text().splitlines(), changed.read_text().splitlines())
+    [name] = [json.loads(new)["world"] for old, new in pairs if old != new]
+    answer = run_again(changed, "before", work)
+    if answer["ok"]:
+        raise Disagreed("the checker did not find it")
+    if answer["differs"] != [name] or len(answer["problems"]) != 1 or answer["repeated"] != verdicts(changed) - 1:
+        raise Problem(f"the checker objects, but not only to the changed future {name}: {objections(answer)}")
+    return f"the checker found it, and only it: {name}"
 
 
 class Report:
