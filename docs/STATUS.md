@@ -21,7 +21,7 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | E5 | `DRAW` | 1,000 worlds from one point, worlds per minute recorded | E4 | done |
 | E6 | NVIDIA cudaq-qec #1010 | Fault repeated and its rate bounded | E5, P1 | done |
 
-## Quantum-safe shield: Venkata + Codex
+## Quantum-safe shield: Venkata + Claude
 | Id | Task | Done when | Needs | State |
 |---|---|---|---|---|
 | V1 | Live upgrade of one nginx | New connection uses `X25519MLKEM768`, an old one still answers | | done, #4 (`shield/`) |
@@ -48,9 +48,9 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | R2 | Group worlds: machines that split together | Shritej + Claude | Teleportation between two machines: 4 worlds, failure rate 0, and exactly 1/4 with one correction left out. Kills between two captures lose nothing | 1 Jan 20:00 | done, #14 |
 | R3 | Resident worlds: a finished copy goes back to its open question | Shritej + Claude | 1,000 resets, each with the same memory and processor state | 1 Jan 18:00 | not finished, and nothing else uses it. 300 worlds passed, but few machines went back. A run of 1,000 hit its time limit: not proven |
 | R4 | Two servers | Shritej + Claude | The same exact result with worlds on both, and after one server is stopped | 1 Jan 14:00 without shared storage | done, [results](../results/README.md#two-servers-and-one-that-loses-its-power) |
-| R5 | Google's recorded chip data through NVIDIA's decoding server | Venkata + Codex | First check: start time and memory, stop above 1 GB. Then the failure rate agrees with the published decoder answers, except for ties | 1 Jan 20:00 | done, #17 and #19 (`chip/`). Long recordings differ, and not in ties |
-| R6 | Checker for groups and for recorded data | Venkata + Codex | Finds each planted fault in both new formats | 1 Jan 20:00 | done, #13. Not yet run on an export of real machines in a group, which needs R2 |
-| R7 | Upgrade planner with real Claude | Venkata + Codex | One plan passes the format check and the rehearsal. The key stays out of Git | 1 Jan 20:00 | done, #16 |
+| R5 | Google's recorded chip data through NVIDIA's decoding server | Venkata + Claude | First check: start time and memory, stop above 1 GB. Then the failure rate agrees with the published decoder answers, except for ties | 1 Jan 20:00 | done, #17 and #19 (`chip/`). Long recordings differ, and not in ties |
+| R6 | Checker for groups and for recorded data | Venkata + Claude | Finds each planted fault in both new formats | 1 Jan 20:00 | done, #13. Not yet run on an export of real machines in a group, which needs R2 |
+| R7 | Upgrade planner with real Claude | Venkata + Claude | One plan passes the format check and the rehearsal. The key stays out of Git | 1 Jan 20:00 | done, #16 |
 
 Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.md) first. Both review them.
 
@@ -82,25 +82,25 @@ Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.m
 |---|---|---|---|---|---|---|
 | N1 | Machines that cannot stop when 32 run at a time on two servers | Shritej + Claude | Three runs of 1,000 worlds at 32 at a time, no error | | 10:00 | done: three of three. A server under load took 78 s to let go of a disk, and the engine gave up after 60 |
 | N2 | Lose a server in mid-run | Shritej + Claude | The same verdict in every world with server B cut off (`scripts/test-lost-server.sh`) | N1 | 12:00 | done, [results](../results/README.md#two-servers-and-one-that-loses-its-power). Three power cuts passed, two of them from the page with the engine after #14 |
-| N3 | Mission 1: the upgrade is killed at each of its steps | Venkata + Codex, with Claude for the engine | Each step has a world in which it is killed. Each world checks an old and a new connection. Planted fault: an upgrade that drops a connection must fail | | 16:00 | done, #21. 53 futures, 0 failed. It found a fault in the shield, now fixed. Needed no change in the engine. The same counts on two servers |
+| N3 | Mission 1: the upgrade is killed at each of its steps | Venkata + Claude | Each step has a world in which it is killed. Each world checks an old and a new connection. Planted fault: an upgrade that drops a connection must fail | | 16:00 | done, #21. 53 futures, 0 failed. It found a fault in the shield, now fixed. Needed no change in the engine. The same counts on two servers |
 | N4 | Mission Control | Shritej + Claude | The points of [SCREEN.md](SCREEN.md) hold on a real run | | 16:00 | done, #23. Runs live: six missions, the power cut and the terminal. Still open: a look by a person who has not seen the project, and 60 frames a second measured in a real window |
 | N5 | Step inside a failed machine | Shritej + Claude | A failed machine is kept, and a terminal in it opens from the screen | N4 | 18:00 | done, #23. The first three failed machines are kept until the next run |
 | N6 | Missions 2 and 4: disk and network failures, before and after a fix | Shritej + Claude | Finds a planted double charge. The fixed version has none in the same worlds | | 20:00 | done, #26. [Three versions](../results/README.md#a-payment-whose-messages-get-lost) of a payment. Lost messages and a killed service. A disk that fails is not in it |
-| N7 | Mission 3 on the screen | Venkata + Codex | A run of the NVIDIA fault and one of Google's data open in Mission Control | N4, #19 | 20:00 | done, #24. Both open as recorded runs. They cannot be started from the page |
+| N7 | Mission 3 on the screen | Venkata + Claude | A run of the NVIDIA fault and one of Google's data open in Mission Control | N4, #19 | 20:00 | done, #24. Both open as recorded runs. They cannot be started from the page |
 | N8 | Replay page with recorded real runs | Shritej + Claude | Opens in a browser with nothing to install, and says that it is recorded | N4 | 20:00 | done. One file of about 200 KB, `./run demo`, and https://shritej6.github.io/team-spirit/ |
 | N9 | README and script of the video | Claude drafts, both review | Every number comes from a file in `results/` | | 21:00 | review: a person of each half still reads them. [README](../README.md), and the [script](VIDEO.md) |
 | N10 | Video of 3 minutes or less | Shritej | The five scenes below, filmed on real runs | N2, N3, N4 | 1 Jan, night | rough cut with captions is ready, 2:38. Open: a voice, and a last look |
 | N11 | Hand-in, which is J2 | Shritej, Venkata checks it | The form is sent, and the link opens without signing in | N9, N10 | 2 Jan, 13:00 | open |
 | N12 | `./run demo`, `./run verify`, `./run doctor`: one command, no server needed | Shritej + Claude | On a fresh copy of the repository, a recorded run opens, the checker checks a real run, and `doctor` says in plain words what is missing | N8 | 12:00 | done |
 | N13 | Compare two runs: what the fix removed, and what it added | Shritej + Claude | The payment and the upgrade before and after. Steps are matched by what they do, not by their number. What cannot be matched is shown as that | N6 | 16:00 | done. The button "Before and after", and `python3 -m app.compare` |
-| N14 | Evidence package: one folder for each run that anyone can check | Venkata + Codex | Says which checks were done and which not. A missing, double or changed record is found. Holds no key, address or machine memory | | 14:00 | done. [Two packages](../results/evidence/README.md) of the upgrade, older and fixed. Runs of the page can be packed too, but do not note which code they tested |
-| N15 | Release decision: PASS, BLOCK or REVIEW | Venkata + Codex | The older shield gives BLOCK, the fixed one PASS, half a run REVIEW. A changed or missing result never gives PASS. The exit code can stop a release in CI | N14 | 18:00 | done, #30. Shown on the page too. [How to use it](../release/README.md). Half a run is a real ledger set back to its first 27 futures, in a test |
+| N14 | Evidence package: one folder for each run that anyone can check | Venkata + Claude | Says which checks were done and which not. A missing, double or changed record is found. Holds no key, address or machine memory | | 14:00 | done. [Two packages](../results/evidence/README.md) of the upgrade, older and fixed. Runs of the page can be packed too, but do not note which code they tested |
+| N15 | Release decision: PASS, BLOCK or REVIEW | Venkata + Claude | The older shield gives BLOCK, the fixed one PASS, half a run REVIEW. A changed or missing result never gives PASS. The exit code can stop a release in CI | N14 | 18:00 | done, #30. Shown on the page too. [How to use it](../release/README.md). Half a run is a real ledger set back to its first 27 futures, in a test |
 | N16 | How slow must a start be before copies beat restarts? | Shritej + Claude | The same program with starts of several lengths, both ways, three runs of each. Also published if restarts win | | 18:00 | done, #33. Copies win from a start of about 0.2 s, [results](../results/README.md) |
-| N17 | Test as a judge: a fresh copy, the README, every number | Venkata + Codex | A list of what does not work or is not true, then fixed by the owner of the file | N9, N12 | 22:00 | review, Venkata + Claude. Two passes, on `e17820c` and `4c72dee`: the three commands and the public page work, and the numbers of the README and of the video script agree with their files. The list for the other folders is done, except for one question to Venkata: which agent worked on that half |
+| N17 | Test as a judge: a fresh copy, the README, every number | Venkata + Claude | A list of what does not work or is not true, then fixed by the owner of the file | N9, N12 | 22:00 | done. Four passes, the last on `ee8bc5f`: the three commands and the public page work, and the numbers of the README and of the video script agree with their files. Every point on the list is fixed |
 
 **Who may change what, so that both can work at once:**
 
-| | Shritej + Claude | Venkata + Codex |
+| | Shritej + Claude | Venkata + Claude |
 |---|---|---|
 | Tasks, in this order | N8, N12, N13, N16, N9 | N7, N14, N15, N17 |
 | Folders | `app/`, `engine/`, `demo/pay/`, `run`, `README.md` | `checker/`, `shield/`, `chip/`, `repro/`, `evidence/`, `release/` |

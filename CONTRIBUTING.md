@@ -3,7 +3,7 @@
 Agents also follow [AGENTS.md](AGENTS.md).
 
 1. Claim a task in [docs/STATUS.md](docs/STATUS.md).
-2. Branch from `main`: `claude/<topic>`, `codex/<topic>`, `shritej/<topic>` or `venkata/<topic>`.
+2. Branch from `main`: `claude/<topic>` for Shritej or `venky-<topic>` for Venkata.
 3. Keep a pull request to one topic, under 400 changed lines when possible.
 4. Run `scripts/check.sh`.
 5. Open a pull request. The other half reviews it, and a person merges with "squash". [AGENTS.md](AGENTS.md) names the one exception.
