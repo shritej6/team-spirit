@@ -4,6 +4,8 @@ The test of the killed upgrade used an nginx with 20 customers, ready in about 0
 
 GitHub runners, nested. The quantum device is simulated.
 
+**Copies win once the preparation takes about half a second and there are 53 futures. With few futures they win only after a long one. For a light server plain restarts win clearly.** The largest gain we measured: 30 s in place of 119 s. The expectations and rules below were committed before the run, and four of our six expectations were wrong, wholly or in part. [Results](#results).
+
 ## Written down before the first run
 
 ### The states
@@ -74,3 +76,92 @@ So we made a second model from all 12 points of that measurement with the shield
 | `past-4000`, 6 futures | 1.19 |
 | `past-4000`, 16 futures | 2.41 |
 | `past-1000`, 16 futures | 1.11 |
+
+## Results
+Two measurements, each on three runners with 4 CPUs: [the first](https://github.com/shritej6/team-spirit/actions/runs/53204067030) and [the closer look](https://github.com/shritej6/team-spirit/actions/runs/53209494488). Medians, with the range in brackets. Each way is at its faster setting, 4 or 8 at once. Bold wins by the rule above. The time to prepare is that of one plain nginx with nothing beside it.
+
+| State | To prepare | Futures | Plain | Copies | Plain / copies |
+|---|---|---|---|---|---|
+| `open-20` | 0.07 s | 53 | **15.3 s** (13.4 to 20.4) | 22.9 s (21.2 to 28.2) | 0.67 |
+| `open-100` | 0.25 s | 53 | **20.4 s** (17.0 to 27.1) | 25.2 s (20.6 to 30.9) | 0.81 |
+| `open-200` (closer look) | 0.50 s | 53 | 26.1 s (26.1 to 35.0) | 26.6 s (24.8 to 31.9) | 0.98, tie |
+| `open-400` | 0.95 s | 53 | 37.8 s (29.4 to 51.7) | **29.5 s** (23.9 to 37.2) | 1.28 |
+| `open-1600` | 3.7 s | 53 | 107.6 s (77.9 to 150.0) | **69.9 s** (55.0 to 103.6) | 1.54 |
+| `past-300` (closer look) | 0.43 s | 53 | 23.1 s (23.0 to 31.0) | 24.2 s (23.7 to 30.1) | 0.95, tie |
+| `past-1000` | 1.3 s | 53 | 40.6 s (36.9 to 54.6) | **25.0 s** (20.8 to 31.1) | 1.62 |
+| `past-4000` | 4.9 s | 53 | 118.5 s (99.1 to 160.3) | **30.0 s** (26.4 to 37.9) | 3.95 |
+| `open-20` | 0.07 s | 16 | **4.6 s** (4.1 to 6.2) | 10.3 s (9.3 to 11.4) | 0.45 |
+| `open-400` | 0.95 s | 16 | **11.6 s** (9.1 to 15.3) | 13.8 s (11.2 to 15.7) | 0.84 |
+| `open-400` (closer look) | 0.95 s | 30 | 21.4 s (21.4 to 29.7) | 19.6 s (19.1 to 23.6) | 1.09, tie |
+| `open-1600` | 3.7 s | 16 | 32.1 s (24.2 to 44.2) | 31.5 s (25.8 to 38.6) | 1.02, tie |
+| `open-1600` (closer look) | 3.7 s | 26 | 53.9 s (53.4 to 73.9) | **41.2 s** (40.8 to 51.7) | 1.31 |
+| `past-1000` (closer look) | 1.3 s | 16 | 12.3 s (12.2 to 16.4) | 11.2 s (10.9 to 13.0) | 1.10, tie |
+| `past-4000` (closer look) | 4.9 s | 16 | 35.3 s (35.1 to 47.3) | **15.5 s** (15.4 to 18.5) | 2.28 |
+| `open-20` | 0.07 s | 6 | **1.8 s** (1.5 to 2.3) | 6.3 s (5.7 to 6.6) | 0.29 |
+| `open-400` | 0.95 s | 6 | **4.3 s** (3.5 to 6.2) | 10.4 s (7.8 to 12.3) | 0.41 |
+| `open-1600` | 3.7 s | 6 | **12.6 s** (9.5 to 17.1) | 21.7 s (17.2 to 25.4) | 0.58 |
+| `past-4000` (closer look) | 4.9 s | 6 | 13.8 s (13.4 to 17.7) | **11.9 s** (11.9 to 14.0) | 1.16 |
+
+`past-1000` with 16 futures is a tie by our rule: the median is 9% lower, though copies were faster on all three.
+
+With 53 futures:
+
+| State | Processor time, plain and copies | Memory added at the peak, plain and copies |
+|---|---|---|
+| `open-20` | 61 s and 78 s | 230 MB and 562 MB |
+| `open-400` | 146 s and 102 s | 147 MB and 543 MB |
+| `open-1600` | 415 s and 249 s | 374 MB and 710 MB |
+| `past-4000` | 455 s and 90 s | 114 MB and 420 MB |
+
+**Copies took more memory in every state.** That is the price of the time.
+
+### The verdicts
+**All 7,722 futures had a verdict, and no future ended differently** between the ways, the settings or the runners. In each, nginx recognised all 8 returning customers. Both ways found both planted faults: the upgrade that ends a worker process failed in the same 3 of 6 futures, and the older shield in the same 33 of 95, now with 400 customers. So a busy server did not show a fault that the quiet one had hidden.
+
+### The break-even
+| Futures | Open connections | Customers who are gone |
+|---|---|---|
+| 6 | not found up to 100 s | from 3.4 s of preparation |
+| 16 | from 2.8 s | from 1.1 s |
+| 53 | from 0.6 s | from 0.45 s |
+| 95 | from 0.44 s | from 0.35 s |
+
+These are from the second model, where both ways take the same time. To win by our rule needs more. **It was checked against the 7 points of the closer look, which it had not seen: the largest error was 10%**, and the others were 6% or less. Measured on both sides, for 53 futures: plain wins at 0.25 s, ties at 0.43 and 0.50 s, and copies win at 0.95 s. The row for 95 was not measured with the shield of now. The older shield fits it: with 95 futures at 0.95 s copies won, 47.3 s against 69.7 s.
+
+By the number of futures, copies begin to take less time at about 5 (`past-4000`), 14 (`past-1000`), 15 (`open-1600`) and 32 (`open-400`). With `open-20` and `open-100` they never do, at any number up to 1,000.
+
+The first model was off by up to 35%. We replaced it, as said above, and did not use its break-even.
+
+### Why open connections help less than lost ones
+Median seconds for the killed upgrade and its checks, 4 at once:
+
+| State | Plain | The first 4 futures in copies (one is the saved machine itself) | The later copies |
+|---|---|---|---|
+| `open-20` | 0.80 | 1.48 | 1.13 |
+| `open-400` | 0.93 | 3.51 | 1.28 |
+| `open-1600` | 1.57 | 10.19 | 3.65 |
+| `past-4000` | 0.80 | 1.64 | 1.19 |
+
+Every copy must ask every open connection again, and so writes to the memory of all of them. In a copy that costs more than in a plain process. The later copies get those pages before they run, by our second monitor patch. The first ones cannot, because the list comes from the first copy that ends. That is the likely reason for the difference. We did not run this test without the patch.
+
+### What we expected, and what came
+1. `open-20` a tie: **wrong**, plain won by a third.
+2. `open-100` a small win for copies: **wrong**, plain won. `open-400` half of the time: **wrong**, 78%. `open-1600` a third: **wrong**, 65%. `past-4000` a third or less: right, 25%.
+3. Open connections help less than lost ones: right.
+4. With 6 futures plain wins in `open-20` and `open-400`: right. `open-1600` is close: **wrong**, plain won clearly.
+5. Copies need less memory than plain in the largest states: **wrong**, they always need more.
+6. The same verdicts: right.
+
+### What the two ways test differently
+Here, nothing that we could see. In both, the customers are our own program in the same machine, so a copy had the same kind of imitation as a restart, and the verdicts were the same. A copy of a server that real people use would hold their connections, its age and its shared memory as they are, and a restart could only imitate them. This page measures what that costs, and not that it finds more. [LIVE.md](LIVE.md) asks that question, and found no customer cut off that a fresh start missed.
+
+### What this does not show
+- **About two thirds of the preparation is work of our customers, written in Python, and one third that of nginx.** A faster customer program would make the plain way faster. Then `open-400` would take about 0.3 s to prepare (calculated), and plain would probably win there. So use the seconds of preparation and not the number of customers.
+- In the older test, nginx with 20 customers took about 0.3 s to prepare, and here 0.07 s with more requests. Its customers each read the list of authorities again, and its certificate was dearer. So a part of the tie that we published there came from our own slow customers, and not from nginx. We did not measure how much.
+- A server whose state comes back from files, such as a proxy cache, gains nothing of this. We did not test one.
+- The steps of the upgrade are the same few for every size. A test with more work for each future gains less.
+- One nginx, two worker processes, one page, no real users. Runners are nested and have different processors (AMD EPYC 7763, 9V74 and 9V45). Three runs each are few.
+- Only 4 and 8 at once. In the older test neither way was faster at another number by more than a little.
+- To install Virtax and to make the disk and the folder is not in the times.
+
+Every run: [first try, no plain results](https://github.com/shritej6/team-spirit/actions/runs/53202314493), [second try](https://github.com/shritej6/team-spirit/actions/runs/53203014489), [the measurement](https://github.com/shritej6/team-spirit/actions/runs/53204067030), [stopped by a wrong test of ours before it measured](https://github.com/shritej6/team-spirit/actions/runs/53209451104), [the closer look](https://github.com/shritej6/team-spirit/actions/runs/53209494488). Results: [first](../results/busy.json) and its [measurements](../results/busy.jsonl) and [futures](../results/busy-futures.jsonl.gz); [closer look](../results/busy-closer.json) and its [measurements](../results/busy-closer.jsonl) and [futures](../results/busy-closer-futures.jsonl.gz); [the second model](../results/busy-model.json). Run it: `scripts/test-busy.sh`, `.github/workflows/busy.yml`.
