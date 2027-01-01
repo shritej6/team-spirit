@@ -1,0 +1,65 @@
+:root { --back: #000; --line: #2b2f33; --text: #f4f6f7; --quiet: #a3abb2; --passed: #7d8b97;
+  --failed: #ff4534; --running: #ffb938; --unknown: #4c545b; color-scheme: dark; }
+/* One size rules all: 16 px on a 1080p screen, 32 px on a 4K one. */
+html { font-size: clamp(14px, 0.8334vw, 32px); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--back); color: var(--text);
+  font: 500 1rem/1.5 "Avenir Next", "Segoe UI", "Noto Sans", sans-serif; font-variant-numeric: tabular-nums; }
+header { display: flex; align-items: center; gap: 1rem 2.5rem; flex-wrap: wrap; padding: 1.5rem 2.5rem 1rem; }
+#mission { margin-right: auto; }
+h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 600; }
+#about { color: var(--quiet); font-size: 1.125rem; }
+form, #record { display: flex; align-items: center; gap: 1.25rem; }
+[hidden] { display: none !important; }
+label { color: var(--quiet); }
+select, input, button { font: inherit; color: var(--text); background: var(--back); border: 1px solid var(--unknown);
+  border-radius: .25rem; padding: .4rem .75rem; }
+label select, label input { margin-left: .4rem; }
+input[type=number] { width: 5.5rem; }
+button { cursor: pointer; }
+#go { background: var(--text); border-color: var(--text); color: var(--back); font-weight: 600; padding-inline: 1.75rem; }
+button:disabled { opacity: .45; cursor: default; }
+#canvas:focus-visible { outline: 1px solid var(--quiet); outline-offset: -1px; }
+:focus-visible { outline: 2px solid var(--running); outline-offset: 2px; }
+#said { color: var(--failed); padding: 0 2.5rem; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 30rem; min-height: 0; }
+#picture { position: relative; min-height: 20rem; }
+#canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+#sides { position: absolute; inset: 1rem 2.5rem auto; display: flex; justify-content: space-between; pointer-events: none; }
+#sides:not(.together) div:last-child:not(:first-child) { text-align: right; }
+#sides.together { justify-content: flex-start; gap: 3rem; }
+#sides b { display: block; font-size: 1.5rem; font-weight: 600; line-height: 1.25; }
+#sides span { color: var(--quiet); }
+#sides .lost b { color: var(--failed); }
+#empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font-size: 1.25rem; color: var(--quiet); pointer-events: none; }
+#legend { position: absolute; left: 2.5rem; bottom: .75rem; display: flex; gap: 1.75rem; list-style: none; color: var(--quiet); }
+#legend svg { width: 1rem; height: 1rem; margin-right: .5rem; vertical-align: -.15rem; }
+aside { padding: 1rem 2.5rem 1rem 1.5rem; overflow: auto; }
+h2 { font-size: 1.125rem; font-weight: 600; }
+#range { font-size: 3rem; line-height: 1.15; white-space: nowrap; font-weight: 600; letter-spacing: -.02em; margin: .25rem 0 1rem; }
+#range.settled { font-size: 4.5rem; }
+#range small { font-size: 1.5rem; font-weight: 500; letter-spacing: 0; color: var(--quiet); }
+#closing { display: block; width: 100%; height: 12rem; overflow: visible; }
+#closing text { font-size: .875rem; fill: var(--quiet); }
+#exact { color: var(--quiet); margin-top: .5rem; }
+#future { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1.25rem; }
+#future h2 { font-size: 1.5rem; line-height: 1.25; }
+#future h2.failed { color: var(--failed); }
+#future ol { list-style: none; margin: 1rem 0; border-left: 2px solid var(--unknown); padding-left: 1rem; }
+#future li { margin-bottom: .6rem; overflow-wrap: anywhere; }
+#future li span, #future p { color: var(--quiet); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; color: var(--quiet); margin-top: .75rem; }
+footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 2.5rem; padding: .9rem 2.5rem; border-top: 1px solid var(--line); }
+footer dl { display: flex; flex-wrap: wrap; gap: .25rem 2.25rem; margin-right: auto; }
+footer dl div { display: flex; gap: .5rem; }
+footer dt, footer p { color: var(--quiet); }
+footer dd { font-weight: 600; }
+@media (max-width: 1000px) {
+  body { display: block; }
+  main { display: block; }
+  #picture { height: 70vh; }
+  aside { padding: 1.5rem; }
+  header, footer { padding-inline: 1.5rem; }
+  form, #record { flex-wrap: wrap; }
+}

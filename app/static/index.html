@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="key" content="{{key}}">
+<title>Mission Control</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div id="mission"><h1 id="title">Mission Control</h1><p id="about"></p></div>
+  <form id="start" hidden>
+    <label>Mission <select name="program"></select></label>
+    <label>Futures <input name="worlds" type="number" min="1" max="5000" value="1000"></label>
+    <label>At once <input name="parallel" type="number" min="1" max="32" value="16"></label>
+    <button id="go">Start</button>
+  </form>
+  <div id="record">
+    <select id="runs" aria-label="Recorded runs"></select>
+    <button id="replay" type="button">Replay</button>
+  </div>
+</header>
+<p id="said" role="alert"></p>
+<main>
+  <section id="picture" aria-label="The futures">
+    <canvas id="canvas" tabindex="0" role="application" aria-label="Every future. Arrow keys go from one to the next, failed ones first."></canvas>
+    <div id="sides"></div>
+    <p id="empty"></p>
+    <ul id="legend"></ul>
+  </section>
+  <aside>
+    <section id="rate">
+      <h2>Chance of failure</h2>
+      <p id="range"></p>
+      <svg id="closing" role="img"></svg>
+      <p id="exact"></p>
+    </section>
+    <section id="future" aria-live="polite"></section>
+  </aside>
+</main>
+<footer><dl id="facts"></dl><p>The quantum device is simulated. The machines and their copies are real.</p></footer>
+</body>
+</html>
