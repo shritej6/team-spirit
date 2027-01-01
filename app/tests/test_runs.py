@@ -102,7 +102,8 @@ class Inside(Case):
                 runs.inside("one", "root:1", command, folder)
         self.assertEqual(asked, [])
         runs.inside("one", "root:1", "x" * 2000, "/" + "x" * 1999)
-        self.assertEqual(asked[0][0], "m3")
+        runs.inside("one", "root:1", "w", "/")
+        self.assertEqual([one[0] for one in asked], ["m3", "m3"])
 
         def silent(*_: str) -> None:
             raise subprocess.TimeoutExpired("vx", 15)

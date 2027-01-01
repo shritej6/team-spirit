@@ -60,6 +60,15 @@ class Log(unittest.TestCase):
     def test_messages_that_are_no_question_get_one_line_too(self) -> None:
         self.assertEqual(len(self.warnings(*[{"kind": "x"}] * 20)), 1)
 
+    def test_a_question_without_a_machine_or_a_number_never_reaches_the_engine(self) -> None:
+        for question in ({"seq": 1}, {"machine": "a"}, {"machine": 1, "seq": 1}, {"machine": "a", "seq": "1"}):
+            (line,) = self.warnings({**question, "kind": "draw"}, engine=Broken)      # which would fail at it
+            self.assertIn("names no machine or no number", line)
+
+    def test_an_error_of_the_socket_is_not_called_another_engine(self) -> None:
+        with self.assertRaises(OSError):
+            Server(self.path / "no such folder" / "s", Refusing())
+
     def test_a_fault_of_the_engine_is_not_called_a_bad_question(self) -> None:
         question = {"machine": "a", "seq": 7, "kind": "draw"}
         (line,) = self.warnings(question, question, engine=Broken)

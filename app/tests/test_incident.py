@@ -99,6 +99,18 @@ class Small(unittest.TestCase):
         self.assertTrue(causes)
         self.assertEqual({one["kind"] for one in causes}, {SUSPECTED})
 
+    def test_it_says_where_the_service_was_killed_or_that_it_was_not(self) -> None:
+        run = Path(shutil.copytree(recorded("pay-before"), self.folder / "pay-before-0101-1"))
+        killed = 0
+        for future in failed(run):
+            found = report(run, future)
+            faults = [one["text"] for one in found["observed"] if "was killed" in one["text"]]
+            killed += bool(faults)
+            self.assertEqual("before it could answer" in found["killed_before"]["text"], bool(faults), future)
+            self.assertEqual("Nothing was killed" in found["killed_before"]["text"], not faults, future)
+        self.assertGreater(killed, 0)
+        self.assertLess(killed, len(failed(run)))
+
     def test_a_kill_while_nothing_is_held_has_no_known_cause(self) -> None:
         self.upgrade("new", "upgrade-now", STEPS, {})
         found = report(self.upgrade("old", "upgrade-before", STEPS, {1: NO_PROCESS}))

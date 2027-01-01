@@ -100,6 +100,11 @@ class Future(unittest.TestCase):
         with nginx(Customers()), mock.patch.object(mission, "as_new_client", side_effect=mission.NoAnswer("no hello")):
             self.assertEqual(mission.again(Customers(), 1, "now"), ["a quantum-safe customer was not served: no hello"])
 
+    def test_the_bad_upgrade_is_followed_by_the_good_one(self):
+        for how, second in (("cut", "now"), ("before", "before"), ("now", "now")):
+            with nginx(Customers()) as again:
+                self.assertEqual(mission.again(Customers(), 1, how), [])
+            self.assertEqual(again.call_args.args[0], mission.command(second, 1))
 
 
 class Connection:

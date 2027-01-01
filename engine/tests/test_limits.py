@@ -51,6 +51,19 @@ class Messages(Alone):
             self.assertEqual(one.answer(machine, MESSAGES, word("x")), "")
 
 
+class Given(Alone):
+    def test_a_qubit_goes_to_any_machine_of_the_group_and_to_no_other(self) -> None:
+        for to, known in ((0, True), (1, True), (2, False), (-1, False)):
+            self.path = self.path.with_name(f"{to}.db")
+            one = self.conductor("m0", "m1")
+            one.answer("m0", 0, on("reset", 1))
+            if known:
+                self.assertEqual(one.answer("m0", 1, on("give", 0, to)), "")
+                continue
+            with self.assertRaisesRegex(Refused, f"there is no machine {to}"):
+                one.answer("m0", 1, on("give", 0, to))
+
+
 class Steps(Alone):
     def test_too_many_on_one_register_are_refused(self) -> None:
         one = self.conductor()

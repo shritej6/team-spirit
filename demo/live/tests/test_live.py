@@ -113,6 +113,11 @@ class Summary(unittest.TestCase):
         self.assertIn("cut off", self.wrong(customers_wrong=["cut off"])[0])
         self.report["how"] = "cut"
         self.assertEqual(self.wrong(), ["the planted bad upgrade was not found"])
+        self.report.update(how="now", planted="reload")
+        self.assertIn("the planted change of the live machine was not seen", summary.problems(self.report))
+        self.report["live"]["why_not"] = ["the live machine is not as it was when it was copied: processes"]
+        self.assertNotIn("the planted change of the live machine was not seen", summary.problems(self.report))
+        self.report["live"]["why_not"] = []
         self.report.update(how="now", planted="worker")
         self.assertEqual(len(self.wrong()), 2)
         self.report.update(planted=None, fresh={"look": LOOK})
