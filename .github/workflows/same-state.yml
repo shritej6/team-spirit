@@ -1,0 +1,99 @@
+name: same state
+# The older and the fixed upgrade, both tried on copies of one running machine.
+# The parts are made as in split.yml, and share its caches.
+on:
+  push:
+    branches: [shritej/common-state]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  monitor:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/virtax-vmm
+          key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
+          mkdir -p out && cp "$VMM" out/virtax-vmm
+      - uses: actions/upload-artifact@v7
+        with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
+  driver:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/qpu.ko
+          key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/install-build-tools.sh ~/zig
+          scripts/fetch-virtax.sh ~/virtax
+          scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
+          mkdir -p out && cp ~/driver/qpu.ko out/
+      - uses: actions/upload-artifact@v7
+        with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
+  shield:
+    runs-on: ubuntu-24.04 # the OpenSSL of the machine that it runs in
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: shield/build/*.so
+          key: shield-${{ hashFiles('shield/agent/*', 'scripts/build-shield.sh') }}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libssl-dev cmake ninja-build
+          scripts/build-shield.sh
+      - name: The shield as it was before the kill test found its fault
+        run: |
+          git fetch -q --depth 1 origin 40eee0fea57fef7587be5977616a89be2e02f76f
+          mkdir shield/build-before && cp shield/build/*.so shield/build-before/
+          git show FETCH_HEAD:shield/agent/inject.c >before.c
+          gcc -O2 -o shield/build-before/inject before.c
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shield-parts
+          if-no-files-found: error
+          path: |
+            shield/build*/*.so
+            shield/build*/inject
+  same-state:
+    needs: [monitor, driver, shield]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield }
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/same/tests
+      - run: chmod +x shield/build*/inject && scripts/ci-cluster.sh built/virtax-vmm
+      - name: Both versions, from one saved machine
+        run: scripts/test-same-state.sh built/qpu.ko same
+        env:
+          LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: # not the ledger and the logs: they hold ids of machines
+          name: same-state
+          path: |
+            same/*
+            !same/*.db*
+            !same/*.log
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 200
