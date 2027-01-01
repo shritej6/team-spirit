@@ -25,10 +25,11 @@ RECORDED, RELEASED = ROOT / "results/app", ROOT / "app/released.json"
 AGAIN = {"upgrade-before-0101-030518": ("results/upgrade-repeated-before.jsonl", "before"),
          "upgrade-now-0101-020849": ("results/upgrade-repeated-now.jsonl", "now")}
 OFTEN = "results/measures-again.jsonl.gz"
+COPIES = 3  # of each bit in the vote mission, whose verdict follows from the copies that flipped
 
 
 def files(run: Path) -> list[Path]:
-    return sorted(path for path in run.rglob("*") if path.is_file() and path.name != ".DS_Store")
+    return sorted(path for path in run.rglob("*") if path.is_file() and path.name != ".DS_Store" and not path.name.startswith("._"))
 
 
 def _id(path: Path) -> str:
@@ -50,8 +51,15 @@ def changed(run: Path) -> list[str]:
             for name in sorted(wanted.keys() | found.keys()) if wanted.get(name) != found.get(name)]
 
 
-def released_changed() -> bool:
-    return listed().get(RELEASED.name) != _id(RELEASED)
+def beside() -> list[Path]:
+    """What the page also shows, and a run is held against."""
+    return [RELEASED, *(ROOT / file for file, _ in AGAIN.values()), ROOT / OFTEN]
+
+
+def beside_changed() -> list[str]:
+    """Which of those files are not the ones that were published."""
+    wanted = listed()
+    return [path.name for path in beside() if not path.is_file() or wanted.get(path.name) != _id(path)]
 
 
 @lru_cache
@@ -70,16 +78,30 @@ def again(run: str) -> dict[str, dict[str, int]]:
 
 
 def otherwise(run: str, worlds: list[dict]) -> list[str]:
-    """The futures of a run that mostly ended otherwise when they ran again."""
-    found = []
+    """The futures of a run that mostly ended otherwise when they ran again, or must have."""
+    known, found = again(run), []
+    if run.startswith("vote-"):
+        return [f"{world['name']} is recorded as {world['state']}, and these flips give the other verdict"
+                for world in worlds if world["state"] in ("passed", "failed") and (world["state"] == "failed") != _outvoted(world["answer"])]
+    if run.startswith("upgrade-") and not known:
+        return ["it has no second run on plain Linux to be held against"]
     for world in worlds:
-        count = again(run).get(world["answer"] or "")
+        count = known.get(world["answer"] or "")
+        if known and not count and world["state"] in ("passed", "failed"):
+            found.append(f"{world['name']} has no second run on plain Linux to be held against")
         if count and world["state"] in count and 2 * count[world["state"]] <= sum(count.values()):
             found.append(f"{world['name']} is recorded as {world['state']}, and it did so in {count[world['state']]} of {sum(count.values())} runs")
     return found
 
 
+def _outvoted(flipped: str) -> bool:
+    """Whether two copies of one bit are among those that flipped."""
+    bits = [] if flipped == "none" else [int(copy) // COPIES for copy in flipped.split(",")]
+    return len(set(bits)) < len(bits)
+
+
 if __name__ == "__main__":
     lines = [f"{_id(path)}  {path.relative_to(RECORDED)}" for run in sorted(RECORDED.iterdir()) if run.is_dir() for path in files(run)]
-    LIST.write_text("\n".join([*lines, f"{_id(RELEASED)}  {RELEASED.name}"]) + "\n")
-    print(f"{len(lines) + 1} files in {LIST.relative_to(ROOT)}")
+    lines += [f"{_id(path)}  {path.name}" for path in beside()]
+    LIST.write_text("\n".join(lines) + "\n")
+    print(f"{len(lines)} files in {LIST.relative_to(ROOT)}")
