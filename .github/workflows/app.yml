@@ -14,6 +14,7 @@ jobs:
       - run: git fetch -q --depth 1 origin 40eee0fea57fef7587be5977616a89be2e02f76f # the older shield, for its decision
       - run: python3 -m unittest discover -t . -s app/tests
       - run: python3 -m unittest discover -s demo/pay/tests
+      - run: python3 -m unittest discover -s demo/own/tests
       - run: node --test app/tests/*.test.mjs
       - run: ./run doctor
       - run: ./run verify
