@@ -216,7 +216,7 @@ def text(found: dict) -> str:
 
     machines = found["machines"]
     lines = [f"Future {found['future']} of {found['run']} failed: {found['note']}", "", f"What went wrong in it ({len(found['events'])})",
-             *(f"  {said([event])}" for event in found["events"]), "", "The smallest that still fails",
+             *(f"  {said([event])}" for event in found["events"]), "", "The smallest that still fails" + (", any one of these alone" if len(found["smallest"]) > 1 else ""),
              *(f"  {said(one)}" for one in found["smallest"]),
              "  No smaller set of its events fails: all were tried." if found["complete"] else f"  This may not be the smallest: {found['why']}.",
              "", f"Every try, {TIMES} times each, on this computer without Virtax"]

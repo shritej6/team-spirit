@@ -80,6 +80,7 @@ class Recorded(unittest.TestCase):
         self.assertEqual((len(found["events"]), found["smallest"]), (4, [[(1, 1, "ack_lost")], [(2, 1, "killed")]]))
         self.assertTrue(found["machines"]["holds_all"])
         self.assertEqual(reduce.exit_code(found), 0)
+        self.assertIn("any one of these alone", reduce.text(found))
 
 
 class Copied(unittest.TestCase):
