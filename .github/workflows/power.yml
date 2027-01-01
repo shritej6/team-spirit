@@ -43,7 +43,7 @@ jobs:
         with: { name: "fates-${{ strategy.job-index }}", path: power }
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 200
+        run: scripts/virtax-log.sh journal
   sleep:
     if: always() && needs.monitor.result == 'success' && needs.driver.result == 'success' && needs.shield.result == 'success'
     needs: [monitor, driver, shield, fates]
@@ -82,7 +82,7 @@ jobs:
             device/*.worlds
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 200
+        run: scripts/virtax-log.sh journal
   together:
     if: always()
     needs: [fates, sleep]

@@ -116,7 +116,7 @@ jobs:
         with: { name: "parts-${{ matrix.run }}", path: out }
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+        run: scripts/virtax-log.sh journal
   existing: # the tests that were there before, with all our patches
     if: ${{ contains(inputs.what || github.event.head_commit.message, '[compare]') }}
     needs: [monitor, driver, shield]
@@ -145,7 +145,7 @@ jobs:
         run: scripts/test-upgrade.sh built/driver/qpu.ko upgrade
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+        run: scripts/virtax-log.sh journal
   compare: # the numbers of results/copy-speed.json
     if: ${{ contains(inputs.what || github.event.head_commit.message, '[compare]') }}
     needs: [monitor, monitor-before, driver, shield]
@@ -181,4 +181,4 @@ jobs:
         with: { name: "compare-${{ matrix.run }}", path: out }
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+        run: scripts/virtax-log.sh journal

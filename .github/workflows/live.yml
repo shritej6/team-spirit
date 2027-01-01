@@ -56,4 +56,4 @@ jobs:
             !live/**/*.log
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+        run: scripts/virtax-log.sh journal
