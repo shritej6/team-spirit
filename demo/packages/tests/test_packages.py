@@ -158,6 +158,7 @@ class Names(unittest.TestCase):
 
     def test_letters_drawn_for_a_temporary_name_are_left_out(self):
         for path, name in (("/var/lib/apt/extended_states.Xa81bQ", "/var/lib/apt/extended_states.?"), ("/tmp/a/b", "/tmp/?"),
+                           ("/var/cache/apt/pkgcache.bin.sebgpb", "/var/cache/apt/pkgcache.bin.?"),
                            ("//usr/lib/libc.so.6.dpkg-new", "/usr/lib/libc.so.6.dpkg-new"), ("/etc/ld.so.cache~", "/etc/ld.so.cache~")):
             self.assertEqual(disk_steps.plain(path), name)
 

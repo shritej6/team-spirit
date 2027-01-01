@@ -30,7 +30,8 @@ TARGET = {326: 2}                         # which argument is the file
 ALL = {162: "sync everything", 306: "sync everything"}
 REMOVES, AS_FOLDER = {84, 87, 263}, 0x200
 NOT_THE_DISK = ("/run/", "/var/run/", "/dev/", "/proc/", "/sys/", "/var/log/")
-BY_CHANCE = re.compile(r"[.#-](?=[A-Za-z0-9_]*[A-Z0-9])[A-Za-z0-9_]{6,10}$")
+BY_CHANCE = re.compile(r"[.#-](?=[A-Za-z0-9_]*[A-Z0-9])[A-Za-z0-9_]{6,10}$"
+                       r"|(?<=\.bin|ates)\.[a-z]{6}$")  # of apt's own files also names in small letters only
 
 
 class Killed(Exception):

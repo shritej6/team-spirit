@@ -59,6 +59,13 @@ class Together(unittest.TestCase):
         self.assertFalse(said["checks"]["every_machine_has_a_verdict"])
         self.assertEqual(said["instants"][0]["unknown"], 1)
 
+    def test_a_step_that_was_never_reached_is_unknown(self):
+        for fate in together.FATES[0]:
+            self.row("apt", 1, 0, fate, "unknown", "no held in 240 s")
+            del self.rows["apt", 1, 0, fate]["facts"]
+        said = self.said()
+        self.assertEqual((said["instants"][0]["unknown"], len(said["not_passed"])), (1, 3))
+
     def test_a_missing_machine_or_control_is_seen(self):
         del self.rows["apt", 1, 0, "power"], self.rows["unsafe", 0, 0, "restart"]
         self.assertEqual(self.broken(), ["every_step_has_every_fate", "clean_restart_passes"])

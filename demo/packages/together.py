@@ -63,7 +63,7 @@ def met(rows):
     """What the owner meets and can repair, for each fate."""
     counts = defaultdict(Counter)
     for row in rows:
-        if row["facts"]:
+        if row.get("facts"):
             one = counts[row["how"], row["fate"], row["age"]]
             one["machines"] += 1
             one.update(row["facts"]["notes"])
@@ -101,7 +101,7 @@ def checks(rows, together, planned):
         "every_step_has_every_fate": set(together) == wanted and all(set(there) == set(FATES[age]) for (_, _, age), there in together.items()),
         "every_machine_has_a_verdict": bool(rows) and all(row["state"] in ("passed", "failed") for row in rows),
         "clean_restart_passes": control == dict.fromkeys(REAL, "passed"),
-        "planted_settings_found": any(row["facts"] and row["facts"]["looks_healthy_and_will_not_start"]
+        "planted_settings_found": any(row.get("facts") and row["facts"]["looks_healthy_and_will_not_start"]
                                       for row in rows if row["how"] == "config" and row["fate"] == "kill")
         and "nginx does not start before the repair" in words(rows, "config", "power"),
         "planted_page_found": "while the server runs on: 8 times wrong page" in words(rows, "page", "kill"),
