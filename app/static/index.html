@@ -20,10 +20,12 @@
   <div id="record">
     <select id="runs" aria-label="Recorded runs"></select>
     <button id="replay" type="button">Replay</button>
+    <button id="versions" type="button" hidden>Before and after</button>
   </div>
 </header>
 <p id="said" role="alert"></p>
 <p id="story"></p>
+<p id="verdict"></p>
 <main>
   <div id="left">
   <section id="picture" aria-label="The futures">
@@ -32,6 +34,11 @@
     <button id="cut" type="button" hidden></button>
     <p id="empty"></p>
     <ul id="legend"></ul>
+  </section>
+  <section id="pairs" aria-label="The same futures, before and after the fix">
+    <canvas id="both" tabindex="0" role="application" aria-label="Arrow keys go from one future to the next, failed ones first."></canvas>
+    <div id="halves"></div>
+    <ul id="signs"></ul>
   </section>
   <section id="terminal" aria-labelledby="where" hidden>
     <div id="bar"><div><h2 id="where"></h2><p id="truth"></p></div>
@@ -43,6 +50,7 @@
   </section>
   </div>
   <aside>
+    <section id="change" aria-live="polite"></section>
     <section id="rate">
       <h2 id="measure">Chance of failure</h2>
       <p id="range"></p>

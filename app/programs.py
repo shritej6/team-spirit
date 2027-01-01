@@ -18,6 +18,7 @@ class Program:
     futures: int = 1000  # how many to run, unless a person says otherwise
     steps: bool = False  # each future is one step at which the work is killed
     means: dict[str, str] = field(default_factory=dict)  # part of a program's note: the same in plain words
+    fewer: str = ""  # why this version has fewer steps than the one before
     look: dict[str, str] = field(default_factory=dict)  # what to see in a failed machine
 
 
@@ -40,6 +41,8 @@ LOOK_PAY = {
         "[print(receipt, 'paid', cents / 100, 'dollars') for receipt, cents in "
         "sqlite3.connect(glob.glob('/var/shop-*/shop.db')[0]).execute('SELECT * FROM payments')]\"",
 }
+# The versions of one program, oldest first: each can be compared with the last.
+VERSIONS = (("upgrade-before", "upgrade-now"), ("pay-before", "pay-usual", "pay-now"))
 PROGRAMS = {
     "upgrade-before": Program(
         "Safe upgrade, before the fix",
@@ -48,7 +51,8 @@ PROGRAMS = {
     "upgrade-now": Program(
         "Safe upgrade, after the fix",
         "The same upgrade with our fix, killed at every step again. Is any customer cut off?",
-        "upgrade", "now", steps=True, means=DIED, look=UPGRADE),
+        "upgrade", "now", steps=True, means=DIED, look=UPGRADE,
+        fewer="The fixed upgrade calls into nginx once. The older one did it step by step, and left nginx halfway."),
     "pay-before": Program(
         "Online payment, no fix", "Three customers pay. Messages get lost, and the service can be killed. Is anyone charged twice?",
         "pay", "before", exact="0.032608954824", futures=150, events=PAY, look=LOOK_PAY),
