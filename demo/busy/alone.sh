@@ -9,5 +9,5 @@ exec unshare --mount --net --pid --fork --kill-child sh -ec '
   mount -t overlay -o "lowerdir=$1,upperdir=$2/new,workdir=$2/work" overlay "$2/root"
   mount --rbind /dev "$2/root/dev"
   mount -t proc proc "$2/root/proc"
-  root=$2; shift 2
+  root=$2/root; shift 2
   chroot "$root" python3 -B /opt/busy/busy.py given "$@" || exit 1' sh "$@"
