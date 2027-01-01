@@ -177,6 +177,10 @@ class Ledger:
         return next(self._worlds(
             "name = (SELECT world FROM machines WHERE machine = ?)", machine), None)
 
+    def machines(self) -> set[str]:
+        """Every machine that ever ran a world, the one the run began with too."""
+        return {machine for (machine,) in self._db.execute("SELECT machine FROM machines")}
+
     def ended(self) -> set[str]:
         """The machines whose world has ended: they are to be removed."""
         rows = self._db.execute(

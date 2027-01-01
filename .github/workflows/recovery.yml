@@ -1,0 +1,70 @@
+name: recovery
+# What one real server can show of a lost one, and that nothing of ours is left
+# however a run ends. Futures that move to a second server need two of them:
+# scripts/test-lost-server.sh, and engine/tests/test_lost.py for a simulated one.
+on:
+  push:
+    branches: [quality/recovery]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  monitor:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/virtax-vmm
+          key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
+          mkdir -p out && cp "$VMM" out/virtax-vmm
+      - uses: actions/upload-artifact@v7
+        with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
+  driver:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/qpu.ko
+          key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/install-build-tools.sh ~/zig
+          scripts/fetch-virtax.sh ~/virtax
+          scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
+          mkdir -p out && cp ~/driver/qpu.ko out/
+      - uses: actions/upload-artifact@v7
+        with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
+  real:
+    needs: [monitor, driver]
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [loss, cleanup]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - run: scripts/test-recovery.sh built/qpu.ko recovery "$PART"
+        env: { PART: "${{ matrix.part }}" }
+      - if: always()
+        run: sudo chmod -R a+rX recovery
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "recovery-${{ matrix.part }}", path: recovery }
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 200
