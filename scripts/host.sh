@@ -1,0 +1,32 @@
+# Source this file: what a Linux host needs before Virtax is installed on it.
+# shellcheck shell=bash
+BASE=https://storage.googleapis.com/virtax-releases
+
+check_host() {
+  [ -e /dev/kvm ] || { echo "no /dev/kvm on this host" >&2; return 1; }
+  sudo -n true
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq dkms jq openssh-server "linux-headers-$(uname -r)" >/dev/null
+}
+
+# Docker leaves the FORWARD policy at DROP, which would cut the machines off.
+# Only traffic through the outside card is let by, so Docker's own networks stay apart.
+let_docker_forward() { # card
+  sudo iptables -L DOCKER-USER >/dev/null 2>&1 || return 0
+  sudo iptables -I DOCKER-USER -s 10.64.0.0/10 -o "$1" -j ACCEPT
+  sudo iptables -I DOCKER-USER -d 10.64.0.0/10 -i "$1" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+}
+
+download() { # release, program name in it, target file, file of checksums
+  curl -fsSL --retry 3 -o "$3" "$BASE/releases/$1/$2"
+  local want; want=$(awk -v f="$1/$2" '$2==f{print $1}' "$4")
+  [ -n "$want" ] || { echo "no pinned checksum for $1/$2 in $4" >&2; return 1; }
+  echo "$want  $3" | sha256sum -c -
+}
+
+fetch_installer() { # release, file of checksums: into this folder, and vx for all
+  download "$1" "virtax-install-linux-$(uname -m)" virtax-install "$2"
+  download "$1" "vx-linux-$(uname -m).tar.gz" vx.tar.gz "$2"
+  chmod +x virtax-install; tar -xzf vx.tar.gz
+  sudo install -m 0755 "$(find . -name vx -type f | head -1)" /usr/local/bin/vx
+}
