@@ -62,4 +62,8 @@ At each step of the fixed upgrade the machine was hibernated for 1, 10 or 60 sec
 
 In the [first run](../results/power-sleep-machines-first.jsonl.gz) every pause of 60 s failed. That was a fault of our test: the busy customers reached nginx's normal limit of 1,000 requests on one connection. They now ask less often.
 
+**The numbers and the check of `undo`:** `demo/power/summary.py` now has a check named `undo_works`. `results/power.json` is the record of the run as it was made, from before that check and before the shield was mended, and it says `ok: true`. Calculated again from [each machine](../results/power-machines.jsonl.gz), it differs: `undo_works` is false because of step 16, so `ok` is false. Every other check and every number is the same.
+
+If a saved point cannot be removed after its step, both verdicts stay, the row names the point (`left_over`), and the run ends with an error.
+
 Repeat it: `scripts/test-power.sh DIRECTORY now before cut config page part undo clean`, then `python3 demo/power/summary.py DIRECTORY`. For the second part: `scripts/test-power.sh DIRECTORY sleep-now sleep-cut`, `python3 demo/power/slept.py DIRECTORY`, and `demo/power/device.sh PATH_TO_QPU_KO DIRECTORY`. `.github/workflows/power.yml` runs all of it.

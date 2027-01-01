@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -33,6 +34,38 @@ class Traffic(unittest.TestCase):
         self.assertIn("cut off", said["failed"][0])
 
 
+class Change(unittest.TestCase):
+    """A change that was held with its machine, and then went on to a good end."""
+
+    def run_it(self, *lost):
+        """Its verdict, when the customers in `lost` have no connection any more."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        (Path(folder.name) / "go on").write_text("true")
+        customers = asleep.mission.Customers.__new__(asleep.mission.Customers)
+        customers.address, customers.page, customers.old, customers.ports = "x", "p", ["a", "b", "c"], [1, 2, 3]
+        customers.after, customers.newly, customers.main_process = Counter(), Counter(), lambda: []
+        busy = SimpleNamespace(end=lambda: {"customers": 2, "failed": []})
+        server = SimpleNamespace(processes=lambda: [1, 2])
+        ask = mock.Mock(side_effect=lambda client, page, port: "cut off" if client in lost else "good")
+        with mock.patch.object(asleep.inside, "NOTES", Path(folder.name)), \
+                mock.patch.object(asleep, "clocks", lambda: {"uptime": 1.0, "hour": 1.0}), \
+                mock.patch.object(asleep, "Traffic", lambda server: busy), \
+                mock.patch.object(asleep, "ended", lambda *_: ("finished", [])), \
+                mock.patch.object(asleep.mission.steps, "Namer", asleep.mission.steps.Namer), \
+                mock.patch.object(asleep.mission.steps, "run", lambda *_, **__: (["x"], 0)), \
+                mock.patch.multiple(asleep.mission, Server=lambda master: server, ask=ask, ask_new=lambda *_: "good"):
+            return asleep.run(customers, 1, {"how": "now", "number": 0}, ["x"])
+
+    def test_nobody_cut_off_passes(self):
+        self.assertEqual(self.run_it()[:2], (True, "finished; nobody cut off"))
+
+    def test_a_connection_that_waited_and_was_lost_fails_it(self):
+        passed, words, _ = self.run_it("b")
+        self.assertFalse(passed)
+        self.assertIn("1 of 3 old connections cut off", words)
+
+
 class Slept(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -61,6 +94,7 @@ class Slept(unittest.TestCase):
     def test_what_breaks_each_check(self):
         for change, check in (
                 (lambda: self.rows.pop(0), "every_step_was_tried"),
+                (lambda: self.rows.append(self.rows[0]), "every_step_was_tried"),  # one of them twice
                 (lambda: self.rows[0].update(state="unknown", facts=None), "every_machine_has_a_verdict"),
                 (lambda: self.rows[0]["facts"].update(phase_then="running"), "the_machines_did_hibernate"),
                 (lambda: self.rows[0].update(state="failed"), "fixed_upgrade_passes_hibernated"),
