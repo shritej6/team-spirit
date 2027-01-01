@@ -7,9 +7,12 @@ from __future__ import annotations
 
 import os
 import re
+import signal
 import socket
 import struct
 import subprocess
+import sys
+import threading
 import time
 from pathlib import Path
 from types import TracebackType
@@ -19,6 +22,7 @@ ENQUEUE, CORRECTIONS, RESET = 0x7ED8BE82, 0x882D5BA1, 0x977A59CF
 HEADER = struct.Struct("<IIIIQ")
 NOT_READY = 4
 TRIES = 50
+PROC = Path("/proc")  # a Mac has none
 
 
 class ServerError(RuntimeError):
@@ -105,12 +109,30 @@ class Server:
         raise ServerError(f"the decoding server did not start: {log.read_text()[-500:]}")
 
     def peak_memory(self) -> int:
-        """The most memory it has held so far, in bytes, shared libraries included."""
-        status = Path(f"/proc/{self._process.pid}/status").read_text()
+        """The most memory it has held so far, in bytes, shared libraries included.
+        Ask this last: where there is no /proc, only its end tells, so this stops it."""
+        if self._process.poll() is not None:
+            raise ServerError("the decoding server has stopped")
+        if not PROC.is_dir():
+            return self._memory_at_end()
+        status = (PROC / str(self._process.pid) / "status").read_text()
         found = re.search(r"^VmHWM:\s+(\d+) kB$", status, re.M)
         if not found:
             raise ServerError("the decoding server has stopped")
         return int(found[1]) * 1024
+
+    def _memory_at_end(self) -> int:
+        """Stops the server, and gives what the system counted for this one process."""
+        number = self._process.pid
+        os.kill(number, signal.SIGTERM)
+        late = threading.Timer(5, os.kill, (number, signal.SIGKILL))
+        late.start()
+        try:
+            _, status, used = os.wait4(number, 0)
+        finally:
+            late.cancel()
+        self._process.returncode = os.waitstatus_to_exitcode(status)  # nobody can wait for it again
+        return used.ru_maxrss * (1 if sys.platform == "darwin" else 1024)  # a Mac counts in bytes
 
     def stop(self) -> None:
         self._process.terminate()
