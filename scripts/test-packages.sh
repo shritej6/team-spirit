@@ -22,7 +22,7 @@ for part in upgrade live power packages; do
 done
 cp demo/packages/boot.sh "$FILES/power/boot.sh" # power.py starts a machine from a disk with this one
 INSTALLED=$(scripts/cached-disk.sh packages "$UBUNTU" "$FILES" 'sh /opt/packages/setup.sh')
-DISK=$(vx disk copy "$INSTALLED" --name "packages-base" --json | jq -r .id)
+DISK=$(vx disk copy "$INSTALLED" --name "packages-base-$$" --json | jq -r .id)
 vx disk wait "$DISK" >/dev/null
 BASE=$(vx machine create "$DISK" --name "packages-base-$$" --cpus 1 --memory 512M --wait --json -- sh /opt/power/boot.sh | jq -r .id)
 # The customers' program lives on after this command, on its own.

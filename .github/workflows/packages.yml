@@ -37,24 +37,32 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - what: "config:9 module-unsafe:24:1/4 module:24:1/4 apt:72:1/4 unsafe:52:1/4"
-          - what: "page:9 module-unsafe:24:2/4 module:24:2/4 apt:72:2/4 unsafe:52:2/4"
-          - what: "status:9 module-unsafe:24:3/4 module:24:3/4 apt:72:3/4 unsafe:52:3/4"
-          - what: "module-unsafe:24:4/4 module:24:4/4 apt:72:4/4 unsafe:52:4/4"
+          - { module: "config:9 module-unsafe:24:1/4 module:24:1/4", update: "apt:66:1/4 unsafe:50:1/4" }
+          - { module: "page:9 module-unsafe:24:2/4 module:24:2/4", update: "apt:66:2/4 unsafe:50:2/4" }
+          - { module: "status:9 module-unsafe:24:3/4 module:24:3/4", update: "apt:66:3/4 unsafe:50:3/4" }
+          - { module: "module-unsafe:24:4/4 module:24:4/4", update: "apt:66:4/4 unsafe:50:4/4" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: monitor, path: built }
       - run: scripts/check.sh --all && python3 -m unittest discover -s demo/packages/tests
       - run: scripts/ci-cluster.sh built/virtax-vmm
-      - name: Kill it, cut the power, or let it go on
+      - name: The planted faults, and a module that is added to nginx
         run: |
           read -ra WHATS <<<"$WHAT"
-          scripts/test-packages.sh packages "${WHATS[@]}"
-        env: { WHAT: "${{ matrix.what }}" }
+          scripts/test-packages.sh module "${WHATS[@]}"
+        env: { WHAT: "${{ matrix.module }}" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: "fates-${{ strategy.job-index }}", path: packages }
+        with: { name: "fates-module-${{ strategy.job-index }}", path: module }
+      - name: The update of libc, OpenSSL and nginx
+        run: |
+          read -ra WHATS <<<"$WHAT"
+          scripts/test-packages.sh update "${WHATS[@]}"
+        env: { WHAT: "${{ matrix.update }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "fates-update-${{ strategy.job-index }}", path: update }
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 200

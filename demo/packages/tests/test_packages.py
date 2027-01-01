@@ -127,6 +127,28 @@ class Points(unittest.TestCase):
         self.assertEqual(points.chosen(names, 2), [["open /a", 1], ["open /b", 1]])
 
 
+class Commands(unittest.TestCase):
+    """All that the owner types, with a machine that is not there."""
+
+    def typed(self, how, states):
+        typed, states = [], iter(states)
+        with mock.patch.multiple(owner, run=lambda *words: typed.append(words) or {"command": "", "code": 0, "said": ""},
+                                 packages=lambda: next(states), start_again=lambda: START):
+            return typed, owner.all_commands(how)
+
+    def test_a_machine_that_is_repaired_at_once(self):
+        typed, done = self.typed("apt", [CLEAN, CLEAN])
+        self.assertEqual(typed, [owner.CONFIGURE, owner.UPDATE])
+        self.assertEqual(set(done), {"repaired", "again"})
+
+    def test_a_marked_package_is_installed_again_by_its_name(self):
+        stuck = {**CLEAN, "audit": {"code": 0, "said": "libc6"}, "versions": {"libc6": "2 iUR"}}
+        for how, command in (("unsafe", owner.UPDATE), ("module-unsafe", owner.ADD)):
+            typed, done = self.typed(how, [stuck, stuck, stuck, CLEAN])
+            self.assertEqual(typed, [owner.CONFIGURE, owner.FIX, command, (*owner.REINSTALL, "libc6"), command])
+            self.assertEqual(done["reinstalled"]["marked"], ["libc6"])
+
+
 class Marked(unittest.TestCase):
     def test_only_a_package_that_dpkg_marks_is_reinstalled(self):
         self.assertEqual(owner.to_reinstall({"broken": [], "versions": {"libc6": "2 iUR", "libc-bin": "1 it", "nginx": "1 iHR", "openssl": "1 ii"}}),

@@ -37,7 +37,9 @@ class Update:
         self.cluster, self.base, self.how = cluster, base, how
         self.boot, self.old, self.newest = ready["boot"], ready["before"]["versions"], ready["newest"]
         if how.startswith("module"):
-            self.newest = {**self.old, **ready["module"]}
+            # apt updates nginx with its module, and leaves libc and OpenSSL as they are.
+            nginx = {name: told for name, told in ready["newest"].items() if name.startswith("nginx")}
+            self.newest = {**self.old, **nginx, **ready["module"]}
 
     def look(self, fate, facts):
         wrong = judge.wrong(fate, self.how, facts, self.boot, self.newest)

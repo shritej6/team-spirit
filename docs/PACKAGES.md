@@ -14,7 +14,7 @@ Each step is saved twice: as soon as it is reached, and after it was held for 8 
 - **The server:** Ubuntu 24.04 with the versions that it came out with, updated to the packages of the day of the run ([versions](../results/packages.txt)). One file system, ext4.
 - **A step** is a system call that changes the disk, or that waits for the disk. A row of writes to one file is one step. Steps on logs and in memory folders do not count.
 - **Which steps:** all steps on files that nginx needs to start (nginx, libc, its loader, both OpenSSL libraries, the loader's list, nginx's settings), and others at equal distances from the first to the last. `demo/packages/points.py` is the rule.
-- **A second change:** the owner adds a module to the running nginx (`libnginx-mod-stream`, from Ubuntu). nginx loads its file at each start. An update gives new words to files that exist. This one makes files with new names.
+- **A second change:** the owner adds a module to the running nginx (`libnginx-mod-stream`, from Ubuntu). nginx loads its file at each start. An update gives new words to files that exist. This one makes files with new names. apt also brings nginx to the newest version, and leaves libc and OpenSSL as they are.
 - **Two settings of dpkg**, for each of the two changes:
   - `apt`: dpkg as a normal Ubuntu server has it.
   - `unsafe`: with the setting `force-unsafe-io`, which Ubuntu's own container image has. A machine that is made from that image has it too. dpkg's manual says that it can lose data. So damage there is what the manual warns of ("causing zero-length files on abrupt system crashes"), not a fault of dpkg.

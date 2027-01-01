@@ -178,7 +178,7 @@ def reinstall(there, how):
 def all_commands(how):
     """All that the owner does, one after the other, until nothing is open."""
     done = {"repaired": repair(), "again": again(how)}
-    if to_reinstall(done["again"], how):
+    if to_reinstall(done["again"]):
         done["reinstalled"] = reinstall(done["again"], how)
     return done
 
