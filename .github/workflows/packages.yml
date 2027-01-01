@@ -1,0 +1,85 @@
+name: packages
+# Ubuntu's own update of libc, OpenSSL and nginx on a running web server, held at many
+# steps: apt is killed, the power goes, or the update goes on. The monitor is made as
+# in split.yml, and shares its cache.
+on:
+  pull_request:
+    paths: [virtax/patches/*, demo/packages/**, scripts/test-packages.sh, .github/workflows/packages.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: "packages-${{ github.ref }}", cancel-in-progress: false } # a run that has begun ends first
+jobs:
+  monitor:
+    uses: ./.github/workflows/build-monitor.yml
+  fates:
+    needs: monitor
+    runs-on: ubuntu-26.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { module: "config:9 module-unsafe:24:1/4 module:24:1/4", update: "apt:66:1/4 unsafe:50:1/4" }
+          - { module: "page:9 module-unsafe:24:2/4 module:24:2/4", update: "apt:66:2/4 unsafe:50:2/4" }
+          - { module: "status:9 module-unsafe:24:3/4 module:24:3/4", update: "apt:66:3/4 unsafe:50:3/4" }
+          - { module: "module-unsafe:24:4/4 module:24:4/4", update: "apt:66:4/4 unsafe:50:4/4" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: monitor, path: built }
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/packages/tests
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - name: The planted faults, and a module that is added to nginx
+        run: |
+          read -ra WHATS <<<"$WHAT"
+          scripts/test-packages.sh module "${WHATS[@]}"
+        env: { WHAT: "${{ matrix.module }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "fates-module-${{ strategy.job-index }}", path: module }
+      - name: The update of libc, OpenSSL and nginx
+        run: |
+          read -ra WHATS <<<"$WHAT"
+          scripts/test-packages.sh update "${WHATS[@]}"
+        env: { WHAT: "${{ matrix.update }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "fates-update-${{ strategy.job-index }}", path: update }
+      - name: Logs when it fails
+        if: failure()
+        run: scripts/virtax-log.sh journal
+  together:
+    if: always()
+    needs: fates
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: packages, pattern: "fates-*", merge-multiple: true }
+      - run: python3 demo/packages/together.py packages "$LINK" | tee packages.json
+        shell: bash # stops when either side of the pipe fails
+        env:
+          LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: packages-summary, path: packages.json }
+  network:
+    if: always()
+    needs: fates
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The same repair in a container that has a network
+        run: |
+          . scripts/images.sh
+          for step in rename/libc.so.6.dpkg-new remove/libc.so.6.dpkg-tmp remove/libssl.so.3.dpkg-tmp; do
+            docker run --rm --privileged -v "$PWD:/repo:ro" "$UBUNTU" sh /repo/demo/packages/network.sh \
+              "${step%%/*} /usr/lib/x86_64-linux-gnu/${step#*/}" | tee -a packages-network.jsonl
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: packages-network, path: packages-network.jsonl }

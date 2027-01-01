@@ -1,0 +1,22 @@
+Debian 'dpkg' package management program version 1.22.6 (amd64).
+before:
+libc-bin	2.39-0ubuntu8
+libc6:amd64	2.39-0ubuntu8
+libssl3t64:amd64	3.0.13-0ubuntu3
+nginx	1.24.0-2ubuntu7
+nginx-common	1.24.0-2ubuntu7
+nginx-light	1.24.0-2ubuntu7
+openssl	3.0.13-0ubuntu3
+after:
+libc-bin 2.39-0ubuntu8.14
+libc6 2.39-0ubuntu8.14
+libssl3t64 3.0.13-0ubuntu3.18
+nginx-common 1.24.0-2ubuntu7.23
+nginx-light 1.24.0-2ubuntu7.23
+nginx 1.24.0-2ubuntu7.23
+openssl 3.0.13-0ubuntu3.18
+the container image says to dpkg:
+force-unsafe-io
+the disk:
+/dev/vda / ext4 rw,noatime,noinit_itable 0 0
+6.18.66

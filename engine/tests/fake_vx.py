@@ -25,8 +25,10 @@ HELD = "a worker has not let the disk go yet"
 UNKEPT = "the point could not be kept, and never becomes ready"
 NOT_YET = "the point is still being kept"
 NO_ANSWER = "the server of this machine is lost"
+USED = "a machine has the disk as a block"
 FULL = '{"failure":"exhausted","reason":"no worker has room for the machine"}'
 ROOM = int(os.environ.get("FAKE_ROOM", 1000))
+STUCK = int(os.environ.get("FAKE_STUCK", 0))  # so many copies, the first ones, are never removed
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -84,6 +86,9 @@ def create(things: dict, disk: str, point: str, name: str) -> object:
     if len(things["machine"]) >= ROOM:
         return FULL
     machine = make(things, "machine", name, disk=disk)
+    if STUCK:
+        things["copies"] = things.get("copies", 0) + 1
+        machine["stuck"] = things["copies"] <= STUCK
     shutil.copy(memory(point), memory(machine["id"]))
     machine["pid"] = boot(machine["id"])
     return machine
@@ -91,6 +96,8 @@ def create(things: dict, disk: str, point: str, name: str) -> object:
 
 def remove(things: dict, kind: str, identity: str) -> object:
     gone = next(found for found in things[kind] if found["id"] == identity)
+    if gone.get("stuck"):
+        return CONFLICT
     if kind == "machine" and gone.setdefault("busy", int(os.environ.get("FAKE_BUSY", 0))):
         gone["busy"] -= 1
         return CONFLICT
@@ -137,6 +144,8 @@ def act(things: dict, words: list[str], name: str) -> object:
             return create(things, disk, point, name)
         case ["disk", "remove", _] if "FAKE_HELD" in os.environ:
             return HELD
+        case ["disk", "remove", disk] if any(machine.get("disk") == disk for machine in things["machine"]):
+            return USED
         case ["machine" | "point" | "disk" as kind, "remove", identity]:
             return remove(things, kind, identity)
     raise SystemExit(f"fake vx knows no {words}")
@@ -166,7 +175,7 @@ def main() -> None:
         path.with_suffix(".new").rename(path)
     if answer is NO_ANSWER:
         time.sleep(60)
-    if answer in (CONFLICT, FULL, HELD, NOT_YET, UNKEPT):
+    if answer in (CONFLICT, FULL, HELD, NOT_YET, UNKEPT, USED):
         sys.exit(answer)
     # A machine runs, and asks, before whoever started it hears its name.
     if words[:2] == ["machine", "create"]:

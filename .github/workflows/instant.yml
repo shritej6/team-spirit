@@ -84,7 +84,7 @@ jobs:
             !out/space
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+        run: scripts/virtax-log.sh journal
   many:
     needs: [monitor, driver, shield]
     if: contains(inputs.what || '[instants] [reporter]', '[many]')
@@ -131,7 +131,7 @@ jobs:
             !out/space
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+        run: scripts/virtax-log.sh journal
   survivors:
     needs: [monitor, driver, shield]
     if: contains(inputs.what || '[instants] [reporter]', '[survivors]')
@@ -180,7 +180,7 @@ jobs:
             !out/space
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+        run: scripts/virtax-log.sh journal
   reporter:
     needs: [monitor, driver, shield]
     if: contains(inputs.what || '[instants] [reporter]', '[reporter]')
@@ -223,7 +223,7 @@ jobs:
             !out/space
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+        run: scripts/virtax-log.sh journal
   pairs-sample:
     needs: [monitor, driver, shield]
     if: contains(inputs.what || '[instants] [reporter]', '[sample]')
@@ -274,7 +274,7 @@ jobs:
             !out/space
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+        run: scripts/virtax-log.sh journal
   pairs:
     needs: [monitor, driver, shield]
     if: contains(inputs.what || '[instants] [reporter]', '[pairs]')
@@ -321,4 +321,4 @@ jobs:
             !out/space
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+        run: scripts/virtax-log.sh journal

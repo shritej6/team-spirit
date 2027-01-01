@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ALL=no; [ "${1:-}" != "--all" ] || ALL=yes
 FAILED=0
+SKIPPED=
 fail() { echo "FAIL: $*" >&2; FAILED=1; }
 
 shell_scripts() {
@@ -15,7 +16,7 @@ shell_scripts() {
   done
   if command -v shellcheck >/dev/null; then shellcheck -x scripts/*.sh demo/*/*.sh engine/tests/*.sh || fail "shellcheck"
   elif [ "$ALL" = yes ]; then fail "shellcheck is not installed"
-  else echo "skipped: shellcheck is not installed"; fi
+  else SKIPPED="; shellcheck is not installed, and GitHub runs it"; fi
 }
 
 code_limits() { # lengths, unused imports, and actions and images that are not pinned
@@ -41,4 +42,4 @@ doc_links() {
 
 shell_scripts; code_limits; private_files; doc_links
 [ "$FAILED" = 0 ] || exit 1
-echo "checks passed"
+echo "checks passed$SKIPPED"

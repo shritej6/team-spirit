@@ -22,6 +22,7 @@ REMOVING = 150  # Virtax lets a lost server's machines be removed once it is giv
 TRIES = 3
 KEPT = "kept-"  # the names of machines and disks that no run removes
 HELD = "has not let the disk go"  # Virtax, of a disk on a server it cannot reach
+USED = "a machine has the disk as a block"  # Virtax, of the disk of a machine that is still there
 LOST = "never becomes ready"  # Virtax, of a point that failed: it can only be removed
 log = logging.getLogger("engine")
 
@@ -121,21 +122,24 @@ class Cluster:
     def remove(self, machine: str) -> None:
         """Ends `machine` and its disks; one already gone is no error, nor is
         one that something else removes at the same time."""
-        until = time.monotonic() + REMOVING
+        until, why = time.monotonic() + REMOVING, ""
         while machine in self.machines():
+            if why and time.monotonic() > until:
+                raise ClusterError(f"{machine} is still there: {why}")
+            if why:
+                log.info("%s is not removed yet: %s", machine, why)
+                time.sleep(0.5)
             try:
                 self._once("machine", "stop", machine, "--force", "--wait", patience=STOPPING)
             except ClusterError as error:
                 log.info("%s did not say that it stopped: %s", machine, error)
             try:
                 self._once("machine", "remove", machine, "--disks", "all")
+                why = "Virtax said that it was removed"
             except ClusterError as error:
                 # A busy server has answered the wait while the machine still
                 # ran, and refuses to remove it until it has stopped.
-                if time.monotonic() > until:
-                    raise
-                log.info("%s is not removed yet: %s", machine, error)
-                time.sleep(0.5)
+                why = str(error)
 
     def keep(self, machine: str) -> None:
         """Leaves `machine` to run on. By its new name it is no longer this run's."""
@@ -154,11 +158,16 @@ class Cluster:
     def clear(self, known: Collection[str] = ()) -> None:
         """Removes whatever of this run is left: what has its name, and the
         machines `known` to its ledger, unless one is kept for a person. What a
-        lost server still holds stays, and is named: no result depends on it."""
+        lost server still holds stays, and is named: no result depends on it.
+        A machine that stays still runs: that is an error, after all else is gone."""
+        stay = []
         for machine in self._all("machine"):
             name = machine.get("name") or ""
             if name.startswith(self._prefix) or machine["id"] in known and not name.startswith(KEPT):
-                self.remove(machine["id"])
+                try:
+                    self.remove(machine["id"])
+                except ClusterError as error:
+                    stay.append(f"{machine['id']} ({error})")
         until = time.monotonic() + CLEARING
         for kind in ("point", "disk"):
             held = self._clear_kind(kind)
@@ -166,7 +175,9 @@ class Cluster:
                 time.sleep(1)
                 held = self._clear_kind(kind)
             if held:
-                log.warning("a lost server still holds %s: clear again once it is back", ", ".join(held))
+                log.warning("a lost server or a machine still holds %s: clear again once it is back or gone", ", ".join(held))
+        if stay:
+            raise ClusterError(f"not removed: {', '.join(stay)}")
 
     def _clear_kind(self, kind: str) -> list[str]:
         """Removes this run's points or disks; those a server still holds are returned."""
@@ -177,7 +188,7 @@ class Cluster:
             try:
                 self._ask(kind, "remove", thing["id"])
             except ClusterError as error:
-                if HELD not in str(error):
+                if HELD not in str(error) and USED not in str(error):
                     raise
                 held.append(thing["id"])
         return held

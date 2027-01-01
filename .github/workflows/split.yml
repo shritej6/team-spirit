@@ -52,7 +52,7 @@ jobs:
         run: scripts/bench-worlds.sh built/qpu.ko 60 4
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 200
+        run: scripts/virtax-log.sh journal
   nvidia:
     needs: [monitor, driver]
     runs-on: ubuntu-26.04
@@ -85,7 +85,7 @@ jobs:
             kept
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 200
+        run: scripts/virtax-log.sh journal
   chip:
     needs: [monitor, driver]
     runs-on: ubuntu-26.04
@@ -121,7 +121,7 @@ jobs:
             kept
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 200
+        run: scripts/virtax-log.sh journal
   shield:
     uses: ./.github/workflows/build-shield.yml
   join:
@@ -140,7 +140,7 @@ jobs:
       - run: scripts/test-join.sh built/qpu.ko
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 200
+        run: scripts/virtax-log.sh journal
   upgrade:
     needs: [monitor, driver, shield]
     runs-on: ubuntu-26.04
@@ -159,7 +159,7 @@ jobs:
         with: { name: upgrade, path: upgrade }
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 200
+        run: scripts/virtax-log.sh journal
   valkey-restart:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
