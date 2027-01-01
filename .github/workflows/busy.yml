@@ -7,8 +7,8 @@ on:
     paths: ["demo/busy/**", "scripts/test-busy.sh", ".github/workflows/busy.yml"]
   workflow_dispatch:
     inputs:
-      what: { description: "[measure] on three runners, or quick: a few futures on one", default: "[measure]" }
-# The message of a push can ask for [measure] too. Else a push runs the quick one.
+      what: { description: "[measure] or [closer] on three runners, or quick: a few futures on one", default: "[measure]" }
+# The message of a push can ask for one of these too. Else a push runs the quick one.
 permissions:
   contents: read
 concurrency: { group: "busy-${{ github.ref }}", cancel-in-progress: false }
@@ -25,7 +25,7 @@ jobs:
     steps:
       - id: runs
         run: |
-          case $WHAT in *"[measure]"*) RUNS='["1", "2", "3"]' ;; *) RUNS='["0"]' ;; esac
+          case $WHAT in *"[measure]"*) RUNS='["1", "2", "3"]' ;; *"[closer]"*) RUNS='["4", "5", "6"]' ;; *) RUNS='["0"]' ;; esac
           echo "runs=$RUNS" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/check.sh --all
@@ -62,7 +62,9 @@ jobs:
           scripts/ci-cluster.sh built/virtax-vmm
       - run: scripts/test-busy.sh make out
       - name: Both ways, in an order that turns
-        run: if [ "$RUN" = 0 ]; then scripts/test-busy.sh quick out; else scripts/test-busy.sh all out; fi
+        run: |
+          case $RUN in 0) WHAT=quick ;; [123]) WHAT=all ;; *) WHAT=closer ;; esac
+          scripts/test-busy.sh "$WHAT" out
       - run: scripts/test-busy.sh faults out
       - name: What this host says by itself
         if: always()

@@ -4,6 +4,7 @@
 # usage: test-busy.sh make DIRECTORY                     the folder and the boot disk, once
 #        test-busy.sh plain|copies DIRECTORY STATE HOW COUNT AT_ONCE   one measurement
 #        test-busy.sh quick|all DIRECTORY                every measurement of one host
+#        test-busy.sh closer DIRECTORY                   the points near the break-even
 #        test-busy.sh faults DIRECTORY                   did both ways find the planted ones?
 #        test-busy.sh clean DIRECTORY                    removes the folder and the disk
 # STATE is open-N or past-N, HOW is now, before or cut; COUNT futures, or `every`.
@@ -110,6 +111,14 @@ all() {
   both open-400 before every 4
 }
 
+closer() { # the points that demo/busy/closer.py names, and one planted fault
+  local state
+  for state in open-200 past-300; do measure plain "$state" now 3 1; both "$state" now every 4 8; done
+  both past-4000 now 6 4 8; both past-4000 now 16 4 8; both past-1000 now 16 4 8
+  both open-1600 now 26 4 8; both open-400 now 30 4 8
+  both open-400 cut every 4
+}
+
 faults() { # every future of a planted fault ended the same both ways, and some failed
   jq -se '[.[] | select(.kind == "future" and (.how | test(" (cut|before) ")))]
     | group_by(.how) | map({how: .[0].how, ways: (group_by(.way) | map({way: .[0].way, failed: [.[] | select(.passed == false) | .number] | unique}))})
@@ -126,7 +135,7 @@ export -f copies plain
 export MODULE=${MODULE:-}
 TURN=0
 case $WHAT in
-make | all | faults | clean) "$WHAT" ;;
+make | all | closer | faults | clean) "$WHAT" ;;
 plain | copies) measure "$WHAT" "${1:?state}" "${2:?how}" "${3:?count}" "${4:?at once}" ;;
 quick)
   for STATE in open-20 open-1600 past-4000; do measure plain "$STATE" now 3 1; done
