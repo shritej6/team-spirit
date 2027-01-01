@@ -3,9 +3,8 @@ name: rehearsal faults
 # never answers after it made something, and a live server that changes meanwhile.
 # First on plain Linux, then on real copies (nested).
 on:
-  push:
-    branches: [quality/rehearsal]
-    paths: ["shield/**", "scripts/test-rehearsal.sh", "scripts/test-shield.sh", ".github/workflows/rehearsal-faults.yml"]
+  pull_request:
+    paths: [shield/virtax.py, shield/rehearse.py, shield/trial.py, shield/judge.py, scripts/test-rehearsal.sh, .github/workflows/rehearsal-faults.yml]
   workflow_dispatch:
 permissions:
   contents: read
