@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import rules  # noqa: E402
 import summary  # noqa: E402
 
-LOOK = {"processes": [{"process": 7, "started": "9", "draining": False, "files": "aa"}], "disk": "bb",
+LOOK = {"kernel": "dd", "processes": [{"process": 7, "started": "9", "draining": False, "files": "aa"}], "disk": "bb",
         "old_files": [], "shield_files": [], "key_exchange": "X25519"}
 COUNTED = {"steps": ["open x", "write x"], "code": 0, "reply": [], "wrong": []}
 CHECKER = {"ok": True, "U": "0"}
@@ -112,6 +112,9 @@ class Summary(unittest.TestCase):
         self.assertEqual(self.wrong(), ["the planted bad upgrade was not found"])
         self.report.update(how="now", planted="worker")
         self.assertEqual(len(self.wrong()), 2)
+        self.report.update(planted=None, fresh={"look": LOOK})
+        self.assertEqual(self.wrong(look=LOOK), ["the fresh start was a copy of the live machine"])
+        self.assertEqual(self.wrong(look={**LOOK, "kernel": "ee"}), [])
         self.assertEqual(summary.problems({"error": "no machine"}), ["no machine"])
 
 

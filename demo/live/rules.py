@@ -3,7 +3,7 @@ What is unknown is never passed."""
 import json
 from collections import Counter
 
-STATIC = ("processes", "disk", "old_files", "shield_files", "key_exchange")
+STATIC = ("kernel", "processes", "disk", "old_files", "shield_files", "key_exchange")
 
 
 def read(lines):

@@ -73,7 +73,10 @@ def look():
     master = states.master()
     server = Server(master)
     address = upgrade.shield.tls_ports(states.Serving(master))[0][0]
-    return {"processes": [process(pid) for pid in server.processes()], "disk": on_disk(),
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text()
+    return {"kernel": hashlib.sha256(boot.encode()).hexdigest()[:16],
+            "processes": [process(pid) for pid in server.processes()],
+            "disk": on_disk(),
             "old_files": [Path(name).name for name in states.old_files(master)],
             "shield_files": sorted(str(path.relative_to(HOME)) for path in HOME.rglob("*")),
             "key_exchange": upgrade.chosen(address)}

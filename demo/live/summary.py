@@ -29,7 +29,9 @@ def problems(report):
              (report["how"] == "now" or live["test"]["failed"], "the planted bad upgrade was not found"),
              (not planted or any("not as it was" in why for why in live["why_not"]),
               "the planted change of the live machine was not seen"),
-             (planted != "worker" or live["customers_wrong"], "customers were cut off, and nobody saw it")]
+             (planted != "worker" or live["customers_wrong"], "customers were cut off, and nobody saw it"),
+             ("look" not in report.get("fresh", {}) or report["fresh"]["look"]["kernel"] != live["look"]["kernel"],
+              "the fresh start was a copy of the live machine")]
     return [wrong for good, wrong in rules if not good]
 
 

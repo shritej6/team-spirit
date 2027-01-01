@@ -83,7 +83,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { name: first, states: "just-started just-started:cut" }
+          - { name: planted, states: "just-started just-started:cut just-started:reload just-started:worker" }
+          - { name: packages, states: "openssl-updated libc-updated nginx-updated" }
+          - { name: in-use, states: "config-changed config-unfinished worker-draining long-use" }
+          - { name: older, states: "older-43 older-50 older-60 older-91 older-94" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
