@@ -5,7 +5,9 @@ name: restart
 on:
   push:
     branches: [quality/engine-faults]
-    paths: [virtax/patches/0001*, engine/tests/restart*, .github/workflows/restart.yml]
+    paths: &paths [virtax/patches/*, engine/tests/restart*, .github/workflows/restart.yml]
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,7 +48,7 @@ jobs:
           PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
           scripts/fetch-virtax.sh ~/virtax
           git -C ~/virtax apply "$PWD"/virtax/patches/*.patch
-          (cd ~/virtax && cargo fmt --check -p virtax-vmm) || echo "::warning::not as rustfmt writes it"
+          (cd ~/virtax && cargo fmt --check -p virtax-vmm) 
           scripts/test-vmm.sh ~/virtax
   driver:
     runs-on: ubuntu-26.04
@@ -96,6 +98,9 @@ jobs:
         run: |
           jq -se 'map(select(.program) | [.program, .failed, .passed, .unknown]) ==
             [["draw", "1/1000", "999/1000", "0"], ["coin", "1/2", "1/2", "0"]]' now/said.jsonl
+      - name: The other tests on real machines
+        if: matrix.which == 'now'
+        run: scripts/test-split.sh built/qpu.ko && scripts/test-kills.sh built/qpu.ko
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "restart-${{ matrix.which }}", path: "[nb][oe]*/*[!b]" }

@@ -840,10 +840,10 @@ index 0000000..f794cc9
 +}
 diff --git a/worker/vmm/src/vm/virtio/quantum/mod.rs b/worker/vmm/src/vm/virtio/quantum/mod.rs
 new file mode 100644
-index 0000000..0be2d7a
+index 0000000..8738710
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/quantum/mod.rs
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,395 @@
 +//! A simulated quantum device. Gates and measurements act on a small
 +//! register held here; which result a random request gives is decided by an
 +//! engine outside the machine ([`engine`]).
@@ -1161,9 +1161,7 @@ index 0000000..0be2d7a
 +                core.shared = false;
 +            })),
 +            2 if core.shared => match Gate::of(first) {
-+                Some(Gate::Cx) => {
-+                    self.on_shared(serde_json::json!(["gate", "CX", second, third]))
-+                }
++                Some(Gate::Cx) => self.on_shared(serde_json::json!(["gate", "CX", second, third])),
 +                Some(gate) => {
 +                    let name = format!("{gate:?}");
 +                    self.on_shared(serde_json::json!(["gate", name, second]))

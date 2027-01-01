@@ -17,6 +17,14 @@ toss() {
   ask $MEASURE 0 0
   cat <&3
 }
+right() { # which program
+  if [ "$1" = draw ]; then
+    ask $DRAW 0 0 rare
+    [ "$(cat <&3)" = none ]
+  else
+    [ "$(toss)" != "$(cat /tossed)" ]
+  fi
+}
 
 if [ ! -s /tossed ]; then
   toss >/tossed
@@ -24,10 +32,4 @@ if [ ! -s /tossed ]; then
   reboot -f
   sleep 3600
 fi
-if [ "$1" = draw ]; then
-  ask $DRAW 0 0 rare
-  [ "$(cat <&3)" = none ]
-else
-  [ "$(toss)" != "$(cat /tossed)" ]
-fi
-if [ $? = 0 ]; then ask $VERDICT 1 0; else ask $VERDICT 0 0; fi
+if right "$1"; then ask $VERDICT 1 0; else ask $VERDICT 0 0; fi
