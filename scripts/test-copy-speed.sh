@@ -14,6 +14,7 @@
 # the middle future of one measurement. What is counted makes the work slower, so
 # each is also run without: compare times only among those.
 set -euo pipefail
+[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 WHAT=${1:?what}; FOLDER=$(cd "${2:?directory}" && pwd); RUN=${RUN:-0} HOST=${RUN:-0}
 PROBE=demo/copy-speed; export MODULE RUN

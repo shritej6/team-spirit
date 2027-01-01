@@ -94,7 +94,7 @@ index 3f3c3be..5319a58 100644
              }
          }
 diff --git a/worker/vmm/src/vm/virtio/quantum/mod.rs b/worker/vmm/src/vm/virtio/quantum/mod.rs
-index 34c990b..b427c65 100644
+index 8738710..f0d03d5 100644
 --- a/worker/vmm/src/vm/virtio/quantum/mod.rs
 +++ b/worker/vmm/src/vm/virtio/quantum/mod.rs
 @@ -15,7 +15,7 @@ pub mod engine;
@@ -114,7 +114,7 @@ index 34c990b..b427c65 100644
  
  /// Not one the virtio rules assign: this project's own.
  const ID: u16 = 0x3f;
-@@ -72,6 +73,7 @@ enum End {
+@@ -70,6 +71,7 @@ enum End {
  pub struct Quantum {
      engine: Engine,
      core: Arc<Mutex<Core>>,
@@ -122,7 +122,7 @@ index 34c990b..b427c65 100644
      worker: Option<(Stop, JoinHandle<Option<Queue>>)>,
  }
  
-@@ -84,9 +86,17 @@ impl Quantum {
+@@ -82,9 +84,17 @@ impl Quantum {
          Self {
              engine,
              core: Arc::default(),
@@ -140,7 +140,7 @@ index 34c990b..b427c65 100644
  }
  
  impl Backend for Quantum {
-@@ -125,6 +135,7 @@ impl Backend for Quantum {
+@@ -123,6 +133,7 @@ impl Backend for Quantum {
              memory: activation.memory,
              engine: self.engine.clone(),
              core: self.core.clone(),
@@ -148,7 +148,7 @@ index 34c990b..b427c65 100644
              stop: stop.clone(),
          };
          let thread = std::thread::Builder::new()
-@@ -192,6 +203,7 @@ struct Serving {
+@@ -190,6 +201,7 @@ struct Serving {
      memory: GuestMemoryMmap,
      engine: Engine,
      core: Arc<Mutex<Core>>,
@@ -156,16 +156,16 @@ index 34c990b..b427c65 100644
      stop: Stop,
  }
  
-@@ -334,6 +346,9 @@ impl Serving {
-                 serde_json::json!({"kind": "draw", "model": request.text}),
-             ),
+@@ -329,6 +341,9 @@ impl Serving {
+                 self.ask(serde_json::json!({"kind": "draw", "model": request.text}))
+             }
              5 if first <= 1 => {
 +                if let Some(warm) = self.warm.get() {
 +                    warm.leave(&self.memory);
 +                }
                  let result = if first == 1 { "pass" } else { "fail" };
                  self.ask(
-                     &mut core,
+                     serde_json::json!({"kind": "verdict", "result": result, "note": request.text}),
 diff --git a/worker/vmm/src/vm/warm.rs b/worker/vmm/src/vm/warm.rs
 new file mode 100644
 index 0000000..65bf132

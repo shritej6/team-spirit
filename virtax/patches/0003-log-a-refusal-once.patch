@@ -1,8 +1,8 @@
 diff --git a/worker/vmm/src/vm/virtio/quantum/device_tests.rs b/worker/vmm/src/vm/virtio/quantum/device_tests.rs
-index fb452a7..de1a0d6 100644
+index cd80042..84b23fc 100644
 --- a/worker/vmm/src/vm/virtio/quantum/device_tests.rs
 +++ b/worker/vmm/src/vm/virtio/quantum/device_tests.rs
-@@ -324,3 +324,82 @@ fn a_group_s_messages_and_register_are_the_engine_s_also_after_a_copy() {
+@@ -343,3 +343,82 @@ fn a_group_s_messages_and_register_are_the_engine_s_also_after_a_copy() {
      assert_eq!(copy.call(2, [1, 2, 0], "").0, 0);
      assert_eq!(asked()["step"], serde_json::json!(["gate", "X", 2]));
  }
@@ -86,7 +86,7 @@ index fb452a7..de1a0d6 100644
 +    assert_eq!(count(), 2, "an activation anew is logged anew");
 +}
 diff --git a/worker/vmm/src/vm/virtio/quantum/mod.rs b/worker/vmm/src/vm/virtio/quantum/mod.rs
-index b427c65..2ed8407 100644
+index f0d03d5..df1ccd3 100644
 --- a/worker/vmm/src/vm/virtio/quantum/mod.rs
 +++ b/worker/vmm/src/vm/virtio/quantum/mod.rs
 @@ -14,6 +14,7 @@
@@ -106,7 +106,7 @@ index b427c65..2ed8407 100644
  
  const EINVAL: u32 = 22;
  const EMSGSIZE: u32 = 90;
-@@ -136,6 +139,7 @@ impl Backend for Quantum {
+@@ -134,6 +137,7 @@ impl Backend for Quantum {
              engine: self.engine.clone(),
              core: self.core.clone(),
              warm: self.warm.clone(),
@@ -114,7 +114,7 @@ index b427c65..2ed8407 100644
              stop: stop.clone(),
          };
          let thread = std::thread::Builder::new()
-@@ -204,6 +208,9 @@ struct Serving {
+@@ -202,6 +206,9 @@ struct Serving {
      engine: Engine,
      core: Arc<Mutex<Core>>,
      warm: Arc<OnceLock<Warm>>,
@@ -124,7 +124,7 @@ index b427c65..2ed8407 100644
      stop: Stop,
  }
  
-@@ -411,7 +418,13 @@ impl Serving {
+@@ -398,7 +405,13 @@ impl Serving {
                  End::Done(value)
              }
              Some(Answer::Refused(error)) => {
