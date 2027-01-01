@@ -1,0 +1,70 @@
+# Mission Control: the screen
+
+A plan, not yet built. One local web page that shows a real run while it happens, and replays a recorded one. It exists to make the engine visible: each thing on it is a fact from the ledger or the cluster.
+
+## What a viewer must understand
+| After | They know |
+|---|---|
+| 5 seconds | One running machine became many, and each dot is a real copy of it |
+| 15 seconds | Which copies failed, and that the chance of failure lies between two numbers that come closer |
+| 30 seconds | The copies run on two servers, and the run goes on when one is lost |
+| One click | What happened in one failed copy, step by step, and how likely that was |
+
+## Parts of the screen
+```text
++--------------------------------------------------------------------------+
+| Mission name            what is asked, in one sentence          [ Start ] |
++------------------------------------------------------+-------------------+
+|                                                      | CHANCE OF FAILURE |
+|                                                      | 0.35% to 1.19%    |
+|                 THE FUTURES                          | [range, closing]  |
+|      the running machine in the middle,              |-------------------|
+|      every copy around it, the likeliest nearest     | SERVERS           |
+|                                                      | A alive  B LOST   |
+|                                                      |-------------------|
+|                                                      | THE CHOSEN FUTURE |
+|                                                      | step 1, 2, 3, why |
++------------------------------------------------------+-------------------+
+| time, futures with a result, still unknown, checker      simulated device |
++--------------------------------------------------------------------------+
+```
+The numbers in the drawing are an example.
+
+| Part | Shows | Comes from |
+|---|---|---|
+| The futures | One dot for each world. A tree when a question has few answers, a field when it has many | `worlds` in the ledger |
+| Chance of failure | F and F + U, and the known exact value when there is one | sums of exact fractions |
+| Servers | Alive or lost, and how many copies run on each | `vx node list`, `vx machine list` |
+| The chosen future | Each random answer and its chance, the program's own note, its server and machine | the ledger |
+| Step inside | A terminal in the failed machine, which is kept for this | the live cluster only |
+| Before and after | The same worlds on two versions: fixed, still failing, newly failing | two ledgers |
+| Checker | "agrees" only after the separate checker ended well | its exit code |
+
+## Design
+The look of a launch room: black, calm and exact. It has its own identity: no logo, colour or picture of another company.
+
+| Rule | Value |
+|---|---|
+| Made for | 3840 x 2160, filmed full screen. Also right at 1920 x 1080 and on a laptop |
+| Background | One flat near-black. No gradients, glass, glow, pills or grids of cards |
+| Colour | Colour always means something. White: the machine. Grey: passed. Red: failed, and nothing else is red. Amber: running now. Dark outline: not known yet |
+| Not by colour alone | A failed future is also larger and has a cross |
+| Type | One sans-serif family with even-width digits. At 4K: the chance 120 px, titles 48 px, text 32 px, nothing below 28 px |
+| Most important thing | The futures take two thirds of the width. Then the chance. Everything else is quieter |
+| Sharpness | The picture is drawn at the real pixels of the display. No scaled images |
+| Motion | Only when the data changes: a copy leaves the machine, a result arrives, a server is lost. 200 to 600 ms. None with "reduce motion" |
+| Speed | 60 frames a second with 5,000 futures, measured |
+| Words | Short everyday words. "Future", not "world" |
+
+## Honest by rule
+- The page opens the ledger for reading only, so it cannot change a result.
+- A replay says "recorded run" and its date. Time that is sped up says by how much.
+- It always says that the quantum device is simulated.
+- An unknown stays unknown: never drawn as passed.
+- It listens on this computer alone, and starts only the missions in its own list.
+
+## Done when
+1. Each item under "What a viewer must understand" is confirmed by a person who has not seen the project.
+2. Screenshots at 3840 x 2160, 1920 x 1080 and 1440 x 900 have no cut, overlapping or blurred text.
+3. Every number on the screen equals the one in the engine's own report for the same run.
+4. Contrast of all text is at least 4.5 to 1, and every control works from the keyboard.
