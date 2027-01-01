@@ -265,8 +265,10 @@ def run(seed, count, out, jobs):
 
 def main(what, seed, count, out=None, jobs="4"):
     if what == "run":
-        # A shell ignores Ctrl-C for what runs behind it. A test needs it.
+        # A shell ignores Ctrl-C for what runs behind it, and nohup the end of the
+        # terminal. A test needs both. With a handler here, a program begun here has neither ignored.
         signal.signal(signal.SIGINT, signal.default_int_handler)
+        signal.signal(signal.SIGHUP, lambda *_: None)
         return run(int(seed), int(count), out, int(jobs))
     for change in draw(int(seed), int(count))[0]:
         print(f"{change['file']}:{change['line']} {change['kind']}: {change['from']!r} -> {change['to']!r}")
