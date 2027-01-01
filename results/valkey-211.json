@@ -1,18 +1,90 @@
 {
-  "cases": 211,
-  "chance_of_each_link": "1/100",
-  "copies": {
-    "at_once": 8,
-    "seconds": 157.7,
-    "processor_seconds": 352.6,
-    "failure_rate_at_least": 0.03888834128357408,
-    "failure_rate_at_most": 0.0398919174516742
+ "cases": 211,
+ "chance_of_each_link": "1/100",
+ "failure_rate_at_least": 0.03888834128357408,
+ "failure_rate_at_most": 0.0398919174516742,
+ "by_hand": 0.039403990000000055,
+ "failed_cases": 74,
+ "copies_median_seconds": 104.9,
+ "copies_median_processor_seconds": 270.1,
+ "runs": [
+  {
+   "run": "https://github.com/shritej6/team-spirit/actions/runs/53057594588",
+   "copies": {
+    "at_once": 16,
+    "seconds": 113.3,
+    "processor_seconds": 313.3
+   },
+   "restarts": {
+    "at_once": 24,
+    "seconds": 304.4,
+    "processor_seconds": 465.3
+   }
   },
-  "restarts": {
+  {
+   "run": "https://github.com/shritej6/team-spirit/actions/runs/53057600681",
+   "copies": {
+    "at_once": 16,
+    "seconds": 99.6,
+    "processor_seconds": 217.9
+   },
+   "restarts": {
     "at_once": 32,
-    "seconds": 242.4,
-    "processor_seconds": 670.7
+    "seconds": 251.9,
+    "processor_seconds": 749.3
+   }
   },
-  "by_hand": 0.039403990000000055,
-  "run": "https://github.com/shritej6/team-spirit/actions/runs/53052723212"
+  {
+   "run": "https://github.com/shritej6/team-spirit/actions/runs/53057606607",
+   "copies": {
+    "at_once": 16,
+    "seconds": 107.3,
+    "processor_seconds": 259.6
+   },
+   "restarts": {
+    "at_once": 48,
+    "seconds": 193.9,
+    "processor_seconds": 712.2
+   }
+  },
+  {
+   "run": "https://github.com/shritej6/team-spirit/actions/runs/53059406336",
+   "copies": {
+    "at_once": 16,
+    "seconds": 116.5,
+    "processor_seconds": 321.7
+   },
+   "restarts": {
+    "at_once": 64,
+    "seconds": 181.5,
+    "processor_seconds": 665.7
+   }
+  },
+  {
+   "run": "https://github.com/shritej6/team-spirit/actions/runs/53059412584",
+   "copies": {
+    "at_once": 16,
+    "seconds": 102.6,
+    "processor_seconds": 280.7
+   },
+   "restarts": {
+    "at_once": 96,
+    "seconds": 133.5,
+    "processor_seconds": 459.9
+   }
+  },
+  {
+   "run": "https://github.com/shritej6/team-spirit/actions/runs/53059418212",
+   "copies": {
+    "at_once": 16,
+    "seconds": 97.1,
+    "processor_seconds": 202.4
+   },
+   "restarts": {
+    "at_once": 128,
+    "seconds": 152.4,
+    "processor_seconds": 540.3
+   }
+  }
+ ]
 }

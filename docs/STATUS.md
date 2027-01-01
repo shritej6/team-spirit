@@ -44,7 +44,7 @@ Update this file in the same pull request as the work. States: open, claimed, re
 
 | Id | Task | Owner | Done when | Cut at | State |
 |---|---|---|---|---|---|
-| R1 | Valkey cluster whose links break during an election | Shritej + Claude | Copies with no broken link all heal. Copies and restarts agree on each link. Time and processor time of both are published | 1 Jan 20:00 | claimed, #10 |
+| R1 | Valkey cluster whose links break during an election | Shritej + Claude | Copies with no broken link all heal. Copies and restarts agree on each link. Time and processor time of both are published | 1 Jan 20:00 | done, #10. Copies 1.3 times faster, [table](../results/README.md#a-valkey-cluster-whose-links-break-211-cases) |
 | R2 | Group worlds: machines that split together | Shritej + Claude | Teleportation between two machines: 4 worlds, failure rate 0, and exactly 1/4 with one correction left out. Kills between two captures lose nothing | 1 Jan 20:00 | claimed |
 | R3 | Resident worlds: a finished copy goes back to its open question | Shritej + Claude | 1,000 resets, each with the same memory and processor state | 1 Jan 18:00 | claimed |
 | R4 | Two servers | Shritej + Claude | The same exact result with worlds on both, and after one server is stopped | 1 Jan 14:00 without shared storage | claimed, after R2 |
