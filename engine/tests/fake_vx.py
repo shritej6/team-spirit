@@ -20,6 +20,7 @@ from pathlib import Path
 
 FOLDER = Path(os.environ["FAKE_VIRTAX"])
 CONFLICT = "the machine cannot do this in the phase it is in"
+HELD = "a worker has not let the disk go yet"
 NO_ANSWER = "the server of this machine is lost"
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -74,6 +75,8 @@ def act(things: dict, words: list[str], name: str) -> object:
             shutil.copy(memory(point), memory(machine["id"]))
             machine["pid"] = boot(machine["id"])
             return machine
+        case ["disk", "remove", _] if "FAKE_HELD" in os.environ:
+            return HELD
         case ["machine" | "point" | "disk" as kind, "remove", identity]:
             gone = next(found for found in things[kind] if found["id"] == identity)
             if kind == "machine" and gone.setdefault("busy", int(os.environ.get("FAKE_BUSY", 0))):
@@ -108,7 +111,7 @@ def main() -> None:
         path.with_suffix(".new").rename(path)
     if answer is NO_ANSWER:
         time.sleep(60)
-    if answer is CONFLICT:
+    if answer is CONFLICT or answer is HELD:
         sys.exit(answer)
     # A machine runs, and asks, before whoever started it hears its name.
     if words[:2] == ["machine", "create"]:

@@ -18,8 +18,8 @@ vx machine exec "$MACHINE" -- touch /go
 wait "$ENGINE" || { tail -40 "$OUT.log" >&2; exit 1; }
 awk -v ns=$(($(date +%s%N) - START)) 'BEGIN { printf "%.1f\n", ns / 1e9 }' >"$OUT.seconds"
 # A run stopped by its limit has kept its points, to go on from. Not here.
-sudo --preserve-env=VIRTAX_API,VIRTAX_API_KEY python3 -m engine clear --ledger "$OUT.db"
 python3 -m engine export --ledger "$OUT.db" >"$OUT.worlds"
+sudo --preserve-env=VIRTAX_API,VIRTAX_API_KEY python3 -m engine clear --ledger "$OUT.db"
 grep -E ' (WARNING|ERROR) ' "$OUT.log" | tail -20 >&2 || true
 # shellcheck disable=SC2046 # three fractions, three words
 python3 -m checker --claim $(jq -r '.failed, .passed, .unknown' "$OUT.json") "$OUT.worlds" >"$OUT.checked"

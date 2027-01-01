@@ -15,8 +15,10 @@ from typing import Any
 
 PATIENCE = 60
 STOPPING = 10  # a server that was lost never says that its machine stopped
+CLEARING = 15
 REMOVING = 150  # Virtax lets a lost server's machines be removed once it is given up
 TRIES = 3
+HELD = "has not let the disk go"  # Virtax, of a disk on a server it cannot reach
 log = logging.getLogger("engine")
 
 
@@ -116,11 +118,30 @@ class Cluster:
             self._ask("point", "remove", point)
 
     def clear(self) -> None:
-        """Removes whatever of this run is left."""
+        """Removes whatever of this run is left. What a lost server still holds
+        stays, and is named: no result depends on it."""
         for machine in self._all("machine"):
             if (machine.get("name") or "").startswith(self._prefix):
                 self.remove(machine["id"])
+        until = time.monotonic() + CLEARING
         for kind in ("point", "disk"):
-            for thing in self._all(kind):
-                if (thing.get("name") or "").startswith(self._prefix):
-                    self._ask(kind, "remove", thing["id"])
+            held = self._clear_kind(kind)
+            while held and time.monotonic() < until:
+                time.sleep(1)
+                held = self._clear_kind(kind)
+            if held:
+                log.warning("a lost server still holds %s: clear again once it is back", ", ".join(held))
+
+    def _clear_kind(self, kind: str) -> list[str]:
+        """Removes this run's points or disks; those a server still holds are returned."""
+        held = []
+        for thing in self._all(kind):
+            if not (thing.get("name") or "").startswith(self._prefix):
+                continue
+            try:
+                self._ask(kind, "remove", thing["id"])
+            except ClusterError as error:
+                if HELD not in str(error):
+                    raise
+                held.append(thing["id"])
+        return held

@@ -1,6 +1,7 @@
 """Whole runs, over the real socket, against machines that are processes."""
 
 import contextlib
+import hashlib
 import json
 import os
 import random
@@ -89,6 +90,24 @@ class Explore(unittest.TestCase):
         run.environment["FAKE_LOST"] = "1"
         self.assertEqual(run.finish()["passed"], "1")
         self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
+
+    def test_a_disk_that_a_lost_server_holds_does_not_undo_the_run(self) -> None:
+        run = self.begin("two_halves")
+        run.finish()
+        things = run.left()
+        mine = f"qf-{hashlib.sha256(str(run.ledger.resolve()).encode()).hexdigest()[:8]}-left"
+        for name in (mine, "of somebody else"):
+            things["disk"].append({"id": name, "name": name})
+        (run.folder / "things").write_text(json.dumps(things))
+        cleared = self.clear(run, FAKE_HELD="1")
+        self.assertEqual(cleared.returncode, 0, cleared.stderr)
+        self.assertIn(f"still holds {mine}", cleared.stderr)
+        self.assertEqual(self.clear(run).returncode, 0)
+        self.assertEqual([disk["id"] for disk in run.left()["disk"]], ["of somebody else"])
+
+    def clear(self, run: Run, **more: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-m", "engine", "clear", "--ledger", str(run.ledger), "--vx", VX],
+                              cwd=ROOT, env=run.environment | more, capture_output=True, text=True, timeout=50)
 
     def test_a_failure_has_its_exact_chance(self) -> None:
         result = self.begin("uneven").finish()
