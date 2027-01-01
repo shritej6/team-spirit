@@ -257,9 +257,21 @@ def _search(setup, steps, state):
             furthest, why = used, problem
         order = _next_order(order, choices)
     else:
-        return Mismatch(f"{why} (tried {tried} orders of the questions)", why.kind) if tried > 1 else why
-    for _ in range(setup.repeat - 1):
-        problem = _attempt(setup, steps, state, order)[0]
-        if problem:
-            return problem
-    return None
+        if tried > 1:
+            return Mismatch(f"{why} (tried {tried} orders of the questions)", why.kind)
+        return _again(setup, steps, state, [], why)
+    return _again(setup, steps, state, order, None)
+
+
+def _again(setup, steps, state, order, first):
+    """Runs a world until it ran `repeat` times, when `first` came of the first run. A world
+    that ends as recorded only sometimes "varies": it neither agrees nor differs."""
+    came = [first]
+    while len(came) < setup.repeat and (came[-1] is None or came[-1].kind == "differs"):
+        came.append(_attempt(setup, steps, state, order)[0])
+    if came[-1] is not None and came[-1].kind != "differs":
+        return came[-1]  # this run gave no verdict, so nothing can be said
+    agreed = came.count(None)
+    if 0 < agreed < len(came):
+        return Mismatch(f"the ledger says {state}, and only {agreed} of {len(came)} repeated runs do", "varies")
+    return came[0]
