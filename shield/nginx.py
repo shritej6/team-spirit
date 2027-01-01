@@ -78,11 +78,13 @@ class Server:
 
     def openssl(self):
         """Version of the OpenSSL library that this nginx has loaded. After an
-        update its name belongs to a newer file, so the mapped one is read."""
+        update its name belongs to a newer file, so the mapped one is read: that
+        needs more rights than a name, which root in a container can lack."""
         maps = Path(f"/proc/{self.master}/maps").read_text()
-        row = re.search(r"^(\w+-\w+) .* /\S*/libcrypto\.so\.3(?: \(deleted\))?$", maps, re.M)
+        row = re.search(r"^(\w+-\w+) .* (/\S*/libcrypto\.so\.3)( \(deleted\))?$", maps, re.M)
         try:
-            file = row and Path(f"/proc/{self.master}/map_files/{row[1]}").read_bytes()
+            place = row and (f"map_files/{row[1]}" if row[3] else f"root{row[2]}")
+            file = row and Path(f"/proc/{self.master}/{place}").read_bytes()
         except OSError as error:
             raise Refused(f"the OpenSSL file of nginx cannot be read: {error.strerror}") from None
         found = file and re.search(rb"OpenSSL (\d+\.\d+\.\d+) ", file)

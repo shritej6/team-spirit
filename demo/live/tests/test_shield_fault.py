@@ -14,7 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "shield"))
 from nginx import Refused, Server  # noqa: E402
 
 LIBRARY = "/usr/lib/x86_64-linux-gnu/libcrypto.so.3"
-MAPPED = {"/proc/7/map_files/7f00-7f01": b"OpenSSL 3.0.13 30 Jan 2024", LIBRARY: b"OpenSSL 3.0.99 today's file"}
+FILES = {"/proc/7/map_files/7f00-7f01": b"OpenSSL 3.0.13 30 Jan 2024",
+         f"/proc/7/root{LIBRARY}": b"OpenSSL 3.0.99 the file on the disk"}
 
 
 def says(maps):
@@ -22,7 +23,7 @@ def says(maps):
     server = Server.__new__(Server)
     server.master = 7
     with mock.patch.object(Path, "read_text", lambda _: maps), \
-            mock.patch.object(Path, "read_bytes", lambda path: MAPPED[str(path)]):
+            mock.patch.object(Path, "read_bytes", lambda path: FILES[str(path)]):
         try:
             return server.openssl()
         except Refused as refused:
@@ -31,7 +32,7 @@ def says(maps):
 
 class AfterAnUpdateOfOpenSSL(unittest.TestCase):
     def test_before_the_update(self):
-        self.assertEqual(says(f"7f00-7f01 r-xp 0 08:00 5 {LIBRARY}\n"), "3.0.13")
+        self.assertEqual(says(f"7f00-7f01 r-xp 0 08:00 5 {LIBRARY}\n"), "3.0.99")
 
     def test_after_the_update(self):
         self.assertEqual(says(f"7f00-7f01 r-xp 0 08:00 5 {LIBRARY} (deleted)\n"), "3.0.13")

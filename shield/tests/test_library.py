@@ -181,38 +181,36 @@ class OtherLibc(unittest.TestCase):
 
 
 class OpenSSL(unittest.TestCase):
-    """`status` reads the file that is mapped, whatever its name says now."""
+    """`status` reads the file that is mapped once its name can be another's."""
+    NAME = "/usr/lib/x86_64-linux-gnu/"
 
-    def says(self, name, mapped):
-        with tempfile.TemporaryDirectory() as folder:
-            server = Server.__new__(Server)
-            server.master = Path(folder).name
-            old = Path(folder) / "7f00-7f01"
-            if mapped is not None:
-                old.write_bytes(mapped)
-            maps = f"7f00-7f01 r--p 00000000 08:00 5      /usr/lib/x86_64-linux-gnu/{name}\n"
+    def says(self, name, **files):
+        """`mapped` is the file that nginx uses, `named` the one on the disk."""
+        server = Server.__new__(Server)
+        server.master = 7
+        maps = f"7f00-7f01 r--p 00000000 08:00 5      {self.NAME}{name}\n"
 
-            def path(text):
-                if text.endswith("/maps"):
-                    maps_file = Path(folder) / "maps"
-                    maps_file.write_text(maps)
-                    return maps_file
-                self.assertEqual(text, f"/proc/{server.master}/map_files/7f00-7f01")
-                return old
-            with unittest.mock.patch("nginx.Path", path):
-                try:
-                    return server.openssl()
-                except Refused as error:
-                    return str(error)
+        def read(path):
+            kind = {"/proc/7/map_files/7f00-7f01": "mapped", f"/proc/7/root{self.NAME}{name}": "named"}[str(path)]
+            if kind not in files:
+                raise PermissionError(1, "Operation not permitted")
+            return files[kind]
+        with unittest.mock.patch.object(Path, "read_text", lambda _: maps), \
+                unittest.mock.patch.object(Path, "read_bytes", read):
+            try:
+                return server.openssl()
+            except Refused as error:
+                return str(error)
 
     def test_each_case(self):
-        file, none = b"..OpenSSL 3.0.13 30 Jan 2024..", "nginx does not use a shared OpenSSL 3"
-        for name in ("libcrypto.so.3", "libcrypto.so.3 (deleted)"):
-            self.assertEqual(self.says(name, file), "3.0.13")
-            self.assertEqual(self.says(name, b"no version"), none)
-            self.assertIn("cannot be read: No such file", self.says(name, None))
+        old, new = b"..OpenSSL 3.0.13 30 Jan 2024..", b"..OpenSSL 3.5.0 1 Apr 2025.."
+        none, updated = "nginx does not use a shared OpenSSL 3", "libcrypto.so.3 (deleted)"
+        self.assertEqual(self.says("libcrypto.so.3", named=old), "3.0.13")      # without more rights
+        self.assertEqual(self.says(updated, mapped=old, named=new), "3.0.13")
+        self.assertIn("cannot be read: Operation not permitted", self.says(updated, named=new))
+        self.assertEqual(self.says(updated, mapped=b"no version"), none)
         for name in ("libcrypto.so.1.1", "libcrypto.so.3 (other)", "libcrypto.so.3.bak (deleted)"):
-            self.assertEqual(self.says(name, file), none)
+            self.assertEqual(self.says(name, mapped=old, named=old), none)
 
 
 if __name__ == "__main__":
