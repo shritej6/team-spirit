@@ -22,6 +22,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from contextlib import closing
@@ -33,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
+from engine.ledger import Ledger, Split  # noqa: E402 - a program has no path to it before
 from engine.tests.test_explore import Run  # noqa: E402 - a program has no path to it before
 
 VX = str(Path(__file__).resolve())
@@ -361,6 +363,22 @@ class Lost(unittest.TestCase):
         self.assertEqual((result["failed"], result["passed"], result["unknown"]), ("0", "0", "1"))
         self.assertEqual(result["stopped"]["reason"], "no result from some")
         self.assertEqual(checked(run.ledger, result).returncode, 0)
+
+
+class Limited(unittest.TestCase):
+    """Found on a real server: with a limit on futures, one that was lost gave its
+    place to another that is as likely, and ended without a result."""
+
+    def test_a_lost_future_runs_again_before_a_new_one_as_likely(self) -> None:
+        with tempfile.TemporaryDirectory() as folder, closing(Ledger(Path(folder) / "run.db")) as ledger:
+            ledger.begin("first")
+            tenth = Fraction(1, 10)
+            ledger.split(ledger.world("root"), Split("root", 0, {"kind": "draw"}, ("point",), 3, False),
+                         [("none", tenth), ("6", tenth), ("59", tenth)])
+            lost = ledger.world("root:6")
+            ledger.starting(lost)
+            ledger.again(lost, "it gave no verdict in time", 3)
+            self.assertEqual(ledger.likeliest(begun=False).name, "root:6")
 
 
 class Faults(unittest.TestCase):
