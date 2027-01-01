@@ -1,5 +1,5 @@
 diff --git a/worker/vmm/src/vm/warm.rs b/worker/vmm/src/vm/warm.rs
-index 13c05b0..f9386de 100644
+index 32119b2..f7c3d1d 100644
 --- a/worker/vmm/src/vm/warm.rs
 +++ b/worker/vmm/src/vm/warm.rs
 @@ -29,7 +29,7 @@ use std::time::Duration;
@@ -11,7 +11,7 @@ index 13c05b0..f9386de 100644
  
  use crate::proto::saved;
  
-@@ -106,6 +106,9 @@ impl Warm {
+@@ -112,6 +112,9 @@ impl Warm {
      /// It is a favour, never a condition: without it each page comes at its
      /// first touch.
      pub fn bring(&self, memory: &GuestMemoryMmap) -> u64 {
@@ -21,7 +21,7 @@ index 13c05b0..f9386de 100644
          let runs = self.read(memory).unwrap_or_else(|error| {
              tracing::warn!(
                  error = format!("{error:#}"),
-@@ -114,7 +117,14 @@ impl Warm {
+@@ -120,7 +123,14 @@ impl Warm {
              let _ = std::fs::remove_file(&self.list);
              None
          });
@@ -37,7 +37,7 @@ index 13c05b0..f9386de 100644
              return bring_in(memory, &within_budget(runs, self.pages(memory)));
          }
          match forget_writes() {
-@@ -177,6 +187,9 @@ impl Warm {
+@@ -183,6 +193,9 @@ impl Warm {
              .context("cannot read which pages are mapped")?
              .with_context(|| format!("they are more than {LONGEST} runs"))?;
          let bytes = serde_json::to_vec(&runs)?;
@@ -47,7 +47,7 @@ index 13c05b0..f9386de 100644
          anyhow::ensure!(bytes.len() as u64 <= LARGEST, "it is too large");
          let folder = self.list.parent().context("the list has no folder")?;
          std::fs::DirBuilder::new()
-@@ -191,6 +204,36 @@ impl Warm {
+@@ -197,6 +210,36 @@ impl Warm {
          Ok(())
      }
  
@@ -84,7 +84,7 @@ index 13c05b0..f9386de 100644
      fn pages(&self, memory: &GuestMemoryMmap) -> u64 {
          memory
              .iter()
-@@ -266,6 +309,11 @@ fn make_room(folder: &Path, bytes: u64) -> std::io::Result<()> {
+@@ -272,6 +315,11 @@ fn make_room(folder: &Path, bytes: u64) -> std::io::Result<()> {
      Ok(())
  }
  

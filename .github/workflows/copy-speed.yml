@@ -27,6 +27,25 @@ jobs:
           mkdir -p out && cp "$VMM" out/virtax-vmm
       - uses: actions/upload-artifact@v7
         with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
+  monitor-before: # with the first patch alone
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/virtax-vmm
+          key: vmm-before-${{ hashFiles('virtax/patches/0001*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          mkdir before && cp virtax/patches/0001* before/
+          VMM=$(PATCHES=before scripts/build-vmm.sh ~/virtax | tail -1)
+          mkdir -p out && cp "$VMM" out/virtax-vmm
+      - uses: actions/upload-artifact@v7
+        with: { name: monitor-before, path: out/virtax-vmm, if-no-files-found: error }
   trial-monitor: # the same, with switches for each part and a planted leak
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -57,6 +76,7 @@ jobs:
           git -C ~/virtax add -A && (cd ~/virtax && cargo fmt -p virtax-vmm)
           git -C ~/virtax diff --exit-code || echo "::warning::not formatted"
           (cd ~/virtax && cargo clippy --locked -p virtax-vmm --lib 2>&1 | grep -A12 warm) || true
+          (cd ~/virtax && cargo test --locked -p virtax-vmm --lib --no-run) # says why, if it does not compile
           scripts/test-vmm.sh ~/virtax
   driver:
     runs-on: ubuntu-26.04
@@ -103,6 +123,7 @@ jobs:
             shield/build*/*.so
             shield/build*/inject
   parts:
+    if: ${{ !contains(github.event.head_commit.message, '[compare]') }}
     needs: [trial-monitor, driver, shield]
     strategy:
       fail-fast: false
@@ -141,6 +162,42 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "parts-${{ matrix.run }}", path: out }
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+  compare: # the numbers of results/copy-speed.json
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compare]') }}
+    needs: [monitor, monitor-before, driver, shield]
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        run: [1, 2, 3]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      RUN: ${{ matrix.run }}
+      MODULE: built/driver/qpu.ko
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built }
+      - run: |
+          cp -r built/shield-parts/. shield/ && chmod +x shield/build*/inject built/monitor*/virtax-vmm
+          python3 -m unittest discover -s demo/copy-speed/tests
+          mkdir out
+          jq -nc --arg run "$RUN" --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" \
+            --arg kernel "$(uname -r)" --argjson cpus "$(nproc)" \
+            '{kind: "host", run: $run, cpu: $cpu, cpus: $cpus, kernel: $kernel}' | tee out/lines.jsonl
+          scripts/test-nginx-start.sh root out
+          scripts/ci-cluster.sh built/monitor-before/virtax-vmm
+      - run: scripts/test-nginx-start.sh disk out
+      - run: scripts/test-copy-speed.sh compare out built/monitor-before/virtax-vmm built/monitor/virtax-vmm
+      - if: always()
+        run: sudo rm -rf out/root; sudo chown -R "$USER" out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "compare-${{ matrix.run }}", path: out }
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 100

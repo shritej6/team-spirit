@@ -5,6 +5,8 @@
 #        test-copy-speed.sh size DIRECTORY MEMORY  copies of a machine this big
 #        test-copy-speed.sh parts DIRECTORY       copies, with each part of our patch
 #        test-copy-speed.sh memory DIRECTORY [leak]  is each copy's memory its own?
+#        test-copy-speed.sh compare DIRECTORY BEFORE AFTER   two monitors, and plain
+# restarts, at every setting, in an order that turns with RUN (1, 2, 3).
 # parts and leak need the monitor built with demo/copy-speed/trial.patch.
 # DIRECTORY is one that test-nginx-start.sh has made `root` and `disk` in. MODULE
 # and RUN are as there. Needs bpftrace. Each line of DIRECTORY/split.jsonl is
@@ -12,7 +14,7 @@
 # each is also run without: compare times only among those.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-WHAT=${1:?cause or size}; FOLDER=$(cd "${2:?directory}" && pwd); RUN=${RUN:-0}
+WHAT=${1:?what}; FOLDER=$(cd "${2:?directory}" && pwd); RUN=${RUN:-0}
 PROBE=demo/copy-speed; export MODULE RUN
 
 counted() { # way, command...: runs it while the kernel counts, and adds its split
@@ -58,6 +60,22 @@ memory() { # prints how many copies passed, failed and gave no verdict
 }
 
 case $WHAT in
+compare)
+  ways=(plain before after plain before)
+  for way in "${ways[@]:$(((RUN - 1) % 3)):3}"; do
+    name=copies settings=${COPIES:-1 2 4 8 16} run=$RUN-$way
+    case $way in
+    plain) name=plain settings=${PLAIN:-1 2 4 8 16 32} run=$RUN ;;
+    before) sudo scripts/install-vmm.sh "${3:?monitor before}" ;;
+    after) sudo scripts/install-vmm.sh "${4:?monitor after}" ;;
+    esac
+    sleep 5
+    for at_once in $settings; do
+      for how in ${HOWS:-cut now before}; do
+        RUN=$run TAG=$way scripts/test-nginx-start.sh "$name" "$FOLDER" "$how" "$at_once"
+      done
+    done
+  done ;;
 memory)
   FOUND=$(memory "${3:-sound}"); echo "$FOUND"
   sudo ls -l /run/virtax-warm

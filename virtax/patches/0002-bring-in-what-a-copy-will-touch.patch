@@ -168,10 +168,10 @@ index 34c990b..fa361d9 100644
                      &mut core,
 diff --git a/worker/vmm/src/vm/warm.rs b/worker/vmm/src/vm/warm.rs
 new file mode 100644
-index 0000000..13c05b0
+index 0000000..32119b2
 --- /dev/null
 +++ b/worker/vmm/src/vm/warm.rs
-@@ -0,0 +1,328 @@
+@@ -0,0 +1,334 @@
 +//! What a machine started from a point will touch, brought in before it runs.
 +//!
 +//! The vmm's mapping of such a machine's memory is new: each page costs its
@@ -220,8 +220,14 @@ index 0000000..13c05b0
 +/// The most pages brought in at a start: this many, and no more than this
 +/// share of the machine's memory. Fewer to be written, as each takes memory
 +/// of the host that the machines would otherwise share.
-+const PAGES: Budget = Budget { most: 32_768, share: 4 };
-+const WRITES: Budget = Budget { most: 16_384, share: 8 };
++const PAGES: Budget = Budget {
++    most: 32_768,
++    share: 4,
++};
++const WRITES: Budget = Budget {
++    most: 16_384,
++    share: 8,
++};
 +const PAGE: u64 = 4096;
 +/// Entries of the page map read at a time.
 +const SLICE: u64 = 512;
@@ -401,8 +407,8 @@ index 0000000..13c05b0
 +/// Adds to `runs` the pages that are mapped, by their `entries` in the page
 +/// map, of which the first is of the page at `at`.
 +fn add(runs: &mut Vec<Run>, at: u64, entries: &[u8]) {
-+    for (at, entry) in (at..).step_by(4096).zip(entries.chunks_exact(8)) {
-+        let entry = u64::from_le_bytes(entry.try_into().unwrap_or_default());
++    for (at, entry) in (at..).step_by(4096).zip(entries.as_chunks::<8>().0) {
++        let entry = u64::from_le_bytes(*entry);
 +        if entry & PRESENT == 0 {
 +            continue;
 +        }
@@ -502,10 +508,10 @@ index 0000000..13c05b0
 +mod tests;
 diff --git a/worker/vmm/src/vm/warm_tests.rs b/worker/vmm/src/vm/warm_tests.rs
 new file mode 100644
-index 0000000..2a23ad9
+index 0000000..8554ce7
 --- /dev/null
 +++ b/worker/vmm/src/vm/warm_tests.rs
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,168 @@
 +//! A machine started from a point has the pages brought in that one before it
 +//! touched, its memory is the point's to the last byte, and a list that no
 +//! machine of ours can have left brings in nothing.
@@ -601,7 +607,10 @@ index 0000000..2a23ad9
 +        ("outside", "[[8388608,1,true]]"),
 +        ("no page's start", "[[1,1,false]]"),
 +        ("no pages", "[[0,0,false]]"),
-+        ("more than a number holds", "[[0,18446744073709551615,true]]"),
++        (
++            "more than a number holds",
++            "[[0,18446744073709551615,true]]",
++        ),
 +        ("one over the other", "[[0,4,true],[8192,1,true]]"),
 +        ("out of order", "[[8192,1,true],[0,1,true]]"),
 +        ("too many runs", &long),
@@ -622,7 +631,7 @@ index 0000000..2a23ad9
 +    let memory = started();
 +    said(&memory, READ);
 +    let warm = Warm::at(folder.path(), &saved::State::default(), Some(0));
-+    assert_eq!(warm.touched(&memory).unwrap().unwrap(), []);
++    assert!(warm.touched(&memory).unwrap().unwrap().is_empty());
 +    std::fs::write(&warm.list, "[[0,1,false]]").unwrap();
 +    assert!(warm.read(&memory).is_err());
 +}
@@ -630,7 +639,11 @@ index 0000000..2a23ad9
 +#[test]
 +fn a_start_brings_in_no_more_than_its_share_and_what_is_written_first() {
 +    let pages = 1024;
-+    let runs = vec![(0, 200, false), (200 * PAGE, 500, true), (700 * PAGE, 300, false)];
++    let runs = vec![
++        (0, 200, false),
++        (200 * PAGE, 500, true),
++        (700 * PAGE, 300, false),
++    ];
 +    let chosen = within_budget(runs, pages);
 +    assert_eq!(chosen, [(200 * PAGE, 128, true), (0, 128, false)]);
 +    let sum = |runs: Vec<Run>| runs.iter().map(|run| run.1).sum::<u64>();
