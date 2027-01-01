@@ -84,3 +84,51 @@ Unknown fields, groups or methods are refused. A plan holds data only, never com
 | `undo` | `old` |
 
 Each command can be sent again without harm.
+
+## 6. Evidence package
+One folder for each run, made by `evidence/`. Anyone can check it with Python alone. It holds these files and no others:
+
+| File | Holds |
+|---|---|
+| `manifest.json` | What ran, the engine's totals, the other files, and the checks |
+| `records.jsonl` | The world records of section 3, one on each line |
+| `models.json` | The error models and tables of section 3, if the run kept them |
+| `steps.json` | `["first step", "..."]`, for a run that is killed at each step. Answer 0 is "not killed", answer *n* "killed before step *n*" |
+
+```json
+{"format": "evidence 1",
+ "run": {"program": "upgrade", "title": "...", "where": "...", "link": "https://github.com/...", "ended_well": true},
+ "code": {"shield/agent": "e3995020dbbe13451bfec945850e49a8703bfa52"},
+ "totals": {"failed": "0", "passed": "1", "unknown": "0"},
+ "files": {"records.jsonl": {"bytes": 8790, "sha256": "..."}},
+ "checks": {"records": {"state": "passed", "why": "54 records"}, "repeated": {"state": "not done", "why": "..."}}}
+```
+- `totals` are the engine's own. The check calculates them again from the records.
+- `code` names what was tested: Git's id of each file or folder (`git rev-parse COMMIT:PATH`). It is `null` when the run did not note it.
+- `link` may be `null`. `ended_well` is false when the engine or the checker stopped early.
+- A check is `passed`, `failed` or `not done`, and `why` says so in words. The checks: `manifest`, `files`, `records`, `totals`, `chances`, `steps`, `private`, `repeated`. The manifest lists all but the first two. Whoever checks a package does them again and does not trust that list.
+- **The id of a package** is the SHA-256 of its `manifest.json`. Somebody who changes a result can also write a new manifest, so a change is only sure to be found by comparing the id with one from a place that they cannot change, such as a commit or the log of the run.
+- It never holds keys, network addresses, ids of machines or points, or memory. The ledger and the logs stay out because they do.
+
+`python3 -m evidence check FOLDER [--id ID]` prints `{"ok": true, "id": "...", "checks": {...}}`. Exit code 0: no check failed. 1: one did. 2: could not check.
+
+## 7. Release decision
+`python3 -m release FOLDER --policy FILE --id ID --code COMMIT` prints one JSON object:
+```json
+{"decision": "PASS", "reasons": ["..."], "id": "...", "program": "upgrade",
+ "futures": {"failed": 0, "passed": 53, "unknown": 0}, "failure_rate_between": ["0", "0"], "checks": {"...": {}}}
+```
+| Decision | When | Exit code |
+|---|---|---|
+| `BLOCK` | The package is sound and shows more failures than the policy allows | 1 |
+| `PASS` | Sound and complete, its id and code are the expected ones, and failures **and** unknowns together are within the policy | 0 |
+| `REVIEW` | Everything else: half a run, a changed or missing file, other code, no id given, an error | 2 |
+
+Only 0 may let a release go on. A damaged package gives `REVIEW`, not `BLOCK`: it shows nothing about the software.
+
+The policy is a file in `release/`, never in the package, so a package cannot set its own bar:
+```json
+{"program": "upgrade", "most_failed": "0", "least_futures": 50,
+ "checks": ["chances", "steps"], "code": ["shield/agent", "shield/shield.py"]}
+```
+`most_failed` is an exact fraction. `checks` must be `passed`, besides `manifest`, `files`, `records`, `totals` and `private`, which always must. Each path in `code` must be the same in the package and in COMMIT.
