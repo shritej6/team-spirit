@@ -39,6 +39,7 @@ class Virtax(Protocol):
     def capture(self, machine: str, world: str) -> str: ...
     def fork(self, point: str, world: str, again: bool) -> str: ...
     def machines(self) -> set[str]: ...
+    def points(self) -> set[str]: ...
     def remove(self, machine: str) -> None: ...
     def forget(self, point: str) -> None: ...
     def keep(self, machine: str) -> None: ...
@@ -243,11 +244,16 @@ class Conductor:
     def _ended(self, world: World) -> None:
         self._since.pop(world.name, None)
         self._registers.ended(world)
-        if world.parent is not None and self.ledger.settled(world.parent):
-            self._registers.settled(world.parent)
-            for point in self.ledger.split_of(world.parent).points:
-                self._pool.submit(self._guard, self._clean, self.virtax.forget, point)
+        if world.parent is not None:
+            self._forget_settled(world.parent)
         self._changed.notify_all()
+
+    def _forget_settled(self, name: str) -> None:
+        """The points of a split world go once no world is to start from them again."""
+        if self.ledger.settled(name):
+            self._registers.settled(name)
+            for point in self.ledger.split_of(name).points:
+                self._pool.submit(self._guard, self._clean, self.virtax.forget, point)
 
     def _outcomes(self, question: dict[str, object]) -> Iterator[tuple[str, Fraction]]:
         """The possible answers to a question, likeliest first."""
@@ -306,19 +312,26 @@ class Conductor:
         return self.ledger.totals()
 
     def _run_all(self) -> None:
-        self._take_up()
+        try:
+            self._take_up()
+            self._begin_all()
+        except BaseException:  # nothing may be at work when the lock on the ledger goes
+            self._pool.shutdown(wait=True, cancel_futures=True)
+            raise
+        self._pool.shutdown(wait=True)
+        if self._error:
+            raise self._error
+
+    def _begin_all(self) -> None:
         with self._changed:
             while not self._error:
                 self._watch()
+                held_back = time.monotonic() < self._full_until  # before: it can end meanwhile
                 begun = self._begin_next()
-                held_back = time.monotonic() < self._full_until
                 if not begun and not held_back and not self.ledger.running():
                     break
                 if not begun:
                     self._changed.wait(0.5)
-        self._pool.shutdown(wait=True)
-        if self._error:
-            raise self._error
 
     def _why_over(self) -> Stop:
         """Why nothing more was begun, when nothing went wrong."""
@@ -342,7 +355,7 @@ class Conductor:
 
     def _take_up(self) -> None:
         """Goes on from what an engine before this one left."""
-        there = self.virtax.machines()
+        there, points = self.virtax.machines(), self.virtax.points()
         with self._changed:  # inside a split, a machine is in no world for a moment
             ended = there & self.ledger.ended()
         for machine in ended:
@@ -357,6 +370,9 @@ class Conductor:
             for split in self.ledger.splits("NOT whole"):
                 outcomes = self._outcomes(split.question)
                 self._listings[split.world] = islice(outcomes, split.listed, None)
+            for split in self.ledger.splits("whole"):
+                if not points.isdisjoint(split.points):
+                    self._forget_settled(split.world)
 
     def _begin_next(self) -> bool:
         """Starts the likeliest world there is room for; whether it did."""
@@ -395,6 +411,7 @@ class Conductor:
             self.ledger.more(self.ledger.world(name), some, whole)
             if whole:
                 del self._listings[name]
+                self._forget_settled(name)  # its last world may have ended before this
 
     def _start(self, world: World) -> None:
         with self._changed:

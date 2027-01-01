@@ -119,6 +119,9 @@ class Cluster:
         return {machine["id"] for machine in self._all("machine")
                 if not (machine.get("name") or "").startswith(KEPT)}
 
+    def points(self) -> set[str]:
+        return {point["id"] for point in self._all("point")}
+
     def remove(self, machine: str) -> None:
         """Ends `machine` and its disks; one already gone is no error, nor is
         one that something else removes at the same time."""

@@ -43,7 +43,10 @@ def read(folders):
 
 
 def check(folder):
-    found = [f"{path.stem}: {wrong}" for path, report in read([folder]) for wrong in problems(report)]
+    reports = read([folder])
+    found = [f"{path.stem}: {wrong}" for path, report in reports for wrong in problems(report)]
+    if not reports:
+        found = [f"there is no report in {folder}"]
     print("\n".join(found) or "PASS: the live machine was changed only after every copy passed")
     return bool(found)
 
