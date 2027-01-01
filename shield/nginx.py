@@ -77,10 +77,15 @@ class Server:
         return [self.master] + sorted(children)
 
     def openssl(self):
-        """Version of the OpenSSL library that this nginx has loaded."""
+        """Version of the OpenSSL library that this nginx has loaded. After an
+        update its name belongs to a newer file, so the mapped one is read."""
         maps = Path(f"/proc/{self.master}/maps").read_text()
-        path = re.search(r"/\S*/libcrypto\.so\.3$", maps, re.M)
-        found = path and re.search(rb"OpenSSL (\d+\.\d+\.\d+) ", Path(path[0]).read_bytes())
+        row = re.search(r"^(\w+-\w+) .* /\S*/libcrypto\.so\.3(?: \(deleted\))?$", maps, re.M)
+        try:
+            file = row and Path(f"/proc/{self.master}/map_files/{row[1]}").read_bytes()
+        except OSError as error:
+            raise Refused(f"the OpenSSL file of nginx cannot be read: {error.strerror}") from None
+        found = file and re.search(rb"OpenSSL (\d+\.\d+\.\d+) ", file)
         if not found:
             raise Refused("nginx does not use a shared OpenSSL 3")
         return found[1].decode()

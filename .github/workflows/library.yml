@@ -1,0 +1,38 @@
+name: library
+# The shield on a server whose libc or OpenSSL was updated on the disk while
+# nginx runs: first on plain Linux, then on copies of a live machine.
+on:
+  push:
+    branches: [quality/old-library]
+    paths: [shield/**, demo/live/**, .github/workflows/library.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: # a newer push ends the older run
+  group: library-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  plain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with: { go-version: "1.25", cache: false }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light libssl-dev cmake ninja-build
+      - run: sudo systemctl stop nginx
+      - name: A libc that is not ours, with planted damage
+        run: sudo env "PATH=$PATH" scripts/test-shield.sh test_library
+      - name: A container with the packages of the release and of today
+        run: |
+          docker run -d --name box --privileged --network host --pid host -v "$PWD:/repo" ubuntu:24.04 sleep 3600
+          docker exec box sh /repo/shield/tests/updates.sh
+      - name: A real update under a running nginx
+        run: docker exec -w /repo/shield/tests box python3 -B -W ignore::ResourceWarning -m unittest -v test_updated
+      - name: From outside of containers
+        if: always()
+        working-directory: shield/tests
+        run: sudo python3 -B -W ignore::ResourceWarning -m unittest -v test_container
+      - name: All tests that the shield had before
+        if: always()
+        run: sudo env "PATH=$PATH" scripts/test-shield.sh
