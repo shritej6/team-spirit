@@ -731,10 +731,10 @@ index 0000000..4393f7c
 +mod tests;
 diff --git a/worker/vmm/src/vm/virtio/quantum/engine_tests.rs b/worker/vmm/src/vm/virtio/quantum/engine_tests.rs
 new file mode 100644
-index 0000000..f794cc9
+index 0000000..052bf1c
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/quantum/engine_tests.rs
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,119 @@
 +use std::os::unix::net::UnixListener;
 +
 +use super::*;
@@ -837,6 +837,22 @@ index 0000000..f794cc9
 +    assert!(!asking.is_finished());
 +    stop.set();
 +    assert_eq!(asking.join().unwrap(), None);
++}
++
++/// An engine that stands still takes no connection, and soon its queue is full.
++#[test]
++fn a_device_told_to_stop_does_not_wait_for_an_engine_whose_queue_is_full() {
++    let (_folder, listener, engine) = listening();
++    // SAFETY: listen takes an open descriptor and a plain number.
++    assert_eq!(unsafe { libc::listen(listener.as_raw_fd(), 0) }, 0);
++    let _queued = UnixStream::connect(&engine.socket).unwrap();
++    let stop = Stop::new().unwrap();
++    let (ended, end) = std::sync::mpsc::channel();
++    let asked = stop.clone();
++    std::thread::spawn(move || ended.send(engine.ask(&asked, 0, serde_json::json!({}))));
++    assert!(end.recv_timeout(AGAIN * 2).is_err(), "no answer came");
++    stop.set();
++    assert_eq!(end.recv_timeout(SENT_WITHIN), Ok(None));
 +}
 diff --git a/worker/vmm/src/vm/virtio/quantum/mod.rs b/worker/vmm/src/vm/virtio/quantum/mod.rs
 new file mode 100644
