@@ -61,7 +61,7 @@ class Alive:
     def __init__(self, server, customers, lines_before):
         self.server, self.customers, self._lines = server, customers, lines_before
         self.marker = secrets.token_hex(8)                # never written to a file
-        self.answered = 1                                 # Customers asked for the page once
+        self.answered = 1 + len(customers.old)            # Customers asked for the page so often
         self.writes = [BEFORE]
         self.note = Note()
         self.note.write(BEFORE)
@@ -70,7 +70,7 @@ class Alive:
     def work(self):
         """A random number of requests on every open connection."""
         for _ in range(3 + secrets.randbelow(20)):
-            for client in self.customers.old:
+            for client, _ in self.customers.old:
                 if client.fetch() != self.customers.page:
                     raise SystemExit("a customer got a wrong answer before the save")
                 self.answered += 1
@@ -89,7 +89,7 @@ class Alive:
         """Both ends of each customer's connection. A new one has other sockets."""
         ends = server_ends(self.customers.address[1])
         found = []
-        for client in self.customers.old:
+        for client, _ in self.customers.old:
             port = client.socket.getsockname()[1]
             found.append((port, os.fstat(client.socket.fileno()).st_ino, ends.get(port)))
         return found

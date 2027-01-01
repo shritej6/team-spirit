@@ -113,9 +113,9 @@ class World:
         try:
             request = json.loads(line)
         except (ValueError, RecursionError):
-            raise Mismatch(f"the software sent {line[:40]!r}, which is not JSON") from None
+            raise Mismatch(f"the software sent {line[:40]!r}, which is not JSON", "output") from None
         if not isinstance(request, dict):
-            raise Mismatch("the software sent something that is not a request")
+            raise Mismatch("the software sent something that is not a request", "output")
         if self._must_wait(machine, request):
             self.waiting[machine] = request
         else:
@@ -187,7 +187,7 @@ class World:
                 return verdict
             asking = self._with(*RANDOM)
             if not asking:
-                raise Mismatch("the software stopped without a verdict")
+                raise Mismatch("the software stopped without a verdict", "stopped")
             # With one register, an answer to one machine can settle what another asked.
             settled = [m for m in asking if not self._must_wait(m, self.waiting[m])]
             machine = settled[0] if settled else self._choose(asking)
@@ -208,7 +208,7 @@ def run_once(setup, steps, order=()):
         return world.serve(), world
     except Mismatch as error:
         if late.is_set():
-            error = Mismatch(f"no verdict within {setup.timeout:g} seconds")
+            error = Mismatch(f"no verdict within {setup.timeout:g} seconds", "time")
         return error, world
     finally:
         timer.cancel()
@@ -226,18 +226,19 @@ def _next_order(order, choices):
 
 
 def _attempt(setup, steps, state, order):
-    """Why this order does not repeat the world, or None. How far it came, and its choices."""
+    """The Mismatch when this order does not repeat the world, or None. How far it came, and its choices."""
     result, world = run_once(setup, steps, order)
     if isinstance(result, Mismatch):
-        return str(result), world.answers.used, world.choices
+        return result, world.answers.used, world.choices
     if result != state:
-        problem = f"the ledger says {state}, the repeated run {result}"
+        problem = Mismatch(f"the ledger says {state}, the repeated run {result}", "differs")
         return problem, len(steps) + 1, world.choices
     return None, 0, world.choices
 
 
 def world_problem(setup, steps, state):
-    """Repeat one world. Return None when some order of the questions agrees every time."""
+    """Repeat one world. Return None when some order of the questions agrees every time,
+    and a Mismatch when none does."""
     problem = _search(setup, steps, state)
     if problem and len(setup.commands) > 1:
         # Before the engine is blamed: a slow machine may have been the first to ask.
@@ -256,7 +257,7 @@ def _search(setup, steps, state):
             furthest, why = used, problem
         order = _next_order(order, choices)
     else:
-        return why + (f" (tried {tried} orders of the questions)" if tried > 1 else "")
+        return Mismatch(f"{why} (tried {tried} orders of the questions)", why.kind) if tried > 1 else why
     for _ in range(setup.repeat - 1):
         problem = _attempt(setup, steps, state, order)[0]
         if problem:

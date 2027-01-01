@@ -5,6 +5,7 @@ import json
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from checker.__main__ import main
@@ -38,9 +39,9 @@ class Checked(unittest.TestCase):
                 code = main([*options, "--models", str(models), str(export), "--", *PROGRAM, *flags])
         return code, json.loads(out.getvalue() or "{}"), err.getvalue()
 
-    def problem(self, why, rows, *flags, options=()):
-        code, report, problems = self.check(rows, *flags, options=options)
-        self.assertEqual((code, report), (1, {}))  # no failure rate from a bad ledger
+    def problem(self, why, rows, *flags, options=(), code=1):
+        found, report, problems = self.check(rows, *flags, options=options)
+        self.assertEqual((found, report), (code, {}))  # no failure rate from a bad ledger
         self.assertIn(why, problems)
 
 
@@ -107,10 +108,10 @@ class Replay(Checked):
                 self.problem("list of errors", [row(f"root:{bad}")], "--draw")
 
     def test_software_that_misbehaves(self):
-        self.problem("not JSON", teleport_rows(), "--fault=garbage")
-        self.problem("stopped without a verdict", teleport_rows(), "--fault=silent")
+        self.problem("not JSON", teleport_rows(), "--fault=garbage", code=2)
+        self.problem("stopped without a verdict", teleport_rows(), "--fault=silent", code=2)
         self.problem("no verdict within 1 seconds", teleport_rows()[:3], "--fault=hang",
-                     options=["--timeout", "1"])
+                     options=["--timeout", "1"], code=2)
 
     def test_flaky_software(self):
         self.problem("the repeated run", teleport_rows(), "--fault=flaky", options=["--repeat", "30"])
@@ -127,3 +128,52 @@ class Replay(Checked):
                 file.write(json.dumps(row("root:0")))
                 file.flush()
                 self.assertEqual(main([file.name, "--", "/does/not/exist"]), 2)
+
+
+class Reasons(Checked):
+    """What --json says, for a program that reads it."""
+
+    def reasons(self, rows, *flags, options=()):
+        """Exit code, the answer, and the kinds of its problems."""
+        code, answer, _ = self.check(rows, *flags, options=["--json", *options])
+        self.assertFalse(answer["ok"])
+        self.assertNotIn("F", answer)  # never a failure rate beside a problem
+        return code, answer, [problem["kind"] for problem in answer["problems"]]
+
+    def test_only_the_changed_world_differs(self):
+        rows = teleport_rows(True)
+        rows[-1]["state"] = "passed"
+        code, answer, kinds = self.reasons(rows, "--forget-z")
+        self.assertEqual((code, answer["differs"], kinds, answer["repeated"]), (1, ["root:1.1"], ["differs"], 3))
+        self.assertEqual(answer["problems"][0]["world"], "root:1.1")
+
+    def test_what_gives_no_verdict_does_not_differ(self):
+        for fault, kind in (("silent", "stopped"), ("garbage", "output"), ("hang", "time")):
+            with self.subTest(fault):
+                code, answer, kinds = self.reasons(teleport_rows()[:3], f"--fault={fault}", options=["--timeout", "1"])
+                self.assertEqual((code, answer["differs"], answer["repeated"]), (2, [], 0))
+                self.assertEqual(set(kinds), {kind})
+
+    def test_other_chances_and_a_model_that_was_not_given(self):
+        rows = draw_rows()
+        rows[0]["p"] = "1/3"
+        code, answer, kinds = self.reasons(rows, "--draw")
+        self.assertEqual((code, answer["differs"], kinds), (1, [], ["asks"]))
+        with unittest.mock.patch.dict(MODELS, clear=True):
+            code, answer, kinds = self.reasons(draw_rows(), "--draw")
+        self.assertEqual((code, answer["differs"], set(kinds)), (2, [], {"model"}))
+
+    def test_what_disagrees_counts_more_than_what_was_not_checked(self):
+        code, _, kinds = self.reasons(teleport_rows(), "--fault=silent", options=["--claim", "1", "0", "0"])
+        self.assertEqual((code, kinds[0], kinds[-1]), (1, "totals", "stopped"))
+
+    def test_problems_of_the_whole_export(self):
+        twice = [*teleport_rows(), teleport_rows()[0]]
+        code, answer, kinds = self.reasons(twice)
+        self.assertEqual((code, kinds, answer["problems"][0]["world"]), (1, ["records"], None))
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["--json", "/does/not/exist"]), 2)
+        self.assertEqual(json.loads(out.getvalue())["problems"][0]["kind"], "input")
+
+    def test_json_changes_nothing_when_all_agrees(self):
+        self.assertEqual(self.check(teleport_rows(), options=["--json"]), self.check(teleport_rows()))
