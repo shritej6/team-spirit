@@ -46,6 +46,7 @@ def serve(port, path, how):
                     continue                       # closed: the customer hears nothing
                 take_money(database, order, how)
                 if happens(device, "killed"):
+                    shop.close()                   # else the next try can be lost in this dying process
                     os.kill(os.getpid(), signal.SIGKILL)
                 if not happens(device, "answer_lost"):
                     line.sendall(b"paid")

@@ -88,7 +88,7 @@ def main(folder: Path = ROOT / "results/app") -> int:
             say(why is None, about["title"], why)
             if about["program"] in PAY:
                 payments[about["program"]] = (about["title"], records)
-        print("2. The payment futures, run again on this computer without Virtax (half a minute)")
+        print("2. The payment futures, run again on this computer without Virtax (about a minute)")
         for program, (title, records) in payments.items():
             count, why = repeat(records, PAY[program], work)
             say(why is None, f"{title}: {count} futures ended as they did in their Virtax machines"

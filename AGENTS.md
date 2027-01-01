@@ -23,7 +23,7 @@ The project is the quantum-ready cloud: a futures engine and a quantum-safe shie
 |---|---|---|
 | Local cluster on the Mac (`scripts/local-cluster.sh`) | Normal machines, images, SDK code, captures | **Never.** A start from a point crashes the VM |
 | GitHub runner (`fork smoke test` workflow) | Every fork test, public proof | Yes |
-| boxd machine, region `fra` (`scripts/install-single-node.sh`) | Long runs | Expected to work; not tested by us yet |
+| boxd machine, region `fra` (`scripts/install-single-node.sh`) | Long runs, and two servers (`scripts/install-two-servers.sh`) | Yes |
 
 ## Engineering rules
 - Run `scripts/check.sh` before each pull request.

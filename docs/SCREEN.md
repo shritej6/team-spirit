@@ -55,7 +55,7 @@ The numbers in the drawing are an example.
 | Servers | Alive or lost, and how many copies run on each | `vx node list`, `vx machine list` |
 | The chosen future | Each random answer and its chance, the program's own note, its server and machine | the ledger |
 | Step inside | A terminal in the failed machine, which is kept for this | the live cluster only |
-| Before and after | Not built yet. Now: the upgrade before and after its fix, as two runs | two ledgers |
+| Before and after | What the fix removed and what it added. Steps are matched by what they do, and what cannot be matched is shown as that | two ledgers |
 | Checker | "agrees" only after the separate checker ended well | its exit code |
 
 ## Design

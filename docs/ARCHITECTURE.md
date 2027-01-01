@@ -1,6 +1,6 @@
 # Architecture
 
-Updated 31 December 2026. Nothing here is built unless [STATUS.md](STATUS.md) says so.
+Updated 1 January 2027. The parts below are built. [STATUS.md](STATUS.md) says how each was checked, and what is not finished.
 
 ## 1. Overview
 
@@ -32,8 +32,8 @@ Two halves share one Virtax cluster. Each calls Virtax's own `vx` program throug
 
 The checker belongs to the other half on purpose: the person who wrote the engine must not also write its judge.
 
-### Next: one product
-Planned on 31 December, see the third round in [STATUS.md](STATUS.md). The engine, its ledger and the shield stay as they are.
+### One product
+Mission Control joins both halves on one screen. The engine, its ledger and the shield also work without it.
 
 ```mermaid
 flowchart LR
@@ -125,7 +125,7 @@ The demonstration is quantum teleportation. Two programs, sender and receiver, r
 2. The sender passes the two result bits over the connection that the shield upgraded.
 3. The receiver corrects its qubit. All four worlds must end in the right state, and their probabilities must add to 1.
 
-One machine, because Virtax captures one machine at a time and a copy keeps loopback connections but not outside ones. Two machines on two servers is a stretch goal.
+One machine, because Virtax captures one machine at a time and a copy keeps loopback connections but not outside ones. This was the first plan. Since then, two machines that talk to each other can also split together (`demo/pair`, in `scripts/test-split.sh`).
 
 ## 5. Failures
 
@@ -149,7 +149,12 @@ engine/          Device protocol, ledger, planner (Python)
 checker/         Independent checker (Python)
 shield/          Controller and in-process agent
 virtax/patches/  Our changes to Virtax v0.1.29
-demo/            Teleportation and the NVIDIA case
+app/             Mission Control, live or recorded
+evidence/        One folder for each run that anyone can check
+release/         PASS, BLOCK or REVIEW from that evidence
+chip/            Google's recorded data through NVIDIA's decoding server
+repro/           NVIDIA's bug without Virtax
+demo/            The software under test: teleportation, the upgrade, the payment and others
 infra/ scripts/  Test bench
 results/         Raw output behind every published number
 docs/

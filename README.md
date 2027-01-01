@@ -6,6 +6,8 @@
 
 We take a running machine at the moment when something uncertain happens: a message may get lost, a program may be killed, a qubit may be measured as 0 or 1. We copy the whole machine once for each way it can go, let every copy run on, and add up the exact chances of those that fail.
 
+**It is built on Virtax and cannot run without it.** Virtax saves a machine while it runs, and starts copies that carry on from memory. We added a device to its machine monitor, so that a machine can be saved while a question is still open.
+
 ![Mission Control: one running machine in the middle, 95 copies of it around it, 33 of them failed](docs/images/upgrade-before.png)
 
 **It found a real fault in our own work.** Our shield moves a running web server to quantum-safe encryption while customers stay connected. It had passed 3,000 live upgrades without one failure. Then we killed it at each of its 94 steps, in 95 copies of one machine: **33 futures failed.** In 22 of them customers were cut off, and in 11 the server could not be upgraded any more. We fixed it, and now **0 of 53 fail.** The same counts came out on GitHub's runners and on two servers, and our release check says BLOCK for the older version and PASS for the fixed one.
@@ -17,10 +19,12 @@ Needs Python 3.11 and a browser. `demo` also works with 3.9, which Macs have. No
 ```sh
 git clone https://github.com/shritej6/team-spirit && cd team-spirit
 ./run demo      # opens real recorded runs: press Replay, or click a red dot
-./run verify    # checks them here, half a minute
+./run verify    # checks them here, about a minute
 ./run doctor    # says what works on your computer, and what is missing
 ```
 `verify` calculates every total again with a checker that shares no code with the engine. Then it runs 450 of the payment futures again on your computer, and each must end as it did in its Virtax machine. It does not repeat the machines, the driver or the splitting: those need Virtax.
+
+**To make a new run yourself** you need an x86-64 Linux server with KVM. Follow [the steps of the engine](engine/README.md#try-it): they build the driver and the monitor, start a cluster of one server, and split a first machine. Then `./run live ~/driver/qpu.ko` opens [the page](docs/SCREEN.md) that starts new runs. The upgrade needs the shield too, as that guide says.
 
 ## What it does with Virtax
 - **A new device in the machine monitor.** A [patch](virtax/patches/0001-give-machines-a-quantum-device.patch) in Rust gives each machine `/dev/qpu0`, and we wrote its [Linux driver](driver/qpu.c). A program asks it for an uncertain result, and waits.
@@ -37,8 +41,8 @@ git clone https://github.com/shritej6/team-spirit && cd team-spirit
 |---|---|
 | Upgrade killed at any step: is a customer cut off? | Before the fix in 33 of 95 futures, now in 0 of 53 |
 | Messages get lost: is a customer charged twice, or told something false? | Chance of 3.26% without a fix, 1 in 41,000 with the usual one, 0 with the full one. Worked out by hand: the same. The fault chances are assumed |
-| [NVIDIA cudaq-qec #1010](https://github.com/NVIDIA/cudaq-qec/issues/1010): how often is the second shot wrong, if each error has a chance of 1/100,000? | Between 0.003995% and 0.004078%, from 1,000 futures. Random shots would need about 898 million (calculated) |
-| One recording of Google's chip, 50,000 shots, through NVIDIA's decoding server, each different shot in a machine of its own | The failure rate is exactly 397/25,000, as Google published |
+| [NVIDIA cudaq-qec #1010](https://github.com/NVIDIA/cudaq-qec/issues/1010): how often is the second shot wrong, if each error has a chance of 1/100,000? | Between 0.003994% and 0.004078%, from 1,000 futures. Random shots would need about 898 million (calculated) |
+| One recording of Google's chip, 50,000 shots, through NVIDIA's decoding server, each different shot in a machine of its own | The failure rate is exactly 397/25,000, the same as from Google's published answers |
 | Links of a Valkey cluster break during an election | 74 of 211 cases do not heal. That is how an election must behave, and no fault |
 
 [Every number, its raw data and the run that made it](results/README.md).
