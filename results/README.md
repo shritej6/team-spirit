@@ -212,7 +212,7 @@ With 4 CPUs, more than 4 at once gains almost nothing and costs memory: 16 copie
 
 We tested this cause. When the same pages were made the copy's own before it ran, the upgrade and its checks took 0.64 s in place of 1.08 s. When the same pages were loaded for reading only, they took 1.84 s, so loading memory early is not the answer. (One GitHub runner, nested. A second runner showed the same: 0.82, 1.39 and 1.91 s.)
 
-Our [second patch](../virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch) does this. The first copy leaves a list of the pages that it wrote, and later copies of the same machine get these pages before they run. The list holds places and no contents. A wrong list costs time and changes no byte. In a test, 12 copies each checked 64 MB of memory and all were right. With a planted leak between copies, 7 of the 12 failed, as they must.
+Our [second patch](../virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch) does this. The first copy leaves a list of the pages that it wrote, and later copies of the same machine get these pages before they run. The list holds places and no contents. Only machines with our quantum device leave and use such a list, because it is left when the program gives its verdict. Other Virtax machines are as before. A wrong list costs time and changes no byte. In a test, 12 copies each checked 64 MB of memory and all were right. With a planted leak between copies, 7 of the 12 failed, as they must.
 
 Three runs, each on its own GitHub runner with 4 CPUs (nested), in a turning order. Each row has the setting with the lowest median time:
 

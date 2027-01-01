@@ -10,11 +10,25 @@ from pathlib import Path
 
 from . import dataset
 
-if __name__ == "__main__":
-    recording = Path(sys.argv[1])
-    dataset.prepare(recording, Path(sys.argv[2]), "shots")
-    flips = [shot.flipped for shot in dataset.shots(recording)]
-    theirs = dataset.published(recording)
-    if len(theirs) != len(flips):
-        sys.exit("not one published answer for each shot")
+
+def main(args: list[str]) -> int:
+    if len(args) != 2:
+        print(__doc__.splitlines()[0], file=sys.stderr)
+        return 2
+    recording = Path(args[0])
+    try:
+        dataset.prepare(recording, Path(args[1]), "shots")
+        flips = [shot.flipped for shot in dataset.shots(recording)]
+        theirs = dataset.published(recording)
+    except OSError as error:
+        print(f"cannot prepare {recording}: {error}", file=sys.stderr)
+        return 1
+    if not flips or len(theirs) != len(flips):
+        print("not one published answer for each shot", file=sys.stderr)
+        return 1
     print(Fraction(sum(a != b for a, b in zip(flips, theirs)), len(flips)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
