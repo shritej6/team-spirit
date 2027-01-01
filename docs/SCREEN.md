@@ -86,3 +86,6 @@ The look of a launch room: black, calm and exact. It has its own identity: no lo
 2. Screenshots at 3840 x 2160, 1920 x 1080 and 1440 x 900 have no cut, overlapping or blurred text.
 3. Every number on the screen equals the one in the engine's own report for the same run.
 4. Contrast of all text is at least 4.5 to 1, and every control works from the keyboard.
+
+## The release decision
+The two recorded upgrades also say PASS, BLOCK or REVIEW. The [release check](../release/README.md) decides that from an evidence package, and the package is from a second run of the same test, on GitHub. The page says so, and links to it. `app/released.json` holds the decision. A test decides all again, so when the shield changes, an old PASS fails that test. A run that somebody makes in the app has no decision: it does not note which code it tested.

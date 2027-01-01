@@ -52,7 +52,7 @@ function render() {
   state.view = layout(worlds, { width: canvas.clientWidth, height: canvas.clientHeight, rem, servers: run?.servers ?? [],
     most: run?.active ? run.about.most : (run?.worlds ?? []).filter((world) => world.state !== "split").length }, state.seats);
   picture.show(worlds, state.view, state.chosen, rem, serverName);
-  renderHead(); renderStory(worlds); renderSides(worlds); renderRate(worlds, rem); renderFuture(); renderFacts(worlds); renderCut();
+  renderHead(); renderStory(worlds); renderSides(worlds); renderRate(worlds, rem); renderRelease(); renderFuture(); renderFacts(worlds); renderCut();
 }
 
 const forget = () => { picture.forget(); state.seats.clear(); };
@@ -146,6 +146,22 @@ function renderSteps(worlds, { most }) {
   $("exact").textContent = "";
   $("meaning").textContent = `The upgrade has ${count(most - 1)} steps. We kill it before each one, and once not at all. `
     + "This counts steps. It is not how often an upgrade is killed in real life.";
+}
+
+const DECIDED = { PASS: ({ passed }) => `Yes: all ${count(passed)} futures passed.`,
+  BLOCK: ({ failed, passed }) => `No: ${count(failed)} of ${count(failed + passed)} futures failed, and none may.`,
+  REVIEW: () => "Not clear: a person must look at the evidence." };
+
+/** The decision comes from a second run of the same test, and says so. It waits for the end of a replay. */
+function renderRelease() {
+  const made = state.run?.released;
+  $("release").hidden = !made || state.replay !== null;
+  if (!made) return;
+  $("decision").textContent = $("decision").className = made.decision;
+  $("reason").textContent = DECIDED[made.decision](made.futures);
+  const link = Object.assign(node("a", "a second run of this test, on GitHub"), { href: made.link });
+  $("basis").replaceChildren("Decided from ", link, `. Checks of its evidence: ${made.done.length} passed`
+    + `${made.not_done.length ? `, ${made.not_done.length} not done (to repeat it without Virtax)` : ""}.`);
 }
 
 function renderFacts(worlds) {

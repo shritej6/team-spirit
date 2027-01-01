@@ -12,9 +12,8 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from .cluster import ROOT
 from .programs import PROGRAMS
-from .runs import Runs
+from .runs import RECORDED, Runs
 
 STATIC = Path(__file__).resolve().parent / "static"
 PARTS = ("closing.js", "compare.js", "draw.js", "terminal.js")
@@ -57,7 +56,7 @@ def page(runs: Runs) -> str:
 def main(path: str, *more: str) -> None:
     file = Path(path).resolve()
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(page(Runs(ROOT / "results/app", None)), encoding="utf-8")
+    file.write_text(page(Runs(RECORDED, None)), encoding="utf-8")
     print(f"Wrote {file} ({file.stat().st_size // 1024} KB). It needs only a browser.")
     if "--open" in more and not webbrowser.open(file.as_uri()):
         print("No browser was found here: open the file yourself.")
