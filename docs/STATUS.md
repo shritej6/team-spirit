@@ -132,7 +132,10 @@ Not on `main` until a person says so.
 | B5: each run has its own release decision | Tested. The recorded runs are REVIEW, as they did not note which code they tested |
 | E5: a report for each failed future; A7: the origin and chance of each execution | Tested. All 342 failed futures give a report |
 | IBM measurement records through Virtax machines | Tested with **simulated** data only: 23 worlds, equal to the records. Physical data: not done, needs a job on an IBM computer |
-| Still in work | Engine order and early end, measurements of nginx, a program of your own |
+| E7, A2: when the range closed, and why a run stopped (`python3 -m engine convergence`) | Tested on simulated machines. The recorded runs hold no times, so they give no curve |
+| A1: orders of work compared on recorded runs | Done, in a simulation: the likeliest first stays. [Result](../results/order.json) |
+| B3: review of #40 by the other half | Sound. Tested on simulated machines. It led to one older fault, now fixed: a finished run could leave its last saved point behind |
+| Still in work | Measurements of nginx, a program of your own |
 
 ## People only
 - Both members are in #virtax-hackathon on Discord.

@@ -57,6 +57,9 @@ class Ends(unittest.TestCase):
         self.early("no result from some", result)
 
     def test_a_person_who_stops_it(self) -> None:
+        # A shell starts a job with & so that it ignores Ctrl-C, and a child would too.
+        before = signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, before)
         run = self.begin("mute")
         engine = run.engine()
         until = time.monotonic() + 30

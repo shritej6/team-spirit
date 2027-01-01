@@ -22,6 +22,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [rehearsal.txt](rehearsal.txt) | Upgrade plans tried on a copy of a live machine, then the good one on the machine itself | `scripts/test-rehearsal.sh` |
 | [same-state.json](same-state.json), [every future](same-state.jsonl), [another machine](same-state-fresh.jsonl), [first try](same-state-first.json) | The older and the fixed upgrade, both tried on copies of one machine that was saved once | `scripts/test-same-state.sh` |
 | [ibm-simulated](ibm-simulated), [worlds](ibm-simulated-virtax), [comparison](ibm-comparison.json) | Three small circuits, **simulated**, each different outcome in a machine of its own | `python3 -m ibm.collect --simulate`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
+| [order.json](order.json), [played times](order-played.jsonl) | Six orders of work, compared in a simulation of recorded futures | `scripts/compare-order.py results` |
 | [shield-upgrades-4.jsonl](shield-upgrades-4.jsonl), and [first](shield-upgrades.jsonl), [second](shield-upgrades-2.jsonl) and [third](shield-upgrades-3.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
 | [evidence](evidence/README.md) | The killed upgrade, older and fixed shield, each as a package that anyone can check | `python3 -m evidence pack` |
 
