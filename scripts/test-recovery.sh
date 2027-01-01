@@ -86,7 +86,7 @@ lose() { # kind, ledger, after how many futures; writes when, and the machines t
 
 compare() { # name, kind: one line of JSON about the run, and whether all was right
   sudo python3 - "$OUT" "$1" "$2" <<'P'
-import json, sys
+import json, sqlite3, sys
 from pathlib import Path
 sys.path.insert(0, ".")
 from engine.tests.test_lost import problems, story, verdicts
@@ -96,7 +96,14 @@ at, lost = float((out / "at").read_text()), (out / "lost").read_text().split()
 wrong = problems(calm, cut, at, lost)
 if kind in ("worker", "late"):  # a start that failed is tried again, and had no machine yet
     wrong = [one for one in wrong if "started again" not in one]
+given_up = []
+if kind == "late":  # longer than three waits for silence: one that began in it may be lost three times
+    log = (out / name / "vote.log").read_text()
+    given_up = [world for (world,) in sqlite3.connect(cut).execute("SELECT name FROM worlds WHERE state = 'silent'")
+                if log.count(f" {world} said nothing in ") == 3]
+    wrong = [one for one in wrong if one not in [f"{world} has no result" for world in given_up]]
 told = story(cut, at, lost)
+told["unknown_after_three_losses"] = given_up
 told["ended_before"] = len(told["ended_before"])
 told["lost_in_mid_run"] = sorted(set(told.pop("on_the_lost_machines")) & set(told["started_again"]))
 told["questions_of_given_up_machines_refused"] = (out / name / "vote.log").read_text().count("has had its verdict")
@@ -104,7 +111,7 @@ if kind == "dead" and not told["lost_in_mid_run"]:
     wrong.append("no future was lost, so this shows nothing")
 print(json.dumps({"run": name, "futures": len(verdicts(cut)), "seconds": float((out / name / "vote.seconds").read_text()),
                   **told, "checker": json.loads((out / name / "vote.checked").read_text())["ok"], "problems": wrong}))
-sys.exit(bool(wrong) or len(verdicts(cut)) != len(verdicts(calm)))
+sys.exit(bool(wrong) or len(verdicts(cut)) + len(given_up) != len(verdicts(calm)))
 P
 }
 nothing_left() { # name
