@@ -3,11 +3,12 @@
 # futures of test-nginx-start.sh one at a time, and counts where the time goes.
 # usage: test-copy-speed.sh cause DIRECTORY        copies and fresh machines
 #        test-copy-speed.sh size DIRECTORY MEMORY  copies of a machine this big
-#        test-copy-speed.sh parts DIRECTORY       copies, with each part of our patch
+#        test-copy-speed.sh parts DIRECTORY       copies with our patch off, on, and
+# with the same pages brought in, but for reading alone
 #        test-copy-speed.sh memory DIRECTORY [leak]  is each copy's memory its own?
 #        test-copy-speed.sh compare DIRECTORY BEFORE AFTER   two monitors, and plain
 # restarts, at every setting, in an order that turns with RUN (1, 2, 3).
-# parts and leak need the monitor built with demo/copy-speed/trial.patch.
+# size, parts and leak need the monitor built with demo/copy-speed/trial.patch.
 # DIRECTORY is one that test-nginx-start.sh has made `root` and `disk` in. MODULE
 # and RUN are as there. Needs bpftrace. Each line of DIRECTORY/split.jsonl is
 # the middle future of one measurement. What is counted makes the work slower, so
@@ -34,9 +35,9 @@ sized() { # the copies of test-nginx-start.sh, of a machine with this much memor
   local disk machine work=$FOLDER/size-$1-$RUN began ended
   . scripts/env.sh
   mkdir -p "$work"; cp demo/nginx-start/timed-vx.sh "$work/vx"
-  disk=$(vx disk copy "$(cat "$FOLDER/disk")" --name "size-$1-$$" --json | jq -r .id)
+  disk=$(vx disk copy "$(cat "$FOLDER/disk")" --name "size-$RUN-$$" --json | jq -r .id)
   vx disk wait "$disk" >/dev/null
-  machine=$(BOOT_DISK=$disk MEMORY=$1 scripts/start-machine.sh "size-$1-$$" "${MODULE:?driver}" demo/nginx-start/program.sh now)
+  machine=$(BOOT_DISK=$disk MEMORY=$1 scripts/start-machine.sh "size-$RUN-$$" "${MODULE:?driver}" demo/nginx-start/program.sh now)
   python3 demo/nginx-start/watch.py "$work/watch" & local watcher=$!
   sleep 1; began=$(date +%s.%N)
   scripts/cpu-seconds.sh "$work/cost" scripts/explore.sh "$machine" "$work" copies --models "$FOLDER/now.models" --parallel 1 --world-seconds 90 --vx "$work/vx"
@@ -85,11 +86,11 @@ memory)
   leak) jq -rs 'map(select(.state == "failed") | .note)[0]' "$FOLDER/memory-leak/copies.worlds"
     jq -e '.failed > 0' <<<"$FOUND" >/dev/null || { echo "FAIL: the planted leak between copies was not found" >&2; exit 1; } ;;
   esac ;;
-parts)
-  for part in off full written read full off; do
-    trial "$part"
-    (export RUN="$RUN-$part-4"; TAG=$part scripts/test-nginx-start.sh copies "$FOLDER" now 4)
-    (export RUN="$RUN-$part"; counted copies env TAG=$part scripts/test-nginx-start.sh copies "$FOLDER" now 1)
+parts) # off, as before the patch, comes first and last: does the host drift?
+  for turn in 1-off 2-on 3-read 4-on 5-off; do
+    trial "${turn#*-}"
+    (export RUN="$RUN-$turn-4"; TAG=$turn scripts/test-nginx-start.sh copies "$FOLDER" now 4)
+    (export RUN="$RUN-$turn"; counted copies env TAG=$turn scripts/test-nginx-start.sh copies "$FOLDER" now 1)
   done ;;
 cause)
   for way in copies fresh; do
@@ -97,6 +98,9 @@ cause)
     (export RUN="$RUN-counted"; counted "$way" env TAG=counted scripts/test-nginx-start.sh "$way" "$FOLDER" now 1)
   done ;;
 size)
-  RUN="$RUN-${3:?memory}"; counted copies sized "$3" ;;
+  for part in off on; do
+    trial "$part"
+    (export RUN="$RUN-${3:?memory}-$part"; counted copies sized "$3")
+  done ;;
 *) echo "nothing called $WHAT" >&2; exit 2 ;;
 esac

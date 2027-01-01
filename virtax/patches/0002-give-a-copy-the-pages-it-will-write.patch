@@ -1,5 +1,5 @@
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index 3f3c3be..8f26d74 100644
+index 3f3c3be..5319a58 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
 @@ -10,9 +10,10 @@ pub mod refill;
@@ -18,7 +18,7 @@ index 3f3c3be..8f26d74 100644
      irqchip: arch::Irqchip,
      room: Room,
      giver: Arc<memory::Giver>,
-+    /// The list of what machines from this one's point touch: set once it has
++    /// The list of what machines from this one's point write: set once it has
 +    /// the point's state, and left by the quantum device at a verdict.
 +    warm: Arc<OnceLock<warm::Warm>>,
      steps: Steps,
@@ -59,7 +59,7 @@ index 3f3c3be..8f26d74 100644
          Ok(())
      }
  
-+    /// Brings in what other machines from the point of `state` touched. Only
++    /// Brings in what another machine from the point of `state` wrote. Only
 +    /// one with a quantum device: others leave no list.
 +    fn bring(&mut self, state: &saved::State) -> anyhow::Result<()> {
 +        if self.shape.quantum {
@@ -94,7 +94,7 @@ index 3f3c3be..8f26d74 100644
              }
          }
 diff --git a/worker/vmm/src/vm/virtio/quantum/mod.rs b/worker/vmm/src/vm/virtio/quantum/mod.rs
-index 34c990b..fa361d9 100644
+index 34c990b..b427c65 100644
 --- a/worker/vmm/src/vm/virtio/quantum/mod.rs
 +++ b/worker/vmm/src/vm/virtio/quantum/mod.rs
 @@ -15,7 +15,7 @@ pub mod engine;
@@ -132,7 +132,7 @@ index 34c990b..fa361d9 100644
      }
 +
 +    /// Leaves the list `warm`, once it is set, at the machine's verdict: its
-+    /// work is done then, and its pages are what the next will touch.
++    /// work is done then, and what it wrote is what the next will write.
 +    pub fn leaving(mut self, warm: Arc<OnceLock<Warm>>) -> Self {
 +        self.warm = warm;
 +        self
@@ -168,26 +168,32 @@ index 34c990b..fa361d9 100644
                      &mut core,
 diff --git a/worker/vmm/src/vm/warm.rs b/worker/vmm/src/vm/warm.rs
 new file mode 100644
-index 0000000..32119b2
+index 0000000..65bf132
 --- /dev/null
 +++ b/worker/vmm/src/vm/warm.rs
-@@ -0,0 +1,334 @@
-+//! What a machine started from a point will touch, brought in before it runs.
+@@ -0,0 +1,301 @@
++//! What a machine started from a point will write, made its own before it runs.
 +//!
-+//! The vmm's mapping of such a machine's memory is new: each page costs its
-+//! first touch a fault in KVM and one in the host module, and a page read
-+//! first and written later costs both twice. Many machines started from one
-+//! point do much the same work. So the first that gives a verdict leaves a
-+//! list of the pages it touched, and the vmm of each one after touches them
-+//! itself, many in one call, before the machine runs. The refill
-+//! ([`super::refill`]) then puts them in the processors' sight.
++//! The vmm's mapping of such a machine's memory is new. A page that the machine
++//! reads first is mapped as the point's, to be read only, and its first write
++//! then takes that mapping away again: a fault, a copy, and a flush of the
++//! processors' TLBs, which on a host that is itself a guest goes through the
++//! host's own hypervisor and costs far more than the fault. A machine at work
++//! does this to thousands of pages.
 +//!
-+//! The list holds places, never what is in them: a page is brought in by the
-+//! kernel exactly as the machine's own touch would bring it in, from the
-+//! layers below for a read, as a copy of the machine's own for a write. A list
-+//! that is wrong, old or missing costs time and changes no byte.
++//! Many machines started from one point do much the same work. So the first
++//! that gives a verdict leaves a list of the pages it wrote, and the vmm of
++//! each one after has the kernel make them that machine's own, many in one
++//! call, before it runs. The refill ([`super::refill`]) then puts them in the
++//! processors' sight. Pages that are only read are left to their first touch:
++//! brought in too, they gained nothing that was measured.
 +//!
-+//! A machine chooses what it touches, so its list is not trusted: one that is
++//! The list holds places, never what is in them: a page is made the machine's
++//! own by the kernel exactly as its own write would make it, with the bytes of
++//! the point. A list that is wrong, old or missing costs time and changes no
++//! byte.
++//!
++//! A machine chooses what it writes, so its list is not trusted: one that is
 +//! too long or names anything but the machine's memory, in order, is refused
 +//! whole; each start brings in no more than a share of the memory; and a list
 +//! is used for [`LIVES`] only, after which a machine that was given none
@@ -218,16 +224,10 @@ index 0000000..32119b2
 +/// How long a list is used.
 +const LIVES: Duration = Duration::from_secs(60);
 +/// The most pages brought in at a start: this many, and no more than this
-+/// share of the machine's memory. Fewer to be written, as each takes memory
-+/// of the host that the machines would otherwise share.
-+const PAGES: Budget = Budget {
-+    most: 32_768,
-+    share: 4,
-+};
-+const WRITES: Budget = Budget {
-+    most: 16_384,
-+    share: 8,
-+};
++/// share of the machine's memory. Each takes memory of the host that the
++/// machines would otherwise share until they write it.
++const PAGES: u64 = 16_384;
++const SHARE: u64 = 8;
 +const PAGE: u64 = 4096;
 +/// Entries of the page map read at a time.
 +const SLICE: u64 = 512;
@@ -236,20 +236,9 @@ index 0000000..32119b2
 +const PRESENT: u64 = 1 << 63;
 +const WRITTEN: u64 = 1 << 55;
 +
-+/// Pages side by side that were touched alike: where they start in the
-+/// machine's memory, how many, and whether they were written.
-+type Run = (u64, u64, bool);
-+
-+struct Budget {
-+    most: u64,
-+    share: u64,
-+}
-+
-+impl Budget {
-+    fn of(&self, pages: u64) -> u64 {
-+        self.most.min(pages / self.share)
-+    }
-+}
++/// Pages side by side that were written: where they start in the machine's
++/// memory, and how many.
++type Run = (u64, u64);
 +
 +/// The list of one point, for one machine started from it.
 +#[derive(Debug)]
@@ -258,7 +247,7 @@ index 0000000..32119b2
 +    /// Where memory that can be plugged begins: a region of its own.
 +    growth: Option<u64>,
 +    /// This machine may leave the list: it was given none, so that what it
-+    /// touched is its own work, and it has not left one yet.
++    /// wrote is its own work, and it has not left one yet.
 +    may_leave: AtomicBool,
 +}
 +
@@ -295,7 +284,7 @@ index 0000000..32119b2
 +            None
 +        });
 +        if let Some(runs) = runs {
-+            return bring_in(memory, &within_budget(runs, self.pages(memory)));
++            return bring_in(memory, &runs, PAGES.min(self.pages(memory) / SHARE));
 +        }
 +        match forget_writes() {
 +            Ok(()) => self.may_leave.store(true, Ordering::Relaxed),
@@ -306,7 +295,7 @@ index 0000000..32119b2
 +        0
 +    }
 +
-+    /// Leaves the list of what this machine has touched, once, if it was given
++    /// Leaves the list of what this machine has written, once, if it was given
 +    /// none and no other has left one meanwhile.
 +    pub fn leave(&self, memory: &GuestMemoryMmap) {
 +        if !self.may_leave.swap(false, Ordering::Relaxed) || self.list.exists() {
@@ -315,7 +304,7 @@ index 0000000..32119b2
 +        if let Err(error) = self.write(memory) {
 +            tracing::warn!(
 +                error = format!("{error:#}"),
-+                "no list of the pages this machine touched is left for the next"
++                "no list of the pages this machine wrote is left for the next"
 +            );
 +        }
 +    }
@@ -353,8 +342,8 @@ index 0000000..32119b2
 +
 +    fn write(&self, memory: &GuestMemoryMmap) -> anyhow::Result<()> {
 +        let runs = self
-+            .touched(memory)
-+            .context("cannot read which pages are mapped")?
++            .written(memory)
++            .context("cannot read which pages were written")?
 +            .with_context(|| format!("they are more than {LONGEST} runs"))?;
 +        let bytes = serde_json::to_vec(&runs)?;
 +        anyhow::ensure!(bytes.len() as u64 <= LARGEST, "it is too large");
@@ -379,9 +368,9 @@ index 0000000..32119b2
 +            .sum()
 +    }
 +
-+    /// The pages of `memory` that this process has mapped, in order; `None`
-+    /// when they are too many runs for a list.
-+    fn touched(&self, memory: &GuestMemoryMmap) -> std::io::Result<Option<Vec<Run>>> {
++    /// The pages of `memory` that were written since [`forget_writes`], in
++    /// order; `None` when they are too many runs for a list.
++    fn written(&self, memory: &GuestMemoryMmap) -> std::io::Result<Option<Vec<Run>>> {
 +        let pagemap = File::open("/proc/self/pagemap")?;
 +        let mut runs: Vec<Run> = Vec::new();
 +        let mut entries = vec![0; 8 * 512];
@@ -404,20 +393,16 @@ index 0000000..32119b2
 +    }
 +}
 +
-+/// Adds to `runs` the pages that are mapped, by their `entries` in the page
++/// Adds to `runs` the pages that were written, by their `entries` in the page
 +/// map, of which the first is of the page at `at`.
 +fn add(runs: &mut Vec<Run>, at: u64, entries: &[u8]) {
 +    for (at, entry) in (at..).step_by(4096).zip(entries.as_chunks::<8>().0) {
-+        let entry = u64::from_le_bytes(*entry);
-+        if entry & PRESENT == 0 {
++        if u64::from_le_bytes(*entry) & (PRESENT | WRITTEN) != PRESENT | WRITTEN {
 +            continue;
 +        }
-+        let written = entry & WRITTEN != 0;
 +        match runs.last_mut() {
-+            Some((start, count, same)) if *start + *count * PAGE == at && *same == written => {
-+                *count += 1;
-+            }
-+            _ => runs.push((at, 1, written)),
++            Some((start, count)) if *start + *count * PAGE == at => *count += 1,
++            _ => runs.push((at, 1)),
 +        }
 +    }
 +}
@@ -453,27 +438,10 @@ index 0000000..32119b2
 +    std::fs::write("/proc/self/clear_refs", "4")
 +}
 +
-+/// As many of `runs` as a machine of `pages` pages may be given: those to be
-+/// written first, as they gain the most, until either budget is spent.
-+fn within_budget(mut runs: Vec<Run>, pages: u64) -> Vec<Run> {
-+    let (mut left, mut writes) = (PAGES.of(pages), WRITES.of(pages));
-+    runs.sort_by_key(|(start, _, written)| (!written, *start));
-+    for (_, count, written) in &mut runs {
-+        *count = (*count).min(left);
-+        if *written {
-+            *count = (*count).min(writes);
-+            writes -= *count;
-+        }
-+        left -= *count;
-+    }
-+    runs.retain(|(_, count, _)| *count > 0);
-+    runs
-+}
-+
 +/// Where a run lies in this process, and its bytes; `None` unless all of it
 +/// is in one region of the machine's memory that is never unplugged.
 +fn place(memory: &GuestMemoryMmap, growth: Option<u64>, run: Run) -> Option<(*mut u8, usize)> {
-+    let (start, count, _) = run;
++    let (start, count) = run;
 +    let region = memory.find_region(vm_memory::GuestAddress(start))?;
 +    let (first, offset) = (region.start_addr().0, start - region.start_addr().0);
 +    let length = count.checked_mul(PAGE)?;
@@ -483,24 +451,23 @@ index 0000000..32119b2
 +    Some((at, usize::try_from(length).ok()?))
 +}
 +
-+/// Touches each run as the machine would; how many pages were brought in.
-+fn bring_in(memory: &GuestMemoryMmap, runs: &[Run]) -> u64 {
-+    let mut brought = 0;
-+    for run in runs {
-+        let Some((at, length)) = place(memory, None, *run) else {
-+            continue;
-+        };
-+        let advice = match run.2 {
-+            true => libc::MADV_POPULATE_WRITE,
-+            false => libc::MADV_POPULATE_READ,
++/// Makes the pages of `runs` the machine's own, `budget` of them at most; how
++/// many were.
++fn bring_in(memory: &GuestMemoryMmap, runs: &[Run], budget: u64) -> u64 {
++    let mut left = budget;
++    for (start, count) in runs {
++        let count = left.min(*count);
++        let Some((at, length)) = place(memory, None, (*start, count)) else {
++            break;
 +        };
 +        // SAFETY: the range was just found to lie inside the region's live
 +        // mapping, and populating it changes none of its bytes.
-+        if unsafe { libc::madvise(at.cast(), length, advice) } == 0 {
-+            brought += run.1;
++        if unsafe { libc::madvise(at.cast(), length, libc::MADV_POPULATE_WRITE) } != 0 {
++            break;
 +        }
++        left -= count;
 +    }
-+    brought
++    budget - left
 +}
 +
 +#[cfg(test)]
@@ -508,12 +475,12 @@ index 0000000..32119b2
 +mod tests;
 diff --git a/worker/vmm/src/vm/warm_tests.rs b/worker/vmm/src/vm/warm_tests.rs
 new file mode 100644
-index 0000000..c5d9b71
+index 0000000..f2cc6b9
 --- /dev/null
 +++ b/worker/vmm/src/vm/warm_tests.rs
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,159 @@
 +//! A machine started from a point has the pages brought in that one before it
-+//! touched, its memory is the point's to the last byte, and a list that no
++//! wrote, its memory is the point's to the last byte, and a list that no
 +//! machine of ours can have left brings in nothing.
 +
 +use vm_memory::{Bytes, GuestAddress};
@@ -545,17 +512,15 @@ index 0000000..c5d9b71
 +    memory.read_obj(GuestAddress(page * PAGE)).unwrap()
 +}
 +
-+fn has(runs: &[Run], page: u64, as_written: bool) -> bool {
-+    let at = page * PAGE;
-+    runs.iter().any(|(start, count, written)| {
-+        (*start..start + count * PAGE).contains(&at) && *written == as_written
-+    })
++fn has(runs: &[Run], page: u64) -> bool {
++    runs.iter()
++        .any(|(start, count)| (*start..start + count * PAGE).contains(&(page * PAGE)))
 +}
 +
 +// What is marked as written is marked for the whole process: no other test here
 +// may ask for that, so this one holds all that do.
 +#[test]
-+fn the_next_machine_has_what_the_last_touched_and_every_byte_of_the_point() {
++fn the_next_machine_has_what_the_last_wrote_and_every_byte_of_the_point() {
 +    let folder = tempfile::tempdir().unwrap();
 +    let first = started();
 +    let leaves = warm(folder.path());
@@ -566,10 +531,10 @@ index 0000000..c5d9b71
 +
 +    let (next, given) = (started(), warm(folder.path()));
 +    forget_writes().unwrap();
-+    assert!(given.bring(&next) >= 2);
-+    let runs = given.touched(&next).unwrap().unwrap();
-+    assert!(has(&runs, READ, false), "read, not written: {runs:?}");
-+    assert!(has(&runs, WROTE, true), "written: {runs:?}");
++    assert_eq!(given.bring(&next), 1);
++    let runs = given.written(&next).unwrap().unwrap();
++    assert!(!has(&runs, READ), "read, not written: {runs:?}");
++    assert!(has(&runs, WROTE), "written: {runs:?}");
 +    for page in 0..SIZE / PAGE {
 +        assert_eq!(said(&next, page), page, "what the first wrote is its own");
 +    }
@@ -580,7 +545,7 @@ index 0000000..c5d9b71
 +    assert!(!given.list.exists());
 +
 +    // A list is used for a while, and then made anew by one given none.
-+    std::fs::write(&given.list, "[[0,1,false]]").unwrap();
++    std::fs::write(&given.list, "[[0,1]]").unwrap();
 +    assert_eq!(given.bring(&next), 1);
 +    let old = std::time::SystemTime::now() - LIVES;
 +    let file = File::options().write(true).open(&given.list).unwrap();
@@ -597,22 +562,19 @@ index 0000000..c5d9b71
 +    let (memory, warm) = (started(), warm(folder.path()));
 +    let long = serde_json::to_string(
 +        &(0..=LONGEST as u64)
-+            .map(|at| (at, 1, false))
++            .map(|at| (at, 1))
 +            .collect::<Vec<Run>>(),
 +    )
 +    .unwrap();
 +    for (what, list) in [
 +        ("not JSON", "no list"),
-+        ("past the end", "[[0,1,true],[8384512,2,true]]"),
-+        ("outside", "[[8388608,1,true]]"),
-+        ("no page's start", "[[1,1,false]]"),
-+        ("no pages", "[[0,0,false]]"),
-+        (
-+            "more than a number holds",
-+            "[[0,18446744073709551615,true]]",
-+        ),
-+        ("one over the other", "[[0,4,true],[8192,1,true]]"),
-+        ("out of order", "[[8192,1,true],[0,1,true]]"),
++        ("past the end", "[[0,1],[8384512,2]]"),
++        ("outside", "[[8388608,1]]"),
++        ("no page's start", "[[1,1]]"),
++        ("no pages", "[[0,0]]"),
++        ("more than a number holds", "[[0,18446744073709551615]]"),
++        ("one over the other", "[[0,4],[8192,1]]"),
++        ("out of order", "[[8192,1],[0,1]]"),
 +        ("too many runs", &long),
 +        ("too large", &" ".repeat(LARGEST as usize + 1)),
 +    ] {
@@ -621,7 +583,7 @@ index 0000000..c5d9b71
 +        assert_eq!(said(&memory, 2047), 2047);
 +    }
 +    // The last page of the memory is the machine's.
-+    std::fs::write(&warm.list, "[[8384512,1,true]]").unwrap();
++    std::fs::write(&warm.list, "[[8384512,1]]").unwrap();
 +    assert!(warm.read(&memory).unwrap().is_some());
 +}
 +
@@ -629,26 +591,22 @@ index 0000000..c5d9b71
 +fn memory_that_can_be_unplugged_is_neither_listed_nor_brought_in() {
 +    let folder = tempfile::tempdir().unwrap();
 +    let memory = started();
-+    said(&memory, READ);
++    memory.write_obj(7u64, GuestAddress(WROTE * PAGE)).unwrap();
 +    let warm = Warm::at(folder.path(), &saved::State::default(), Some(0));
-+    assert!(warm.touched(&memory).unwrap().unwrap().is_empty());
-+    std::fs::write(&warm.list, "[[0,1,false]]").unwrap();
++    assert!(warm.written(&memory).unwrap().unwrap().is_empty());
++    std::fs::write(&warm.list, "[[0,1]]").unwrap();
 +    assert!(warm.read(&memory).is_err());
 +}
 +
 +#[test]
-+fn a_start_brings_in_no_more_than_its_share_and_what_is_written_first() {
-+    let pages = 1024;
-+    let runs = vec![
-+        (0, 200, false),
-+        (200 * PAGE, 500, true),
-+        (700 * PAGE, 300, false),
-+    ];
-+    let chosen = within_budget(runs, pages);
-+    assert_eq!(chosen, [(200 * PAGE, 128, true), (0, 128, false)]);
-+    let sum = |runs: Vec<Run>| runs.iter().map(|run| run.1).sum::<u64>();
-+    let huge = vec![(0, 1 << 30, true), (1 << 42, 1 << 30, false)];
-+    assert_eq!(sum(within_budget(huge, 1 << 31)), PAGES.most);
++fn a_start_brings_in_no_more_than_its_budget() {
++    let (memory, pages) = (started(), SIZE / PAGE);
++    assert_eq!(bring_in(&memory, &[(0, 10), (100 * PAGE, 10)], 15), 15);
++    assert_eq!(bring_in(&memory, &[(0, pages)], 0), 0);
++    let folder = tempfile::tempdir().unwrap();
++    let warm = warm(folder.path());
++    std::fs::write(&warm.list, format!("[[0,{pages}]]")).unwrap();
++    assert_eq!(warm.bring(&memory), pages / SHARE);
 +}
 +
 +#[test]

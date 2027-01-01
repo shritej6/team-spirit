@@ -140,7 +140,7 @@ jobs:
       matrix:
         run: [1, 2]
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       RUN: ${{ matrix.run }}
       MODULE: built/qpu.ko
@@ -164,7 +164,7 @@ jobs:
           scripts/test-copy-speed.sh memory out leak
           sudo rm /run/virtax-warm-trial
       - run: scripts/test-copy-speed.sh parts out
-      - run: echo off | sudo tee /run/virtax-warm-trial; for memory in 256M 1G 2G; do scripts/test-copy-speed.sh size out "$memory"; done
+      - run: for memory in 256M 1G 2G; do scripts/test-copy-speed.sh size out "$memory"; done
       - if: always()
         run: |
           sudo mkdir -p out/vmm && sudo find /run /var/lib/virtax /var/log -name '*.log' -size -2M -exec cp {} out/vmm/ \; || true
@@ -172,6 +172,27 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "parts-${{ matrix.run }}", path: out }
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+  existing: # the tests that were there before, with all our patches
+    if: ${{ contains(inputs.what || github.event.head_commit.message, '[compare]') }}
+    needs: [monitor, driver, shield]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built }
+      - run: |
+          cp -r built/shield-parts/. shield/ && chmod +x shield/build*/inject
+          scripts/ci-cluster.sh built/monitor/virtax-vmm
+      - run: scripts/smoke-fork.sh
+      - run: scripts/test-driver.sh built/driver/qpu.ko
+      - run: scripts/test-split.sh built/driver/qpu.ko
+      - run: scripts/test-kills.sh built/driver/qpu.ko
+      - run: scripts/test-join.sh built/driver/qpu.ko
+      - run: scripts/test-upgrade.sh built/driver/qpu.ko upgrade
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 100

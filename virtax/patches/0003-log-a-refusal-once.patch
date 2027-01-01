@@ -86,7 +86,7 @@ index fb452a7..de1a0d6 100644
 +    assert_eq!(count(), 2, "an activation anew is logged anew");
 +}
 diff --git a/worker/vmm/src/vm/virtio/quantum/mod.rs b/worker/vmm/src/vm/virtio/quantum/mod.rs
-index fa361d9..c1394d8 100644
+index b427c65..2ed8407 100644
 --- a/worker/vmm/src/vm/virtio/quantum/mod.rs
 +++ b/worker/vmm/src/vm/virtio/quantum/mod.rs
 @@ -14,6 +14,7 @@
