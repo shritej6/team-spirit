@@ -39,7 +39,8 @@ def run(root, tests):
                               capture_output=True, timeout=LONGEST)
     except subprocess.TimeoutExpired:
         return None, f"no end after {LONGEST} s"
-    said = re.search(r"^(OK|FAILED)\b.*\s*\Z", done.stderr, re.MULTILINE)
+    # Python can still warn of an open file after its last word.
+    said = re.search(r"^(OK|FAILED)\b.*\n(.*ResourceWarning.*\n|\s)*\Z", done.stderr, re.MULTILINE)
     if not said or "_FailedTest" in done.stderr or "Ran 0 tests" in done.stderr:
         return None, done.stderr[-1500:]
     return done.returncode == 0, done.stderr[-1500:]
