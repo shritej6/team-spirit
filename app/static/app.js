@@ -1,4 +1,4 @@
-import { checkerSays, closing, drawClosing, ends, percent } from "/closing.js";
+import { checkerSays, closing, drawClosing, ends, failedWords, percent } from "/closing.js";
 import { Comparison } from "/compare.js";
 import { MANY, Picture, colours, layout, mark, nearest } from "/draw.js";
 import { Report } from "/report.js";
@@ -102,8 +102,9 @@ function renderCut() {
 function renderStory(worlds) {
   const futures = worlds.filter((world) => world.state !== "split" && world.order !== null);
   const failed = worlds.filter((world) => world.state === "failed").length, servers = state.run?.servers.length;
+  const going = state.run?.active || state.replay !== null;
   $("story").textContent = futures.length ? `We copied 1 running machine into ${some(futures.length, "possible future")}`
-    + `${servers ? ` on ${some(servers, "server")}` : ""}${state.run.about.steps ? ", and killed its upgrade at a different step in each" : ""}.${cutWords(worlds)} ${failed ? `${some(failed, "future")} failed.` : state.run.active ? "None failed so far." : "None failed."}` : "";
+    + `${servers ? ` on ${some(servers, "server")}` : ""}${state.run.about.steps ? ", and killed its upgrade at a different step in each" : ""}.${cutWords(worlds)} ${failedWords(failed, futures.length - futures.filter(ended).length, going)}` : "";
 }
 
 const serverName = (server) => server && `Server ${String.fromCharCode(65 + state.run.servers.indexOf(server))}`;
