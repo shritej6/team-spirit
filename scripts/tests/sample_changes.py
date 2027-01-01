@@ -179,6 +179,18 @@ def copied(folder, name):
     return folder / name
 
 
+def left_running(root):
+    """Ends what a test that was stopped left behind: the guests of a stand-in run on
+    their own. Only those whose command names this copy."""
+    for line in subprocess.run(["ps", "-Ao", "pid=,command="], capture_output=True, text=True, check=True).stdout.splitlines():
+        pid, _, command = line.strip().partition(" ")
+        if f"{root}/" in command:
+            try:
+                os.kill(int(pid), signal.SIGKILL)
+            except ProcessLookupError:
+                pass        # it ended by itself
+
+
 def passes(root, test, longest, *paths, **more):
     """Whether it passes, and how long it took. None: it did not end."""
     began = time.monotonic()
@@ -218,6 +230,7 @@ def tried(root, change, known):
                 break
     finally:
         path.write_text(text)
+        left_running(root)
     return {**change, "end": end, "by": by, "near": len(near)}
 
 
