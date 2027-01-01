@@ -68,9 +68,11 @@ def _explore(ledger: Ledger, options: argparse.Namespace) -> None:
     with Server(options.socket, conductor):
         conductor.explore()
     # A run stopped by a limit keeps its points: it can go on from them.
-    if ledger.over():
-        cluster.clear()
-    print(json.dumps(summary(ledger), indent=2))
+    try:
+        if ledger.over():
+            cluster.clear()
+    finally:  # the result is whole, also if something of the run stays
+        print(json.dumps(summary(ledger), indent=2))
 
 
 def clear(options: argparse.Namespace) -> None:
