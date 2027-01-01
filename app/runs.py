@@ -76,6 +76,20 @@ class Runs:
             _replace(run / "places.json", places)
             time.sleep(0.1)
         self._note(run, ended=time.time(), failed_to_run=child.returncode != 0)
+        self._keep_what_is_inside(run)
+
+    def _keep_what_is_inside(self, run: Path) -> None:
+        """Asks the failed machines the mission's questions, for when they are gone."""
+        shown, seen = self.show(run.name), {}
+        for world in shown.get("worlds", []):
+            if world["kept"]:
+                try:
+                    seen[world["name"]] = {title: cluster.inside(world["machine"], command, "/")["output"]
+                                           for title, command in shown["about"]["look"].items()}
+                except subprocess.TimeoutExpired:
+                    log.warning("the machine of %s did not answer, so nothing of it is kept", world["name"])
+        if seen:
+            _replace(run / "inside.json", seen)
 
     def _note(self, run: Path, **more: object) -> None:
         with self._about:
@@ -132,6 +146,10 @@ class Runs:
         ledger = run / "run.db"
         if ledger.exists():
             shown |= record.read(ledger, places, self._machines.kept() if self.module else set())
+            seen = json.loads(_text(run / "inside.json") or "{}")
+            for world in shown["worlds"]:
+                if world["name"] in seen:
+                    world["seen"] = seen[world["name"]]
         if about.get("failed_to_run"):
             shown["output"] = _text(run / "output")[-1500:]
         return shown

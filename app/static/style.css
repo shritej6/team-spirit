@@ -9,6 +9,10 @@ body { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; ba
 header { display: flex; align-items: center; gap: 1rem 2.5rem; flex-wrap: wrap; padding: 1.5rem 2.5rem 1rem; }
 #mission { margin-right: auto; }
 h1 { font-size: 1.25rem; line-height: 1.2; font-weight: 600; }
+#mode { font-weight: 600; color: var(--quiet); }
+#mode:not(:empty)::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .5rem; border-radius: 50%; border: 2px solid currentColor; }
+#mode.live { color: var(--running); }
+#mode.live::before { background: currentColor; }
 #about { color: var(--quiet); font-size: 1.125rem; }
 form, #record { display: flex; align-items: center; gap: 1.25rem; }
 [hidden] { display: none !important; }
@@ -71,6 +75,7 @@ footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 2.5re
 footer dl { display: flex; flex-wrap: wrap; gap: .25rem 2.25rem; margin-right: auto; }
 footer dl div { display: flex; gap: .5rem; }
 footer dt, footer p { color: var(--quiet); }
+footer a { color: var(--text); }
 footer dd { font-weight: 600; }
 @media (max-width: 1000px) {
   body { display: block; }

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# One command for all. usage: ./run demo|verify|doctor|live
+#   demo     opens recorded runs in the browser. Needs only Python
+#   verify   checks the recorded runs on this computer, without Virtax
+#   doctor   says what works on this computer, and what is missing
+#   live     starts the page that makes new runs. Needs a Virtax cluster
+#            ./run live PATH_TO_QPU_KO [--second SERVER]
+set -euo pipefail
+cd "$(dirname "$0")"
+PYTHON=${PYTHON:-python3}
+export PYTHON
+
+need_python() { # SECOND_NUMBER of the oldest Python 3 that works
+  "$PYTHON" -c "import sys; sys.exit(sys.version_info < (3, $1))" 2>/dev/null || { scripts/doctor.sh >&2 || true; exit 2; }
+}
+
+case "${1:-}" in
+  demo) need_python 9; exec "$PYTHON" -m app.export build/mission-control.html --open ;;
+  verify) need_python 11; exec "$PYTHON" -m app.verify ;;
+  doctor) exec scripts/doctor.sh ;;
+  live)
+    need_python 11
+    [ -n "${2:-}" ] || { echo "usage: ./run live PATH_TO_QPU_KO [--second SERVER]" >&2; exit 2; }
+    exec "$PYTHON" -m app --driver "${@:2}" ;;
+  *) sed -n '2,7s/^# \{0,1\}//p' run; exit 2 ;;
+esac

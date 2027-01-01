@@ -4,7 +4,8 @@ const node = (kind, text, name = "") => Object.assign(document.createElement(kin
 const $ = (id) => document.getElementById(id);
 
 export class Terminal {
-  /** `send` asks the app to run a command: {run, world, command, folder} gives {output, code, folder}. */
+  /** What a failed machine said is shown again with `seen`, once it is gone: {title: output}.
+   *  `send` asks the app to run a command: {run, world, command, folder} gives {output, code, folder}. */
   constructor(send) {
     Object.assign(this, { send, at: null, folder: "/", said: [], busy: false });
     $("leave").addEventListener("click", () => this.close());
@@ -18,17 +19,20 @@ export class Terminal {
     });
   }
 
-  open(run, world, where, look) {
-    this.at = { run, world }; this.folder = "/"; this.past = [];
+  open(run, world, where, look, seen) {
+    this.at = { run, world }; this.seen = seen; this.folder = "/"; this.past = [];
     $("where").textContent = `Inside the failed machine${where ? ` on ${where}` : ""}`;
     $("look").replaceChildren(...Object.entries(look).map(([title, command]) => {
       const button = node("button", title); button.type = "button";
       button.addEventListener("click", () => this.run(command, title)); return button;
     }));
+    $("truth").textContent = seen ? "Recorded when it failed. This machine no longer runs." : "It failed, and it still runs. Nothing here is a recording.";
+    $("command").hidden = $("look").hidden = Boolean(seen);
     $("screen").replaceChildren();
     $("terminal").hidden = false;
     this.prompt();
-    $("command").elements.command.focus();
+    if (!seen) return $("command").elements.command.focus();
+    for (const [title, command] of Object.entries(look)) if (title in seen) this.run(command, title);
   }
 
   close() { this.at = null; $("terminal").hidden = true; $("enter").focus(); }
@@ -43,7 +47,8 @@ export class Terminal {
     if (!title) this.past.push(command);
     screen.append(node("p", title ?? `${this.folder} # ${command}`, title ? "question" : "typed"));
     try {
-      const { output, code, folder } = await this.send({ ...at, command, folder: this.folder });
+      const { output, code, folder } = this.seen
+        ? { output: this.seen[title] ?? "This was not recorded.", code: 0, folder: "/" } : await this.send({ ...at, command, folder: this.folder });
       if (this.at !== at) return;
       screen.append(node("pre", output.trimEnd() || (code ? "" : "(nothing was written)")));
       if (code) screen.append(node("p", code === 137 ? "Ended after 10 seconds" : `Ended with code ${code}`, "code"));
