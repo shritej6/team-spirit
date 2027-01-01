@@ -5,10 +5,12 @@ import socket
 import struct
 import threading
 import unittest
+from fractions import Fraction
 
 from engine.cluster import Cluster
 from engine.conductor import Refused
 from engine.limits import QUESTION_BYTES
+from engine.records import Split
 from engine.register import ONE, Register
 from engine.server import receive
 from engine.tests.alone import HALF, Alone
@@ -37,6 +39,16 @@ class Rules(Alone):
         cluster._once = lambda *words, **_: asked.append(words)
         cluster.remove("m0")
         self.assertIn(("machine", "remove", "m0", "--disks", "all"), asked)
+
+    def test_the_likeliest_world_runs_first(self) -> None:
+        ledger = self.conductor().ledger
+        children = [(str(part), Fraction(part, 10)) for part in (1, 2, 4, 3)]
+        ledger.split(ledger.world("root"), Split("root", 0, {"kind": "draw"}, ("point",), 4, True), children)
+        order = []
+        while world := ledger.likeliest(begun=False):
+            order.append(world.answer)
+            ledger.starting(world)
+        self.assertEqual(order, ["4", "3", "2"])  # the first machine goes on as 1
 
     def test_a_measurement_at_no_chance_is_refused(self) -> None:
         for one in (0, 2, 3, -1):

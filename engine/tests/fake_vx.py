@@ -78,6 +78,33 @@ def wait_for(things: dict, point: str) -> object:
     return {"ready": None, "being kept": NOT_YET, "failed": UNKEPT}[found["state"]]
 
 
+def create(things: dict, disk: str, point: str, name: str) -> object:
+    if disk == os.environ.get("FAKE_HELD"):
+        return HELD
+    if len(things["machine"]) >= ROOM:
+        return FULL
+    machine = make(things, "machine", name, disk=disk)
+    shutil.copy(memory(point), memory(machine["id"]))
+    machine["pid"] = boot(machine["id"])
+    return machine
+
+
+def remove(things: dict, kind: str, identity: str) -> object:
+    gone = next(found for found in things[kind] if found["id"] == identity)
+    if kind == "machine" and gone.setdefault("busy", int(os.environ.get("FAKE_BUSY", 0))):
+        gone["busy"] -= 1
+        return CONFLICT
+    things[kind].remove(gone)
+    if kind == "machine":
+        with contextlib.suppress(ProcessLookupError):  # its program had ended
+            os.kill(gone["pid"], signal.SIGKILL)
+        for point in things["point"]:
+            if point["of"] == identity and point["state"] == "being kept":
+                point["state"] = "failed"
+        things["disk"] = [disk for disk in things["disk"] if disk["id"] != gone.get("disk")]
+    return None
+
+
 def act(things: dict, words: list[str], name: str) -> object:
     match words:
         case ["machine" | "point" | "disk" as kind, "list"]:
@@ -106,31 +133,12 @@ def act(things: dict, words: list[str], name: str) -> object:
             return next(found for found in things["point"] if found["id"] == point)
         case ["disk", "copy", _]:
             return make(things, "disk", name)
-        case ["machine", "create", disk, _] if disk == os.environ.get("FAKE_HELD"):
-            return HELD
-        case ["machine", "create", _, _] if len(things["machine"]) >= ROOM:
-            return FULL
         case ["machine", "create", disk, point]:
-            machine = make(things, "machine", name, disk=disk)
-            shutil.copy(memory(point), memory(machine["id"]))
-            machine["pid"] = boot(machine["id"])
-            return machine
+            return create(things, disk, point, name)
         case ["disk", "remove", _] if "FAKE_HELD" in os.environ:
             return HELD
         case ["machine" | "point" | "disk" as kind, "remove", identity]:
-            gone = next(found for found in things[kind] if found["id"] == identity)
-            if kind == "machine" and gone.setdefault("busy", int(os.environ.get("FAKE_BUSY", 0))):
-                gone["busy"] -= 1
-                return CONFLICT
-            things[kind].remove(gone)
-            if kind == "machine":
-                with contextlib.suppress(ProcessLookupError):  # its program had ended
-                    os.kill(gone["pid"], signal.SIGKILL)
-                for point in things["point"]:
-                    if point["of"] == identity and point["state"] == "being kept":
-                        point["state"] = "failed"
-                things["disk"] = [disk for disk in things["disk"] if disk["id"] != gone.get("disk")]
-            return None
+            return remove(things, kind, identity)
     raise SystemExit(f"fake vx knows no {words}")
 
 

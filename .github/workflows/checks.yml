@@ -22,3 +22,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/test-engine.sh ${{ matrix.part }} ${{ strategy.job-total }}
+  the-tests-themselves:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/test-the-tests.sh
