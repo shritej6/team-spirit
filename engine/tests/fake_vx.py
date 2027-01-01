@@ -135,6 +135,8 @@ def act(things: dict, words: list[str], name: str) -> object:
 
 
 def main() -> None:
+    if os.environ.get("FAKE_DOWN") in sys.argv:
+        sys.exit("no way to the cluster")
     words, options = [], {}
     given = iter(sys.argv[1:])
     for word in given:

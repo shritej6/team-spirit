@@ -63,6 +63,11 @@ class Run:
                                text=True).stdout.splitlines()
         return {world["world"]: world for world in map(json.loads, lines)}
 
+    def report(self) -> dict:
+        return json.loads(subprocess.run(
+            [sys.executable, "-m", "engine", "report", "--ledger", str(self.ledger)],
+            cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+
     def left(self) -> dict:
         return json.loads((self.folder / "things").read_text())
 

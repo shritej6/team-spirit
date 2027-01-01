@@ -18,6 +18,8 @@ CLEAN = ("Cluster.remove before 1", "Cluster.remove after 2", "Cluster.forget be
          "Cluster.forget after 1", "Cluster.clear before 1", "Cluster.clear after 1")
 AGAIN = ("Ledger.again before 1", "Ledger.again after 1", "Ledger.again before 3",
          "Ledger.again after 3")
+TALK = ("Ledger.send after 1", "Ledger.send before 2", "Ledger.receive before 2",
+        "Ledger.receive after 2")
 
 
 class Stages(unittest.TestCase):
@@ -77,6 +79,9 @@ class Stages(unittest.TestCase):
 
     def test_killed_while_it_starts_a_group(self) -> None:
         self.each(("payer", "shop"), (*START, *VERDICT))
+
+    def test_killed_while_a_group_sends_messages(self) -> None:
+        self.each(("payer", "shop"), TALK)
 
 
 if __name__ == "__main__":
