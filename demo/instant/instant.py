@@ -215,7 +215,7 @@ def main(what, how, *numbers):
         upgrade = Upgrade(how, Given(int(first), int(again or 0)))
         passed, note = (two_kills(upgrade, 1, sys.maxsize) if again
                         else one_kill(upgrade, "here", 1, sys.maxsize))
-        words, _, facts = note.partition("\n")
+        words, _, facts = note.rpartition("\n")     # a program's own words can have lines
         print(json.dumps({"passed": passed, "note": words, "facts": json.loads(facts)}))
         return
     if what == "many":
