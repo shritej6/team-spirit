@@ -1,11 +1,15 @@
 """A script that fails or is stopped removes what it made, and nothing else:
 python3 -m unittest discover -s scripts/tests"""
+import json
 import signal
 import subprocess
+import sys
 import time
 import unittest
+from pathlib import Path
 
-from stage import ROOT, Stage, alive
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # also when the tests begin elsewhere
+from stage import ROOT, Stage, alive  # noqa: E402 - needs the path
 
 OLD_BASH = subprocess.run(["bash", "-c", "echo $BASH_VERSINFO"], capture_output=True, text=True).stdout.startswith("3")
 
@@ -19,6 +23,16 @@ class StartMachine(Stage):
         self.assertEqual((code, said), (0, ""))
         self.assertEqual(self.there(), [*self.others, "disk-3", "machine-4"])
         self.assertEqual(out, "machine-4\n")
+
+    def test_a_machine_in_which_the_driver_makes_no_device_is_a_failure(self):
+        self.plan("device", "/dev/null")  # a device, as the driver's own
+        self.assertEqual(self.start()[0], 0)
+        before = self.there()
+        self.plan("device", str(self.folder / "nothing"))
+        code, _, said = self.start()
+        self.assertNotEqual(code, 0)
+        self.assertIn("no /dev/qpu0", said)
+        self.assertEqual(self.there(), before)
 
     def test_a_failure_at_any_step_leaves_only_what_was_there(self):
         for call in ("disk from-image 1", "disk wait 1", "machine create 1", "machine exec 1", "machine exec 5"):
@@ -111,6 +125,35 @@ class Explore(Stage):
         self.assertIn("planned", said)
         if self.engine():  # it may have been stopped before it could note anything
             self.assertFalse(alive(self.engine_pid()), "the engine runs on")
+
+
+class Explored(Stage):
+    """explore.sh with an engine that ends by itself, and the real checker."""
+
+    def explore(self, code=0, **totals):
+        world = {"parent": None, "answer": None, "p": "1", "note": ""}
+        worlds = [{**world, "world": "root", "state": "running"},
+                  *({**world, "world": f"root:{answer}", "parent": "root", "answer": answer, "p": "1/2", "state": state}
+                    for answer, state in (("0", "passed"), ("1", "failed")))]
+        self.plan("ends", json.dumps({"code": code, "worlds": worlds,
+                                      "totals": {"failed": "1/2", "passed": "1/2", "unknown": "0", **totals}}))
+        (self.folder / "out").mkdir()
+        return self.run_it("explore.sh", "machine-2", self.folder / "out", "run")
+
+    def test_a_good_run_is_checked_and_its_copies_are_cleared(self):
+        code, _, said = self.explore()
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.engine(), ["export run.db", "clear run.db"])
+        self.assertEqual(json.loads((self.folder / "out/run.checked").read_text())["F"], "1/2")
+
+    def test_totals_that_the_records_do_not_give_are_a_failure(self):
+        code, _, said = self.explore(failed="0", passed="1")
+        self.assertNotEqual(code, 0)
+        self.assertIn("PROBLEM", said)
+
+    def test_an_engine_that_failed_is_a_failure_also_when_its_records_are_right(self):
+        self.assertNotEqual(self.explore(code=1)[0], 0)
+        self.assertFalse((self.folder / "out/run.checked").exists())
 
 
 class Tests(Stage):

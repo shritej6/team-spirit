@@ -35,7 +35,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from engine.ledger import Ledger  # noqa: E402 - a program has no path to it before
-from engine.records import Split  # noqa: E402 - a program has no path to it before
+from engine.records import Asked, Split  # noqa: E402 - a program has no path to it before
 from engine.tests.test_explore import Run  # noqa: E402 - a program has no path to it before
 
 VX = str(Path(__file__).resolve())
@@ -386,6 +386,24 @@ class Limited(unittest.TestCase):
             ledger.starting(lost)
             ledger.again(lost, "it gave no verdict in time", 3)
             self.assertEqual(ledger.likeliest(begun=False).name, "root:6")
+
+
+class Needed(unittest.TestCase):
+    """A world that runs may be lost, and then starts from its parent's point again."""
+
+    def test_a_point_is_needed_until_every_world_from_it_has_ended(self) -> None:
+        with tempfile.TemporaryDirectory() as folder, closing(Ledger(Path(folder) / "run.db")) as ledger:
+            ledger.begin("first")
+            ledger.split(ledger.world("root"), Split("root", 0, {"kind": "draw"}, ("point",), 2, True),
+                         [("0", Fraction(1, 2)), ("1", Fraction(1, 2))])
+            self.assertFalse(ledger.settled("root"), "one runs, and one is planned")
+            ledger.verdict(ledger.world("root:0"), Asked("first", 1, {"kind": "verdict"}), True, "", 1)
+            self.assertFalse(ledger.settled("root"), "one is planned")
+            ledger.starting(ledger.world("root:1"))
+            self.assertFalse(ledger.settled("root"), "one runs")
+            ledger.started(ledger.world("root:1"), ("copy",), ledger.split_of("root"))
+            ledger.verdict(ledger.world("root:1"), Asked("copy", 1, {"kind": "verdict"}), True, "", 1)
+            self.assertTrue(ledger.settled("root"))
 
 
 class Faults(unittest.TestCase):
