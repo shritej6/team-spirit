@@ -22,6 +22,7 @@ class Program:
     fewer: str = ""  # why this version has fewer steps than the one before
     look: dict[str, str] = field(default_factory=dict)  # what to see in a failed machine
     recorded: bool = False  # a test script runs it, so the app only shows its runs
+    main: bool = False  # part of the one story that the project tells. The others are more examples
 
 
 SAID = {"What did the program report?": "cat /log"}
@@ -46,16 +47,39 @@ LOOK_PAY = {
 }
 # The versions of one program, oldest first: each can be compared with the last.
 VERSIONS = (("upgrade-before", "upgrade-now"), ("pay-before", "pay-usual", "pay-now"))
+# In the order in which they are shown.
 PROGRAMS = {
     "upgrade-before": Program(
         "Safe upgrade, before the fix",
         "A web server gets quantum-safe encryption while customers are connected. What if the upgrade is killed halfway?",
-        "upgrade", "before", steps=True, means=DIED, look=UPGRADE),
+        "upgrade", "before", main=True, steps=True, means=DIED, look=UPGRADE),
     "upgrade-now": Program(
         "Safe upgrade, after the fix",
         "The same upgrade with our fix, killed at every step again. Is any customer cut off?",
-        "upgrade", "now", steps=True, means=DIED, look=UPGRADE,
+        "upgrade", "now", main=True, steps=True, means=DIED, look=UPGRADE,
         fewer="The fixed upgrade calls once into each nginx process. The older one did it step by step, and left nginx halfway."),
+    "vote": Program(
+        "Rare memory errors", "60 bits are each kept three times. How often do two copies of a bit flip?", "vote",
+        exact="0.000179864", draw="Stored copies that flip:",
+        because="Two of the three copies of one bit flipped, so the majority was wrong.", look=SAID | LOOK_BOTH),
+    "nvidia": Program(
+        "A known fault in NVIDIA's decoder", "How often does an old shot spoil the next correction?", "nvidia",
+        because="What was left of the first shot changed the correction of the second."
+                " A fresh decoder corrects the same shot differently.", recorded=True),
+    "chip": Program(
+        "Recorded data from Google's quantum chip",
+        "Results of a real chip are played back, each in its own copy."
+        " How often does NVIDIA's decoder give a wrong correction?", "chip",
+        draw="Played back: recorded result number",
+        because="The decoder's answer is not what the chip's own record says happened.", recorded=True),
+    "teleport": Program(
+        "Teleportation", "Does the state arrive right, whatever the qubits are measured as?",
+        "teleport", "right", exact="0", look=SAID | LOOK_BOTH),
+    "teleport-bug": Program(
+        "Teleportation with a bug", "One correction is left out. How often is the state wrong?",
+        "teleport", "wrong", exact="1/4",
+        because="This result needed the correction that was left out, so the state arrived wrong.",
+        look=SAID | LOOK_BOTH),
     "pay-before": Program(
         "Online payment, no fix", "Three customers pay. Messages get lost, and the service can be killed. Is anyone charged twice?",
         "pay", "before", exact="0.032608954824", futures=150, events=PAY, look=LOOK_PAY,
@@ -67,26 +91,4 @@ PROGRAMS = {
     "pay-now": Program(
         "Online payment, the full fix", "A customer without an answer now hears \"not known yet\", and never \"failed\".",
         "pay", "now", exact="0", futures=150, events=PAY, look=LOOK_PAY, caution=ASSUMED),
-    "vote": Program(
-        "Rare memory errors", "60 bits are each kept three times. How often do two copies of a bit flip?", "vote",
-        exact="0.000179864", draw="Stored copies that flip:",
-        because="Two of the three copies of one bit flipped, so the majority was wrong.", look=SAID | LOOK_BOTH),
-    "teleport": Program(
-        "Teleportation", "Does the state arrive right, whatever the qubits are measured as?",
-        "teleport", "right", exact="0", look=SAID | LOOK_BOTH),
-    "teleport-bug": Program(
-        "Teleportation with a bug", "One correction is left out. How often is the state wrong?",
-        "teleport", "wrong", exact="1/4",
-        because="This result needed the correction that was left out, so the state arrived wrong.",
-        look=SAID | LOOK_BOTH),
-    "nvidia": Program(
-        "A known fault in NVIDIA's decoder", "How often does an old shot spoil the next correction?", "nvidia",
-        because="What was left of the first shot changed the correction of the second."
-                " A fresh decoder corrects the same shot differently.", recorded=True),
-    "chip": Program(
-        "Recorded data from Google's quantum chip",
-        "Results of a real chip are played back, each in its own copy."
-        " How often does NVIDIA's decoder give a wrong correction?", "chip",
-        draw="Played back: recorded result number",
-        because="The decoder's answer is not what the chip's own record says happened.", recorded=True),
 }

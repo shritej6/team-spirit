@@ -12,12 +12,14 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [chip-old-pymatching.jsonl](chip-old-pymatching.jsonl) | The same shots with the decoder of 2022 | `python3 -m chip.explain old` |
 | [valkey-211.json](valkey-211.json), [copies](valkey-211-copies.jsonl), [restarts](valkey-211-restarts.jsonl) | A Valkey cluster whose links break during an election, by copies and by restarts | `split.yml` with `cases=211` |
 | [start.json](start.json), [each run](start.jsonl) | From how slow a start copies beat restarts | `split.yml`, started by hand |
+| [start-20.jsonl](start-20.jsonl) | The same comparison with only 20 futures, from 12 runs | `split.yml`, on each change |
 | [app](app) | Eight recorded runs, for the page. On two servers: the upgrade before and after its fix, a power cut, and the three versions of the payment. On a GitHub runner: NVIDIA's fault and the data of Google's chip | `python3 -m app` shows them |
 | [NVIDIA](app/nvidia-0101-022610), [Google](app/chip-0101-021852) | Two recorded runs on a GitHub runner (nested), for the page: NVIDIA's fault at an error chance of 1/10,000, and Google's recorded chip data ([run](https://github.com/shritej6/team-spirit/actions/runs/53074419789)) | `KEEP=FOLDER` with `scripts/test-nvidia.sh` and `scripts/test-chip.sh` |
 | [two-servers.json](two-servers.json) | Speed on two servers, and three power cuts | `scripts/test-lost-server.sh`, and the page |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
 | [planner-claude.json](planner-claude.json) | Six upgrade plans from real Claude, each equal to the plan from the fixed rules | `scripts/try-planner.sh` |
 | [upgrade-killed.json](upgrade-killed.json), [older shield](upgrade-killed-before.jsonl), [fixed shield](upgrade-killed-now.jsonl), [planted fault](upgrade-killed-cut.jsonl) | The upgrade killed at each of its steps, each in its own copy of a machine | `scripts/test-upgrade.sh` |
+| [rehearsal.txt](rehearsal.txt) | Upgrade plans tried on a copy of a live machine, then the good one on the machine itself | `scripts/test-rehearsal.sh` |
 | [shield-upgrades-4.jsonl](shield-upgrades-4.jsonl), and [first](shield-upgrades.jsonl), [second](shield-upgrades-2.jsonl) and [third](shield-upgrades-3.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
 | [evidence](evidence/README.md) | The killed upgrade, older and fixed shield, each as a package that anyone can check | `python3 -m evidence pack` |
 
@@ -47,6 +49,20 @@ nginx runs in one machine with 20 customers connected. The machine is copied onc
 Every future has the same share, so 33 of 95 counts steps. It is not the chance of a failure in real life: those steps last only a few milliseconds.
 
 **The same futures, before and after the fix:** all 52 steps of the fixed upgrade are also in the older one. Of the 33 failures, 6 were at such a step, and now pass. The other 27 were at steps that the fix took out. No failure is new (`python3 -m app.compare`).
+
+## The rehearsal on a copy of the live server
+nginx runs in one Virtax machine, and one connection to it stays open during the whole test. The machine is copied from memory while it runs. The copy is alone on its own network, with no way out. The plan is tried there, and fixed rules judge what was measured.
+
+| Plan | Tried on a copy | Answer | The live server |
+|---|---|---|---|
+| Leaves out the older key exchanges | yes | Refused: older customers would be locked out | unchanged |
+| Is for another version of OpenSSL | yes | Refused: the server has 3.0.13 | unchanged |
+| Has a field that is not allowed | no, refused before | Refused | unchanged |
+| Good, written by Claude | yes | Accepted, then used on the live server | upgraded |
+
+The open connection still answered after the refused plans, and after the upgrade of the live machine ([run](https://github.com/shritej6/team-spirit/actions/runs/53100224418), on a GitHub runner, nested). During that upgrade its three nginx processes were paused for 20.6, 6.8 and 11.2 ms. [The file](rehearsal.txt) has the lines of the script about the plans, without the times that GitHub puts in front.
+
+This test does not kill the upgrade. That is the test above, in copies of another machine.
 
 ## NVIDIA cudaq-qec #1010, 1,000 worlds for each row
 | Chance of each error | Second shot wrong, at least | At most | Control | Time | Random shots for a range as narrow, calculated |
@@ -88,6 +104,8 @@ Copies cost something too, so for a program that starts fast, starting again is 
 | 3 s | **19.1 s** | 243.3 s | 53 s and 971 s |
 
 **Copies win from a start of about 0.2 seconds**, by a straight line between the first two rows. Both ways gave the same answer in every case. The time of the copies includes the start of the one machine that they share.
+
+**With few futures, copies lose.** Each change to this repository runs the same test with 20 futures and a start of 0.3 seconds. In [12 such runs](start-20.jsonl), copies took 5.5 to 8.4 s, and restarts 2.2 to 2.7 s. We did not measure at how many futures, between 20 and 200, copies begin to win.
 
 What this does not show: the start is pure computing. A start that mostly waits can be restarted many times at once, and then copies win later, as with Valkey above. A program with much memory makes each copy dearer. And a plain process is not a whole machine: where each case needs a new machine, restarts cost more than here.
 

@@ -22,7 +22,7 @@ from pathlib import Path
 from app.__main__ import App
 from app import released
 from app.cluster import ROOT
-from app.export import page
+from app.export import answers, page
 from app.keep import keep
 from app.programs import PROGRAMS
 from app.runs import RECORDED, NotAllowed, Runs
@@ -173,6 +173,16 @@ class OneFile(Case):
         worlds = {world["name"]: world for world in self.recorded()["/api/runs/one"]["worlds"]}
         self.assertEqual((worlds["root:1"]["seen"], worlds["root:1"]["kept"]), ({"Log?": "wrong"}, False))
         self.assertNotIn("seen", worlds["root:0"])
+
+
+class Order(unittest.TestCase):
+    """The page tells one story first: the upgrade of the web server."""
+
+    def test_the_story_comes_first_and_is_marked(self) -> None:
+        found = answers(Runs(RECORDED, None))["/api/runs"]["runs"]
+        self.assertEqual([run["name"].rpartition("-0101-")[0] for run in found],
+                         ["upgrade-before", "upgrade-now", "vote", "nvidia", "chip", "pay-before", "pay-usual", "pay-now"])
+        self.assertEqual([run["main"] for run in found], [True] * 2 + [False] * 6)
 
 
 class Verifying(Case):

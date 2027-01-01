@@ -57,6 +57,8 @@ Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.m
 ## Third round: one product, from 31 Dec, night
 **See every future of a live system before it happens, and know how likely each failure is.** One engine, one screen ([SCREEN.md](SCREEN.md)) and four missions. Nothing that is built is dropped: this round joins it. Shritej chose it on 31 Dec, and Venkata took N3 and N7 that night.
 
+**1 January: one story.** Two reviews from outside said that no single result stands out. So the README, the [video](VIDEO.md) and the page now lead with mission 1, the live web server, and the other missions are extra examples. Nothing was removed and no result changed. Venkata asked for it and reports that Shritej agreed.
+
 ### Where everything that we built goes
 | Built | Its place |
 |---|---|

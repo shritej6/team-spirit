@@ -39,7 +39,8 @@ class Runs:
     def names(self) -> list[dict[str, object]]:
         """Newest first."""
         found = {path.parent.name: json.loads(path.read_text()) for path in self.folder.glob("*/about.json")}
-        return [{"name": name, "title": about["title"], "began": about["began"]}
+        return [{"name": name, "title": about["title"], "began": about["began"],
+                 "main": getattr(PROGRAMS.get(about.get("program", "")), "main", False)}
                 for name, about in sorted(found.items(), key=lambda run: -run[1]["began"])]
 
     def active(self) -> str | None:

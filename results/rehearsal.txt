@@ -1,0 +1,7 @@
+refused: a plan that locks out older clients: ["clients that need P-256, X448, P-521, P-384, ffdhe2048, ffdhe3072, ffdhe4096, ffdhe6144, ffdhe8192 would be locked out"]
+refused: a plan for another OpenSSL: ["the server has OpenSSL 3.0.13, not 3.0.2"]
+refused: a plan with an unknown field: ["the plan must have exactly these fields: groups, method, target"]
+open connection still answers after the refused plans (86 answers)
+rehearsing the plan by claude-opus-5-6: ["X25519MLKEM768","X25519","P-256","X448","P-521","P-384","ffdhe2048","ffdhe3072","ffdhe4096","ffdhe6144","ffdhe8192"]
+{"applied":true,"reply":{"state":"new","groups":["X25519MLKEM768","X25519","P-256","X448","P-521","P-384","ffdhe2048","ffdhe3072","ffdhe4096","ffdhe6144","ffdhe8192"],"paused_us":[20575,6820,11186],"took_ms":220.9},"held":8}
+open connection still answers after the upgrade (115 answers)
