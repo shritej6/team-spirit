@@ -32,7 +32,7 @@ class Arguments(Stage):
     def test_every_argument_that_a_script_needs_is_asked_for(self):
         for path in SCRIPTS:
             text = path.read_text()
-            if re.search(r"\$\{1:\?", text):
+            if re.search(r"\$\{1:\?(?!usage: )", text):
                 self.assertIn("[ $# -ge ", text, path.name)
 
     def test_no_cluster_and_no_tool_are_said_plainly(self):

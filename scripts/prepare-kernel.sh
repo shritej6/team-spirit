@@ -2,9 +2,8 @@
 # Readies the source of Virtax's guest kernel for building modules.
 # usage: prepare-kernel.sh VIRTAX_CHECKOUT DIRECTORY
 set -euo pipefail
-[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
-CONFIGS=$(cd "$1" && pwd)/guest/linux/configs/6.18.66
-INTO=$2
+CONFIGS=$(cd "${1:?usage: prepare-kernel.sh VIRTAX_CHECKOUT DIRECTORY}" && pwd)/guest/linux/configs/6.18.66
+INTO=${2:?usage: prepare-kernel.sh VIRTAX_CHECKOUT DIRECTORY}
 SUM=ec20b4abccab56c0656ae93aa869d650b3436edb6a88cf557b66fb44911811a9
 case "$(uname -m)" in x86_64) CONFIG=x86-64.config ;; aarch64) CONFIG=arm64.config ;; *) echo "unknown machine" >&2; exit 1 ;; esac
 mkdir -p "$INTO"

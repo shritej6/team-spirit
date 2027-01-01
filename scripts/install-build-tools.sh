@@ -3,8 +3,7 @@
 # Rust, and prints the directory of Zig 0.17.1 to add to PATH.
 # usage: install-build-tools.sh DIRECTORY_FOR_ZIG
 set -euo pipefail
-[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
-INTO=$1
+INTO=${1:?usage: install-build-tools.sh DIRECTORY_FOR_ZIG}
 NAME=zig-$(uname -m)-linux-0.17.1
 case "$(uname -m)" in
 x86_64) SUM=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a ;;
