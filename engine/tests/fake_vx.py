@@ -21,6 +21,7 @@ from pathlib import Path
 
 FOLDER = Path(os.environ["FAKE_VIRTAX"])
 CONFLICT = "the machine cannot do this in the phase it is in"
+LOST_ANSWER = "the connection ended before the answer came"
 HELD = "a worker has not let the disk go yet"
 UNKEPT = "the point could not be kept, and never becomes ready"
 NOT_YET = "the point is still being kept"
@@ -33,6 +34,9 @@ PIECES = int(os.environ.get("FAKE_PIECES", 1000))  # of the pool: each point tak
 PIECE = 64 << 20
 HANGS = range(*map(int, os.environ.get("FAKE_HANGS", "0 0").split()))  # saves that never end, by number
 STUCK = int(os.environ.get("FAKE_STUCK", 0))  # so many copies, the first ones, are never removed
+MISSING = '{"failure":"missing","reason":"no such thing"}'
+UNHEARD = os.environ.get("FAKE_UNHEARD")  # the first removal of this kind works, and its answer is lost
+REFUSES = int(os.environ.get("FAKE_REFUSES", 0))  # so many removals of disks are refused, the first ones
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -109,7 +113,9 @@ def create(things: dict, disk: str, point: str, name: str) -> object:
 
 
 def remove(things: dict, kind: str, identity: str) -> object:
-    gone = next(found for found in things[kind] if found["id"] == identity)
+    gone = next((found for found in things[kind] if found["id"] == identity), None)
+    if gone is None:
+        return MISSING
     if gone.get("stuck"):
         return CONFLICT
     if kind == "machine" and gone.setdefault("busy", int(os.environ.get("FAKE_BUSY", 0))):
@@ -122,8 +128,25 @@ def remove(things: dict, kind: str, identity: str) -> object:
         for point in things["point"]:
             if point["of"] == identity and point["state"] == "being kept":
                 point["state"] = "failed"
-        things["disk"] = [disk for disk in things["disk"] if disk["id"] != gone.get("disk")]
+        # As in Virtax: the machine goes first, and a refusal for its disk comes after that.
+        return remove_disk(things, gone["disk"]) if "disk" in gone else None
+    if kind == UNHEARD and counted("unheard") == 1:
+        return LOST_ANSWER
     return None
+
+
+def counted(what: str) -> int:
+    """How often this was asked for by now."""
+    with open(FOLDER / what, "a+") as times:
+        times.write(".")
+        return times.tell()
+
+
+def remove_disk(things: dict, disk: str) -> str | None:
+    used = any(machine.get("disk") == disk for machine in things["machine"])
+    if used or REFUSES and counted("refused") <= REFUSES:
+        return USED
+    return remove(things, "disk", disk)
 
 
 def act(things: dict, words: list[str], name: str) -> object:
@@ -140,6 +163,8 @@ def act(things: dict, words: list[str], name: str) -> object:
             return None
         case ["machine", "boot", program]:
             machine = make(things, "machine", name)
+            if "FAKE_BOOT_DISK" in os.environ:
+                machine["disk"] = make(things, "disk", "of the user")["id"]
             memory(machine["id"]).write_text(json.dumps({"program": program, "answers": []}))
             machine["pid"] = boot(machine["id"])
             return machine
@@ -158,11 +183,9 @@ def act(things: dict, words: list[str], name: str) -> object:
             return make(things, "disk", name)
         case ["machine", "create", disk, point]:
             return create(things, disk, point, name)
-        case ["disk", "remove", _] if "FAKE_HELD" in os.environ:
-            return HELD
-        case ["disk", "remove", disk] if any(machine.get("disk") == disk for machine in things["machine"]):
-            return USED
-        case ["machine" | "point" | "disk" as kind, "remove", identity]:
+        case ["disk", "remove", disk]:
+            return HELD if "FAKE_HELD" in os.environ else remove_disk(things, disk)
+        case ["machine" | "point" as kind, "remove", identity]:
             return remove(things, kind, identity)
     raise SystemExit(f"fake vx knows no {words}")
 
@@ -198,7 +221,7 @@ def main() -> None:
         time.sleep(0.05)
     if answer is NO_ANSWER:
         time.sleep(60)
-    if answer in (CONFLICT, FULL, HELD, NOT_YET, UNKEPT, USED):
+    if answer in (CONFLICT, FULL, HELD, LOST_ANSWER, MISSING, NOT_YET, UNKEPT, USED):
         sys.exit(answer)
     # A machine runs, and asks, before whoever started it hears its name.
     if words[:2] == ["machine", "create"]:

@@ -7,6 +7,7 @@ name what it had already asked for.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -47,6 +48,10 @@ class Late(ClusterError):
         self.full = full
 
 
+class Missing(ClusterError):
+    """There is no such thing."""
+
+
 class NoRoom(ClusterError):
     """No server has room for one more machine now."""
 
@@ -56,6 +61,7 @@ class Cluster:
         self._prefix = f"qf-{run}-"
         self._vx = vx
         self._saving = saving
+        self._held: set[str] = set()  # disks that stayed when their machine went
         self._boots: dict[str, str] = {}  # each point's frozen boot disk
 
     def _name(self, world: str) -> str:
@@ -68,7 +74,8 @@ class Cluster:
         except subprocess.TimeoutExpired as error:
             raise Slow(f"vx {' '.join(words[:2])} took over {patience:g} s") from error
         if done.returncode:
-            kind = NoRoom if '"failure":"exhausted"' in done.stderr else ClusterError
+            kind = (NoRoom if '"failure":"exhausted"' in done.stderr else
+                    Missing if '"failure":"missing"' in done.stderr else ClusterError)
             raise kind(f"vx {' '.join(words[:2])}: {done.stderr.strip()[-500:]}")
         return json.loads(done.stdout) if done.stdout.strip() else None
 
@@ -82,6 +89,12 @@ class Cluster:
                     raise
                 time.sleep(0.2 * 2**tried)
         raise AssertionError("unreachable")
+
+    def _drop(self, kind: str, thing: str) -> None:
+        """Removes a point or a disk. One that is gone is no error: the answer to the
+        try before may have been lost."""
+        with contextlib.suppress(Missing):
+            self._ask(kind, "remove", thing)
 
     def _all(self, kind: str) -> list[dict[str, Any]]:
         return self._ask(kind, "list")[f"{kind}s"]
@@ -181,8 +194,9 @@ class Cluster:
     def remove(self, machine: str) -> None:
         """Ends `machine` and its disks; one already gone is no error, nor is
         one that something else removes at the same time."""
-        until, why = time.monotonic() + REMOVING, ""
+        until, why, disks = time.monotonic() + REMOVING, "", None
         while machine in self.machines():
+            disks = self._disks(machine) if disks is None else disks
             if why and time.monotonic() > until:
                 raise ClusterError(f"{machine} is still there: {why}")
             if why:
@@ -194,25 +208,44 @@ class Cluster:
                 log.info("%s did not say that it stopped: %s", machine, error)
             try:
                 self._once("machine", "remove", machine, "--disks", "all")
-                why = "Virtax said that it was removed"
+                why, disks = "Virtax said that it was removed", []
             except ClusterError as error:
                 # A busy server has answered the wait while the machine still
                 # ran, and refuses to remove it until it has stopped.
                 why = str(error)
+        for disk in disks or ():
+            self._drop_disk(disk)
+
+    def _disks(self, machine: str) -> list[str]:
+        try:
+            found = self._ask("machine", "get", machine)
+        except Missing:  # something else removed it just now
+            return []
+        return [device["disk"] for device in found["shape"]["devices"] if device["kind"] == "block"]
+
+    def _drop_disk(self, disk: str) -> None:
+        """Virtax removes a machine before its disks, and may refuse a disk then.
+        One that is still held is tried again, and named, when the run is cleared."""
+        try:
+            self._drop("disk", disk)
+        except ClusterError as error:
+            if HELD not in str(error) and USED not in str(error):
+                raise
+            log.info("the disk %s stays for now: %s", disk, error)
+            self._held.add(disk)
 
     def keep(self, machine: str) -> None:
         """Leaves `machine` to run on. By its new name it is no longer this run's."""
-        found = self._ask("machine", "get", machine)
+        found, disks = self._ask("machine", "get", machine), self._disks(machine)
         name = KEPT + found["name"].removeprefix(self._prefix)
-        for device in found["shape"]["devices"]:
-            if device["kind"] == "block":
-                self._ask("disk", "update", device["disk"], "--name", name)
+        for disk in disks:
+            self._ask("disk", "update", disk, "--name", name)
         self._ask("machine", "update", machine, "--name", name)
 
     def forget(self, point: str) -> None:
         self._boots.pop(point, None)
         if any(found["id"] == point for found in self._all("point")):
-            self._ask("point", "remove", point)
+            self._drop("point", point)
 
     def clear(self, known: Collection[str] = ()) -> None:
         """Removes whatever of this run is left: what has its name, and the
@@ -242,10 +275,10 @@ class Cluster:
         """Removes this run's points or disks; those a server still holds are returned."""
         held = []
         for thing in self._all(kind):
-            if not (thing.get("name") or "").startswith(self._prefix):
+            if not (thing.get("name") or "").startswith(self._prefix) and thing["id"] not in self._held:
                 continue
             try:
-                self._ask(kind, "remove", thing["id"])
+                self._drop(kind, thing["id"])
             except ClusterError as error:
                 if HELD not in str(error) and USED not in str(error):
                     raise
