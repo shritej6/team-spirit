@@ -99,8 +99,9 @@ run() { # name, kind, after how many futures
   OUT="$OUT/$1" scripts/bench-worlds.sh "$MODULE" "$WORLDS" 4 --world-seconds "$SILENT" >"$OUT/$1.json" || fail "$1 did not end well"
   [ -z "$LOSS" ] || wait "$LOSS" || fail "$1: the loss did not happen"
   nothing_left "$1"
-  if [ "$2" = calm ]; then jq -c '{run: "calm", futures: .worlds_with_a_verdict, seconds}' "$OUT/calm.json"
-  else compare "$1" "$2" || fail "$1 is not as undisturbed"; fi | tee -a "$OUT/recovery.jsonl"
+  if [ "$2" = calm ]; then jq -c '{run: "calm", futures: .worlds_with_a_verdict, seconds}' "$OUT/calm.json" >"$OUT/line"
+  else compare "$1" "$2" >"$OUT/line" || fail "$1 is not as undisturbed"; fi
+  tee -a "$OUT/recovery.jsonl" <"$OUT/line"
 }
 
 plant() { # a machine and a disk of somebody else

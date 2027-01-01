@@ -57,6 +57,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - run: shellcheck -x scripts/test-recovery.sh
       - run: scripts/ci-cluster.sh built/virtax-vmm
       - run: scripts/test-recovery.sh built/qpu.ko recovery "$PART"
         env: { PART: "${{ matrix.part }}" }
