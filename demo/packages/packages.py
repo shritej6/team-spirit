@@ -14,6 +14,7 @@ held, over all parts. Adds one line for each machine to FOLDER/HOW-PART.jsonl.
 import json
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -90,6 +91,11 @@ def clean_restart(update, world):
     return update.look("restart", update.to_its_end(world, restarted))
 
 
+def control(update):
+    return {"how": update.how, "number": 0, "step": "after its end", "time": 1, "age": 0, "fate": "restart",
+            **power.verdict("clean restart", lambda world: clean_restart(update, world))}
+
+
 def one_step(update, number, step, pool):
     """Every row of one step: each age, and each fate of it."""
     name, troubles = f"{update.how} {number}", []
@@ -115,9 +121,11 @@ def one_step(update, number, step, pool):
 
 def prepare(cluster, base, how, most):
     """Learns the steps from one whole update, and puts the chosen ones in the base."""
+    begun = time.monotonic()
     first = cluster.capture(base, "first")
     update = Update(cluster, first, how, power.note(base, "ready")[0])
     names = update.to_its_end("count")["names"]
+    print(how, f"{len(names)} steps, counted after {time.monotonic() - begun:.0f} s", flush=True)
     chosen = points.chosen(names, int(most))
     power.put(base, "points", chosen)
     update.base = cluster.capture(base, "base")
@@ -134,17 +142,16 @@ def main(folder, base, how, most, part="1", of="1", parallel="8"):
         with open(Path(folder) / f"{how}-{part}.jsonl", "w", encoding="utf-8") as file, \
                 ThreadPoolExecutor(int(parallel)) as pool, ThreadPoolExecutor(max(1, int(parallel) // 2)) as holders:
             def work(number):
-                rows = one_step(update, number, chosen[number - 1], pool)
+                rows = one_step(update, number, chosen[number - 1], pool) if number else [control(update)]
                 with lock:
                     file.writelines(json.dumps(row) + "\n" for row in rows)
                     file.flush()
                 print(how, number, *(f"{row['age']}s:{row['fate']}:{row['state']}:{row.get('seconds')}" for row in rows), flush=True)
-            if part == "1" and how in judge.REAL:
-                row = {"how": how, "number": 0, "step": "after its end", "time": 1, "age": 0, "fate": "restart",
-                       **power.verdict("clean restart", lambda world: clean_restart(update, world))}
-                file.write(json.dumps(row) + "\n")
-                print(how, "clean restart", row["state"], row["words"], flush=True)
-            list(holders.map(work, mine))
+                for row in rows:
+                    if row["state"] != "passed":
+                        print("  ", row["age"], row["fate"], row["words"][-400:], flush=True)
+            controls = [0] if part == "1" and how in judge.REAL else []
+            list(holders.map(work, controls + mine))
     finally:
         cluster.clear()
 

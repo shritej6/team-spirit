@@ -2,7 +2,7 @@
 waits until the disk has a change. The tracer is that of demo/upgrade/steps.py,
 so the package tools are not changed for this.
 
-Not steps: what goes to memory (/run, /dev, /proc, /sys) and to the logs, where apt
+Not steps: to remove a name that is not there; and what goes to memory (/run, /dev, /proc, /sys) and to the logs, where apt
 and dpkg write at the same time and the order is chance. A row of writes to one
 file is one step.
 """
@@ -28,6 +28,7 @@ FILES = {1: "write", 18: "write", 20: "write", 40: "write", 326: "write", 285: "
          74: "sync", 75: "sync", 277: "begin to sync", 91: "set rights of", 93: "set owner of"}
 TARGET = {326: 2}                         # which argument is the file
 ALL = {162: "sync everything", 306: "sync everything"}
+REMOVES, AS_FOLDER = {84, 87, 263}, 0x200
 NOT_THE_DISK = ("/run/", "/var/run/", "/dev/", "/proc/", "/sys/", "/var/log/")
 BY_CHANCE = re.compile(r"[.#-](?=[A-Za-z0-9_]*[A-Z0-9])[A-Za-z0-9_]{6,10}$")
 
@@ -58,6 +59,12 @@ class DiskSteps:
         here = "cwd" if folder is None or folder & 0xFFFFFFFF == NO_FOLDER else f"fd/{folder & 0xFFFFFFFF}"
         return os.path.join(os.readlink(f"/proc/{pid}/{here}"), text)
 
+    def _can_go(self, pid, number, folder, args):
+        """dpkg removes names that are not there, to be sure. That changes nothing."""
+        path = self._path(pid, folder, args[1 if number in AT else 0])
+        as_folder = number == 84 or number == 263 and args[2] & AS_FOLDER
+        return os.path.lexists(path) and bool(as_folder) == (os.path.isdir(path) and not os.path.islink(path))
+
     def _call(self, pid, number, args):
         """(what, path) of a call, or None when it is no step."""
         if number in ALL:
@@ -69,6 +76,8 @@ class DiskSteps:
                 return None
             return (FILES[number], path.removesuffix(" (deleted)")) if path.startswith("/") else None
         folder = args[0] if number in AT else None
+        if number in REMOVES and not self._can_go(pid, number, folder, args):
+            return None
         if number in OPENS:
             if not args[OPENS[number]] & (CREATE | TRUNCATE):
                 return None

@@ -86,14 +86,21 @@ def running():
     return {"runs": runs, "new": new_customers() if runs else {}}
 
 
+def nginx_left():
+    """Its processes that still live. One that ended and that nobody collected is no longer there."""
+    said = subprocess.run(["pgrep", "-x", "nginx"], capture_output=True, text=True, check=False).stdout
+    return [pid for pid in said.split() if mission.alive(pid)]
+
+
 def start_again():
     """A plain stop and start of nginx, as at the next restart of the server."""
-    subprocess.run(["pkill", "-TERM", "-x", "nginx"], check=False)
-    until = time.monotonic() + after.WAIT
-    while subprocess.run(["pgrep", "-x", "nginx"], capture_output=True, check=False).returncode == 0:
-        if time.monotonic() > until:
-            subprocess.run(["pkill", "-KILL", "-x", "nginx"], check=False)
-        time.sleep(0.1)
+    for name in ("TERM", "KILL"):
+        subprocess.run(["pkill", f"-{name}", "-x", "nginx"], check=False)
+        until = time.monotonic() + after.WAIT
+        while (left := nginx_left()) and time.monotonic() < until:
+            time.sleep(0.1)
+    if left:
+        raise SystemExit(f"nginx does not stop: {left}")
     inside.PID_FILE.unlink(missing_ok=True)
     started = run("nginx")
     return {**running(), "code": started["code"], "said": started["said"]}

@@ -1,0 +1,40 @@
+# Ubuntu's own update, stopped halfway
+
+Everybody who runs a web server updates its packages. What does the owner meet if that update is killed, or if the power goes, in the middle? Here `apt` installs newer libc, OpenSSL and nginx packages on a running nginx with customers. Nothing in `apt`, `dpkg` or the packages is changed.
+
+The update is held just before one of its steps. Virtax saves the machine's memory and disk of that instant. Three machines start from it:
+
+- **Kill:** with its memory. `apt` and all that it started are killed.
+- **Power cut:** from a copy of the disk alone. What Linux had not yet written is lost.
+- **Goes on:** with its memory. The update runs to its end.
+
+Each step is saved twice: as soon as it is reached, and after it was held for 8 seconds.
+
+## What was tried
+- **The server:** Ubuntu 24.04 with the versions that it came out with, updated to the packages of the day of the run ([versions](../results/packages.txt)). One file system, ext4.
+- **A step** is a system call that changes the disk, or that waits for the disk. A row of writes to one file is one step. Steps on logs and in memory folders do not count.
+- **Which steps:** all steps on files that nginx needs to start (nginx, libc, its loader, both OpenSSL libraries, the loader's list, nginx's settings), and others at equal distances from the first to the last. `demo/packages/points.py` is the rule.
+- **Two settings of dpkg:**
+  - `apt`: dpkg as a normal Ubuntu server has it.
+  - `unsafe`: with the setting `force-unsafe-io`, which Ubuntu's own container image has. A machine that is made from that image has it too. dpkg's manual says that it can lose data. So damage there is what the manual warns of, not a fault of dpkg.
+- **Customers:** open connections on both worker processes, 8 new customers for each look, and one download that had begun.
+
+## The rules
+Written and committed before the first full run. They are `demo/packages/judge.py`. A machine fails if one of these is true:
+
+1. A customer from before gets nothing, also after connecting again. Or a new customer does not get the right page. Or the download is cut off or wrong.
+2. nginx does not start again, or then serves a wrong page.
+3. After `dpkg --configure -a`, and then `apt-get -f install` if something is still open, dpkg still reports a problem, a file is not as its package says, or nginx does not start.
+4. The update cannot be run again to its end.
+
+An unfinished package is a note and not a failure: dpkg's manual says that this can be so, and names the repair. A machine without a verdict is "unknown", and never passed.
+
+## What we expected
+Written before the first full run.
+
+1. **Normal dpkg:** no machine fails, neither after a kill nor after a power cut. dpkg waits for the disk before it gives a file its final name.
+2. In many machines dpkg reports an unfinished package. `dpkg --configure -a` or `apt-get -f install` repairs each.
+3. **`force-unsafe-io`:** some power cuts at 8 seconds leave empty or damaged files that the kill from the same instant does not have. We do not know if nginx still starts.
+4. When nginx is replaced, it closes idle connections. Those customers connect again and are served. This is normal.
+5. **Planted faults are found:** half-written settings of nginx (runs on, does not start again), a half-written page, and a half-written package list of dpkg (no repair works).
+6. **The control**, a finished update and a normal stop and start, passes.

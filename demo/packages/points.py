@@ -1,7 +1,8 @@
 """At which steps is the update held? A fixed rule, written down before the runs.
 
 1. Every step on a file that nginx needs to start: the nginx program, libc, its
-   loader, OpenSSL's two libraries, the loader's list, and nginx's settings.
+   loader, OpenSSL's two libraries, the loader's list, and nginx's settings. But not
+   the steps that only set its owner, rights or time: the words in it stay the same.
 2. From all other steps, as many as there is time for, at equal distances, with
    the first and the last. So no part of the update is left out by taste.
 """
@@ -33,6 +34,6 @@ def even(things, count):
 def chosen(names, most):
     """The steps to hold at, in the order of the update."""
     every = numbered(names)
-    needed = [at for at, (name, _) in enumerate(every) if NEEDED.search(name)]
+    needed = [at for at, (name, _) in enumerate(every) if NEEDED.search(name) and not name.startswith("set ")]
     other = [at for at in range(len(every)) if at not in set(needed)]
     return [every[at] for at in sorted(needed + even(other, max(0, most - len(needed))))]

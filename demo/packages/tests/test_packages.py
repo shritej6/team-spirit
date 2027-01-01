@@ -1,8 +1,10 @@
 """python3 -m unittest discover -s demo/packages/tests"""
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import disk_steps  # noqa: E402
@@ -104,7 +106,20 @@ class Points(unittest.TestCase):
         self.assertIsNone(points.NEEDED.search("open /usr/lib/x86_64-linux-gnu/libc_malloc_debug.so.0.dpkg-new"))
 
 
+    def test_steps_that_only_set_the_rights_of_a_needed_file_are_not_all_taken(self):
+        names = ["open /a", "set rights of /usr/sbin/nginx.dpkg-new", "open /b"]
+        self.assertEqual(points.chosen(names, 2), [["open /a", 1], ["open /b", 1]])
+
+
 class Names(unittest.TestCase):
+    def test_to_remove_what_is_not_there_is_no_step(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "file").touch()
+            namer = disk_steps.DiskSteps()
+            for number, name, can in ((87, "file", True), (87, "gone", False), (84, "file", False), (84, ".", True), (87, ".", False)):
+                with self.subTest((number, name)), mock.patch.object(disk_steps.steps, "_text", return_value=f"{folder}/{name}"):
+                    self.assertEqual(namer._can_go(1, number, None, [0]), can)
+
     def test_letters_drawn_for_a_temporary_name_are_left_out(self):
         for path, name in (("/var/lib/apt/extended_states.Xa81bQ", "/var/lib/apt/extended_states.?"), ("/tmp/a/b", "/tmp/?"),
                            ("//usr/lib/libc.so.6.dpkg-new", "/usr/lib/libc.so.6.dpkg-new"), ("/etc/ld.so.cache~", "/etc/ld.so.cache~")):
