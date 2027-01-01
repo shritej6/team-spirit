@@ -6,6 +6,7 @@
 # Needs an x86-64 cluster that can fork, and both versions of the shield, as
 # scripts/test-same-state.sh does.
 set -euo pipefail
+[ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 MODULE=${1:?driver}; OUT=${2:?directory}; shift 2

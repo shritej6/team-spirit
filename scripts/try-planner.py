@@ -109,4 +109,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except EOFError:
+        sys.exit("No key was given. Nothing was sent.")

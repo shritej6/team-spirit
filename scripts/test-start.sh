@@ -6,6 +6,7 @@
 # usage: test-start.sh PATH_TO_QPU_KO DIRECTORY FUTURES PARALLEL START_SECONDS...
 # COPIES_LAST=1 runs the restarts first.
 set -euo pipefail
+[ $# -ge 5 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh

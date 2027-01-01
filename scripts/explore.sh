@@ -8,6 +8,7 @@
 # usage: explore.sh MACHINE DIRECTORY NAME [ENGINE_OPTION...]
 # MACHINE can be several, "ID ID": a group whose worlds are split together.
 set -euo pipefail
+[ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/made.sh

@@ -12,6 +12,7 @@
 # It is one server: it cannot show futures that move to another one.
 # usage: test-recovery.sh PATH_TO_QPU_KO DIRECTORY loss|cleanup
 set -euo pipefail
+[ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh

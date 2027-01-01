@@ -8,6 +8,7 @@
 # DIRECTORY gets for each argument the records of both ways, and the run in the
 # form that app.reduce and app.lineage read, in run-ARGUMENT.
 set -euo pipefail
+[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh

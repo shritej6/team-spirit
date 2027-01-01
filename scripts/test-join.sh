@@ -5,10 +5,11 @@
 # open, and all of the possible worlds must end right.
 # usage: test-join.sh PATH_TO_QPU_KO, with the shield built in shield/build
 set -euo pipefail
+[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh
-MODULE=${1:?usage: test-join.sh PATH_TO_QPU_KO}
+MODULE=$1
 [ -f shield/build/oqsprovider.so ] || { echo "build the shield first: scripts/build-shield.sh" >&2; exit 1; }
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/files/shield/build" "$WORK/files/join"

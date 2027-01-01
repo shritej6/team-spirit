@@ -3,6 +3,7 @@
 # without Virtax. The cases are the likeliest ones, the same that the engine
 # picks. Prints one JSON line a case. usage: valkey-restart.sh CASES PARALLEL
 set -euo pipefail
+[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 CASES=${1:?cases}; PARALLEL=${2:?parallel}
 sudo modprobe -a ip_tables iptable_filter ipt_REJECT

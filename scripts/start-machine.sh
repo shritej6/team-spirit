@@ -6,11 +6,15 @@
 # the machine's from then on. MEMORY is the machine's, 128M unless given.
 # If it fails or is stopped, what it made is removed.
 set -euo pipefail
+[ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh
 . scripts/made.sh
 NAME=${1:?name}; MODULE=${2:?driver}; PROGRAM=${3:?program}; ARGUMENT=${4:-}
+
+[ -f "$MODULE" ] || { echo "there is no driver at $MODULE" >&2; exit 2; }
+[ -f "$PROGRAM" ] || { echo "there is no program at $PROGRAM" >&2; exit 2; }
 
 put() { # machine, file here, file there
   local text; text=$(base64 <"$2" | tr -d '\n')

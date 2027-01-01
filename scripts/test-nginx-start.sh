@@ -12,6 +12,7 @@
 # or cut, as in test-upgrade.sh. Appends its lines to DIRECTORY/lines.jsonl.
 # MODULE is the path of qpu.ko, for copies. RUN names this host in the lines.
 set -euo pipefail
+[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/images.sh
 WAY=${1:?way}; mkdir -p "${2:?directory}"; FOLDER=$(cd "$2" && pwd); HOW=${3:-}; AT_ONCE=${4:-0}

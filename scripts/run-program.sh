@@ -3,6 +3,7 @@
 # futures, and keeps the machines of the first three that fail.
 # usage: run-program.sh PATH_TO_QPU_KO DIRECTORY DEMO ARGUMENT WORLDS PARALLEL
 set -euo pipefail
+[ $# -ge 6 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/made.sh

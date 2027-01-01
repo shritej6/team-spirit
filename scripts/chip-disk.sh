@@ -3,6 +3,7 @@
 # build-decoder.sh and one prepared recording, and prints its id.
 # usage: chip-disk.sh FOLDER, which `python3 -m chip.prepare` wrote
 set -euo pipefail
+[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/images.sh
 FILES=$(mktemp -d); trap 'rm -rf "$FILES"' EXIT

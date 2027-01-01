@@ -13,11 +13,11 @@
 # DIRECTORY gets the files that demo/group/summary.py tells of, for each RUN.
 # CUTS: how often each history is saved. PARALLEL: groups at one time.
 set -euo pipefail
+[ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh
 MODULE=${1:?driver}; OUT=${2:?directory}; shift 2
-[ $# -gt 0 ] || { echo "usage: test-group.sh PATH_TO_QPU_KO DIRECTORY RUN..." >&2; exit 2; }
 [ "$(uname -m)" = x86_64 ] || { echo "refused: only on an x86-64 server" >&2; exit 2; }
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 RANDOM=${SEED:=$$}; echo "seed $SEED"

@@ -2,6 +2,7 @@
 # As make-disk.sh, but a disk made before from the same files and command is
 # used again. usage: cached-disk.sh NAME IMAGE FOLDER COMMAND
 set -euo pipefail
+[ $# -ge 4 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 NAME=${1:?name}; IMAGE=${2:?image}; FOLDER=${3:?folder}; COMMAND=${4:?command}

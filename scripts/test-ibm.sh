@@ -7,6 +7,7 @@
 # records are physical or simulated, and one export for each circuit, in OUT.
 # usage: test-ibm.sh PATH_TO_QPU_KO DATA OUT PARALLEL
 set -euo pipefail
+[ $# -ge 4 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh

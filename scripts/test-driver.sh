@@ -3,7 +3,8 @@
 # it, and unloads it. A damaged copy of the driver must be refused.
 # usage: test-driver.sh PATH_TO_QPU_KO
 set -euo pipefail
-MODULE=$(cd "$(dirname "${1:?usage: test-driver.sh PATH_TO_QPU_KO}")" && pwd)/$(basename "$1")
+[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
+MODULE=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh

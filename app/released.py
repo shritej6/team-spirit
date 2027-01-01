@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 import tempfile
 from pathlib import Path
 
@@ -114,5 +115,7 @@ def read() -> dict[str, dict[str, dict[str, object]]]:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        sys.exit("usage: python3 -m app.released, which decides about every recorded run again")
     FILE.write_text(json.dumps(recorded(), indent=1) + "\n")
     print({kind: {name: one["decision"] for name, one in made.items()} for kind, made in read().items()})

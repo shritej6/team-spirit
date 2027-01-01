@@ -4,6 +4,7 @@
 # network. If it fails or is stopped, nothing of it stays.
 # usage: make-disk.sh NAME IMAGE FOLDER COMMAND
 set -euo pipefail
+[ $# -ge 4 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/made.sh

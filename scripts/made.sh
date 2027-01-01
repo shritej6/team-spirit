@@ -19,7 +19,6 @@ _end() {
   if [ "$code" != 0 ] && [ -n "$MADE_HERE" ]; then
     for kind in machine disk network; do _remove_all "$kind"; done
   fi
-  exit "$code"
 }
 
 _remove_all() { # kind. A failed machine that was kept to look inside stays, with its disk.

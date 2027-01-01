@@ -4,10 +4,11 @@
 # and nothing left behind. Then the same with two machines in each world.
 # usage: test-kills.sh PATH_TO_QPU_KO [KILLS]
 set -euo pipefail
+[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/made.sh
-MODULE=${1:?usage: test-kills.sh PATH_TO_QPU_KO [KILLS]}; KILLS=${2:-10}
+MODULE=$1; KILLS=${2:-10}
 [ "$(uname -m)" = x86_64 ] || { echo "refused: only on an x86-64 server" >&2; exit 2; }
 RANDOM=${SEED:-$$}; echo "seed ${SEED:-$$}"
 at_end() { [ "$1" = 0 ] || clear_runs "$WORK"; rm -rf "$WORK"; }

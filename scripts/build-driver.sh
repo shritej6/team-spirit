@@ -5,8 +5,9 @@
 # "make modules_prepare". The guest checks neither signatures nor symbol
 # versions, so a full kernel build is not needed.
 set -euo pipefail
-KERNEL=$(cd "${1:?usage: build-driver.sh KERNEL_TREE OUTPUT_DIRECTORY}" && pwd)
-mkdir -p "${2:?usage: build-driver.sh KERNEL_TREE OUTPUT_DIRECTORY}"
+[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
+KERNEL=$(cd "$1" && pwd)
+mkdir -p "$2"
 OUT=$(cd "$2" && pwd)
 SOURCE=$(cd "$(dirname "$0")/../driver" && pwd)
 [ "$(cat "$KERNEL/include/config/kernel.release")" = 6.18.66 ] || { echo "KERNEL_TREE is not 6.18.66" >&2; exit 1; }
