@@ -1,0 +1,78 @@
+"""What a half-done upgrade looks like from outside: who is held and by whom,
+where each process is, and which files are there. Looked at before the machine
+is saved, and again in every copy: the two must be equal."""
+import hashlib
+import json
+from pathlib import Path
+
+HOME = Path("/var/lib/qshield")
+MODE = slice(4, 8)                        # of the control file: 1 is switched on
+
+
+def short_hash(data):
+    return hashlib.sha256(data if isinstance(data, bytes) else data.encode()).hexdigest()[:12]
+
+
+def process(pid):
+    """State, what it is doing, who holds it, and the signals that it blocks.
+    `doing` is the system call with its arguments, the stack pointer and the
+    place in the code; call -1 is none."""
+    try:
+        status = dict(line.split(":\t", 1) for line in Path(f"/proc/{pid}/status").read_text().splitlines()
+                      if ":\t" in line)
+        doing = Path(f"/proc/{pid}/syscall").read_text().strip()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+    return {"state": status["State"][0], "held_by": int(status["TracerPid"]),
+            "doing": doing, "blocks": status["SigBlk"]}
+
+
+def files():
+    """Every file of the shield: its name without the process number, its size and contents."""
+    found = {}
+    for path in sorted(HOME.rglob("*")):
+        if path.is_file():
+            data = path.read_bytes()
+            found["/".join(path.relative_to(HOME).parts[1:])] = f"{len(data)} {short_hash(data)}"
+    return found
+
+
+def loaded(pid):
+    """Whether the agent is in this process. None when it has ended."""
+    try:
+        return "/agent.so" in Path(f"/proc/{pid}/maps").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
+def switched_on():
+    return any(path.read_bytes()[MODE] == b"\1\0\0\0" for path in HOME.glob("*/*/control"))
+
+
+def look(nginx, upgrade):
+    """`nginx` and `upgrade` are process numbers: the main process and its
+    workers, and what the upgrade started."""
+    return {"nginx": [process(pid) for pid in nginx], "upgrade": [process(pid) for pid in sorted(upgrade)],
+            "agent_in": [loaded(pid) for pid in nginx], "on": switched_on(), "files": files()}
+
+
+def differences(before, after):
+    return [name for name in before if before[name] != after[name]]
+
+
+def whole(state):
+    """One word for all of it: equal words, equal states."""
+    return short_hash(json.dumps(state, sort_keys=True))
+
+
+def small(state):
+    """The part of it that goes in a verdict, which holds 4,096 bytes."""
+    return {"nginx": [one and f"{one['state']} held by {one['held_by']}: {one['doing']}" for one in state["nginx"]],
+            "upgrade": [one and f"{one['state']} held by {one['held_by']}: {' '.join(one['doing'].split()[:1])}"
+                        for one in state["upgrade"]],
+            "agent_in": state["agent_in"], "on": state["on"], "files": len(state["files"])}
+
+
+def ending(nginx):
+    """What an upgrade leaves: compared with one that nobody held or saved."""
+    return {"agent_in": [loaded(pid) for pid in nginx], "on": switched_on(), "files": short_hash(json.dumps(files()))}
