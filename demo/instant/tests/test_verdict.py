@@ -99,6 +99,65 @@ class Commands(unittest.TestCase):
         self.assertEqual(instant.command("before", 7), instant.mission.command("before", 7))
 
 
+class Begun(unittest.TestCase):
+    """nginx before the upgrade, and the look at it on both sides of a save."""
+
+    def begin(self, *processes):
+        """What start_nginx gives when nginx has these processes, one look after the other."""
+        left, clock, pid = list(processes), [0.0], mock.Mock(read_text=lambda: "7\n")
+
+        def sleep(seconds):
+            clock[0] += seconds
+        server = SimpleNamespace(processes=lambda: left.pop(0) if len(left) > 1 else left[0])
+        with mock.patch.multiple(instant, PID_FILE=pid, time=SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep)), \
+                mock.patch.object(instant.mission, "Server", lambda number: server), \
+                mock.patch.object(instant.subprocess, "run") as self.ran:
+            return instant.start_nginx()
+
+    def test_it_has_begun_with_its_main_process_and_two_workers(self):
+        self.assertEqual(self.begin([7], [7, 8], [7, 8, 9]), 7)
+        self.ran.assert_called_once_with(["nginx"], check=True)
+        with self.assertRaisesRegex(SystemExit, "did not start"):
+            self.begin([7, 8])
+
+    def test_its_customers_have_an_answer_before_anything_is_tried(self):
+        customers, server = mock.Mock(), mock.Mock(processes=lambda: [7, 8, 9])
+        with mock.patch.object(instant, "start_nginx", return_value=7), \
+                mock.patch.multiple(instant.mission, Server=lambda _: server, Customers=lambda _: customers):
+            made = Upgrade("now", "a device")
+        customers.ask_before.assert_called_once_with()
+        self.assertEqual((made.nginx, made.names, made.facts), ([7, 8, 9], {7: "master", 8: "worker 1", 9: "worker 2"}, {}))
+
+    def test_what_changed_since_the_save_is_named_by_the_copy(self):
+        before = {"nginx": [], "upgrade": [], "agent_in": [], "on": False, "files": {}}
+        made, signals = Upgrade.__new__(Upgrade), []
+        made.nginx, made.facts, made.device = [7, 8], {}, SimpleNamespace(draw=lambda _: 4)
+        for how, moved in (("now", False), ("slip", True)):
+            made.how = how
+            with mock.patch.multiple(instant.look, at_rest=lambda *_: before, look=lambda *_: {**before, "on": how == "slip"}), \
+                    mock.patch.object(instant.os, "kill", lambda *words: signals.append(words)):
+                self.assertEqual(made.saved("here", 3, "open x", {10}), 4)
+            fact = made.facts["here"]
+            self.assertEqual((fact["step"], fact["name"], fact["answer"], fact["changed"]), (3, "open x", 4, ["on"] if moved else []))
+        self.assertEqual(signals, [(8, signal.SIGSTOP), (8, signal.SIGCONT)])
+        self.assertEqual(len(fact["marker"]), 16)
+
+    def test_the_device_is_asked_by_the_name_of_the_question(self):
+        asked = []
+        with mock.patch.dict(sys.modules, qpu=SimpleNamespace(Qpu=lambda: SimpleNamespace(draw=lambda name: asked.append(name) or [2]))):
+            device = instant.Device()
+        self.assertEqual((device.draw("place"), asked, device.asks("here", 1)), (2, ["place"], True))
+
+    def test_a_slow_reporter_is_slow_only_when_asked_for(self):
+        for seconds, calls in ((None, []), (3.0, [3.0])):
+            slow = []
+            device = SimpleNamespace(draw=lambda _: 5)
+            with mock.patch.multiple(instant, Device=lambda: device, slow_reporter=slow.append, own_randomness=lambda _: None,
+                                     Upgrade=mock.Mock(side_effect=SystemExit("far enough"))), self.assertRaises(SystemExit):
+                instant.many("now", 2, seconds)
+            self.assertEqual(slow, calls)
+
+
 class Verdict(unittest.TestCase):
     def setUp(self):
         state = {"nginx": [], "upgrade": [], "agent_in": [True], "on": True, "files": {}}

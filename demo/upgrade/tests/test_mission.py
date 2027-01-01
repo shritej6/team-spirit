@@ -96,6 +96,95 @@ class Future(unittest.TestCase):
         self.assertIn("does not end", wrong)
         self.assertEqual(again.call_args.kwargs["timeout"], mission.PATIENCE)
 
+    def test_a_quantum_safe_customer_who_is_not_served_fails_it(self):
+        with nginx(Customers()), mock.patch.object(mission, "as_new_client", side_effect=mission.NoAnswer("no hello")):
+            self.assertEqual(mission.again(Customers(), 1, "now"), ["a quantum-safe customer was not served: no hello"])
+
+
+
+class Connection:
+    """A customer whose server answers `came`; `port` is its own."""
+
+    def __init__(self, came=PAGE, port=5):
+        self.came, self.socket = came, mock.MagicMock()
+        self.socket.getsockname.return_value = ("host", port)
+
+    def fetch(self):
+        if isinstance(self.came, Exception):
+            raise self.came
+        return self.came
+
+
+class Asked(unittest.TestCase):
+    """What one customer sees."""
+
+    def test_an_answer_over_the_same_connection_is_good_and_nothing_else_is(self):
+        for client, seen in ((Connection(), mission.GOOD), (Connection(port=6), mission.AGAIN), (Connection(b"x"), mission.WRONG_PAGE),
+                             (Connection(ConnectionResetError()), mission.CUT), (Connection(mission.NoAnswer()), mission.CUT)):
+            self.assertEqual(mission.ask(client, PAGE, 5), seen)
+        self.assertEqual(mission.ask(Connection(port=6), PAGE), mission.GOOD)     # a new one has no port from before
+
+    def test_a_new_customer_who_cannot_connect_is_cut_off(self):
+        with mock.patch.object(mission, "Client", side_effect=ConnectionRefusedError):
+            self.assertEqual(mission.ask_new("address", PAGE), mission.CUT)
+        with mock.patch.object(mission, "Client", return_value=Connection()):
+            self.assertEqual(mission.ask_new("address", PAGE), mission.GOOD)
+
+
+class Held(unittest.TestCase):
+    """Connections are held until every worker process has enough of them."""
+
+    def held(self, turns):
+        """`turns`: which worker gets each connection, over and over."""
+        given, has = [], {8: {"socket:[1]"}, 9: {"socket:[2]"}}
+
+        def connect(_):
+            worker = turns[len(given) % len(turns)]
+            given.append(worker)
+            if worker:
+                has[worker].add(f"socket:[{10 + len(given)}]")
+            return Connection(port=100 + len(given))
+        server = mock.Mock(master=7, processes=lambda: [7, 8, 9])
+        with mock.patch.object(mission.shield, "tls_ports", return_value=([("host", 443)], [])), \
+                mock.patch.object(mission, "Client", return_value=Connection()), \
+                mock.patch.object(mission, "sockets", lambda pid: set(has[pid])):
+            return mission.Customers(server, connect), given
+
+    def test_every_worker_has_its_share(self):
+        customers, given = self.held([8, 8, 9])
+        self.assertEqual(min(given.count(8), given.count(9)), mission.EACH)
+        self.assertEqual(given[-1], 9)                       # and no more than needed
+        self.assertEqual((customers.address, customers.page, customers.served), (("host", 443), PAGE, 0))
+        self.assertEqual(customers.ports, [101 + number for number in range(len(given))])
+        customers.ask_before()
+        self.assertEqual(customers.before, {mission.GOOD: len(given)})
+
+    def test_a_worker_that_gets_none_ends_it(self):
+        with self.assertRaisesRegex(SystemExit, "does not share"):
+            self.held([8])
+
+    def test_a_customer_without_an_answer_before_the_upgrade_ends_it(self):
+        customers, _ = self.held([8, 9])
+        customers.old[3].came = b"another"
+        with self.assertRaisesRegex(SystemExit, "did not answer before"):
+            customers.ask_before()
+
+    def test_the_sockets_of_a_process_are_told_from_its_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for number, name in enumerate(("socket:[5]", "/var/log/x", "pipe:[6]")):
+                (Path(folder) / str(number)).symlink_to(name)
+            with mock.patch.object(mission, "Path", lambda _: Path(folder)):
+                self.assertEqual(mission.sockets(8), {"socket:[5]"})
+
+
+class Words(unittest.TestCase):
+    def test_each_kind_of_upgrade_has_its_own_program(self):
+        for how, build in (("now", "build"), ("before", "build-before")):
+            self.assertEqual(mission.command(how, 7)[2:], [str(mission.SHIELD / "shield.py"), "apply", "--pid", "7",
+                                                           "--build", str(mission.SHIELD / build)])
+        self.assertEqual(mission.command("cut", 7)[2:], [str(HERE / "cut.py"), "apply", "--pid", "7"])
+        with self.assertRaises(KeyError):
+            mission.command("another", 7)
 
 
 class Command(unittest.TestCase):
