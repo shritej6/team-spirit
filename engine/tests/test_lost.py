@@ -34,7 +34,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
-from engine.ledger import Ledger, Split  # noqa: E402 - a program has no path to it before
+from engine.ledger import Ledger  # noqa: E402 - a program has no path to it before
+from engine.records import Split  # noqa: E402 - a program has no path to it before
 from engine.tests.test_explore import Run  # noqa: E402 - a program has no path to it before
 
 VX = str(Path(__file__).resolve())

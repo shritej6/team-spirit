@@ -12,7 +12,8 @@ from fractions import Fraction as F
 from pathlib import Path
 
 from engine.convergence import convergence
-from engine.ledger import Ledger, Split
+from engine.ledger import Ledger
+from engine.records import Split
 from engine.tests.test_explore import ROOT, Run
 
 QUESTION = {"kind": "draw", "model": "x"}

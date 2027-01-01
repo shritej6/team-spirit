@@ -19,14 +19,15 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
-from enum import StrEnum
 from fractions import Fraction
 from itertools import islice
 from typing import Protocol
 
 from .cluster import ClusterError, NoRoom
 from .draws import Model, Table
-from .ledger import Ledger, Split, Totals, World
+from .ledger import Ledger
+from .limits import Limits, Stop
+from .records import Split, Totals, World
 from .register import ONE, NotAllowed, Register
 
 log = logging.getLogger("engine")
@@ -44,34 +45,6 @@ class Virtax(Protocol):
 
 class Refused(Exception):
     """A question that will not be answered, however often it is asked."""
-
-
-class Stop(StrEnum):
-    """Why an exploration stopped. Only the first says that nothing is unknown."""
-
-    ALL = "all explored"
-    NARROW = "narrow enough"
-    FAILURES = "too many failures"
-    FUTURES = "futures used up"
-    TIME = "time used up"
-    NO_RESULT = "no result from some"
-    PERSON = "stopped by a person"
-    INFRASTRUCTURE = "infrastructure failed"
-    ENGINE = "engine failed"
-
-
-@dataclass(frozen=True)
-class Limits:
-    parallel: int = 4
-    worlds: int = 1000
-    unknown: Fraction = Fraction(0)
-    world_seconds: float = 60.0
-    tries: int = 3
-    repeat: int = 0  # how often each verdict must come again before it counts
-    keep: int = 0  # failed worlds whose machines stay, for a person to look inside
-    depth: int = 48  # random questions in one history: each one saves the machine
-    failed: Fraction | None = None  # no copy starts once more than this has failed
-    seconds: float | None = None  # no copy starts after this time
 
 
 @dataclass
