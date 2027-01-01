@@ -131,6 +131,15 @@ class Asked(unittest.TestCase):
             self.assertEqual(mission.ask_new("address", PAGE), mission.GOOD)
 
 
+class Alive(unittest.TestCase):
+    def test_a_process_is_alive_until_it_is_gone_or_over(self):
+        for said, alive in (("State:\tS (sleeping)\nVmSize:\t9 kB\n", True), ("State:\tZ (zombie)\nVmSize:\t9 kB\n", False), (FileNotFoundError(), False),
+                            (ProcessLookupError(), False)):
+            status = mock.Mock(side_effect=said) if isinstance(said, Exception) else mock.Mock(return_value=said)
+            with mock.patch.object(mission, "Path", return_value=mock.Mock(read_text=status)):
+                self.assertEqual(mission.alive(7), alive, said)
+
+
 class Held(unittest.TestCase):
     """Connections are held until every worker process has enough of them."""
 

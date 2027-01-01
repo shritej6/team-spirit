@@ -12,7 +12,7 @@ from contextlib import closing, redirect_stderr, redirect_stdout
 from fractions import Fraction
 from pathlib import Path
 
-from app.lineage import RECORDED, hashed, main, trace
+from app.lineage import RECORDED, _sums, hashed, main, trace
 from app.tests.test_app import make_run
 
 POINT = "pnt_0123456789abcdef0123"
@@ -72,6 +72,11 @@ class Small(unittest.TestCase):
                     "UPDATE worlds SET runs = 2 WHERE name = 'root:0'")
         found = self.entries()
         self.assertEqual([found[name]["repeated"] for name in ("root:0", "root:1")], [True, False])
+
+    def test_parts_that_are_not_the_whole_are_said(self) -> None:
+        entry = {"kind": "execution", "verdict": "passed", "chance": {"path": "3/4"}}
+        self.assertEqual(_sums([entry], [])["problems"], ["the chances of the run do not add to 1"])
+        self.assertTrue(_sums([entry, {**entry, "chance": {"path": "1/4"}}], [])["ok"])
 
     def test_chances_that_do_not_add_up_are_found(self) -> None:
         self.assertTrue(trace(self.run_folder)["sums"]["ok"])

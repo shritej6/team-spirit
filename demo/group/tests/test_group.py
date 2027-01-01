@@ -109,6 +109,12 @@ class Summary(unittest.TestCase):
                 return
         self.fail(f"a broken engine looks right: {totals}")
 
+    def test_a_point_that_no_call_made_has_no_time(self):
+        call = {"call": "capture", "made": "p1", "of": "m1", "began": 1.0, "ended": 1.5}
+        self.assertEqual(summary.times(["p1"], [call])["saves_ms"], [[0, 500]])
+        for calls in ([call], [call, {**call, "made": "p2", "call": "copy"}]):
+            self.assertEqual(set(summary.times(["p1", "p2"], calls).values()), {None})
+
     def test_copies_that_began_apart_are_not_equal(self):
         past = [[0, 1], [1, 2]]
         copy = [past, past, past, past]

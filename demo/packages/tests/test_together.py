@@ -91,5 +91,12 @@ class Together(unittest.TestCase):
         self.assertIn("every_part_chose_the_same_steps", self.broken())
 
 
+class Twice(unittest.TestCase):
+    def test_two_records_of_one_machine_are_never_joined(self):
+        row = {"how": "apt", "number": 1, "age": 0, "fate": "kill", "state": "passed"}
+        with self.assertRaisesRegex(SystemExit, "two records for apt 1 0 kill"):
+            together.instants([row, {**row, "state": "failed"}])
+
+
 if __name__ == "__main__":
     unittest.main()

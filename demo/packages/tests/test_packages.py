@@ -103,6 +103,14 @@ class Judge(unittest.TestCase):
     def test_connecting_again_is_no_loss(self):
         self.assertEqual(self.says("kill", put(KILL, "customers.old", {judge.AGAIN: 9})), [])
 
+    def test_everything_that_the_owner_meets_is_noted(self):
+        self.assertEqual(judge.notes(KILL, OLD, NEW), ["all old"])
+        for path, value, note in (("found.damaged", ["a file"], "files are not as their package says"),
+                                  ("found.broken", ["a file"], "files of neither version"),
+                                  ("repaired.commands", ["one", "two"], "dpkg --configure -a was not enough")):
+            self.assertEqual(judge.notes(put(KILL, path, value), OLD, NEW), [note, "all old"])
+        self.assertNotIn("dpkg --configure -a was not enough", judge.notes(put(KILL, "repaired.commands", ["one"]), OLD, NEW))
+
     def test_notes_name_where_the_versions_are(self):
         for versions, word in ((OLD, "all old"), (NEW, "all new"), ({"libc6": "2 iU"}, "between old and new")):
             self.assertIn(word, judge.notes(put(KILL, "found.versions", versions), OLD, NEW))

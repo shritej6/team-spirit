@@ -221,6 +221,11 @@ class Pairs(Case):
         self.assertEqual(compared(lambda rows: rows[0].update(passed=False)), {"the_same"})
         self.assertEqual(compared(lambda rows: rows.pop()), {"all_tried"})
 
+    def test_a_first_kill_without_one_whole_second_upgrade_proves_nothing(self):
+        one = {"again_steps_killed": False}
+        self.assertEqual(summary._second(3, [one, one]), ["after step 3: 2 second upgrades ended"])
+        self.assertEqual(summary._second(3, []), ["after step 3: 0 second upgrades ended"])
+
     def test_a_pair_that_fails_is_named(self):
         def change(futures):
             futures[2][1] = False
