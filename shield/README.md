@@ -47,6 +47,7 @@ The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
 - nginx with shared OpenSSL 3.0 on x86-64. Any other version is refused.
 - A full restart or a binary upgrade of nginx goes back to the old state. Run `apply` again.
 - All ports of one nginx must accept the same groups, or `apply` refuses. Ports without TLS 1.3 are listed by `status`.
+- If nginx needs over 5 seconds to load the agent, `apply` says "refused: the agent takes too long" and stops waiting, but nginx may still finish loading it. The agent is then passive, as after `undo`: new connections keep the old key exchange, and nobody is cut off. `apply` can be run again.
 - `apply` needs root. After `undo` the agent stays loaded but passive.
 
 ## Tests
