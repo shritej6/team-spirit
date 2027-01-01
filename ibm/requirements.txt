@@ -1,0 +1,5 @@
+# Only ibm/collect.py needs these, in an environment of its own outside the
+# repository. The engine, the machines and the checker need Python alone.
+qiskit==2.6.3
+qiskit-ibm-runtime==0.53.0
+qiskit-aer==0.18.4

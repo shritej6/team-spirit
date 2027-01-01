@@ -63,6 +63,11 @@ class Run:
                                text=True).stdout.splitlines()
         return {world["world"]: world for world in map(json.loads, lines)}
 
+    def report(self) -> dict:
+        return json.loads(subprocess.run(
+            [sys.executable, "-m", "engine", "report", "--ledger", str(self.ledger)],
+            cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+
     def left(self) -> dict:
         return json.loads((self.folder / "things").read_text())
 
@@ -215,6 +220,11 @@ class Explore(unittest.TestCase):
         result = self.begin("recorded").finish()
         self.assertEqual((result["failed"], result["passed"], result["unknown"]),
                          ("1/10", "9/10", "0"))
+
+    def test_nothing_is_left_when_the_last_outcome_ends_before_more_are_asked_for(self) -> None:
+        run = self.begin("recorded")  # one at a time: then nobody asks for a fourth outcome
+        self.assertEqual(run.finish("--parallel", "1")["unknown"], "0")
+        self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
 
     def test_a_run_cut_short_goes_on_to_the_exact_answer(self) -> None:
         run = self.begin("noisy")

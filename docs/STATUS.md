@@ -123,6 +123,20 @@ Only when time is left, in this order: a fair race against normal repeated tests
 
 If mission 1 has no failure, scenes 4 and 5 show mission 2. No failure is staged as real.
 
+## Fourth round: 1 January, collected on `shritej/integration`
+Not on `main` until a person says so.
+
+| Task | State |
+|---|---|
+| E1, E2: both versions from one saved machine | Tested on GitHub runners, three runs. [Result](../results/same-state.json) |
+| B5: each run has its own release decision | Tested. The recorded runs are REVIEW, as they did not note which code they tested |
+| E5: a report for each failed future; A7: the origin and chance of each execution | Tested. All 342 failed futures give a report |
+| IBM measurement records through Virtax machines | Tested, with physical records of `ibm_fez` and with simulated ones. [Result](../ibm/README.md#result) |
+| E7, A2: when the range closed, and why a run stopped (`python3 -m engine convergence`) | Tested on simulated machines. The recorded runs hold no times, so they give no curve |
+| A1: orders of work compared on recorded runs | Done, in a simulation: the likeliest first stays. [Result](../results/order.json) |
+| B3: review of #40 by the other half | Sound. Tested on simulated machines. It led to one older fault, now fixed: a finished run could leave its last saved point behind |
+| Still in work | Measurements of nginx, a program of your own |
+
 ## People only
 - Both members are in #virtax-hackathon on Discord.
 - Email the boxd org id for the larger servers, if it is not sent yet.
@@ -152,3 +166,6 @@ If mission 1 has no failure, scenes 4 and 5 show mission 2. No failure is staged
 - 31 Dec, night: N3, without Virtax first. The upgrade was killed just before each of its steps, on a fresh nginx each time. With the older shield, 33 of 95 futures failed: in 22, customers with an open connection were cut off, and in 11, nginx's main process died, so the upgrade could not be finished. Cause: nginx needed the shield alive while it loaded the agent. Now nginx does that alone. The new upgrade has 52 steps, and none of its 53 futures fails, nor 20 kills at later and later moments of the call, under load (`shield/tests/test_killed.py`). On real Virtax machines the counts are the same: 33 of 95 before, 0 of 53 now, and exactly 1/2 for the planted fault ([run](https://github.com/shritej6/team-spirit/actions/runs/53070070526), [table](../results/README.md#the-upgrade-killed-at-each-of-its-steps)). 1,000 upgrades under load with the fixed shield: 0 failures.
 - 1 Jan: round 4, E3. The killed upgrade now says what a customer saw: a cut connection, a client that had to connect again, a wrong page, or a page although nginx's main process is dead. It counts the requests before and after the kill. No verdict changed: on plain Linux 33 of 95 futures still fail with the older shield and 0 of 53 with the fixed one. Tested with one planted fault for each (`shield/tests/test_customers.py`). Not yet run in Virtax machines: the recorded runs have the notes from before.
 - 1 Jan: a fault in the engine, found by reading and repeated on simulated machines only. A point that Virtax has not finished keeping fails when its machine is removed, as it is when a world starts over. The next machine found that failed point by the world's name, so the world could never run and stayed unknown: 1/2 of a run of four worlds. It made ranges wider, not wrong, in that run. Now a point is named after its machine too, and a failed one is removed. An engine that goes on still finds the points of its own machines. The tests that show it fail on the engine before (`engine/tests/reused.py`).
+- 1 Jan: E1 and E2 on GitHub x86-64 runners, nested ([1](https://github.com/shritej6/team-spirit/actions/runs/53116842389), [2](https://github.com/shritej6/team-spirit/actions/runs/53117370226), [3](https://github.com/shritej6/team-spirit/actions/runs/53117919684), [every future of run 2](../results/same-state.jsonl)). Both versions of the upgrade were tried on copies of one running machine, saved once. All 150 futures found the same random marker in memory, the same nginx processes and the same 20 open connections. The older upgrade failed in 33 of its 95 futures, the fixed one in 0 of 53, and both futures without an upgrade passed. At the 6 shared steps where the older one failed, the fixed one passed. The counts were the same in all three runs. Shares count futures, and are not chances in real life (`scripts/test-same-state.sh`).
+- 1 Jan: each failed future has a report made by rules from its records (`python3 -m app.incident`), and each execution its origin and exact chance (`python3 -m app.lineage`). All 342 failed futures give a report. The 157 failed payments were repeated with the printed command and gave the recorded verdict. The upgrade command was not run on Linux.
+- 1 Jan: measurement records of a real IBM quantum computer, `ibm_fez`. One job on the free plan, three circuits, 4,096 shots each, 6 seconds of quantum time. Then each of the 26 different outcomes was judged in a Virtax machine of its own, on a GitHub runner, nested ([run](https://github.com/shritej6/team-spirit/actions/runs/53118919830)). Wrong: 112, 107 and 1 of 4,096, and the machines give exactly the same rates. Only the classical machines are copied, never the quantum computer. It is no proof of entanglement, and our own `/dev/qpu0` stays simulated ([how](../ibm/README.md)). Run once.

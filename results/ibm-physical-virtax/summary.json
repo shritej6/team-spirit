@@ -1,0 +1,48 @@
+{
+  "source": "physical",
+  "what": "the classical program that reads the records ran in Virtax machines (nested); the quantum computer did not",
+  "original_sha256": "69fc5629580472db2d5a0b19e4ef4bb46faa100c901c3a507405570414ec78a3",
+  "run": "https://github.com/shritej6/team-spirit/actions/runs/53118919830",
+  "parallel": 4,
+  "circuits": [
+    {
+      "circuit": "bell",
+      "failed": "7/256",
+      "unknown": "0",
+      "failed_by_second_program": "7/256",
+      "worlds": {
+        "failed": 2,
+        "passed": 2,
+        "split": 1
+      },
+      "worlds_repeated_without_virtax": 4,
+      "seconds": 1.2
+    },
+    {
+      "circuit": "ghz",
+      "failed": "107/4096",
+      "unknown": "0",
+      "failed_by_second_program": "107/4096",
+      "worlds": {
+        "failed": 6,
+        "passed": 2,
+        "split": 1
+      },
+      "worlds_repeated_without_virtax": 8,
+      "seconds": 2.0
+    },
+    {
+      "circuit": "repetition",
+      "failed": "1/4096",
+      "unknown": "0",
+      "failed_by_second_program": "1/4096",
+      "worlds": {
+        "failed": 1,
+        "passed": 13,
+        "split": 1
+      },
+      "worlds_repeated_without_virtax": 14,
+      "seconds": 1.9
+    }
+  ]
+}
