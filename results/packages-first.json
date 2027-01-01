@@ -1,0 +1,2265 @@
+{
+ "format": "packages 1",
+ "run": "https://github.com/shritej6/team-spirit/actions/runs/53155959874",
+ "ok": false,
+ "checks": {
+  "all_kinds_were_tried": true,
+  "every_part_chose_the_same_steps": false,
+  "every_step_has_every_fate": false,
+  "every_machine_has_a_verdict": false,
+  "clean_restart_passes": true,
+  "planted_settings_found": true,
+  "planted_page_found": true,
+  "planted_list_found": true
+ },
+ "steps": {
+  "apt": {
+   "all": [
+    5498,
+    5498,
+    5498,
+    5498
+   ],
+   "held": 108
+  },
+  "config": {
+   "all": [
+    2
+   ],
+   "held": 2
+  },
+  "page": {
+   "all": [
+    2
+   ],
+   "held": 2
+  },
+  "status": {
+   "all": [
+    2
+   ],
+   "held": 2
+  },
+  "unsafe": {
+   "all": [
+    4805,
+    4805,
+    4805,
+    4805
+   ],
+   "held": 72
+  }
+ },
+ "machines": {
+  "apt": 649,
+  "config": 12,
+  "page": 12,
+  "status": 12,
+  "unsafe": 397
+ },
+ "states": {
+  "passed": 1007,
+  "failed": 69,
+  "unknown": 6
+ },
+ "tried_again": 6,
+ "instants": [
+  {
+   "how": "apt",
+   "age": 0,
+   "instants": 108,
+   "both pass": 99,
+   "went on: passed": 107,
+   "both fail": 8,
+   "unknown": 1,
+   "went on: unknown": 1
+  },
+  {
+   "how": "apt",
+   "age": 8,
+   "instants": 108,
+   "both pass": 99,
+   "went on: passed": 107,
+   "both fail": 8,
+   "unknown": 1,
+   "went on: unknown": 1
+  },
+  {
+   "how": "config",
+   "age": 0,
+   "instants": 2,
+   "both pass": 1,
+   "went on: passed": 2,
+   "only the kill fails": 1
+  },
+  {
+   "how": "config",
+   "age": 8,
+   "instants": 2,
+   "both pass": 1,
+   "went on: passed": 2,
+   "both fail": 1
+  },
+  {
+   "how": "page",
+   "age": 0,
+   "instants": 2,
+   "both pass": 1,
+   "went on: passed": 2,
+   "only the kill fails": 1
+  },
+  {
+   "how": "page",
+   "age": 8,
+   "instants": 2,
+   "both pass": 1,
+   "went on: passed": 2,
+   "both fail": 1
+  },
+  {
+   "how": "status",
+   "age": 0,
+   "instants": 2,
+   "both pass": 1,
+   "went on: passed": 2,
+   "only the kill fails": 1
+  },
+  {
+   "how": "status",
+   "age": 8,
+   "instants": 2,
+   "both pass": 1,
+   "went on: passed": 2,
+   "both fail": 1
+  },
+  {
+   "how": "unsafe",
+   "age": 0,
+   "instants": 66,
+   "both pass": 59,
+   "went on: passed": 66,
+   "both fail": 7
+  },
+  {
+   "how": "unsafe",
+   "age": 8,
+   "instants": 66,
+   "both pass": 59,
+   "went on: passed": 66,
+   "both fail": 7
+  }
+ ],
+ "met": [
+  {
+   "how": "apt",
+   "fate": "end",
+   "age": 0,
+   "machines": 107,
+   "all new": 107,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "apt",
+   "fate": "end",
+   "age": 8,
+   "machines": 107,
+   "all new": 107,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "apt",
+   "fate": "kill",
+   "age": 0,
+   "machines": 107,
+   "dpkg reports an unfinished package": 105,
+   "dpkg --configure -a was not enough": 90,
+   "the two repair commands were not enough": 72,
+   "between old and new": 106,
+   "looks healthy and will not start": 0,
+   "files are not as their package says": 16,
+   "all old": 1,
+   "empty files that dpkg had not finished with": 8
+  },
+  {
+   "how": "apt",
+   "fate": "kill",
+   "age": 8,
+   "machines": 107,
+   "dpkg reports an unfinished package": 105,
+   "dpkg --configure -a was not enough": 90,
+   "the two repair commands were not enough": 72,
+   "between old and new": 106,
+   "looks healthy and will not start": 0,
+   "files are not as their package says": 16,
+   "all old": 1,
+   "empty files that dpkg had not finished with": 8
+  },
+  {
+   "how": "apt",
+   "fate": "power",
+   "age": 0,
+   "machines": 107,
+   "dpkg reports an unfinished package": 105,
+   "dpkg --configure -a was not enough": 90,
+   "the two repair commands were not enough": 72,
+   "between old and new": 106,
+   "looks healthy and will not start": 0,
+   "all old": 1,
+   "empty files that dpkg had not finished with": 1,
+   "files are not as their package says": 2
+  },
+  {
+   "how": "apt",
+   "fate": "power",
+   "age": 8,
+   "machines": 107,
+   "dpkg reports an unfinished package": 105,
+   "dpkg --configure -a was not enough": 90,
+   "the two repair commands were not enough": 72,
+   "between old and new": 106,
+   "looks healthy and will not start": 0,
+   "files are not as their package says": 16,
+   "empty files that dpkg had not finished with": 19,
+   "all old": 1
+  },
+  {
+   "how": "apt",
+   "fate": "restart",
+   "age": 0,
+   "machines": 1,
+   "all new": 1,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "config",
+   "fate": "end",
+   "age": 0,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "config",
+   "fate": "end",
+   "age": 8,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "config",
+   "fate": "kill",
+   "age": 0,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 1
+  },
+  {
+   "how": "config",
+   "fate": "kill",
+   "age": 8,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 1
+  },
+  {
+   "how": "config",
+   "fate": "power",
+   "age": 0,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "config",
+   "fate": "power",
+   "age": 8,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "page",
+   "fate": "end",
+   "age": 0,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "page",
+   "fate": "end",
+   "age": 8,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "page",
+   "fate": "kill",
+   "age": 0,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "page",
+   "fate": "kill",
+   "age": 8,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "page",
+   "fate": "power",
+   "age": 0,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "page",
+   "fate": "power",
+   "age": 8,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "status",
+   "fate": "end",
+   "age": 0,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "status",
+   "fate": "end",
+   "age": 8,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "status",
+   "fate": "kill",
+   "age": 0,
+   "machines": 2,
+   "files are not as their package says": 1,
+   "the two repair commands were not enough": 1,
+   "between old and new": 1,
+   "looks healthy and will not start": 0,
+   "all old": 1
+  },
+  {
+   "how": "status",
+   "fate": "kill",
+   "age": 8,
+   "machines": 2,
+   "files are not as their package says": 1,
+   "the two repair commands were not enough": 1,
+   "between old and new": 1,
+   "looks healthy and will not start": 0,
+   "all old": 1
+  },
+  {
+   "how": "status",
+   "fate": "power",
+   "age": 0,
+   "machines": 2,
+   "all old": 2,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "status",
+   "fate": "power",
+   "age": 8,
+   "machines": 2,
+   "files are not as their package says": 1,
+   "the two repair commands were not enough": 1,
+   "between old and new": 1,
+   "looks healthy and will not start": 0,
+   "all old": 1
+  },
+  {
+   "how": "unsafe",
+   "fate": "end",
+   "age": 0,
+   "machines": 66,
+   "all new": 66,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "unsafe",
+   "fate": "end",
+   "age": 8,
+   "machines": 66,
+   "all new": 66,
+   "looks healthy and will not start": 0
+  },
+  {
+   "how": "unsafe",
+   "fate": "kill",
+   "age": 0,
+   "machines": 66,
+   "dpkg reports an unfinished package": 65,
+   "dpkg --configure -a was not enough": 52,
+   "the two repair commands were not enough": 43,
+   "between old and new": 65,
+   "looks healthy and will not start": 0,
+   "empty files that dpkg had not finished with": 8,
+   "files are not as their package says": 7,
+   "all old": 1
+  },
+  {
+   "how": "unsafe",
+   "fate": "kill",
+   "age": 8,
+   "machines": 66,
+   "dpkg reports an unfinished package": 65,
+   "dpkg --configure -a was not enough": 52,
+   "the two repair commands were not enough": 43,
+   "between old and new": 65,
+   "looks healthy and will not start": 0,
+   "empty files that dpkg had not finished with": 8,
+   "files are not as their package says": 7,
+   "all old": 1
+  },
+  {
+   "how": "unsafe",
+   "fate": "power",
+   "age": 0,
+   "machines": 66,
+   "dpkg reports an unfinished package": 65,
+   "dpkg --configure -a was not enough": 52,
+   "the two repair commands were not enough": 43,
+   "between old and new": 65,
+   "looks healthy and will not start": 0,
+   "all old": 1
+  },
+  {
+   "how": "unsafe",
+   "fate": "power",
+   "age": 8,
+   "machines": 66,
+   "dpkg reports an unfinished package": 65,
+   "dpkg --configure -a was not enough": 52,
+   "the two repair commands were not enough": 43,
+   "between old and new": 65,
+   "looks healthy and will not start": 0,
+   "empty files that dpkg had not finished with": 15,
+   "files are not as their package says": 7,
+   "all old": 1
+  },
+  {
+   "how": "unsafe",
+   "fate": "restart",
+   "age": 0,
+   "machines": 1,
+   "all new": 1,
+   "looks healthy and will not start": 0
+  }
+ ],
+ "differ": [
+  {
+   "how": "apt",
+   "number": 3,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/gconv/CP771.so.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 7,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/gconv/IBM1143.so.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 11,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/gconv/IBM874.so.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 15,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/gconv/MAC-SAMI.so.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 18,
+   "age": 0,
+   "step": "write /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 19,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 22,
+   "age": 0,
+   "step": "write /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 23,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 33,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/gconv/EBCDIC-IS-FRISS.so.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 34,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/gconv/IBM1157.so.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 35,
+   "age": 0,
+   "step": "sync /usr/lib/x86_64-linux-gnu/gconv/IBM891.so.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 36,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/gconv/KOI8-T.so.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 37,
+   "age": 0,
+   "step": "sync /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 38,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 39,
+   "age": 0,
+   "step": "sync /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 40,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 41,
+   "age": 0,
+   "step": "rename /usr/lib64/ld-linux-x86-64.so.2.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 50,
+   "age": 0,
+   "step": "write /usr/sbin/iconvconfig.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 51,
+   "age": 0,
+   "step": "sync /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 59,
+   "age": 0,
+   "step": "write /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 60,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 63,
+   "age": 0,
+   "step": "write /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 64,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 68,
+   "age": 0,
+   "step": "sync /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 69,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 70,
+   "age": 0,
+   "step": "sync /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 71,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 81,
+   "age": 0,
+   "step": "write /usr/sbin/nginx.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 82,
+   "age": 8,
+   "step": "begin to sync /usr/sbin/nginx.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 91,
+   "age": 0,
+   "step": "write /etc/nginx/mime.types.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 92,
+   "age": 8,
+   "step": "begin to sync /etc/nginx/mime.types.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 94,
+   "age": 0,
+   "step": "write /etc/nginx/nginx.conf.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "apt",
+   "number": 95,
+   "age": 8,
+   "step": "begin to sync /etc/nginx/nginx.conf.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 5,
+   "age": 0,
+   "step": "write /usr/lib/x86_64-linux-gnu/gconv/IBM16804.so.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 8,
+   "age": 0,
+   "step": "write /usr/lib/x86_64-linux-gnu/gconv/ISO_5427-EXT.so.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 11,
+   "age": 0,
+   "step": "write /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 12,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 15,
+   "age": 0,
+   "step": "write /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 16,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 18,
+   "age": 8,
+   "step": "begin to sync /usr/share/doc/libc6/changelog.Debian.gz.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 21,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/gconv/ISO8859-8.so.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 22,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 23,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 24,
+   "age": 0,
+   "step": "rename /usr/lib64/ld-linux-x86-64.so.2.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 37,
+   "age": 0,
+   "step": "write /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 38,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 41,
+   "age": 0,
+   "step": "write /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 42,
+   "age": 8,
+   "step": "begin to sync /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 44,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 45,
+   "age": 0,
+   "step": "rename /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 50,
+   "age": 0,
+   "step": "rename /usr/share/doc/openssl/copyright.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "files are not as their package says",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "the two repair commands were not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 53,
+   "age": 8,
+   "step": "begin to sync /usr/sbin/nginx.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 59,
+   "age": 0,
+   "step": "write /etc/nginx/mime.types.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 62,
+   "age": 0,
+   "step": "write /etc/nginx/nginx.conf.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new"
+   ]
+  },
+  {
+   "how": "unsafe",
+   "number": 63,
+   "age": 8,
+   "step": "begin to sync /etc/nginx/nginx.conf.dpkg-new",
+   "kill": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new"
+   ],
+   "power": [
+    "passed",
+    "dpkg reports an unfinished package",
+    "dpkg --configure -a was not enough",
+    "between old and new",
+    "empty files that dpkg had not finished with"
+   ]
+  }
+ ],
+ "not_passed": [
+  {
+   "how": "apt",
+   "number": 44,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/KOI8-RU.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 44,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/KOI8-RU.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 44,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/KOI8-RU.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 44,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/KOI8-RU.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 88,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/sbin/nginx.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: ing package nginx-light (--configure):\n dependency problems - leaving unconfigured\nErrors were encountered while processing:\n nginx\n nginx-light\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: n unpacked but not yet configured.\nThey must be configured using dpkg --configure or the configure\nmenu option in dselect for them to work:\n nginx-light          nginx web/proxy server (basic version)"
+  },
+  {
+   "how": "apt",
+   "number": 88,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/sbin/nginx.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: ing package nginx-light (--configure):\n dependency problems - leaving unconfigured\nErrors were encountered while processing:\n nginx\n nginx-light\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: n unpacked but not yet configured.\nThey must be configured using dpkg --configure or the configure\nmenu option in dselect for them to work:\n nginx-light          nginx web/proxy server (basic version)"
+  },
+  {
+   "how": "apt",
+   "number": 88,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/sbin/nginx.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: ing package nginx-light (--configure):\n dependency problems - leaving unconfigured\nErrors were encountered while processing:\n nginx\n nginx-light\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: n unpacked but not yet configured.\nThey must be configured using dpkg --configure or the configure\nmenu option in dselect for them to work:\n nginx-light          nginx web/proxy server (basic version)"
+  },
+  {
+   "how": "apt",
+   "number": 88,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/sbin/nginx.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: ing package nginx-light (--configure):\n dependency problems - leaving unconfigured\nErrors were encountered while processing:\n nginx\n nginx-light\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: n unpacked but not yet configured.\nThey must be configured using dpkg --configure or the configure\nmenu option in dselect for them to work:\n nginx-light          nginx web/proxy server (basic version)"
+  },
+  {
+   "how": "apt",
+   "number": 108,
+   "age": 0,
+   "fate": "kill",
+   "step": "rename /var/cache/apt/pkgcache.bin.sebgpb",
+   "time": 1,
+   "state": "unknown",
+   "words": "no held in 240 s"
+  },
+  {
+   "how": "apt",
+   "number": 108,
+   "age": 0,
+   "fate": "power",
+   "step": "rename /var/cache/apt/pkgcache.bin.sebgpb",
+   "time": 1,
+   "state": "unknown",
+   "words": "no held in 240 s"
+  },
+  {
+   "how": "apt",
+   "number": 108,
+   "age": 0,
+   "fate": "end",
+   "step": "rename /var/cache/apt/pkgcache.bin.sebgpb",
+   "time": 1,
+   "state": "unknown",
+   "words": "no held in 240 s"
+  },
+  {
+   "how": "apt",
+   "number": 108,
+   "age": 8,
+   "fate": "kill",
+   "step": "rename /var/cache/apt/pkgcache.bin.sebgpb",
+   "time": 1,
+   "state": "unknown",
+   "words": "no held in 240 s"
+  },
+  {
+   "how": "apt",
+   "number": 108,
+   "age": 8,
+   "fate": "power",
+   "step": "rename /var/cache/apt/pkgcache.bin.sebgpb",
+   "time": 1,
+   "state": "unknown",
+   "words": "no held in 240 s"
+  },
+  {
+   "how": "apt",
+   "number": 108,
+   "age": 8,
+   "fate": "end",
+   "step": "rename /var/cache/apt/pkgcache.bin.sebgpb",
+   "time": 1,
+   "state": "unknown",
+   "words": "no held in 240 s"
+  },
+  {
+   "how": "apt",
+   "number": 45,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 45,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 45,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 45,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 73,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "apt",
+   "number": 73,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "apt",
+   "number": 73,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "apt",
+   "number": 73,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "apt",
+   "number": 46,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 46,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 46,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 46,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 74,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "apt",
+   "number": 74,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "apt",
+   "number": 74,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "apt",
+   "number": 74,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "apt",
+   "number": 43,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/IBM1156.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 43,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/IBM1156.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 43,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/IBM1156.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 43,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/IBM1156.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 47,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib64/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 47,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib64/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 47,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib64/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "apt",
+   "number": 47,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib64/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 28,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib64/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 28,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib64/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 28,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib64/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 28,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib64/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 25,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/IBM285.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 25,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/IBM285.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 25,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/IBM285.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 25,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/gconv/IBM285.so.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 57,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/sbin/nginx.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: ing package nginx-light (--configure):\n dependency problems - leaving unconfigured\nErrors were encountered while processing:\n nginx\n nginx-light\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: n unpacked but not yet configured.\nThey must be configured using dpkg --configure or the configure\nmenu option in dselect for them to work:\n nginx-light          nginx web/proxy server (basic version)"
+  },
+  {
+   "how": "unsafe",
+   "number": 57,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/sbin/nginx.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: ing package nginx-light (--configure):\n dependency problems - leaving unconfigured\nErrors were encountered while processing:\n nginx\n nginx-light\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: n unpacked but not yet configured.\nThey must be configured using dpkg --configure or the configure\nmenu option in dselect for them to work:\n nginx-light          nginx web/proxy server (basic version)"
+  },
+  {
+   "how": "unsafe",
+   "number": 57,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/sbin/nginx.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: ing package nginx-light (--configure):\n dependency problems - leaving unconfigured\nErrors were encountered while processing:\n nginx\n nginx-light\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: n unpacked but not yet configured.\nThey must be configured using dpkg --configure or the configure\nmenu option in dselect for them to work:\n nginx-light          nginx web/proxy server (basic version)"
+  },
+  {
+   "how": "unsafe",
+   "number": 57,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/sbin/nginx.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: ing package nginx-light (--configure):\n dependency problems - leaving unconfigured\nErrors were encountered while processing:\n nginx\n nginx-light\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: n unpacked but not yet configured.\nThey must be configured using dpkg --configure or the configure\nmenu option in dselect for them to work:\n nginx-light          nginx web/proxy server (basic version)"
+  },
+  {
+   "how": "unsafe",
+   "number": 26,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 26,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 26,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 26,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 46,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "unsafe",
+   "number": 46,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "unsafe",
+   "number": 46,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "unsafe",
+   "number": 46,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libcrypto.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "unsafe",
+   "number": 27,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 27,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 27,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 27,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: g configuration\nErrors were encountered while processing:\n libc6:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update:  the trigger processing\nhas not yet been done.  Trigger processing can be requested using\ndselect or dpkg --configure --pending (or dpkg --triggers-only):\n libc-bin             GNU C Library: Binaries"
+  },
+  {
+   "how": "unsafe",
+   "number": 47,
+   "age": 0,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "unsafe",
+   "number": 47,
+   "age": 0,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "unsafe",
+   "number": 47,
+   "age": 8,
+   "fate": "kill",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  },
+  {
+   "how": "unsafe",
+   "number": 47,
+   "age": 8,
+   "fate": "power",
+   "step": "remove /usr/lib/x86_64-linux-gnu/libssl.so.3.dpkg-tmp",
+   "time": 1,
+   "state": "failed",
+   "words": "the update cannot be run again: figuration\nErrors were encountered while processing:\n libssl3t64:amd64\ndebconf: delaying package configuration, since apt-utils is not installed\nE: Sub-process /usr/bin/dpkg returned an error code (1); after the second update not every package is new; dpkg --audit after the second update: ious problems during\ninstallation.  They must be reinstalled for them (and any packages\nthat depend on them) to function properly:\n libssl3t64:amd64     Secure Sockets Layer toolkit - shared libraries"
+  }
+ ]
+}

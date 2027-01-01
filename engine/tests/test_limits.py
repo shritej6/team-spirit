@@ -3,9 +3,10 @@
 import random
 import time
 import unittest
+from fractions import Fraction
 
 from engine.conductor import Conductor, Refused
-from engine.limits import MESSAGE_BYTES, MESSAGES, STEPS
+from engine.limits import MESSAGE_BYTES, MESSAGES, STEPS, Stop
 from engine.register import Register
 from engine.tests.alone import HALF, Alone, on
 
@@ -110,6 +111,15 @@ class Steps(Alone):
         for machine in ("m0", copy):
             one.answer(machine, 3, {"kind": "verdict", "result": "pass"})
         self.assertEqual((one._registers._used, one._registers._saved), ({}, {}))
+
+
+class Narrow(Alone):
+    def test_exactly_as_much_unknown_as_allowed_is_narrow_enough(self) -> None:
+        one = self.conductor("m", unknown=Fraction(1, 2))
+        one.answer("m", 0, HALF)
+        one.answer("m", 1, {"kind": "verdict", "result": "pass"})
+        self.assertEqual(one.ledger.totals().unknown, Fraction(1, 2))
+        self.assertEqual(one._why_over(), Stop.NARROW)
 
 
 if __name__ == "__main__":

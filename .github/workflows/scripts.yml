@@ -50,4 +50,4 @@ jobs:
           scripts/test-own.sh built/qpu.ko own
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 200
+        run: scripts/virtax-log.sh journal

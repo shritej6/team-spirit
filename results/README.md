@@ -29,6 +29,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [power.json](power.json), [each machine](power-machines.jsonl.gz), [first run](power-machines-first.jsonl.gz) | Each step of the upgrade saved once, then two fates from that instant: the upgrade is killed, or the machine loses its power | `scripts/test-power.sh`, `power.yml` |
 | [power-sleep.json](power-sleep.json), [each machine](power-sleep-machines.jsonl.gz), [first run](power-sleep-machines-first.jsonl.gz), [quantum device](power-device.worlds) | The machine hibernated at each step of the upgrade, compared with a plain pause | `scripts/test-power.sh`, `demo/power/device.sh`, `power.yml` |
 | [copy-speed.json](copy-speed.json), [each measurement](copy-speed.jsonl), [each future](copy-speed-futures.jsonl.gz), [the cause](copy-speed-cause.jsonl) | Why work was slower in a copy, and the nginx upgrade by copies before and after our second monitor patch, next to plain restarts | `scripts/test-copy-speed.sh`, `copy-speed.yml` |
+| [packages.json](packages.json), [each machine](packages-machines.jsonl.gz), [first run](packages-machines-first.jsonl.gz), [with a network](packages-network.jsonl), [versions](packages.txt) | Ubuntu's own update of libc, OpenSSL and nginx, held at many steps: killed, power cut, or gone on ([more](../docs/PACKAGES.md)) | `scripts/test-packages.sh`, `packages.yml` |
 | [instant.json](instant.json), [instants](instant-walk.jsonl.gz), [points](instant-points.jsonl.gz), [pairs](instant-pairs.jsonl.gz), [plain](instant-plain.jsonl.gz), [CRIU](instant-criu.jsonl), [the corrected check](instant-crash.jsonl.gz) | The upgrade saved in the middle of each step, many copies of one instant, and the repair killed too ([more](../docs/INSTANT.md)) | `scripts/test-instant.sh`, `instant.yml` |
 | [measures.json](measures.json), [each measurement](measures.jsonl), [each future](measures-futures.jsonl.gz), [one future 2,400 times](measures-again.jsonl.gz) | The nginx upgrade run as copies, as plain processes and in fresh machines: time, processor, memory, disk | `scripts/test-nginx-start.sh`, `measures.yml` |
 | [order.json](order.json), [played times](order-played.jsonl) | Six orders of work, compared in a simulation of recorded futures | `scripts/compare-order.py results` |
@@ -165,6 +166,10 @@ The ranges are wide because the runners had different processors. On each runner
 
 So we ran that future 2,400 more times, only as plain processes, half of them before Virtax was on the host ([run](https://github.com/shritej6/team-spirit/actions/runs/53123396069), [lines](measures-again.jsonl.gz)). nginx survived in 25: 12 before Virtax was installed, and 13 after. 24 of the 25 were on one of the three runners, in 800 tries, so the chance depends on the computer. Later tests point to a race between the crash reporter of the computer and our check, and not to chance inside the shield ([why](../docs/INSTANT.md)). We did not catch such a case in the act. So these 25 are probably false passes. It also means that "33 of 95 failed" holds for most runs, but not for every run. The shield of now passed all its 53 futures in all 48 measurements.
 
+
+### Ubuntu's own update, stopped halfway
+Here nothing is ours: we held Ubuntu's normal update of libc, OpenSSL and nginx on a running web server at 66 of its 5,498 steps. From each we killed the update, or cut the power. **No instant gave the two different verdicts**, and nginx served and started again each time. At 60 steps, running the update again completed it. At 6 it did not, after a kill and after a power cut alike: the package must be installed again by its name, as dpkg itself says. With dpkg's faster setting from Ubuntu's container image, and with a module added to nginx, there was no difference either. So here the copies of one instant gave certainty, and no fault. Three of our expectations were wrong, and [the document](../docs/PACKAGES.md) says so.
+
 ### Where the time of a future goes
 Median seconds for the shield of now, two at a time:
 
@@ -206,7 +211,7 @@ With 4 CPUs, more than 4 at once gains almost nothing and costs memory: 16 copie
 - Plain processes share the kernel of the host. If a future can harm the kernel, or if the machine cannot be started again as it was, this rival is not possible. Then the fair rival is a fresh machine, and copies were faster than that with 53 and 95 futures.
 - Everything ran nested, on runners whose neighbours we cannot see. On a server of our own the machines may be faster. Three runs are few.
 - Memory and disk were read four times a second for the whole host, so a shorter peak is missed. Memory is the total less what Linux calls available. We cannot split it between futures.
-- Other ways to copy processes without a virtual machine, such as CRIU, were not tried.
+- Of the other ways to copy processes without a virtual machine, only CRIU was tried, and only whether it can save nginx at each step: it refused at the 24 steps where nginx was held ([more](../docs/INSTANT.md)). How fast it is was not measured.
 
 ## Why were copies slow, and what did we change?
 **A copy lost its time when it wrote to memory that it had already read.** Its first read maps the page of its parent. Its first write must then take that mapping away and make a page of its own. In a copy this happened about 2,050 times for each future, and in a fresh machine 1 to 3 times.

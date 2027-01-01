@@ -38,6 +38,7 @@ from trial import Client, as_new_client  # noqa: E402
 
 EACH, MOST = 4, 400                       # old connections to hold on each worker
 NEW_CUSTOMERS = 8
+PATIENCE = 45                             # seconds for the second upgrade, which takes about one
 LOST = (OSError, HTTPException, NoAnswer, Refused)
 GOOD, WRONG_PAGE, AGAIN, CUT = "good", "wrong page", "connected again", "cut off"
 
@@ -173,8 +174,11 @@ def upgrade(master, how, kill_at=None, late=0):
 
 def again(customers, master, how):
     """Runs the upgrade once more, to its end. What is wrong then."""
-    done = subprocess.run(command("now" if how == "cut" else how, master),
-                          capture_output=True, text=True)
+    try:
+        done = subprocess.run(command("now" if how == "cut" else how, master),
+                              capture_output=True, text=True, timeout=PATIENCE)
+    except subprocess.TimeoutExpired:
+        return [f"the upgrade cannot be run again: it does not end in {PATIENCE} s"]
     if done.returncode:
         reply = done.stdout.strip() or done.stderr.strip()[-200:]
         return [f"the upgrade cannot be run again: {reply}"]

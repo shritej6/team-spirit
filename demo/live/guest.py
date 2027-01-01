@@ -93,13 +93,26 @@ def door_is_open():
         return False
 
 
+def customers_of(master, tries=5):
+    """The processes of nginx are read one after the other, and one can end meanwhile.
+    That is no state of a server, so it is looked at again."""
+    for left in reversed(range(tries)):
+        try:
+            return upgrade.Customers(states.Serving(master))
+        except FileNotFoundError:
+            if not left:
+                raise
+            time.sleep(0.2)
+    raise AssertionError("unreachable")
+
+
 class Work:
     """The customers of this machine, at work."""
 
     def __init__(self, state):
         self.downloads = states.make(state)
         self.master = states.master()
-        self.customers = upgrade.Customers(states.Serving(self.master))
+        self.customers = customers_of(self.master)
         self.old, self.new, self.rounds = Counter(), Counter(), 0
 
     def round(self):
