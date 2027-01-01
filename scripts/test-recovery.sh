@@ -48,25 +48,42 @@ until_ended() { # ledger, how many
   done
   echo "never $2 futures with a verdict in $1" >&2; return 1
 }
-signal_monitors() { # signal, process...: only monitors that hold a machine of ours
-  local signal=$1; shift; [ $# = 0 ] || sudo kill "-$signal" "$@" || true
-}
-ours() { # the monitors that were not there before our run
-  comm -13 <(sort "$OUT/monitors-before") <(monitors | sort)
+monitors_of_ours() { # signal: sends it to the monitors that were not there before
+  # As one program, since a future lasts only some seconds. Prints each one's machine.
+  sudo python3 - "$1" "$OUT/monitors-before" <<'P'
+import os, re, sys
+from pathlib import Path
+before, found = set(Path(sys.argv[2]).read_text().split()), {}
+for process in Path("/proc").glob("[0-9]*"):
+    try:
+        if (process / "comm").read_text().strip() != "virtax-vmm" or process.name in before:
+            continue
+        links = [os.readlink(link) for link in (process / "fd").iterdir()]
+        if "anon_inode:kvm-vm" in links:
+            told = " ".join([*links, (process / "cmdline").read_bytes().decode(), (process / "cgroup").read_text()])
+            found[int(process.name)] = re.search(r"mch_[0-9a-f]+", told)
+    except (FileNotFoundError, ProcessLookupError):
+        pass  # it ended while we looked
+for pid, machine in found.items():
+    try:
+        os.kill(pid, int(sys.argv[1]))
+        print(machine[0] if machine else f"process-{pid}")
+    except ProcessLookupError:
+        pass
+P
 }
 
 lose() { # kind, ledger, after how many futures; writes when, and the machines there
-  local kind=$1 ledger=$2 pids
-  until_ended "$ledger" "$3"
-  date +%s.%N >"$OUT/at"; running >"$OUT/lost"
-  mapfile -t pids < <(ours)
-  echo "$kind: ${#pids[@]} monitors, $(wc -l <"$OUT/lost") machines of ours"
-  case $kind in
-    dead) signal_monitors KILL "${pids[@]}" ;;
-    still) signal_monitors STOP "${pids[@]}"; sleep 3; signal_monitors CONT "${pids[@]}" ;;
-    worker) sudo systemctl stop virtax-worker; sleep 10; sudo systemctl start virtax-worker ;;
-    late) sudo systemctl stop virtax-worker; sleep 45; sudo systemctl start virtax-worker ;;
+  until_ended "$2" "$3"
+  case $1 in
+    dead) monitors_of_ours 9 >"$OUT/lost"; date +%s.%N >"$OUT/at" ;;
+    still) monitors_of_ours 19 >"$OUT/lost"; date +%s.%N >"$OUT/at"; sleep 3; monitors_of_ours 18 >/dev/null ;;
+    worker | late)
+      running >"$OUT/lost"; date +%s.%N >"$OUT/at"; sudo systemctl stop virtax-worker
+      if [ "$1" = worker ]; then sleep 10; else sleep 45; fi
+      sudo systemctl start virtax-worker ;;
   esac
+  echo "$1 after $3 futures: $(tr '\n' ' ' <"$OUT/lost")"
 }
 
 compare() { # name, kind: one line of JSON about the run, and whether all was right
@@ -83,6 +100,10 @@ if kind in ("worker", "late"):  # a start that failed is tried again, and had no
     wrong = [one for one in wrong if "started again" not in one]
 told = story(cut, at, lost)
 told["ended_before"] = len(told["ended_before"])
+told["lost_in_mid_run"] = sorted(set(told.pop("on_the_lost_machines")) & set(told["started_again"]))
+told["questions_of_given_up_machines_refused"] = (out / name / "vote.log").read_text().count("has had its verdict")
+if kind == "dead" and not told["lost_in_mid_run"]:
+    wrong.append("no future was lost, so this shows nothing")
 print(json.dumps({"run": name, "futures": len(verdicts(cut)), "seconds": float((out / name / "vote.seconds").read_text()),
                   **told, "checker": json.loads((out / name / "vote.checked").read_text())["ok"], "problems": wrong}))
 sys.exit(bool(wrong) or len(verdicts(cut)) != len(verdicts(calm)))
@@ -93,13 +114,15 @@ nothing_left() { # name
   diff "$OUT/before" "$OUT/$1.after" >"$OUT/$1.left" || { fail "$1: not as before (< gone, > left)"; cat "$OUT/$1.left" >&2; }
 }
 run() { # name, kind, after how many futures
-  local LOSS=""
+  local LOSS="" machine
   mkdir -p "$OUT/$1"
   if [ "$2" != calm ]; then lose "$2" "$OUT/$1/vote.db" "$3" & LOSS=$!; fi
-  OUT="$OUT/$1" scripts/bench-worlds.sh "$MODULE" "$WORLDS" 4 --world-seconds "$SILENT" >"$OUT/$1.json" || fail "$1 did not end well"
+  machine=$(scripts/start-machine.sh "$1-$$" "$MODULE" "$OUT/program.sh")
+  scripts/explore.sh "$machine" "$OUT/$1" vote --models "$OUT/models.json" --worlds "$WORLDS" --world-seconds "$SILENT" || fail "$1 did not end well"
   [ -z "$LOSS" ] || wait "$LOSS" || fail "$1: the loss did not happen"
   nothing_left "$1"
-  if [ "$2" = calm ]; then jq -c '{run: "calm", futures: .worlds_with_a_verdict, seconds}' "$OUT/calm.json" >"$OUT/line"
+  if [ "$2" = calm ]; then jq -c --argjson seconds "$(cat "$OUT/calm/vote.seconds")" \
+    '{run: "calm", futures: (.worlds.passed + (.worlds.failed // 0)), seconds: $seconds}' "$OUT/calm/vote.json" >"$OUT/line"
   else compare "$1" "$2" >"$OUT/line" || fail "$1 is not as undisturbed"; fi
   tee -a "$OUT/recovery.jsonl" <"$OUT/line"
 }
@@ -116,13 +139,12 @@ still_answers() { vx machine exec "$(cat "$OUT/foreign-machine")" -- echo "someb
 ends_by() { # signal: the engine ends by it in mid-run, and then `clear`
   local name=ended-by-$1 machine ledger engine
   mkdir -p "$OUT/$name"; ledger=$OUT/$name/vote.db
-  python3 demo/vote/models.py model >"$OUT/$name/models.json"
-  machine=$(scripts/start-machine.sh "$name-$$" "$MODULE" demo/vote/program.sh)
+  machine=$(scripts/start-machine.sh "$name-$$" "$MODULE" "$OUT/program.sh")
   # A shell's child in the background ignores Ctrl-C, unless it is told not to.
   # shellcheck disable=SC2024 # the log is to be this user's file
   sudo --preserve-env=VIRTAX_API,VIRTAX_API_KEY python3 -c 'import os, signal, sys
 signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp("python3", ["python3", "-m", "engine", *sys.argv[1:]])' \
-    explore --ledger "$ledger" --machine "$machine" --models "$OUT/$name/models.json" --worlds "$WORLDS" >"$OUT/$name/out" 2>"$OUT/$name/log" & engine=$!
+    explore --ledger "$ledger" --machine "$machine" --models "$OUT/models.json" --worlds "$WORLDS" >"$OUT/$name/out" 2>"$OUT/$name/log" & engine=$!
   vx machine exec "$machine" -- touch /go
   until_ended "$ledger" 10
   sudo pkill "-$1" -f "^python3 -m engine [e]xplore --ledger $ledger" || fail "$name: no engine to end"
@@ -135,6 +157,11 @@ signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp("python3", ["python3", "
     --argjson after "$(grep -c '^>' "$OUT/$name.left" || true)" '{run: $run, futures: $futures, left_before_clear: $left, left_after_clear: $after}' | tee -a "$OUT/recovery.jsonl"
 }
 
+python3 demo/vote/models.py model >"$OUT/models.json"
+# The vote program, slowed down: a future must last long enough to be lost in it.
+# shellcheck disable=SC2016 # $WRONG belongs to that program
+sed 's/^if \[ -z "$WRONG" \]/sleep 2; &/' demo/vote/program.sh >"$OUT/program.sh"
+grep -q '^sleep 2; if' "$OUT/program.sh" || { echo "the vote program changed: no place to slow it down" >&2; exit 1; }
 plant
 monitors >"$OUT/monitors-before"; there | sort >"$OUT/before"
 case $PART in
