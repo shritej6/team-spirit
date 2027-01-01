@@ -18,15 +18,19 @@ class Crossing(unittest.TestCase):
 
 
 class Summary(unittest.TestCase):
-    def line(self, rounds, start, copies, restarts):
+    def line(self, wanted, start, copies, restarts, rounds=1):
         cost = lambda seconds: {"seconds": seconds, "processor_seconds": seconds * 2}  # noqa: E731
-        return {"rounds": rounds, "futures": 9, "start_seconds": start, "copies": cost(copies), "restarts": cost(restarts)}
+        return {"wanted": str(wanted), "rounds": rounds, "futures": 9, "start_seconds": start, "copies": cost(copies), "restarts": cost(restarts)}
 
     def test_the_middle_run_counts_and_not_the_best(self):
         found = summarize([self.line(0, 0, copies, 1) for copies in (5, 30, 6)] + [self.line(9, 1, 6, 11)] * 3)
         self.assertEqual(found["levels"][0]["copies"]["seconds"], 6)
         self.assertEqual(found["levels"][0]["fastest_and_slowest"]["copies"], [5, 30])
         self.assertEqual(found["copies_win_from_a_start_of"]["seconds"], 0.5)
+
+    def test_servers_of_different_speed_are_one_level(self):
+        found = summarize([self.line(0.1, 0.1, 5, 1, rounds) for rounds in (200, 300, 310)])
+        self.assertEqual([one["runs"] for one in found["levels"]], [3])
 
 
 if __name__ == "__main__":

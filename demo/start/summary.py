@@ -21,11 +21,12 @@ def crossing(points):
 def summarize(lines):
     levels = {}
     for line in lines:
-        levels.setdefault(line["rounds"], []).append(line)
+        # The rounds differ from server to server, for the same wanted start.
+        levels.setdefault(float(line["wanted"]), []).append(line)
     middle = lambda rows, *path: round(statistics.median(get(row, path) for row in rows), 2)  # noqa: E731
     found = []
-    for rounds, rows in sorted(levels.items()):
-        found.append({"rounds": rounds, "start_seconds": middle(rows, "start_seconds"), "runs": len(rows),
+    for wanted, rows in sorted(levels.items()):
+        found.append({"wanted": wanted, "start_seconds": middle(rows, "start_seconds"), "runs": len(rows),
                       **{way: {what: middle(rows, way, what) for what in ("seconds", "processor_seconds")}
                          for way in ("copies", "restarts")},
                       "fastest_and_slowest": {way: [min(r[way]["seconds"] for r in rows), max(r[way]["seconds"] for r in rows)]
