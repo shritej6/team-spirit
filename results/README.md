@@ -40,7 +40,7 @@ nginx runs in one machine with 20 customers connected. The machine is copied onc
 | Shield now | 53 | 0 | 20.6 s |
 | Planted fault: ends one worker process of nginx | 6 | 3, as it must | 3.1 s |
 
-[Run](https://github.com/shritej6/team-spirit/actions/runs/53070070526), on a GitHub runner with 4 CPUs (nested). Every future gave a verdict. In 22 of the 33, customers with an open connection were cut off. In the other 11, nginx's main process had died, so the upgrade could not be run again. The older shield called into nginx step by step, and nginx crashed when the shield was killed in between. Now nginx loads the agent alone, which also takes fewer steps. Without Virtax the same counts came out. So they did on two boxd servers, started from Mission Control: [33 of 95](app/upgrade-before-0101-020351) before, and [0 of 53](app/upgrade-now-0101-020849) now.
+[Run](https://github.com/shritej6/team-spirit/actions/runs/53070070526), on a GitHub runner with 4 CPUs (nested). Every future gave a verdict. In 22 of the 33, customers with an open connection were cut off. In the other 11, nginx's main process had died, so the upgrade could not be run again. The older shield called into nginx step by step, and nginx crashed when the shield was killed in between. Now nginx loads the agent alone, which also takes fewer steps. Without Virtax the same counts came out. So they did on two boxd servers, started from Mission Control: [33 of 95](app/upgrade-before-0101-030518) before, and [0 of 53](app/upgrade-now-0101-020849) now.
 
 Every future has the same share, so 33 of 95 counts steps. It is not the chance of a failure in real life: those steps last only a few milliseconds.
 
@@ -52,6 +52,8 @@ Every future has the same share, so 33 of 95 counts steps. It is not the chance 
 | 1/100,000 | 0.003995% | 0.004078% | 0 of 1,000 worlds | 147 s | 898,000,000 |
 
 The time is for the program with the bug, on a GitHub runner with 4 CPUs, without installing. The checker repeated all 29 failed worlds of each row without Virtax and agrees.
+
+**The same futures, before and after the fix:** all 52 steps of the fixed upgrade are also in the older one. Of the 33 failures, 6 were at such a step, and now pass. The other 27 were at steps that the fix took out. No failure is new (`python3 -m app.compare`).
 
 ## A Valkey cluster whose links break, 211 cases
 Six unchanged Valkey 9 servers run in one machine. One primary is killed. Before the others elect a new one, some of the 20 directed links between them break: none, one or two, so 211 cases. Each link breaks with a chance of 1/100.
@@ -92,13 +94,13 @@ Three customers pay in a shop: two real processes, with a database on disk, in o
 
 | Version | Failed futures | Chance of a wrong payment | By hand | Time |
 |---|---|---|---|---|
-| No fix | 130 of 150 | 3.2596% to 3.2609% | 3.2609% | 67.5 s |
-| A receipt number, the usual fix | 27 of 150 | 0.0020% to 0.0034% | 0.0024%, or 1 in 41,000 | 62.6 s |
+| No fix | 130 of 150 | 3.2596% to 3.2609% | 3.2609% | 63.8 s |
+| A receipt number, the usual fix | 27 of 150 | 0.0020% to 0.0034% | 0.0024%, or 1 in 41,000 | 63.6 s |
 | Also "not known yet" when no answer came | 0 of 150 | 0% to 0.0013% | 0% | 63.2 s |
 
 Without a fix, customers are charged twice. With the usual fix nobody is, but after three lost answers a customer hears that the payment failed, and it did not. The last version removes that too. We put these faults into our own example: they are well known, and no product is meant.
 
-The checker calculated the totals again and agrees. It did not repeat these futures without Virtax.
+The checker calculated the totals again and agrees. It also ran all 450 futures again without Virtax, as normal processes on a Mac, and each ended as it did in its machine. `./run verify` does both.
 
 ## When this method helps, and when not
 **Helps: rare failures.** Random tests must wait for a failure to happen. This engine runs the likeliest futures once each, and the smaller the chance of an error, the fewer futures matter. The files give a calculated number of random shots that would make a range as narrow. It comes from the usual 95% formula. We did not run those shots, and special methods for rare events need fewer.

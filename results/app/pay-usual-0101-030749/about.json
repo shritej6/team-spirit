@@ -1,0 +1,1 @@
+{"program": "pay-usual", "title": "Online payment, the usual fix", "question": "Each order has a receipt number, so nobody pays twice. Is that enough?", "exact": "0.0000243096318061", "worlds": 150, "parallel": 16, "began": 1798772869.5291548, "ended": 1798772939.374594, "failed_to_run": false}

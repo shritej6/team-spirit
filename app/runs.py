@@ -11,8 +11,9 @@ import time
 from pathlib import Path
 
 from . import cluster, record
+from .compare import NotComparable, compare
 from .cluster import ROOT
-from .programs import PROGRAMS, Program
+from .programs import PROGRAMS, VERSIONS, Program
 
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
 MOST_COMMAND = 2000
@@ -76,6 +77,20 @@ class Runs:
             _replace(run / "places.json", places)
             time.sleep(0.1)
         self._note(run, ended=time.time(), failed_to_run=child.returncode != 0)
+        self._keep_what_is_inside(run)
+
+    def _keep_what_is_inside(self, run: Path) -> None:
+        """Asks the failed machines the mission's questions, for when they are gone."""
+        shown, seen = self.show(run.name), {}
+        for world in shown.get("worlds", []):
+            if world["kept"]:
+                try:
+                    seen[world["name"]] = {title: cluster.inside(world["machine"], command, "/")["output"]
+                                           for title, command in shown["about"]["look"].items()}
+                except subprocess.TimeoutExpired:
+                    log.warning("the machine of %s did not answer, so nothing of it is kept", world["name"])
+        if seen:
+            _replace(run / "inside.json", seen)
 
     def _note(self, run: Path, **more: object) -> None:
         with self._about:
@@ -113,6 +128,32 @@ class Runs:
         except subprocess.TimeoutExpired as error:
             raise NotAllowed("the machine did not answer") from error
 
+    def other_version(self, name: str) -> tuple[str, str] | None:
+        """The runs to compare for this one, before and after: with the last
+        version of its program, or for a run of that, with the first."""
+        program = json.loads((self.folder / name / "about.json").read_text()).get("program")
+        family = next((family for family in VERSIONS if program in family), None)
+        if family is None:
+            return None
+        wanted = family[0] if program == family[-1] else family[-1]
+        for other in self.names():
+            about = json.loads((self.folder / other["name"] / "about.json").read_text())
+            if about.get("program") == wanted and about.get("failed_to_run") is False:
+                return (other["name"], name) if program == family[-1] else (name, other["name"])
+        return None
+
+    def compare(self, name: str) -> dict[str, object]:
+        """This run and another version's, future by future."""
+        if not NAME.fullmatch(name) or not (self.folder / name / "about.json").is_file():
+            raise NotAllowed("there is no such run")
+        pair = self.other_version(name)
+        if pair is None or name == self.active():
+            raise NotAllowed("there is no run to compare this one with")
+        try:
+            return compare(*(self.folder / one for one in pair))
+        except NotComparable as error:
+            raise NotAllowed(str(error)) from error
+
     def show(self, name: str) -> dict[str, object]:
         """All there is to know of a run."""
         run = self.folder / name
@@ -127,11 +168,16 @@ class Runs:
             "name": name, "active": name == self.active(), "now": time.time(), "about": about,
             # Its script ends well only once the independent checker agrees.
             "checked": about.get("failed_to_run") is False}
+        shown["comparable"] = shown["checked"] and self.other_version(name) is not None
         steps = json.loads(_text(run / "steps.json") or "null")
         about["most"] = about.get("worlds", 0) if steps is None else len(steps) + 1
         ledger = run / "run.db"
         if ledger.exists():
             shown |= record.read(ledger, places, self._machines.kept() if self.module else set())
+            seen = json.loads(_text(run / "inside.json") or "{}")
+            for world in shown["worlds"]:
+                if world["name"] in seen:
+                    world["seen"] = seen[world["name"]]
         if about.get("failed_to_run"):
             shown["output"] = _text(run / "output")[-1500:]
         return shown
