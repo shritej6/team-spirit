@@ -46,7 +46,27 @@ The number of futures is the number of steps and one. It differs because a live 
 Unit tests plant the others: an unknown future, a copy that reaches the outside, a copy of another server, a checker that does not agree.
 
 ## A fault of the shield, found on the way
-After the update of OpenSSL, `shield.py status` says "nginx does not use a shared OpenSSL 3". It does, and `apply` works. Linux adds "(deleted)" to the name of the older file, and the shield does not expect that. From the code, `shield/rehearse.py` would refuse there for the same reason: we did not run that. `demo/live/tests/test_shield_fault.py` shows it, marked as expected to fail.
+After the update of OpenSSL, `shield.py status` says "nginx does not use a shared OpenSSL 3". It does, and `apply` works. Linux adds "(deleted)" to the name of the older file, and the shield does not expect that. From the code, `shield/rehearse.py` would refuse there for the same reason: we did not run that. `demo/live/tests/test_shield_fault.py` shows it, marked as expected to fail. (Until [the fix](#after-the-fix).)
+
+## After the fix
+Both faults of the shield that are named above are mended: the refusal after an update of libc, and the wrong words of `status` after one of OpenSSL. All that stands above is from before, with its results.
+
+The shield now reads the file that nginx really uses, which the kernel still has after an update. If that file is not the same, byte for byte, in nginx's memory, it still refuses ([how](../shield/README.md#how-it-works)).
+
+[The same test again](https://github.com/shritej6/team-spirit/actions/runs/53143440636), with the same packages and the same 13 states:
+
+| State of the live server | Copies before | Copies now | Fresh start now | The live server now |
+|---|---|---|---|---|
+| **libc updated on the disk** | **0 of 27** | **53 of 53** | 53 of 53 | upgraded |
+| OpenSSL updated on the disk | 53 of 53 | 53 of 53 | 53 of 53 | upgraded, and `status` says 3.0.13 |
+| a change of the configuration is not finished | 53 of 53 | 53 of 53 | nginx does not start | upgraded |
+| the other ten | all | all | all | as before |
+
+- **One state still differs:** the unfinished change of the configuration. That is how nginx starts, and no fault of the shield.
+- So copies and a fresh start now say the same about the upgrade wherever nginx starts. The copies were needed to find the two faults, and would be again for the next one.
+- The planted faults were found as before. No customer was cut off in any state without one.
+- An earlier run of the new code [stopped in one state](https://github.com/shritej6/team-spirit/actions/runs/53137407316), "before step 60": a worker ended while the shield looked at it, and the shield ended in a Python error. That is mended too. It was there before our change.
+- Raw: [live-after.json](../results/live-after.json) and [every future](../results/live-after.jsonl.gz).
 
 ## What this does not show
 - How common a state is. The two library states are not the normal end of an update: [Ubuntu 24.04 servers restart services after one](https://discourse.ubuntu.com/t/needrestart-changes-in-ubuntu-24-04-service-restarts/44671). They come when a server is kept out of that, or has no such tool, like our small image.
