@@ -20,6 +20,7 @@ from inside import mission  # noqa: E402
 NAMES = ("libc6", "libc-bin", "libssl3t64", "openssl", "nginx", "nginx-common", "nginx-light")
 KEEP = "Dpkg::Options::=--force-confold"  # the owner's settings of nginx stay
 UPDATE = ("apt-get", "install", "-y", "--only-upgrade", "--no-download", "-o", KEEP, *NAMES)
+REINSTALL = ("apt-get", "install", "-y", "--reinstall", "--no-download", "-o", KEEP)
 CONFIGURE = ("dpkg", "--configure", "-a")
 FIX = ("apt-get", "-f", "install", "-y", "--no-download", "-o", KEEP)
 ADDRESS = ("127.0.0.1", 443)
@@ -151,6 +152,25 @@ def again():
     return {"command": run(*UPDATE), **packages(), "start": start_again()}
 
 
+def to_reinstall(there):
+    """The packages that dpkg marks: they must be installed once more."""
+    return [name for name, told in there["versions"].items() if told.endswith("R")]
+
+
+def reinstall(there, words=REINSTALL, update=UPDATE):
+    """What dpkg advises when nothing else helped: each marked package by its name, then the update."""
+    marked = to_reinstall(there)
+    return {"marked": marked, "command": run(*words, *marked), "update": run(*update), **packages(), "start": start_again()}
+
+
+def all_commands():
+    """All that the owner does, one after the other, until nothing is open."""
+    done = {"repaired": repair(), "again": again()}
+    if to_reinstall(done["again"]):
+        done["reinstalled"] = reinstall(done["again"])
+    return done
+
+
 def use_setting(how):
     """`unsafe`: dpkg with the setting that Ubuntu's container image has."""
     if how == "unsafe":
@@ -164,7 +184,7 @@ def after_start():
     return {"boot": inside.boot_id(), "uptime": inside.uptime(), "journal": after.journal(),
             "memory_notes": sorted(path.name for path in inside.NOTES.glob("*") if path.name != "nginx"),
             "start": {**first, "said": (inside.NOTES / "nginx").read_text()[-400:]},
-            "found": packages(), "repaired": repair(), "again": again()}
+            "found": packages(), **all_commands()}
 
 
 if __name__ == "__main__":

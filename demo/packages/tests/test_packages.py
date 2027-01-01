@@ -75,6 +75,13 @@ class Judge(unittest.TestCase):
             self.assertEqual(self.says("kill", facts), [])
             self.assertIn("the two repair commands were not enough", judge.notes(facts, OLD, NEW))
 
+    def test_a_reinstall_by_name_is_told_and_changes_no_verdict(self):
+        stuck = put(KILL, "again.command.code", 100)
+        for versions, word in ((NEW, "a reinstall by name completed the update"), (OLD, "even a reinstall by name did not help")):
+            facts = {**stuck, "reinstalled": {**CLEAN, "versions": versions, "start": START}}
+            self.assertEqual(self.says("kill", facts), self.says("kill", stuck))
+            self.assertIn(word, judge.notes(facts, OLD, NEW))
+
     def test_an_update_that_ended_may_need_no_repair(self):
         facts = put(put(KILL, "ended", 0), "found.versions", NEW)
         self.assertEqual(len(self.says("end", put(facts, "found.audit.said", "half installed"))), 1)
@@ -118,6 +125,12 @@ class Points(unittest.TestCase):
     def test_steps_that_only_set_the_rights_of_a_needed_file_are_not_all_taken(self):
         names = ["open /a", "set rights of /usr/sbin/nginx.dpkg-new", "open /b"]
         self.assertEqual(points.chosen(names, 2), [["open /a", 1], ["open /b", 1]])
+
+
+class Marked(unittest.TestCase):
+    def test_only_a_package_that_dpkg_marks_is_reinstalled(self):
+        self.assertEqual(owner.to_reinstall({"versions": {"libc6": "2 iUR", "libc-bin": "1 it", "nginx": "1 iHR", "openssl": "1 ii"}}),
+                         ["libc6", "nginx"])
 
 
 class Broken(unittest.TestCase):

@@ -88,6 +88,10 @@ def notes(facts, before, newest):
         found.append("dpkg --configure -a was not enough")
     if open_or_damaged(facts["repaired"], ""):
         found.append("the two repair commands were not enough")
+    last = facts.get("reinstalled")
+    if last:
+        done = last["versions"] == newest and not open_or_damaged(last, "") and not not_started(last["start"], "")
+        found.append("a reinstall by name completed the update" if done else "even a reinstall by name did not help")
     versions = there["versions"]
     found.append("all new" if versions == newest else "all old" if versions == before else "between old and new")
     empty = [path for path, size in there["files"].items() if not size and path.endswith((".dpkg-new", ".dpkg-tmp"))]

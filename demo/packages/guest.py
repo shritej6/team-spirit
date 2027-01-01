@@ -82,7 +82,7 @@ def wait():
     if order.get("only_steps"):
         return inside.tell("result", {**facts, "names": steps})
     facts |= {"customers": seen_by_customers(customers, download), "found": owner.packages(), "start": owner.start_again()}
-    facts |= {"repaired": owner.repair(), "again": owner.again(), "boot_now": inside.boot_id()}
+    facts |= {**owner.all_commands(), "boot_now": inside.boot_id()}
     return inside.tell("result", facts)
 
 

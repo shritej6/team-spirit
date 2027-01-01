@@ -84,9 +84,9 @@ jobs:
       - name: The same repair in a container that has a network
         run: |
           . scripts/images.sh
-          for file in libc.so.6 libssl.so.3; do
+          for step in rename/libc.so.6.dpkg-new remove/libc.so.6.dpkg-tmp remove/libssl.so.3.dpkg-tmp; do
             docker run --rm --privileged -v "$PWD:/repo:ro" "$UBUNTU" sh /repo/demo/packages/network.sh \
-              "rename /usr/lib/x86_64-linux-gnu/$file.dpkg-new" | tee -a packages-network.jsonl
+              "${step%%/*} /usr/lib/x86_64-linux-gnu/${step#*/}" | tee -a packages-network.jsonl
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
