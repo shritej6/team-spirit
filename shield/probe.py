@@ -86,8 +86,8 @@ def ask(address, groups, keys=(), name="localhost", timeout=5):
 
 
 def chosen(address, name="localhost"):
-    """What a client that knows both old and new key exchange gets."""
-    return ask(address, [NEW, "X25519", "P-256"], [NEW, "X25519"], name)[0]
+    """What a client that knows every group gets, and prefers the new one."""
+    return ask(address, list(GROUPS), [NEW, "X25519"], name)[0]
 
 
 def accepted(address, name="localhost"):

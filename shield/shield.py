@@ -6,6 +6,7 @@ The replies follow docs/INTERFACES.md, section 5.
 """
 import argparse
 import json
+import os
 import sys
 import time
 
@@ -57,6 +58,8 @@ def status(server, _groups=None):
 def apply(server, groups=None):
     ports, _ = tls_ports(server)
     if uses_new(server, ports) and not server.missing():
+        if groups and groups != server.groups():
+            raise Refused("nginx is already upgraded, with other groups")
         return {"state": "new", "groups": server.groups(), "paused_us": []}
     before = widened(ports)
     server.prepare(groups or before)
@@ -90,6 +93,8 @@ def main():
     args = parser.parse_args()
     begin = time.monotonic()
     try:
+        if os.geteuid():
+            raise Refused("run as root: looking into nginx needs it")
         command = {"status": status, "apply": apply, "undo": undo}[args.command]
         reply = command(Server(args.pid, args.build), args.groups and args.groups.split(":"))
     except Refused as error:

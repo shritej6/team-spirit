@@ -9,8 +9,18 @@ from contextlib import contextmanager
 from nginx import Refused
 
 
+def _run(*words, timeout):
+    """Runs `vx`. Not being there or not answering is a refusal, not a crash."""
+    try:
+        return subprocess.run(["vx", *words], capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError:
+        raise Refused("the program vx is not installed here") from None
+    except subprocess.TimeoutExpired:
+        raise Refused(f"vx {' '.join(words[:2])} gave no answer in {timeout} s") from None
+
+
 def vx(*words, timeout=300):
-    done = subprocess.run(["vx", *words], capture_output=True, text=True, timeout=timeout)
+    done = _run(*words, timeout=timeout)
     if done.returncode:
         raise Refused(f"vx {' '.join(words[:2])}: {done.stderr.strip()}")
     return done.stdout
@@ -25,8 +35,7 @@ class Machine:
         self.name = name
 
     def run(self, *words, timeout=120):
-        return subprocess.run(["vx", "machine", "exec", self.name, "--no-terminal", "--", *words],
-                              capture_output=True, text=True, timeout=timeout)
+        return _run("machine", "exec", self.name, "--no-terminal", "--", *words, timeout=timeout)
 
     def _wait(self):
         until = time.monotonic() + 30
@@ -67,5 +76,5 @@ class Machine:
             for words in reversed(undo):
                 try:
                     vx(*words)
-                except (Refused, subprocess.TimeoutExpired) as error:
+                except Refused as error:
                     print(f"left over: {error}", file=sys.stderr)

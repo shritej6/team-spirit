@@ -2,7 +2,7 @@ import unittest
 from fractions import Fraction
 from itertools import combinations
 
-from engine.draws import Model
+from engine.draws import Model, Table
 
 
 class Patterns(unittest.TestCase):
@@ -37,3 +37,15 @@ class Patterns(unittest.TestCase):
         for chance in (0, Fraction(1, 2), 1):
             with self.assertRaises(ValueError):
                 Model((Fraction(chance),))
+
+
+class Tables(unittest.TestCase):
+    def test_each_outcome_comes_once_likeliest_first(self) -> None:
+        table = Table(tuple(map(Fraction, ("1/8", "1/2", "1/8", "1/4"))))
+        self.assertEqual([record.text for record in table.patterns()], ["1", "3", "0", "2"])
+        self.assertEqual(sum(record.chance for record in table.patterns()), 1)
+
+    def test_a_table_that_is_not_whole_is_refused(self) -> None:
+        for chances in ((), ("1/2",), ("1/2", "1/2", "1/1000000"), ("1", "0"), ("3/2", "-1/2")):
+            with self.assertRaises(ValueError):
+                Table(tuple(map(Fraction, chances)))
