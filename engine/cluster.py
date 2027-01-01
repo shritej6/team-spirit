@@ -190,7 +190,7 @@ class Cluster:
                 if not (machine.get("name") or "").startswith(KEPT)}
 
     def stopped(self) -> dict[str, str]:
-        """The machines of this run that will never run again, and why."""
+        """The machines of any run that will never run again, and why."""
         return {machine["id"]: why for machine in self._all("machine")
                 if (why := stopped_for_good(machine))}
 
@@ -228,7 +228,8 @@ class Cluster:
             found = self._ask("machine", "get", machine)
         except Missing:  # something else removed it just now
             return []
-        return [device["disk"] for device in found["shape"]["devices"] if device["kind"] == "block"]
+        return [device["disk"] for device in found.get("shape", {}).get("devices", ())
+                if device["kind"] == "block"]
 
     def _drop_disk(self, disk: str) -> None:
         """Virtax removes a machine before its disks, and may refuse a disk then.

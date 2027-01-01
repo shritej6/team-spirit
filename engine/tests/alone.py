@@ -34,6 +34,9 @@ class NoVirtax:
     def stopped(self) -> dict[str, str]:
         return {}
 
+    def points(self) -> set[str]:
+        return set()
+
     def remove(self, machine: str) -> None:
         self.removed.append(machine)
 

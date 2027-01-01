@@ -17,7 +17,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Collection, Iterator
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
@@ -25,7 +25,7 @@ from itertools import islice
 
 from .cluster import ClusterError, Late, NoRoom
 from .draws import Model, Table, answers_to
-from .health import Looks, Saves, dead, waits_for_memory
+from .health import Looks, Members, Saves, dead, waits_for_memory
 from .ledger import Ledger
 from .limits import Limits, Stop, check_message
 from .records import Answer, Asked, Refused, Split, Totals, World, names
@@ -51,7 +51,7 @@ class Conductor:
         self._listings: dict[str, Iterator[tuple[str, Fraction]]] = {}
         self._pool = ThreadPoolExecutor(self.limits.parallel + 2, "engine")
         # Apart from the other pool, whose tasks wait for these.
-        self._members = ThreadPoolExecutor(2 * self.limits.parallel + 2, "member")
+        self._members = Members(2 * self.limits.parallel + 2, "member")
         self._registers = Registers(self.ledger)
         self._saves = Saves(self.limits.parallel)
         self._looks = Looks()
@@ -243,28 +243,22 @@ class Conductor:
     def _ended(self, world: World) -> None:
         self._since.pop(world.name, None)
         self._registers.ended(world)
-        self._forget_settled(world.parent)
+        if world.parent is not None:
+            self._forget_settled(world.parent)
         self._changed.notify_all()
 
-    def _forget_settled(self, parent: str | None) -> None:
-        """Removes the points of a split world once no other is to start from them."""
-        if parent is not None and self.ledger.settled(parent):
-            self._registers.settled(parent)
-            for point in self.ledger.split_of(parent).points:
+    def _forget_settled(self, name: str) -> None:
+        """The points of a split world go once no world is to start from them again."""
+        if self.ledger.settled(name):
+            self._registers.settled(name)
+            for point in self.ledger.split_of(name).points:
                 self._pool.submit(self._guard, self._clean, self.virtax.forget, point)
 
     def _outcomes(self, question: dict[str, object]) -> Iterator[tuple[str, Fraction]]:
         return answers_to(question, self.models)
 
-    def _each(self, do, *lists) -> tuple[str, ...]:
-        """Does it for every machine of a group at once. All have ended, well or
-        not, before an error is raised, so that a second try meets none of them."""
-        tasks = [self._members.submit(do, *words) for words in zip(*lists, strict=True)]
-        wait(tasks)
-        return tuple(task.result() for task in tasks)
-
     def _split(self, world: World, asked: Asked, outcomes: Iterator[tuple[str, Fraction]]) -> str:
-        points = self._each(self.virtax.capture, world.machines,
+        points = self._members.each(self.virtax.capture, world.machines,
                             names(world.name, len(world.machines)))
         first = list(islice(outcomes, 2))
         with self._changed:
@@ -277,7 +271,8 @@ class Conductor:
                 self._listings[world.name] = outcomes
             self._since.pop(world.name, None)
             self._saves.ended()
-            self._forget_settled(world.parent)  # this world starts from its own point now
+            if world.parent is not None:  # this world starts from its own point now
+                self._forget_settled(world.parent)
             self._changed.notify_all()
         log.info("split %s at question %d", world.name, asked.seq)
         return first[0][0]
@@ -299,19 +294,26 @@ class Conductor:
         return self.ledger.totals()
 
     def _run_all(self) -> None:
-        self._take_up()
+        try:
+            self._take_up()
+            self._begin_all()
+        except BaseException:  # nothing may be at work when the lock on the ledger goes
+            self._pool.shutdown(wait=True, cancel_futures=True)
+            raise
+        self._pool.shutdown(wait=True)
+        if self._error:
+            raise self._error
+
+    def _begin_all(self) -> None:
         with self._changed:
             while not self._error:
                 self._watch()
+                held_back = time.monotonic() < self._full_until  # before: it can end meanwhile
                 begun = self._begin_next()
-                held_back = time.monotonic() < self._full_until
                 if not begun and not held_back and not self.ledger.running():
                     break
                 if not begun:
                     self._changed.wait(0.5)
-        self._pool.shutdown(wait=True)
-        if self._error:
-            raise self._error
 
     def _why_over(self) -> Stop:
         """Why nothing more was begun, when nothing went wrong."""
@@ -335,7 +337,7 @@ class Conductor:
 
     def _take_up(self) -> None:
         """Goes on from what an engine before this one left."""
-        there = self.virtax.machines()
+        there, points = self.virtax.machines(), self.virtax.points()
         with self._changed:  # inside a split, a machine is in no world for a moment
             ended = there & self.ledger.ended()
         for machine in ended:
@@ -350,6 +352,9 @@ class Conductor:
             for split in self.ledger.splits("NOT whole"):
                 outcomes = self._outcomes(split.question)
                 self._listings[split.world] = islice(outcomes, split.listed, None)
+            for split in self.ledger.splits("whole"):
+                if not points.isdisjoint(split.points):
+                    self._forget_settled(split.world)
 
     def _begin_next(self) -> bool:
         """Starts the likeliest world there is room for; whether it did."""
@@ -388,6 +393,7 @@ class Conductor:
             self.ledger.more(self.ledger.world(name), some, whole)
             if whole:
                 del self._listings[name]
+                self._forget_settled(name)  # its last world may have ended before this
 
     def _start(self, world: World) -> None:
         with self._changed:
@@ -402,7 +408,7 @@ class Conductor:
 
         try:
             called = names(world.run, len(split.points))
-            machines = self._each(fork, split.points, called, [world.tries > 1] * len(called))
+            machines = self._members.each(fork, split.points, called, [world.tries > 1] * len(called))
         except ClusterError as error:
             # Part of a group stays for the next try, which then starts only the rest. But
             # it would hold the room that others need, and after the last try nobody needs it.

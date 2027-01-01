@@ -1,7 +1,7 @@
 // node --test app/tests/closing.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkerSays, closing, ends } from "../static/closing.js";
+import { checkerSays, closing, ends, failedWords } from "../static/closing.js";
 import { layout } from "../static/draw.js";
 
 const number = (text) => Number(text.replace(/[%,]/g, "")) / 100;
@@ -36,4 +36,12 @@ test("a run that just ended is not called wrong before the checker has answered"
   const says = (active, failed_to_run) => checkerSays({ active, checked: failed_to_run === false, about: { failed_to_run } });
   assert.deepEqual([says(true), says(false), says(false, false), says(false, true)],
     ["after the run", "no answer yet", "agrees", "did not agree or run"]);
+});
+
+test("a replay, like a live run, does not say that nothing failed before it has ended", () => {
+  assert.equal(failedWords(0, 0, true), "None failed so far.");
+  assert.equal(failedWords(3, 0, true), "3 futures failed so far.");
+  assert.equal(failedWords(0, 0, false), "None failed.");
+  assert.equal(failedWords(33, 0, false), "33 futures failed.");
+  assert.equal(failedWords(1, 2, false), "1 future failed. 2 have no result.");
 });

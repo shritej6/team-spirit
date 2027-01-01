@@ -9,6 +9,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any
 
 from .records import World
@@ -38,6 +39,17 @@ def dead(worlds: Iterable[World], stopped: dict[str, str]) -> Iterator[tuple[Wor
 def waits_for_memory(world: World, why: str) -> bool:
     """Whether its host was only full: that is no fault of this world, up to a limit."""
     return world.parent is not None and world.excused < WAITS and any(words in why for words in NO_MEMORY)
+
+
+class Members(ThreadPoolExecutor):
+    """Works for the machines of one group at once."""
+
+    def each(self, do: Callable[..., str], *lists: Iterable) -> tuple[str, ...]:
+        """Does it for every machine of a group. All have ended, well or not, before
+        an error is raised, so that a second try meets none of them."""
+        tasks = [self.submit(do, *words) for words in zip(*lists, strict=True)]
+        wait(tasks)
+        return tuple(task.result() for task in tasks)
 
 
 class Looks:

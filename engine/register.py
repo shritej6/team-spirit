@@ -86,8 +86,10 @@ class Register:
                 raise NotAllowed(f"machine {who} does not hold qubit {qubit}")
 
     def chance(self, qubit: int) -> int:
-        """The chance that it is measured as 1, in parts of `ONE`."""
-        return round(ONE * sum(abs(a) ** 2 for i, a in enumerate(self._state) if i >> qubit & 1))
+        """The chance that it is measured as 1, in parts of `ONE`. Of the whole, which
+        thousands of gates have moved a little away from 1."""
+        sizes = [abs(a) ** 2 for a in self._state]
+        return round(ONE * sum(size for i, size in enumerate(sizes) if i >> qubit & 1) / sum(sizes))
 
     def _turn(self, gate: tuple[complex, ...], qubit: int) -> None:
         bit = 1 << qubit
