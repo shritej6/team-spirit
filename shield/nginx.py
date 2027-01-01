@@ -11,6 +11,7 @@ BUILD = Path(__file__).resolve().parent / "build"
 # Not /run: many systems mount it so that no library can be loaded from it.
 HOME = Path("/var/lib/qshield")
 MAGIC = 0x444C4853
+CONTROL = struct.Struct("II248s")          # magic, mode, groups: as in agent.c
 PARTS = ("inject", "agent.so", "oqsprovider.so")
 LISTEN, ESTABLISHED = "0A", "01"
 
@@ -112,15 +113,27 @@ class Server:
     def missing(self):
         return self._with("agent.so")[1]
 
-    # The control file: magic, mode, groups. Every process maps it read-only.
+    def _control(self):
+        """What the control file says, which every process maps read-only. None:
+        an upgrade was killed before it had filled the file, so nothing uses it."""
+        try:
+            data = self.control.read_bytes()
+        except FileNotFoundError:
+            return None
+        filled = len(data) == CONTROL.size and CONTROL.unpack(data)
+        return filled if filled and filled[0] == MAGIC else None
+
     def groups(self):
-        return self.control.read_bytes()[8:].rstrip(b"\0").decode().split(":")
+        control = self._control()
+        if not control:
+            raise Refused("the control file is damaged")
+        return control[2].rstrip(b"\0").decode().split(":")
 
     def set_mode(self, value):
         """One aligned 4-byte store, seen by every process at once."""
-        if not self.control.exists():
+        if not self._control():
             return
-        with open(self.control, "r+b") as f, mmap.mmap(f.fileno(), 256) as page:
+        with open(self.control, "r+b") as f, mmap.mmap(f.fileno(), CONTROL.size) as page:
             with memoryview(page) as view, view.cast("I") as words:
                 words[1] = value
 
@@ -142,7 +155,7 @@ class Server:
         for name in PARTS[1:]:
             shutil.copy(self.build / name, self.home / name)
             (self.home / name).chmod(0o755)
-        self.control.write_bytes(struct.pack("II248s", MAGIC, 0, text))
+        self.control.write_bytes(CONTROL.pack(MAGIC, 0, text))
         self.control.chmod(0o644)
         done = self._inject("check")
         if done.returncode:

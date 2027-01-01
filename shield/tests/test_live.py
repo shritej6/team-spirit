@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench import SHIELD, Load, Nginx, wait_for  # noqa: E402
-from nginx import HOME, MAGIC, PARTS  # noqa: E402
+from nginx import HOME, MAGIC, PARTS, Server  # noqa: E402
 from probe import CLASSIC, NEW, accepted, chosen  # noqa: E402
 
 
@@ -58,6 +58,17 @@ class Live(unittest.TestCase):
         for command, state in [("undo", "old"), ("apply", "new"), ("apply", "new"),
                                ("undo", "old"), ("undo", "old"), ("apply", "new")]:
             self.ok(server, command, state)
+
+    def test_after_an_upgrade_that_was_killed_while_it_wrote_its_control_file(self):
+        server = self.nginx()
+        for number, left in enumerate((b"", struct.pack("II", MAGIC, 0)), 1):
+            home = Server(server.pid).base / str(number)
+            home.mkdir(parents=True)
+            (home / "control").write_bytes(left)
+            self.ok(server, "status", "old")
+            self.ok(server, "undo", "old")
+        self.ok(server, "apply", "new")
+        self.ok(server, "undo", "old")
 
     def test_new_workers_follow_the_switch(self):
         # malloc's own checks abort a worker that frees a moved table wrongly.
