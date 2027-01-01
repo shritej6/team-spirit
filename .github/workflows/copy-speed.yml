@@ -179,7 +179,7 @@ jobs:
     if: ${{ contains(inputs.what || github.event.head_commit.message, '[compare]') }}
     needs: [monitor, driver, shield]
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -187,12 +187,20 @@ jobs:
       - run: |
           cp -r built/shield-parts/. shield/ && chmod +x shield/build*/inject
           scripts/ci-cluster.sh built/monitor/virtax-vmm
-      - run: scripts/smoke-fork.sh
-      - run: scripts/test-driver.sh built/driver/qpu.ko
-      - run: scripts/test-split.sh built/driver/qpu.ko
-      - run: scripts/test-kills.sh built/driver/qpu.ko
-      - run: scripts/test-join.sh built/driver/qpu.ko
-      - run: scripts/test-upgrade.sh built/driver/qpu.ko upgrade
+      - if: ${{ !cancelled() }} # one that fails does not hide the next
+        run: scripts/smoke-fork.sh
+      - if: ${{ !cancelled() }}
+        run: scripts/test-driver.sh built/driver/qpu.ko
+      - if: ${{ !cancelled() }}
+        run: scripts/test-split.sh built/driver/qpu.ko
+      - if: ${{ !cancelled() }}
+        run: scripts/test-kills.sh built/driver/qpu.ko
+      - if: ${{ !cancelled() }}
+        run: scripts/bench-worlds.sh built/driver/qpu.ko 60 4
+      - if: ${{ !cancelled() }}
+        run: scripts/test-join.sh built/driver/qpu.ko
+      - if: ${{ !cancelled() }}
+        run: scripts/test-upgrade.sh built/driver/qpu.ko upgrade
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 100
