@@ -29,9 +29,9 @@ class Start(unittest.TestCase):
         for word in words:
             self.assertIn(word, said)
 
-    def running(self, *more: str) -> tuple[Run, subprocess.Popen]:
-        """An engine at work, with a copy that never says how it went."""
-        run = self.begin("mute")
+    def running(self, *more: str, program: str = "mute") -> tuple[Run, subprocess.Popen]:
+        """An engine at work, with a copy that does not say how it went."""
+        run = self.begin(program)
         engine = run.engine(*more)
         self.addCleanup(engine.communicate)
         self.addCleanup(engine.kill)
@@ -42,14 +42,15 @@ class Start(unittest.TestCase):
         return run, engine
 
     def test_a_second_engine_on_a_ledger_is_refused_and_harms_nothing(self) -> None:
-        run, first = self.running("--world-seconds", "4")
+        run, first = self.running(program="patient")  # until `go` is there
         second = run.engine()
         _, said = second.communicate(timeout=30)
         self.refused(second.returncode, said, "another engine", str(run.ledger))
         cleared = self.command("clear", run, "--vx", "none", "--socket", str(run.folder / "s"))
         self.refused(cleared.returncode, cleared.stderr, "another engine")
+        (run.folder / "go").touch()
         out, said = first.communicate(timeout=60)
-        self.assertEqual(json.loads(out)["passed"], "1/2", said)
+        self.assertEqual(json.loads(out)["passed"], "1", said)
         self.assertNotIn("Traceback", said)
         self.assertEqual([file.name for file in run.folder.iterdir() if "lock" in file.name], ["lock"])
 
@@ -64,7 +65,7 @@ class Start(unittest.TestCase):
         run.ledger = run.folder / "other.db"
         second = run.engine()
         try:
-            _, said = second.communicate(timeout=10)
+            _, said = second.communicate(timeout=30)
         except subprocess.TimeoutExpired:
             second.kill()
             second.communicate()
