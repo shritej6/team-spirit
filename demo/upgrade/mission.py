@@ -77,8 +77,10 @@ def together(call, things):
 def over(status):
     """Whether /proc/PID/status is of a process that has ended, even if nobody has
     collected it yet. One that crashed still sleeps or runs, by its state, until Linux
-    has handed its memory to the crash reporter. That can take longer than our check."""
-    return re.search(r"^State:\s+[ZX]|^CoreDumping:\s+1", status, re.MULTILINE) is not None
+    has handed its memory to the crash reporter. That can take longer than our check.
+    After that it has no memory any more, and for a moment still looks alive."""
+    return not re.search(r"^VmSize:", status, re.MULTILINE) \
+        or re.search(r"^State:\s+[ZX]|^CoreDumping:\s+1", status, re.MULTILINE) is not None
 
 
 def alive(pid):

@@ -27,9 +27,13 @@ class Ended(unittest.TestCase):
     def said(self, state, *more):
         return "\n".join(["Name:\tnginx", f"State:\t{state}", *more, "Threads:\t1"]) + "\n"
 
+    def test_one_that_has_given_its_memory_back_has_ended(self):
+        """Found on a real machine: it came between the report of a crash and the end."""
+        self.assertTrue(mission.over(self.said("R (running)")))
+
     def test_a_process_whose_crash_is_being_reported_has_ended(self):
         for state in ("S (sleeping)", "R (running)", "D (disk sleep)"):
-            self.assertTrue(mission.over(self.said(state, "CoreDumping:\t1")), state)
+            self.assertTrue(mission.over(self.said(state, "VmSize:\t9000 kB", "CoreDumping:\t1")), state)
 
     def test_one_that_nobody_collected_has_ended(self):
         self.assertTrue(mission.over(self.said("Z (zombie)")))
@@ -37,7 +41,7 @@ class Ended(unittest.TestCase):
 
     def test_one_that_runs_or_waits_has_not_ended(self):
         for state in ("S (sleeping)", "R (running)", "t (tracing stop)"):
-            self.assertFalse(mission.over(self.said(state, "CoreDumping:\t0")), state)
+            self.assertFalse(mission.over(self.said(state, "VmSize:\t9000 kB", "CoreDumping:\t0")), state)
 
 
 class Plain(unittest.TestCase):

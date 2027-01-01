@@ -63,7 +63,12 @@ class Start(unittest.TestCase):
         run, _ = self.running()
         run.ledger = run.folder / "other.db"
         second = run.engine()
-        _, said = second.communicate(timeout=30)
+        try:
+            _, said = second.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            second.kill()
+            second.communicate()
+            self.fail("the second engine was not refused: it goes on")
         self.refused(second.returncode, said, "another engine", str(run.folder / "s"))
 
     def test_a_ledger_that_is_not_there_is_not_made_up(self) -> None:
