@@ -4,7 +4,7 @@ name: power
 # share its caches.
 on:
   pull_request:
-    paths: [virtax/patches/*, demo/power/**, scripts/test-power.sh, .github/workflows/power.yml]
+    paths: [virtax/patches/*, demo/upgrade/**, demo/power/**, scripts/test-power.sh, .github/workflows/power.yml]
   workflow_dispatch:
 permissions:
   contents: read
