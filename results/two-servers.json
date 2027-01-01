@@ -1,0 +1,164 @@
+{
+ "about": "1,000 worlds of demo/vote on two boxd servers with 8 CPUs each, 31 December 2026 (CST). The engine is that of branch claude/two-servers before groups of machines were merged into it.",
+ "power_cut": {
+  "undisturbed": {
+   "worlds_with_a_verdict": 1000,
+   "seconds": 32.3,
+   "worlds_a_minute": 1857.6,
+   "parallel": 16,
+   "states": {
+    "failed": 6,
+    "passed": 994,
+    "planned": 10,
+    "split": 1
+   },
+   "failure_rate_at_least": 5.0212073354175385e-06,
+   "failure_rate_at_most": 0.013639052237914217,
+   "exact_failure_rate": 0.00017986409215497396,
+   "range_holds_the_exact_rate": true,
+   "host": {
+    "cpus": 8,
+    "kernel": "6.18.0-boxd7",
+    "github_runner": false
+   }
+  },
+  "second_server_cut_off_in_mid_run": {
+   "worlds_with_a_verdict": 1000,
+   "seconds": 62.5,
+   "worlds_a_minute": 960.0,
+   "parallel": 16,
+   "states": {
+    "failed": 6,
+    "passed": 994,
+    "planned": 10,
+    "split": 1
+   },
+   "failure_rate_at_least": 5.0212073354175385e-06,
+   "failure_rate_at_most": 0.013639052237914217,
+   "exact_failure_rate": 0.00017986409215497396,
+   "range_holds_the_exact_rate": true,
+   "host": {
+    "cpus": 8,
+    "kernel": "6.18.0-boxd7",
+    "github_runner": false
+   }
+  },
+  "worlds_started_again": 11,
+  "verdicts_sha256": {
+   "undisturbed": "a4b321af3ecab637db81ec69997af7310f39ffa8d79b5d74e6e1362e54a58088",
+   "cut_off": "a4b321af3ecab637db81ec69997af7310f39ffa8d79b5d74e6e1362e54a58088"
+  }
+ },
+ "both_servers_32_at_a_time": [
+  {
+   "worlds_with_a_verdict": 1000,
+   "seconds": 31.6,
+   "worlds_a_minute": 1898.7,
+   "parallel": 32,
+   "states": {
+    "failed": 6,
+    "passed": 994,
+    "planned": 26,
+    "split": 1
+   },
+   "failure_rate_at_least": 5.0212073354175385e-06,
+   "failure_rate_at_most": 0.013639052237914217,
+   "exact_failure_rate": 0.00017986409215497396,
+   "range_holds_the_exact_rate": true,
+   "host": {
+    "cpus": 8,
+    "kernel": "6.18.0-boxd7",
+    "github_runner": false
+   }
+  },
+  {
+   "worlds_with_a_verdict": 1000,
+   "seconds": 32.4,
+   "worlds_a_minute": 1851.9,
+   "parallel": 32,
+   "states": {
+    "failed": 6,
+    "passed": 994,
+    "planned": 26,
+    "split": 1
+   },
+   "failure_rate_at_least": 5.0212073354175385e-06,
+   "failure_rate_at_most": 0.013639052237914217,
+   "exact_failure_rate": 0.00017986409215497396,
+   "range_holds_the_exact_rate": true,
+   "host": {
+    "cpus": 8,
+    "kernel": "6.18.0-boxd7",
+    "github_runner": false
+   }
+  },
+  {
+   "worlds_with_a_verdict": 1000,
+   "seconds": 34.2,
+   "worlds_a_minute": 1754.4,
+   "parallel": 32,
+   "states": {
+    "failed": 6,
+    "passed": 994,
+    "planned": 26,
+    "split": 1
+   },
+   "failure_rate_at_least": 5.0212073354175385e-06,
+   "failure_rate_at_most": 0.013639052237914217,
+   "exact_failure_rate": 0.00017986409215497396,
+   "range_holds_the_exact_rate": true,
+   "host": {
+    "cpus": 8,
+    "kernel": "6.18.0-boxd7",
+    "github_runner": false
+   }
+  }
+ ],
+ "worlds_a_minute_before_the_fixes": {
+  "by_worlds_at_a_time": {
+   "8": {
+    "first": [
+     1023.9,
+     774.2
+    ],
+    "second": [
+     1204.8,
+     1142.9
+    ],
+    "both": [
+     1456.3,
+     1405.2
+    ]
+   },
+   "16": {
+    "first": [
+     724.6,
+     829.9
+    ],
+    "second": [
+     1162.8,
+     1088.9
+    ],
+    "both": [
+     1643.8,
+     1739.1
+    ]
+   },
+   "32": {
+    "first": [
+     726.4,
+     611.6
+    ],
+    "second": [
+     940.4,
+     null
+    ],
+    "both": [
+     1617.3,
+     null
+    ]
+   }
+  },
+  "null": "the run failed: a server took over 60 s to let go of a disk"
+ }
+}

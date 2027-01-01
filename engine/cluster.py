@@ -14,7 +14,11 @@ import time
 from typing import Any
 
 PATIENCE = 60
+STOPPING = 10  # a server that was lost never says that its machine stopped
+CLEARING = 15
+REMOVING = 150  # Virtax lets a lost server's machines be removed once it is given up
 TRIES = 3
+HELD = "has not let the disk go"  # Virtax, of a disk on a server it cannot reach
 log = logging.getLogger("engine")
 
 
@@ -35,12 +39,12 @@ class Cluster:
     def _name(self, world: str) -> str:
         return self._prefix + hashlib.sha256(world.encode()).hexdigest()[:20]
 
-    def _once(self, *words: str) -> Any:
+    def _once(self, *words: str, patience: float = PATIENCE) -> Any:
         try:
             done = subprocess.run([self._vx, *words, "--json"], capture_output=True, text=True,
-                                  timeout=PATIENCE, check=False)
+                                  timeout=patience, check=False)
         except subprocess.TimeoutExpired as error:
-            raise ClusterError(f"vx {' '.join(words[:2])} took over {PATIENCE} s") from error
+            raise ClusterError(f"vx {' '.join(words[:2])} took over {patience:g} s") from error
         if done.returncode:
             kind = NoRoom if '"failure":"exhausted"' in done.stderr else ClusterError
             raise kind(f"vx {' '.join(words[:2])}: {done.stderr.strip()[-500:]}")
@@ -80,8 +84,15 @@ class Cluster:
         if found:
             return found[0]["id"]
         boot = self._boots.get(point) or self._boot_disk(point)
-        copied = self._named("disk", name) if again else []
-        disk = copied[0]["id"] if copied else self._once("disk", "copy", boot, "--name", name)["id"]
+        for copied in self._named("disk", name) if again else []:
+            try:
+                return self._start(copied["id"], point, name)
+            except ClusterError as error:
+                if HELD not in str(error):  # a lost server never lets it go
+                    raise
+        return self._start(self._once("disk", "copy", boot, "--name", name)["id"], point, name)
+
+    def _start(self, disk: str, point: str, name: str) -> str:
         self._ask("disk", "wait", disk)
         return self._once("machine", "create", disk, "--point", point, "--name", name)["id"]
 
@@ -97,10 +108,13 @@ class Cluster:
     def remove(self, machine: str) -> None:
         """Ends `machine` and its disks; one already gone is no error, nor is
         one that something else removes at the same time."""
-        until = time.monotonic() + PATIENCE
+        until = time.monotonic() + REMOVING
         while machine in self.machines():
             try:
-                self._once("machine", "stop", machine, "--force", "--wait")
+                self._once("machine", "stop", machine, "--force", "--wait", patience=STOPPING)
+            except ClusterError as error:
+                log.info("%s did not say that it stopped: %s", machine, error)
+            try:
                 self._once("machine", "remove", machine, "--disks", "all")
             except ClusterError as error:
                 # A busy server has answered the wait while the machine still
@@ -116,11 +130,30 @@ class Cluster:
             self._ask("point", "remove", point)
 
     def clear(self) -> None:
-        """Removes whatever of this run is left."""
+        """Removes whatever of this run is left. What a lost server still holds
+        stays, and is named: no result depends on it."""
         for machine in self._all("machine"):
             if (machine.get("name") or "").startswith(self._prefix):
                 self.remove(machine["id"])
+        until = time.monotonic() + CLEARING
         for kind in ("point", "disk"):
-            for thing in self._all(kind):
-                if (thing.get("name") or "").startswith(self._prefix):
-                    self._ask(kind, "remove", thing["id"])
+            held = self._clear_kind(kind)
+            while held and time.monotonic() < until:
+                time.sleep(1)
+                held = self._clear_kind(kind)
+            if held:
+                log.warning("a lost server still holds %s: clear again once it is back", ", ".join(held))
+
+    def _clear_kind(self, kind: str) -> list[str]:
+        """Removes this run's points or disks; those a server still holds are returned."""
+        held = []
+        for thing in self._all(kind):
+            if not (thing.get("name") or "").startswith(self._prefix):
+                continue
+            try:
+                self._ask(kind, "remove", thing["id"])
+            except ClusterError as error:
+                if HELD not in str(error):
+                    raise
+                held.append(thing["id"])
+        return held

@@ -65,6 +65,7 @@ class Conductor:
     def __post_init__(self) -> None:
         self._changed = threading.Condition(threading.RLock())
         self._saving: set[str] = set()
+        self._ending: set[str] = set()  # silent worlds whose machines are being removed
         self._since: dict[str, float] = {}
         self._listings: dict[str, Iterator[tuple[str, Fraction]]] = {}
         self._pool = ThreadPoolExecutor(self.limits.parallel + 2, "engine")
@@ -86,7 +87,7 @@ class Conductor:
                 known = self.ledger.answer(machine, seq)
                 if known is not None:
                     return known
-                if world is None or self._error:
+                if world is None or self._error or world.name in self._ending:
                     return None
                 if machine not in world.machines:
                     raise Refused("this world has had its verdict")
@@ -348,14 +349,21 @@ class Conductor:
         """Ends worlds that have said nothing for too long."""
         now = time.monotonic()
         for world in self.ledger.running():
-            if not world.machines or world.name in self._saving:
+            if not world.machines or world.name in self._saving | self._ending:
                 continue
             if now - self._since.setdefault(world.name, now) < self.limits.world_seconds:
                 continue
             log.warning("%s said nothing in %g s", world.name, self.limits.world_seconds)
-            # Before the world can start again: its next machines have these names.
-            for machine in world.machines:
-                self.virtax.remove(machine)
+            self._ending.add(world.name)
+            self._pool.submit(self._guard, self._end_silent, world)
+
+    def _end_silent(self, world: World) -> None:
+        """Without the lock: on a lost server it takes long, and others go on."""
+        # Before the world can start again: its next machines have these names.
+        for machine in world.machines:
+            self.virtax.remove(machine)
+        with self._changed:
+            self._ending.discard(world.name)
             self.ledger.again(world, "it gave no verdict in time", self.limits.tries)
             self._ended(world)
 
