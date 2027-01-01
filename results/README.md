@@ -52,6 +52,20 @@ Every case was also run by starting a new cluster. **Both ways gave the same ans
 
 Copies were about 1.3 times faster than the best setting of restarts (median 105 s against 134 s), with about 60% of its processor time. That is a small gain. The best setting of restarts was run once. The time of the copies does not count the one start of the cluster that they share. Each method ran on a runner of its own.
 
+## Two servers, and one that loses its power
+1,000 futures of one machine on two boxd servers with 8 CPUs each ([numbers](two-servers.json), `scripts/test-lost-server.sh`). The servers share one disk, and Virtax places each copy by itself.
+
+| Run | Time | Futures with a result |
+|---|---|---|
+| Both servers, undisturbed | 32.3 s | 1,000 |
+| One server cut off after a third of that time | 62.5 s | 1,000 |
+
+**Every future ended with the same verdict in both runs.** 11 had to start again on the server that was left. The cut is an instant restart of the kernel, with no goodbye and nothing written out. The server that holds the shared disk and the engine is the one that stays: if that one is lost, the run stops.
+
+This is the third try. In the first, all futures had run, but the record was thrown away because of a disk that the lost server still held. In the second, one future never got a result, and the test called that a pass because it compared files that were not there. Both faults are fixed and have tests. The passing run was made once.
+
+Two servers are not twice as fast. Before the fixes, the best setting of one server gave 1,174 futures a minute and the best of both 1,691, which is 1.4 times as many. With 32 at a time, two of four runs of that kind failed. After the fixes, three runs of three ended well, with 1,754 to 1,899 a minute.
+
 ## When this method helps, and when not
 **Helps: rare failures.** Random tests must wait for a failure to happen. This engine runs the likeliest futures once each, and the smaller the chance of an error, the fewer futures matter. The files give a calculated number of random shots that would make a range as narrow. It comes from the usual 95% formula. We did not run those shots, and special methods for rare events need fewer.
 
