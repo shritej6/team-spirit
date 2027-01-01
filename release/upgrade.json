@@ -1,0 +1,7 @@
+{
+ "program": "upgrade",
+ "most_failed": "0",
+ "least_futures": 50,
+ "checks": ["chances", "steps"],
+ "code": ["shield/agent", "shield/shield.py", "shield/nginx.py", "shield/probe.py", "scripts/build-shield.sh"]
+}
