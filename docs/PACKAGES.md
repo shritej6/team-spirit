@@ -24,18 +24,18 @@ Written and committed before the first full run. They are `demo/packages/judge.p
 
 1. A customer from before gets nothing, also after connecting again. Or a new customer does not get the right page. Or the download is cut off or wrong.
 2. nginx does not start again, or then serves a wrong page.
-3. After `dpkg --configure -a`, and then `apt-get -f install` if something is still open, dpkg still reports a problem, a file is not as its package says or has the words of neither version, or nginx does not start.
-4. The update cannot be run again to its end.
+3. nginx does not start after the two usual repair commands: `dpkg --configure -a`, and then `apt-get -f install` if something is still open.
+4. The update cannot be run again to its end. Or dpkg still reports a problem then, or a file is not as its package says, or has the words of neither version.
 
-An unfinished package is a note and not a failure: dpkg's manual says that this can be so, and names the repair. A machine without a verdict is "unknown", and never passed.
+These are notes, which are counted, and not failures: an unfinished package, because dpkg's manual says that this can be so; and a repair that needs more than the two commands, if running the update again completes it. A machine without a verdict is "unknown", and never passed.
 
-Two short tries with a few steps came before, to find errors of the test itself. They changed this: the old packages are now in `apt`'s folder too, as a server with a network would fetch them, and the package of nginx may replace the nginx that runs, as on a server with systemd. Before that, `apt-get -f install` could not finish in this machine, which an owner would not see.
+Four short tries came before, to find errors of the test itself ([1](https://github.com/shritej6/team-spirit/actions/runs/53151084701), [2](https://github.com/shritej6/team-spirit/actions/runs/53153100470), [3](https://github.com/shritej6/team-spirit/actions/runs/53154095738), [4](https://github.com/shritej6/team-spirit/actions/runs/53155044838)). They changed this: nginx starts by its full path, as on Ubuntu; the old packages are now in `apt`'s folder too, as a server with a network would fetch them, and the package of nginx may replace the nginx that runs, as on a server with systemd. Before that, `apt-get -f install` could not finish in this machine, which an owner would not see.
 
 ## What we expected
 Written before the first full run.
 
 1. **Normal dpkg:** no machine fails, neither after a kill nor after a power cut. dpkg waits for the disk before it gives a file its final name.
-2. In many machines dpkg reports an unfinished package. `dpkg --configure -a` or `apt-get -f install` repairs each.
+2. In many machines dpkg reports an unfinished package. At first we expected that the two usual commands repair each. The tries showed that they do not while libc or OpenSSL is unpacked, and that running the update again does. So rule 3 was made less strict before the full run: it had counted this as a failure. We now expect it for kills and for power cuts alike, and also in a machine with a network.
 3. **`force-unsafe-io`:** some power cuts at 8 seconds leave empty or damaged files that the kill from the same instant does not have. We do not know if nginx still starts.
 4. When nginx is replaced, it closes idle connections. Those customers connect again and are served. This is normal.
 5. **Planted faults are found:** half-written settings of nginx (runs on, does not start again), a half-written page, and a half-written package list of dpkg (no repair works).

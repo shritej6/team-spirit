@@ -103,7 +103,7 @@ def checks(rows, together, planned):
                                       for row in rows if row["how"] == "config" and row["fate"] == "kill")
         and "nginx does not start before the repair" in words(rows, "config", "power"),
         "planted_page_found": "while the server runs on: 8 times wrong page" in words(rows, "page", "kill"),
-        "planted_list_found": "is not installed; after the second update not every package is new" in words(rows, "status", "kill"),
+        "planted_list_found": "after the second update not every package is new" in words(rows, "status", "kill"),
     }
 
 

@@ -51,11 +51,11 @@ class Judge(unittest.TestCase):
                                   ("customers.download", ["a download was cut off"], "download"),
                                   ("start", DOWN, "does not start before the repair: no such symbol"),
                                   ("start.new", {"cut off": 8}, "cut off"), ("start.new", {}, "no answer"),
-                                  ("repaired.audit.said", "half installed", "after the repair: half installed"),
-                                  ("repaired.audit.code", 2, "after the repair"),
-                                  ("repaired.damaged", ["??5?????? /usr/sbin/nginx"], "damaged files after the repair"),
-                                  ("repaired.broken", ["empty /usr/sbin/nginx"], "of neither version after the repair: empty"),
                                   ("repaired.start", DOWN, "does not start after the repair"),
+                                  ("again.audit.said", "half installed", "after the second update: half installed"),
+                                  ("again.audit.code", 2, "after the second update"),
+                                  ("again.damaged", ["??5?????? /usr/sbin/nginx"], "damaged files after the second update"),
+                                  ("again.broken", ["empty /usr/sbin/nginx"], "of neither version after the second update: empty"),
                                   ("again.command.code", 100, "cannot be run again"),
                                   ("again.versions", OLD, "not every package is new"),
                                   ("again.start", DOWN, "after the second update")):
@@ -68,6 +68,12 @@ class Judge(unittest.TestCase):
         facts = put(KILL, "found.audit.said", "libc6 is half installed")
         self.assertEqual(self.says("kill", facts), [])
         self.assertIn("dpkg reports an unfinished package", judge.notes(facts, OLD, NEW))
+
+    def test_a_repair_that_only_the_second_update_ends_is_a_note(self):
+        for path, value in (("repaired.audit.said", "half installed"), ("repaired.audit.code", 2), ("repaired.broken", ["empty /x"])):
+            facts = put(KILL, path, value)
+            self.assertEqual(self.says("kill", facts), [])
+            self.assertIn("the two repair commands were not enough", judge.notes(facts, OLD, NEW))
 
     def test_an_update_that_ended_may_need_no_repair(self):
         facts = put(put(KILL, "ended", 0), "found.versions", NEW)
@@ -120,7 +126,9 @@ class Broken(unittest.TestCase):
             known = Path(folder) / "known"
             old, new = (hashlib.md5(words).hexdigest() for words in (b"old", b"new"))
             known.write_text("".join(f"{told}  {name}\n" for name in "abcde" for told in (old, new))
-                             + f"{new}  only-new\n{old}  usr/share/doc/x\n{new}  usr/share/doc/x\n")
+                             + f"{new}  only-new\n{old}  usr/share/doc/x\n{new}  usr/share/doc/x\n{old}  usr/share/doc/y\n")
+            (Path(folder) / "usr/share/doc").mkdir(parents=True)
+            (Path(folder) / "usr/share/doc/y").touch()
             for name, words in (("a", b"old"), ("b", b"new"), ("c", b""), ("d", b"ne")):
                 (Path(folder) / name).write_bytes(words)
             self.assertEqual(owner.broken(known, folder), ["empty /c", "wrong /d", "missing /e"])

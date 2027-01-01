@@ -26,6 +26,7 @@ ADDRESS = ("127.0.0.1", 443)
 SETTING = Path("/etc/dpkg/dpkg.cfg.d/docker-apt-speedup")
 PLACES = ("/usr", "/etc", "/var/lib", "/var/cache")
 KNOWN = Path("/opt/packages/known")       # the sum of each file, in the old and the new packages
+PAPERS = ("usr/share/doc/", "usr/share/man/", "usr/share/lintian/")
 LONG = 180
 
 
@@ -53,17 +54,20 @@ def damaged():
 
 def broken(known=KNOWN, root="/"):
     """Files whose words are of neither version: torn, or empty. A file that only one
-    version has may be missing, and so may the papers that a container image leaves out."""
+    version has may be missing. Manuals and changelogs are not looked at: the container
+    image leaves most of them out, and Ubuntu shortens some after it took their sums."""
     sums = {}
     for line in known.read_text().splitlines():
         told, name = line.split(maxsplit=1)
         sums.setdefault(name, []).append(told)
     found = []
     for name, told in sums.items():
+        if name.startswith(PAPERS):
+            continue
         try:
             words = Path(root, name).read_bytes()
         except OSError:
-            if len(told) > 1 and not name.startswith("usr/share/"):
+            if len(told) > 1:
                 found.append(f"missing /{name}")
             continue
         if hashlib.md5(words).hexdigest() not in told:

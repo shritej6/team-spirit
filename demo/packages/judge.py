@@ -5,11 +5,11 @@ A failure is a loss that the owner or a customer really has:
   1. a customer from before gets nothing, also when it connects again; a new one
      does not get the right page; a download that had begun is cut off or wrong
   2. nginx does not start again, or serves a wrong page then
-  3. after the repair that dpkg and apt name, something is still open or damaged,
-     or nginx does not start
-  4. the update cannot be run again to its end
+  3. nginx does not start after the two usual repair commands
+  4. the update cannot be run again to its end, or something is open or damaged then
 Only a note, because dpkg's manual says that it can be so: dpkg reports a package
-that is not finished, and files of two versions are on the disk until the repair.
+that is not finished, files of two versions are on the disk until the repair, and
+the two usual commands are not enough, so that the update must be run again.
 """
 GOOD, AGAIN = "good", "good, connected again"
 MEMORY, DISK = ("kill", "end"), ("power", "restart")
@@ -71,7 +71,6 @@ def wrong(fate, how, facts, boot_before, newest):
             found.append("the update ended, and not every package is new")
     if fate == "end" and facts["ended"] != 0:
         found.append(f"the change that went on ended with {facts['ended']}")
-    found += open_or_damaged(facts["repaired"], "after the repair")
     found += not_started(facts["repaired"]["start"], "after the repair")
     return found + last_time(facts, newest)
 
@@ -87,6 +86,8 @@ def notes(facts, before, newest):
         found.append("files of neither version")
     if len(facts["repaired"]["commands"]) > 1:
         found.append("dpkg --configure -a was not enough")
+    if open_or_damaged(facts["repaired"], ""):
+        found.append("the two repair commands were not enough")
     versions = there["versions"]
     found.append("all new" if versions == newest else "all old" if versions == before else "between old and new")
     empty = [path for path, size in there["files"].items() if not size and path.endswith((".dpkg-new", ".dpkg-tmp"))]
