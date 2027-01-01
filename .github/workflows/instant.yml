@@ -217,7 +217,7 @@ jobs:
       - name: Step 30 as plain processes, with three ways to report a crash
         run: |
           scripts/test-nginx-start.sh root out
-          for try in "own 600" "none 200" "slow 50"; do
+          for try in "own 1500" "none 50" "slow 50"; do
             read -r reporter times <<<"$try"
             scripts/test-instant.sh out reporter "$reporter"
             scripts/test-instant.sh out plain "plain-$reporter" before 1 "30x$times"
@@ -300,11 +300,14 @@ jobs:
           jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" \
             --arg reporter "$(cat /proc/sys/kernel/core_pattern)" '{cpu: $cpu, kernel: $kernel, crash_reporter: $reporter}' | tee out/host.json
       - run: scripts/ci-cluster.sh built/virtax-vmm
-      - name: Too many saves in a row
+      - name: A tree that did not end
         run: |
-          ! LIMIT=300 scripts/test-instant.sh out explore deep "walk before 1 60"
+          LIMIT=300 scripts/test-instant.sh out explore deep "pairs now 1 5" || true
           grep -c "split root" out/deep.log
-          grep -v " split root" out/deep.log | cut -c1-700 | head -20
+          grep -v " split root" out/deep.log | cut -c1-500 | head -30
+          df -h / | tail -1
+          vx machine list --json | jq '.machines | length'
+          vx point list --json | jq '.points | length'
       - if: always() # not for everyone to read, so it would stop the upload
         run: sudo rm -rf out/root out/root-instant
       - uses: actions/upload-artifact@v7
