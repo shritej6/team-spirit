@@ -32,6 +32,30 @@ Two halves share one Virtax cluster. Each calls Virtax's own `vx` program throug
 
 The checker belongs to the other half on purpose: the person who wrote the engine must not also write its judge.
 
+### Next: one product
+Planned on 31 December, see the third round in [STATUS.md](STATUS.md). The engine, its ledger and the shield stay as they are.
+
+```mermaid
+flowchart LR
+  P[Mission Control in a browser] -->|start a mission| S[App, on this computer alone]
+  P -->|read| S
+  S -->|read only| L[(Ledger)]
+  S -->|starts| E[Futures engine]
+  E --> L
+  subgraph A[Server A]
+    E
+    MA[Copies]
+  end
+  subgraph B[Server B]
+    MB[Copies]
+  end
+  MA <-->|questions, verdicts| E
+  MB <-->|encrypted link| E
+  MA --- D[(One shared disk)]
+  MB --- D
+  L --> C[Independent checker]
+```
+
 ## 2. Futures engine
 
 **World:** one copy of the machine, named by its root point and the list of random answers it received.

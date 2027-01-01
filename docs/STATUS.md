@@ -37,7 +37,7 @@ Update this file in the same pull request as the work. States: open, claimed, re
 |---|---|---|---|---|
 | J1 | Teleportation over the upgraded connection | Four worlds right, probabilities add to 1 | E4, V1 | done |
 | J2 | README, video of 3 minutes or less, hand-in | Handed in by 13:00, then improved | J1 | open |
-| S1 | Stretch: two servers | | all | open |
+| S1 | Stretch: two servers | | all | now R4 |
 
 ## Second round: from 31 Dec, evening
 `main` stays ready to hand in. Each task has its own branch, and is cut if it does not work by its time (CST). Claim a task here before you start.
@@ -45,14 +45,65 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | Id | Task | Owner | Done when | Cut at | State |
 |---|---|---|---|---|---|
 | R1 | Valkey cluster whose links break during an election | Shritej + Claude | Copies with no broken link all heal. Copies and restarts agree on each link. Time and processor time of both are published | 1 Jan 20:00 | done, #10. Copies 1.3 times faster, [table](../results/README.md#a-valkey-cluster-whose-links-break-211-cases) |
-| R2 | Group worlds: machines that split together | Shritej + Claude | Teleportation between two machines: 4 worlds, failure rate 0, and exactly 1/4 with one correction left out. Kills between two captures lose nothing | 1 Jan 20:00 | claimed |
-| R3 | Resident worlds: a finished copy goes back to its open question | Shritej + Claude | 1,000 resets, each with the same memory and processor state | 1 Jan 18:00 | claimed |
-| R4 | Two servers | Shritej + Claude | The same exact result with worlds on both, and after one server is stopped | 1 Jan 14:00 without shared storage | claimed, after R2 |
+| R2 | Group worlds: machines that split together | Shritej + Claude | Teleportation between two machines: 4 worlds, failure rate 0, and exactly 1/4 with one correction left out. Kills between two captures lose nothing | 1 Jan 20:00 | done on real machines, #14. Waits for Venkata's yes |
+| R3 | Resident worlds: a finished copy goes back to its open question | Shritej + Claude | 1,000 resets, each with the same memory and processor state | 1 Jan 18:00 | claimed, `claude/resident`. 300 worlds passed, but few machines went back. A run of 1,000 hit its time limit: not proven |
+| R4 | Two servers | Shritej + Claude | The same exact result with worlds on both, and after one server is stopped | 1 Jan 14:00 without shared storage | claimed, `claude/two-servers`. Worlds ran on both servers of boxd. Next: N1 and N2 |
 | R5 | Google's recorded chip data through NVIDIA's decoding server | Venkata + Codex | First check: start time and memory, stop above 1 GB. Then the failure rate agrees with the published decoder answers, except for ties | 1 Jan 20:00 | done, #17 and #19 (`chip/`). Long recordings differ, and not in ties |
 | R6 | Checker for groups and for recorded data | Venkata + Codex | Finds each planted fault in both new formats | 1 Jan 20:00 | done, #13. Not yet run on an export of real machines in a group, which needs R2 |
 | R7 | Upgrade planner with real Claude | Venkata + Codex | One plan passes the format check and the rehearsal. The key stays out of Git | 1 Jan 20:00 | done, #16 |
 
 Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.md) first. Both review them.
+
+## Third round: one product, from 31 Dec, night
+**See every future of a live system before it happens, and know how likely each failure is.** One engine, one screen ([SCREEN.md](SCREEN.md)) and four missions. Nothing that is built is dropped: this round joins it. Shritej chose it on 31 Dec. Venkata's yes to N3 and N7 is still open.
+
+### Where everything that we built goes
+| Built | Its place |
+|---|---|
+| Futures engine, ledger, `MEASURE` and `DRAW` | Runs every mission |
+| Shield, rehearsal on a copy, planner with real Claude | Mission 1, safe upgrade |
+| Teleportation, also over the upgraded connection (J1) | Proof that the engine is exact: the right answer is known |
+| NVIDIA cudaq-qec #1010, Google's recorded chip data | Mission 3, quantum |
+| Valkey cluster whose links break | Mission 4, your program: its first real example |
+| Groups of machines (#14) | Missions of several machines |
+| Two servers with one shared disk | Every mission, and the power cut |
+| Independent checker | Recalculates every run |
+
+### Missions
+| Mission | It asks |
+|---|---|
+| 1. Safe upgrade | If the upgrade to quantum-safe encryption is killed at any step, is a customer cut off? |
+| 2. Money | If a message or a disk write fails, is somebody charged twice? |
+| 3. Quantum | How often does a decoder give a wrong correction? |
+| 4. Your program | Which rare disk or network failure breaks it? |
+
+### Tasks
+| Id | Task | Owner | Done when | Needs | Cut at (1 Jan, CST) | State |
+|---|---|---|---|---|---|---|
+| N1 | Machines that cannot stop when 32 run at a time on two servers | Shritej + Claude | Three runs of 1,000 worlds at 32 at a time, no error | | 10:00 | claimed, `claude/two-servers`. First finding: writes to the shared disk got no answer for 60 s |
+| N2 | Lose a server in mid-run | Shritej + Claude | The same verdict in every world with server B cut off (`scripts/test-lost-server.sh`) | N1 | 12:00 | claimed, test written, not run |
+| N3 | Mission 1: the upgrade is killed at each of its steps | Venkata + Codex, with Claude for the engine | Each step has a world in which it is killed. Each world checks an old and a new connection. Planted fault: an upgrade that drops a connection must fail | | 16:00 | open |
+| N4 | Mission Control | Shritej + Claude | The points of [SCREEN.md](SCREEN.md) hold on a real run | | 16:00 | claimed, `claude/app`, draft |
+| N5 | Step inside a failed machine | Shritej + Claude | A failed machine is kept, and a terminal in it opens from the screen | N4 | 18:00 | open |
+| N6 | Missions 2 and 4: disk and network failures, before and after a fix | Shritej + Claude | Finds a planted double charge. The fixed version has none in the same worlds | | 20:00 | open |
+| N7 | Mission 3 on the screen | Venkata + Codex | A run of the NVIDIA fault and one of Google's data open in Mission Control | N4, #19 | 20:00 | open |
+| N8 | Replay page with recorded real runs | Shritej + Claude | Opens in a browser with nothing to install, and says that it is recorded | N4 | 20:00 | open |
+| N9 | README and script of the video | Claude drafts, both review | Every number comes from a file in `results/` | | 21:00 | open |
+| N10 | Video of 3 minutes or less | Shritej | The five scenes below, filmed on real runs | N2, N3, N4 | 1 Jan, night | open |
+| N11 | Hand-in, which is J2 | Shritej, Venkata checks it | The form is sent, and the link opens without signing in | N9, N10 | 2 Jan, 13:00 | open |
+
+Venkata can start N3 now, and #19 goes on into N7. Shritej starts N1, then N2 and N4. If time runs short, N8 goes first, then N7, N6 and N5: N1 to N4 tell the whole story.
+
+Only when time is left, in this order: a fair race against normal repeated tests, R3, a flight through the futures in 3D, moving a machine while it splits. The hunt for an unknown bug uses free machine time; a person decides on any report.
+
+### Video
+1. A live server with customers connected.
+2. The upgrade starts, and its futures fill the screen from two servers.
+3. One server loses its power. The run goes on to the same exact answer.
+4. One future fails. We open it and see why.
+5. The fix, and the same futures again.
+
+If mission 1 has no failure, scenes 4 and 5 show mission 2. No failure is staged as real.
 
 ## People only
 - Both members are in #virtax-hackathon on Discord.
