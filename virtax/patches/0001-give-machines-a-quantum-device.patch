@@ -35,15 +35,15 @@ index d1f7260..022a2ad 100644
  
  message Device {
 diff --git a/worker/vmm/src/orders.rs b/worker/vmm/src/orders.rs
-index 66298de..11b6faf 100644
+index 66298de..29c1da8 100644
 --- a/worker/vmm/src/orders.rs
 +++ b/worker/vmm/src/orders.rs
 @@ -248,6 +248,9 @@ fn shape_of(built: &proto::AsBuilt) -> Result<Shape, Status> {
              .map(|id| built.present.contains(&id))
              .collect(),
          reporting: built.reporting,
-+        // The worker between two hosts knows no such device, so a move needs
-+        // both hosts to serve it.
++        // The order does not say it, so it goes by this host: a machine built
++        // the other way, with the device or without, is refused when it comes.
 +        quantum: crate::vm::virtio::quantum::engine::served_here(),
          blocks: {
              let mut blocks = built
@@ -545,10 +545,10 @@ index 0000000..cd80042
 +}
 diff --git a/worker/vmm/src/vm/virtio/quantum/engine.rs b/worker/vmm/src/vm/virtio/quantum/engine.rs
 new file mode 100644
-index 0000000..4393f7c
+index 0000000..cea1d98
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/quantum/engine.rs
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,212 @@
 +//! The quantum device's link to the engine that decides each random result.
 +//!
 +//! Each question is asked on a connection of its own: a 4-byte little-endian
@@ -558,9 +558,10 @@ index 0000000..4393f7c
 +//! question, by machine and number, the same way every time.
 +
 +use std::io::{Read, Write};
-+use std::os::fd::AsRawFd;
++use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
++use std::os::unix::ffi::OsStrExt;
 +use std::os::unix::net::UnixStream;
-+use std::path::PathBuf;
++use std::path::{Path, PathBuf};
 +use std::sync::atomic::{AtomicU64, Ordering};
 +use std::sync::{Arc, Mutex, PoisonError};
 +use std::time::Duration;
@@ -664,7 +665,7 @@ index 0000000..4393f7c
 +        number: u64,
 +        question: &serde_json::Value,
 +    ) -> anyhow::Result<Option<Answer>> {
-+        let mut stream = UnixStream::connect(&self.socket)
++        let mut stream = connected(&self.socket)
 +            .with_context(|| format!("cannot reach {}", self.socket.display()))?;
 +        stream.set_write_timeout(Some(SENT_WITHIN))?;
 +        stream.set_read_timeout(Some(SENT_WITHIN))?;
@@ -684,6 +685,37 @@ index 0000000..4393f7c
 +        stream.read_exact(&mut bytes)?;
 +        read(number, &bytes).map(Some)
 +    }
++}
++
++/// A connection to `socket`, or an error at once when its queue is full: a
++/// connect that waits there, as std's does, would not see the device's stop.
++fn connected(socket: &Path) -> std::io::Result<UnixStream> {
++    let kind = libc::SOCK_STREAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK;
++    // SAFETY: socket takes plain numbers only.
++    let fd = unsafe { libc::socket(libc::AF_UNIX, kind, 0) };
++    if fd < 0 {
++        return Err(std::io::Error::last_os_error());
++    }
++    // SAFETY: socket returned a new descriptor that nothing else owns.
++    let stream = UnixStream::from(unsafe { OwnedFd::from_raw_fd(fd) });
++    // SAFETY: all zeroes is a valid sockaddr_un.
++    let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
++    address.sun_family = libc::AF_UNIX as libc::sa_family_t;
++    let path = socket.as_os_str().as_bytes();
++    // One byte stays zero: the path's end.
++    if path.len() >= address.sun_path.len() {
++        return Err(std::io::ErrorKind::InvalidInput.into());
++    }
++    for (to, from) in address.sun_path.iter_mut().zip(path) {
++        *to = *from as libc::c_char;
++    }
++    let length = std::mem::size_of_val(&address) as libc::socklen_t;
++    // SAFETY: address is a valid sockaddr_un of this length that outlives the call.
++    if unsafe { libc::connect(fd, (&raw const address).cast(), length) } != 0 {
++        return Err(std::io::Error::last_os_error());
++    }
++    stream.set_nonblocking(false)?;
++    Ok(stream)
 +}
 +
 +fn read(number: u64, bytes: &[u8]) -> anyhow::Result<Answer> {

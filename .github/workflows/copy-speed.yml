@@ -193,6 +193,13 @@ jobs:
           scripts/ci-cluster.sh built/monitor-before/virtax-vmm
       - run: scripts/test-nginx-start.sh disk out
       - run: scripts/test-copy-speed.sh compare out built/monitor-before/virtax-vmm built/monitor/virtax-vmm
+      - name: Were lists left, and what did the monitors say of them?
+        if: always()
+        run: |
+          sudo ls -l /run/virtax-warm | tee out/lists
+          { sudo journalctl --no-pager; sudo find /run /var/lib/virtax /var/log -name '*.log' -exec cat {} +; } 2>/dev/null |
+            { grep -aoE "pages brought in before.*|leaves no list.*|does not bring in.*|is refused and removed.*" || [ $? = 1 ]; } |
+            sort | uniq -c | sort -rn | head -50 | tee out/monitors-said
       - if: always()
         run: sudo rm -rf out/root; sudo chown -R "$USER" out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
