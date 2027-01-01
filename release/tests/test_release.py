@@ -47,6 +47,14 @@ class Release(Planted):
         self.assertEqual((made.decision, made.reasons), (PASS, ["all 53 futures passed"]))
         self.assertEqual(made.shown()["futures"], {"failed": 0, "passed": 53, "unknown": 0})
 
+    def test_an_older_release_passes_with_its_own_package_only(self):
+        self.kind = "upgrade-now-1"
+        self.fresh()
+        manifest, number = manifest_of(self.kind)
+        self.assertEqual(number, "adc51b6b1f8fa5c2f3b0d9b0622c1858b4131329799a285a6f5c0fda81f168ff")
+        self.assertEqual(self.decided(expected=number, code=manifest["code"]).decision, PASS)
+        self.review("shield/agent is not the one that was tested", expected=number)
+
     def test_the_older_shield_is_blocked(self):
         self.kind = "upgrade-before"
         self.fresh()
@@ -139,7 +147,7 @@ class Release(Planted):
     def test_it_says_what_it_is_based_on(self):
         shown = self.decided().shown()
         self.assertEqual(shown["policy"], hashlib.sha256(POLICY.read_bytes()).hexdigest())
-        self.assertEqual((shown["level"], shown["level_said"]), ("arithmetic", None))
+        self.assertEqual((shown["level"], shown["level_said"]), ("arithmetic", "application replayed"))
         self.assertEqual((shown["checks_failed"], shown["checks_missing"]), ([], ["repeated"]))
         self.assertEqual(set(shown["checks_passed"]) | {"repeated"}, set(shown["checks"]))
         self.assertIn("does not mean that the software is safe in production", shown["means"])

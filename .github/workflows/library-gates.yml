@@ -1,0 +1,46 @@
+name: library gates
+# What a pull request runs about the evidence of the shield, on this branch:
+# the jobs of app.yml, evidence.yml, release.yml, checks.yml and shield.yml.
+on:
+  push:
+    branches: [quality/old-library]
+    paths: [app/**, evidence/**, release/**, results/**, scripts/*-upgrade.sh, .github/workflows/library-gates.yml, .github/workflows/release.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  decisions:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/check.sh --all
+      - run: python3 -m unittest discover -t . -s evidence/tests
+      - run: python3 -m unittest discover -t . -s release/tests
+      - run: git fetch -q --depth 1 origin 40eee0fea57fef7587be5977616a89be2e02f76f
+      - run: python3 -m unittest discover -t . -s app/tests
+      - run: node --test app/tests/*.test.mjs
+      - run: ./run doctor
+      - run: ./run verify
+      - name: The steps of release.yml, as they are written there
+        run: |
+          python3 - <<'E' >steps.sh
+          import re
+          text = open(".github/workflows/release.yml").read()
+          print(" ".join(re.search(r"run: >\n(.*?)\n      - name", text, re.S)[1].split()))
+          print(re.sub(r"(?m)^ {10}", "", re.search(r"run: \|\n(.*)", text, re.S)[1]))
+          E
+          bash -ex steps.sh
+  repeat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with: { go-version: "1.25", cache: false }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light libssl-dev cmake ninja-build
+      - run: sudo systemctl stop nginx
+      - run: sudo git config --global --add safe.directory "$PWD"
+      - run: sudo env "PATH=$PATH" scripts/repeat-upgrade.sh repeated
+      - run: sudo env "PATH=$PATH" scripts/pack-upgrade.sh repeated
+      - run: sudo env "PATH=$PATH" scripts/test-shield.sh
