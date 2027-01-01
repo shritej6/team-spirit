@@ -91,13 +91,12 @@ class Conductor:
                 if (world.name not in self._saving
                         and self.ledger.frozen_by(world) in (None, machine)):
                     with self._ending_if_refused(world):
-                        settled, value = self._settle(world, asked, known)
-                        if not settled:
-                            asked = replace(asked, question=value or question)
-                            outcomes = self._begin_save(world, asked)
+                        said = self._settle(world, asked, known)
+                        if isinstance(said, Asked):
+                            asked, outcomes = said, self._begin_save(world, said)
                             break
-                    if value is not None:
-                        return value
+                    if said is not None:
+                        return said
                 self._changed.wait(1)
         try:
             return self._split(world, asked, outcomes)
@@ -138,25 +137,23 @@ class Conductor:
                 return None
             self._changed.wait(min(left, 1))
 
-    def _settle(self, world: World, asked: Asked, known: Answer | None
-                ) -> tuple[bool, str | dict[str, object] | None]:
-        """Answers what is not random: (True, answer), with none for a message
-        that is still to come. Else (False, the question with its chances).
+    def _settle(self, world: World, asked: Asked, known: Answer | None) -> str | Asked | None:
+        """Answers what is not random, with none for a message that is still to
+        come. What is random is given back, as a question with its chances.
         `known` is the answer to another question that had this number: a
         device counts anew when its machine restarts."""
-        question = asked.question
         if known is not None:
             raise Refused(f"question {asked.seq} was another before: the machine has restarted")
-        match question.get("kind"):
+        match asked.question.get("kind"):
             case "verdict":
-                return True, self._verdict(world, asked)
+                return self._verdict(world, asked)
             case "send":
-                return True, self._send(world, asked)
+                return self._send(world, asked)
             case "receive":
-                return True, self.ledger.receive(asked)
+                return self.ledger.receive(asked)
             case "register":
                 return self._register(world, asked)
-        return False, None
+        return asked
 
     def _send(self, world: World, asked: Asked) -> str:
         to, text = asked.question.get("to"), asked.question.get("text")
@@ -171,10 +168,11 @@ class Conductor:
         self._changed.notify_all()
         return ""
 
-    def _register(self, world: World, asked: Asked) -> tuple[bool, str | dict[str, object] | None]:
+    def _register(self, world: World, asked: Asked) -> str | Asked:
         me = world.machines.index(asked.machine)
         try:
-            word, *rest = asked.question["step"]  # type: ignore[misc]
+            said: list = asked.question["step"]  # type: ignore[assignment]
+            word, rest = said[0], said[1:]
             step = [word, me, *rest]
             with self._registers.changing(world) as register:
                 register.check(step)
@@ -183,17 +181,17 @@ class Conductor:
                         raise NotAllowed(f"there is no machine {rest[1]}")
                     register.take(step)
                     self.ledger.step(world, step, asked, "")
-                    return True, ""
+                    return ""
         except (NotAllowed, KeyError, TypeError, ValueError, IndexError) as error:
             raise Refused(f"not on this register: {error}") from error
         one = register.chance(rest[0])
         if 0 < one < ONE:
-            return False, {"kind": "measure", "one": one, "of": ONE, "qubit": rest[0]}
+            return replace(asked, question={"kind": "measure", "one": one, "of": ONE, "qubit": rest[0]})
         value = int(one > 0)
         with self._registers.changing(world) as register:
             register.take(["measured", me, rest[0], value])
             self.ledger.step(world, ["measured", me, rest[0], value], asked, str(value))
-        return True, str(value)
+        return str(value)
 
     def _verdict(self, world: World, asked: Asked) -> str:
         result = asked.question.get("result")
@@ -378,14 +376,14 @@ class Conductor:
                 del self._listings[name]
 
     def _start(self, world: World) -> None:
-        assert world.parent is not None
         with self._changed:
             world = self.ledger.world(world.name)  # with this try counted
+            assert world.parent is not None
             split = self.ledger.split_of(world.parent)
         began: list[str] = []
 
-        def fork(*words: object) -> str:
-            began.append(self.virtax.fork(*words))
+        def fork(point: str, name: str, again: bool) -> str:
+            began.append(self.virtax.fork(point, name, again))
             return began[-1]
 
         try:

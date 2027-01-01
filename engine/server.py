@@ -57,15 +57,16 @@ def send(stream: socket.socket, message: dict[str, object]) -> None:
 
 
 class _Handler(socketserver.BaseRequestHandler):
+    server: Server
+
     def handle(self) -> None:
-        conductor: Conductor = self.server.conductor  # type: ignore[attr-defined]
         try:
             try:
                 asked = _question(self.request)
             except ValueError as error:
                 self.server.complain("", "a question is not one", str(error))
                 return
-            self._answer(conductor, *asked)
+            self._answer(*asked)
         except (ConnectionError, TimeoutError):
             # The usual end while a machine is saved: its device hangs up and
             # asks again once the machine goes on.
@@ -75,9 +76,9 @@ class _Handler(socketserver.BaseRequestHandler):
             # runs out of time.
             log.warning("a machine was not saved, its device asks again: %s", error)
 
-    def _answer(self, conductor: Conductor, machine: str, seq: int, question: dict[str, object]) -> None:
+    def _answer(self, machine: str, seq: int, question: dict[str, object]) -> None:
         try:
-            value = conductor.answer(machine, seq, question)
+            value = self.server.conductor.answer(machine, seq, question)
         except Refused as refused:
             self.server.complain(machine, f"refused {machine}'s question {seq}", str(refused))
             send(self.request, {"seq": seq, "error": str(refused)})
