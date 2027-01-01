@@ -17,11 +17,28 @@ from dataclasses import asdict
 from fractions import Fraction
 from pathlib import Path
 
-from .records import LATER, ROOT, SCHEMA, Answer, Asked, Shared, Split, Totals, World, plain
+from .records import LATER, ROOT, SCHEMA, Answer, Asked, Shared, Split, Totals, Unusable, World, plain
 
 # How an export calls the states that only the engine tells apart. Neither has a
 # verdict of its own, so both count as unknown.
 EXPORTED = {"split": "running", "silent": "running"}
+
+
+def read_only(path: Path) -> sqlite3.Connection:
+    """A ledger that is only looked at: nothing is made, moved or added, also
+    when it is from an older engine."""
+    if not path.exists():
+        raise Unusable(f"there is no ledger {path}")
+    # A ledger at rest has no side files, and a reader may not make them.
+    at_rest = not path.with_name(path.name + "-wal").exists()
+    db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro{'&immutable=1' if at_rest else ''}",
+                         uri=True, isolation_level=None)
+    try:
+        db.execute("SELECT 1 FROM worlds LIMIT 1")
+    except sqlite3.DatabaseError as error:
+        db.close()
+        raise Unusable(f"{path} is no ledger: {error}") from error
+    return db
 
 
 class Ledger:
@@ -37,6 +54,14 @@ class Ledger:
             if column not in {row[1] for row in self._db.execute(f"PRAGMA table_info({table})")}:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self._sums = {state: self._sum(state) for state in ("failed", "passed")}
+
+    @classmethod
+    def reading(cls, path: Path) -> Ledger:
+        """One to report from or to export."""
+        made = cls.__new__(cls)
+        made._db = read_only(path)
+        made._sums = {state: made._sum(state) for state in ("failed", "passed")}
+        return made
 
     def _sum(self, state: str) -> Fraction:
         rows = self._db.execute("SELECT weight FROM worlds WHERE state = ?", (state,))
@@ -349,6 +374,8 @@ class Ledger:
 
     def last_stop(self) -> dict[str, str | None] | None:
         """Why the last exploration stopped; none for a ledger that did not keep it."""
+        if not self._db.execute("SELECT 1 FROM sqlite_master WHERE name = 'explorations'").fetchone():
+            return None
         row = self._db.execute(
             "SELECT reason, why FROM explorations ORDER BY n DESC LIMIT 1").fetchone()
         return dict(zip(("reason", "why"), row, strict=True)) if row else None

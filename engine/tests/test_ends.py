@@ -63,7 +63,7 @@ class Ends(unittest.TestCase):
         run = self.begin("mute")
         engine = run.engine()
         until = time.monotonic() + 30
-        while not (run.ledger.exists() and "root:1" in run.worlds()):
+        while not run.has("root:1"):
             self.assertLess(time.monotonic(), until)
             time.sleep(0.1)
         engine.send_signal(signal.SIGINT)

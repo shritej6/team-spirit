@@ -63,6 +63,13 @@ class Run:
                                text=True).stdout.splitlines()
         return {world["world"]: world for world in map(json.loads, lines)}
 
+    def has(self, world: str) -> bool:
+        """Whether the ledger has this world by now. Its tables may still be being made."""
+        try:
+            return world in self.worlds()
+        except subprocess.CalledProcessError:
+            return False
+
     def report(self) -> dict:
         return json.loads(subprocess.run(
             [sys.executable, "-m", "engine", "report", "--ledger", str(self.ledger)],
@@ -185,6 +192,13 @@ class Explore(unittest.TestCase):
             (state,) = ledger.execute("SELECT state FROM worlds JOIN machines ON world = name"
                                       " WHERE machine LIKE ?", (kept["id"] + "%",)).fetchone()
         self.assertEqual(state, "failed")
+
+    def test_a_kept_machine_stays_when_the_run_goes_on(self) -> None:
+        run = self.begin("noisy")
+        run.finish("--keep-failed", "1", "--worlds", "6")
+        (kept,) = [found for found in run.left()["machine"] if found["name"].startswith("kept-")]
+        run.finish("--keep-failed", "1", "--worlds", "7")
+        self.assertIn(kept["id"], [found["id"] for found in run.left()["machine"]])
 
     def test_a_server_without_room_makes_worlds_wait(self) -> None:
         run = self.begin("noisy")

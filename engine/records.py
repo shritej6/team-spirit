@@ -72,6 +72,10 @@ def plain(question: dict[str, object]) -> str:
     return text if len(text) <= PLAIN else hashlib.sha256(text.encode()).hexdigest()
 
 
+class Unusable(Exception):
+    """The engine cannot work on what it was given; the words say why."""
+
+
 @dataclass(frozen=True)
 class Asked:
     """A machine's question, by the number that its device gave it."""

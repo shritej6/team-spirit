@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import socket
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from .cluster import ClusterError
 from .conductor import Conductor, Refused
+from .records import Unusable
 
 log = logging.getLogger("engine")
 LARGEST = 1 << 20
@@ -109,8 +111,13 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     request_queue_size = 128
 
     def __init__(self, path: Path, conductor: Conductor) -> None:
-        path.unlink(missing_ok=True)
-        super().__init__(str(path), _Handler)
+        remove_stale(path)
+        try:
+            super().__init__(str(path), _Handler)
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+            raise Unusable(f"another engine hears at {path}: wait until it ends, or stop it") from error
         self.conductor = conductor
         self._path = path
         self._complained: set[str] = set()

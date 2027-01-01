@@ -6,10 +6,11 @@ the engine kept times give their last state alone, with no time.
 
 from __future__ import annotations
 
-import sqlite3
 from collections import Counter
 from fractions import Fraction
 from pathlib import Path
+
+from .ledger import read_only
 
 VERDICTS = ("passed", "failed")
 ENDED = (*VERDICTS, "unstable", "silent")
@@ -71,10 +72,7 @@ def convergence(ledger: Path) -> dict[str, object]:
 
 
 def _read(ledger: Path) -> tuple[dict[str, tuple[str, Fraction]], list[tuple], list[dict]]:
-    # A ledger at rest has no side files, and a reader may not make them.
-    at_rest = not ledger.with_name(ledger.name + "-wal").exists()
-    db = sqlite3.connect(f"{ledger.resolve().as_uri()}?mode=ro{'&immutable=1' if at_rest else ''}",
-                         uri=True, isolation_level=None)
+    db = read_only(ledger)
     try:
         db.execute("BEGIN")  # one moment for all that is read
         worlds = {name: (state, Fraction(weight)) for name, state, weight in db.execute(
