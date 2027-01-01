@@ -18,6 +18,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [planner-claude.json](planner-claude.json) | Six upgrade plans from real Claude, each equal to the plan from the fixed rules | `scripts/try-planner.sh` |
 | [upgrade-killed.json](upgrade-killed.json), [older shield](upgrade-killed-before.jsonl), [fixed shield](upgrade-killed-now.jsonl), [planted fault](upgrade-killed-cut.jsonl) | The upgrade killed at each of its steps, each in its own copy of a machine | `scripts/test-upgrade.sh` |
 | [shield-upgrades-4.jsonl](shield-upgrades-4.jsonl), and [first](shield-upgrades.jsonl), [second](shield-upgrades-2.jsonl) and [third](shield-upgrades-3.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
+| [evidence](evidence/README.md) | The killed upgrade, older and fixed shield, each as a package that anyone can check | `python3 -m evidence pack` |
 
 ## 1,000 live upgrades
 Each upgrade is a fresh nginx with 20 open connections and new ones arriving all the time. It is switched to the new key exchange and back.
