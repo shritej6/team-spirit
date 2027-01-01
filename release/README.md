@@ -1,0 +1,25 @@
+# Release decision
+
+May this version be released? The answer comes from an [evidence package](../evidence/README.md), a policy and the commit to be released. The [format](../docs/INTERFACES.md#7-release-decision) is agreed.
+
+```bash
+python3 -m release results/evidence/upgrade-now --policy release/upgrade.json --code HEAD \
+  --id adc51b6b1f8fa5c2f3b0d9b0622c1858b4131329799a285a6f5c0fda81f168ff
+```
+
+| Answer | Meaning | Exit code |
+|---|---|---|
+| `PASS` | The run is complete, it tested these very files, and it is good enough for the policy | 0 |
+| `BLOCK` | The software failed more often than the policy allows | 1 |
+| `REVIEW` | A person must look: half a run, something changed or missing, other code, or an error | 2 |
+
+In CI, the exit code is enough: every code but 0 stops the release. [release.yml](../.github/workflows/release.yml) does this for the shield.
+
+- What is not known counts as failed, so half a run never passes.
+- A damaged package gives `REVIEW`, not `BLOCK`, because it shows nothing about the software.
+- When a file of the shield changes, the answer becomes `REVIEW` until the upgrade was tested again and a new package was published.
+- Without `--id` there is no `PASS`: somebody could have written the whole package anew.
+
+`PASS` means that no failure was found at the steps that were tried. It is not a proof that the shield has no fault.
+
+Tests: `python3 -m unittest discover -t . -s release/tests`. They change, double and leave out every single record of the good run, and none of these ever passes.
