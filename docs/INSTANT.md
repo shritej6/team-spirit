@@ -3,32 +3,31 @@
 In the test of the killed upgrade (`demo/upgrade`), the step is chosen before the upgrade starts, so every copy runs the upgrade again up to its step. Here the upgrade is held just before a step, and the whole machine is saved there, with the half-done change in it. GitHub runners, nested. The quantum device is simulated. All numbers: [instant.json](../results/instant.json).
 
 ## 1. Does a copy hold the half-done state?
-**Yes, at all 52 steps of the fixed upgrade and all 94 of the older one.** We compared before the save and in every copy: who is held and by whom, the system call, stack pointer and place in the code of each process, the files, and a random marker in memory. At 24 of the 52 steps nginx itself was held, with the shield's changes in its registers or memory.
+**Yes, at all 52 steps of the fixed upgrade and all 94 of the older one.** We compared before the save and in every copy: who is held and by whom, the system call, stack pointer and place in the code of each process, the files, and a random marker in memory. At 24 of the 52 steps nginx itself was held, at some of them with its registers already changed.
 
 From each point one copy was killed and one went on. Each one that went on took the same steps and left the same files as an upgrade that nobody saved. The killed ones gave the known results: 0 of 52 failed, and 33 of 94, at the same steps as before. One chain of saves did all 52 steps, so no step ran twice before its save. A planted change between the look and the save is found.
 
-**CRIU** saves processes on ordinary Linux. On the same runner it saved nginx at all 28 steps of the fixed upgrade at which nobody held nginx, and put it back with every customer still connected. At the 24 steps at which the shield held nginx, it refused, as its documents say: "tasks under gdb or strace cannot be dumped". This is no fault of CRIU. It also saves nginx alone, and not the upgrade that holds it.
+**CRIU** saves processes on ordinary Linux. On the same runner it saved nginx at all 28 steps of the fixed upgrade at which nobody held nginx. After the upgrade it ended nginx and put it back, with every customer still connected. At the 24 steps at which the shield held nginx, it refused, as its documents say: "tasks under gdb or strace cannot be dumped". This is no fault of CRIU. It also saves nginx alone, and not the upgrade that holds it.
 
 ## 2. When is the chance of step 30 decided?
 We set the rules before the run: 150 points, each from an nginx started anew, and 20 copies of each. Both results in one point: chance acts after the save. Each point with one result: before. Fewer than 10 of the rarer result: too few to say. Points that differ more than chance allows (p < 0.01, verdicts dealt out again inside each runner): both.
 
 - **No copy survived, 0 of 3,000.** So these points cannot answer the question. A first run also gave 0 of 3,000, but its raw lines were lost in the upload.
 - **The method works on a planted race** of our own. Run before the save: 24 points, each with one result. Run after it: both results in every point.
-- **We now doubt that nginx ever survived.** While Linux hands the memory of a crashed process to a crash reporter, the process still looks alive, and our check can be quicker. Plain processes on four runners, by the reporter in use:
+- **We now doubt that nginx ever survived.** While Linux hands the memory of a crashed process to a crash reporter, the process still looks alive, and our check can be quicker. Plain processes on eight runners, by the reporter in use:
 
 | Crash reporter | nginx "survived" | Looked alive after the kill, middle and longest |
 |---|---|---|
-| The runner's own | 0 of 2,400 | 0.095 s, 0.27 s |
-| None | 0 of 800 | 0.006 s, 0.019 s |
-| A slow one of ours, 2 s | 200 of 200, all false | 2.0 s |
+| The runner's own | 0 of 8,400 | 0.09 s, 0.27 s |
+| None | 0 of 1,000 | 0.006 s, 0.019 s |
+| A slow one of ours, 2 s | 400 of 400, all false | 2.0 s |
 
 - In Virtax machines with our slow reporter, 120 copies each: 0 passed when it took 0.2 to 1.0 s. At 1.4 s, close to the time of the check, 63 passed, and all 6 points had both results. So that chance acts **after** the save, in a race between the reporter and our check, and not in the shield.
 - The old lines fit this. 25 of the 26 unusual failures, where nginx went away during the check, were on the runner that had 24 of the 25 survivors. On a new runner with the same processor model, nginx passed every other check in 7 of 600 tries and was gone only at the very last look.
-- We did not catch a natural survivor in the act. So this is a strong doubt, not a proof.
-- One more try was decided after that, to catch one: 1,500 plain processes on each of four runners. CATCH
+- We did not catch a natural survivor in the act. One more try, decided after the first, had 1,500 plain processes on each of four other runners, and none "survived" there either. So this is a strong doubt, not a proof.
 
 ## 3. Does killing the repair break anything?
-**No pair failed.** Every fifth first step is done, the rest still runs.
+**No: 0 of 1,677 pairs failed.** That is the first upgrade killed at each of its 52 steps, and after each the second upgrade killed at every step that it then took, 1 to 52 of them. A third one always finished, and nobody was cut off. This is coverage and not a find.
 
 A planted repair that stops a worker process fails in 3 pairs, and passes every single kill. The fixed rule for the first sample was every fifth step *i*, with every *j*.
 
@@ -37,7 +36,7 @@ A planted repair that stops a worker process fails in 3 pairs, and passes every 
 ## What it does not show
 - Before each save we wait until nothing else moves. A kill a moment sooner is not tried.
 - One nginx, one processor in most machines, and only our upgrade. Shares in the records are for the engine: we count futures.
-- One run of pairs stopped when its machine was gone after some seconds. The engine waited for an hour. It ran again on other runners.
+- The points of a run add up. With five first kills in one tree, Virtax finished no more saves once about 175 points were kept at the same time, and the run stood still ([try with a log](https://github.com/shritej6/team-spirit/actions/runs/53153959683)). We do not know why. So each first kill got a tree of its own. All futures of the trees that stood still were run again.
 - A planned run that gave too few survivors stays in the results. The two tries with reporters were decided after it.
 
 Run it: `scripts/test-instant.sh`, `.github/workflows/instant.yml`. Rules before the runs: [first version of this page](https://github.com/shritej6/team-spirit/commits/quality/instant/docs/INSTANT.md).
