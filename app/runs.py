@@ -10,13 +10,14 @@ import threading
 import time
 from pathlib import Path
 
-from . import cluster, record
+from . import cluster, record, released
 from .compare import NotComparable, compare
 from .cluster import ROOT
 from .programs import PROGRAMS, VERSIONS, Program
 
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
 MOST_COMMAND = 2000
+RECORDED = ROOT / "results/app"
 log = logging.getLogger("app")
 
 
@@ -170,6 +171,9 @@ class Runs:
             "checked": about.get("failed_to_run") is False}
         shown["comparable"] = shown["checked"] and self.other_version(name) is not None
         steps = json.loads(_text(run / "steps.json") or "null")
+        # Only for the recorded runs: of a run made here, nobody knows which code it tested.
+        if self.folder == RECORDED and about.get("program") in released.PACKAGES:
+            shown["released"] = released.read()[about["program"]]
         about["most"] = about.get("worlds", 0) if steps is None else len(steps) + 1
         ledger = run / "run.db"
         if ledger.exists():

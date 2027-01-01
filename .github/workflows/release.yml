@@ -1,0 +1,27 @@
+name: release
+# Stops when the shield in this commit was not tested, or failed its test.
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -t . -s release/tests
+      - name: The shield in this commit must PASS
+        run: >
+          python3 -m release results/evidence/upgrade-now --policy release/upgrade.json --code HEAD
+          --id adc51b6b1f8fa5c2f3b0d9b0622c1858b4131329799a285a6f5c0fda81f168ff
+      - name: The older shield must be BLOCKED
+        run: |
+          OLD=40eee0fea57fef7587be5977616a89be2e02f76f
+          git fetch -q --depth 1 origin "$OLD"
+          CODE=0
+          python3 -m release results/evidence/upgrade-before --policy release/upgrade.json --code "$OLD" \
+            --id f6e16c34278d06f54d1ceeef96b872c68ec27431d4f7da95dc6563f9d0a97489 || CODE=$?
+          [ "$CODE" = 1 ]

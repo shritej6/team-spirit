@@ -28,7 +28,7 @@ button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 2px solid var(--running); outline-offset: 2px; }
 #story { padding: 0 2.5rem .75rem; font-size: 1.75rem; line-height: 1.3; font-weight: 600; }
 #verdict { padding: 0 2.5rem .75rem; font-size: 1.75rem; line-height: 1.3; font-weight: 600; }
-body:not(.comparing) :is(#verdict, #pairs, #change), body.comparing :is(#story, #picture, #terminal, #rate, #future, #gone, #enter, #facts) { display: none; }
+body:not(.comparing) :is(#verdict, #pairs, #change), body.comparing :is(#story, #picture, #terminal, #rate, #release, #future, #gone, #enter, #facts) { display: none; }
 #pairs { position: relative; flex: 1 1 0; min-height: 16rem; }
 #both { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
 #both:focus-visible { outline: 1px solid var(--quiet); outline-offset: -1px; }
@@ -79,6 +79,12 @@ h2 { font-size: 1.125rem; font-weight: 600; }
 #closing { display: block; width: 100%; height: 12rem; overflow: visible; }
 #closing text { font-size: .875rem; fill: var(--quiet); }
 #exact, #meaning { color: var(--quiet); margin-top: .5rem; }
+#release { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1rem; }
+#decision { font-size: 2.6rem; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; }
+#decision.BLOCK { color: var(--failed); }
+#decision.REVIEW { color: var(--running); }
+#basis { color: var(--quiet); margin-top: .25rem; }
+#basis a { color: inherit; }
 #future { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1.25rem; }
 #future h2 { font-size: 1.5rem; line-height: 1.25; }
 #future h2.failed { color: var(--failed); }
