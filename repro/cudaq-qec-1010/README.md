@@ -41,5 +41,5 @@ Raw output: [results/cudaq-qec-1010.json](../../results/cudaq-qec-1010.json), fr
 - Release 0.9.1 logs a warning when leftover rounds make a shot not fit its windows. The script hides it.
 - `reset_decoder()` between shots avoids the bug.
 
-## For E6
-Import `make_decoder`, `decode` and `sample_shot` from `reproduce.py`. The `rng.random() < p` draws in `sample_shot` are what `DRAW` would replace. A failure needs two shots in the same process: errors late in the first, then a second shot after `clear_corrections()`.
+## The same bug in Virtax
+[two_shots.py](../../demo/nvidia/two_shots.py) runs the decoder setup of `reproduce.py` in a Virtax machine. Instead of random shots, each likely set of errors gets a copy of the machine, so the rate becomes a range with exact ends. [Results](../../results/README.md#nvidia-cudaq-qec-1010-1000-worlds-for-each-row), made by `scripts/test-nvidia.sh`.

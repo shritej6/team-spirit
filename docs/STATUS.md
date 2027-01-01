@@ -96,7 +96,7 @@ Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.m
 | N14 | Evidence package: one folder for each run that anyone can check | Venkata + Codex | Says which checks were done and which not. A missing, double or changed record is found. Holds no key, address or machine memory | | 14:00 | open |
 | N15 | Release decision: PASS, BLOCK or REVIEW | Venkata + Codex | The older shield gives BLOCK, the fixed one PASS, half a run REVIEW. A changed or missing result never gives PASS. The exit code can stop a release in CI | N14 | 18:00 | open |
 | N16 | How slow must a start be before copies beat restarts? | Shritej + Claude | The same program with starts of several lengths, both ways, three runs of each. Also published if restarts win | | 18:00 | open |
-| N17 | Test as a judge: a fresh copy, the README, every number | Venkata + Codex | A list of what does not work or is not true, then fixed by the owner of the file | N9, N12 | 22:00 | open |
+| N17 | Test as a judge: a fresh copy, the README, every number | Venkata + Codex | A list of what does not work or is not true, then fixed by the owner of the file | N9, N12 | 22:00 | claimed, Venkata + Claude. First pass done on `e17820c`: the three commands work on a fresh copy, and the tables agree with their files. The README is tested again after N9 |
 
 **Who may change what, so that both can work at once:**
 

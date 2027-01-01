@@ -66,4 +66,4 @@ PROGRAM sends one JSON request per line on stdout and reads one reply per line o
 A bad request gets `{"error": "EINVAL"}`. [teleport.py](tests/teleport.py) is a complete example, and [pair.py](tests/pair.py) one for groups. Software written for `/dev/qpu0` needs a small adapter: [two_shots.py](../demo/nvidia/two_shots.py) speaks both ways.
 
 ## Where it runs
-`scripts/explore.sh` has it recalculate every engine run on real machines. `scripts/test-nvidia.sh` can also have it repeat each failed world.
+`./run verify` needs no server: it has the checker recalculate every recorded run in `results/app`, and repeat the 450 payment futures. `scripts/explore.sh` has it recalculate every engine run on real machines. `scripts/test-nvidia.sh` can also have it repeat each failed world, and `scripts/test-chip.sh` has it repeat every world.
