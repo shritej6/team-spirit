@@ -23,6 +23,14 @@ def _start_time(pid):
     return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[19]
 
 
+def _maps(pid):
+    """What the process has in its memory. Empty: it has ended, or is just ending."""
+    try:
+        return Path(f"/proc/{pid}/maps").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return ""
+
+
 def _address(text):
     """Decodes ADDRESS:PORT of /proc/net/tcp. Any-address becomes loopback."""
     host, port = text.split(":")
@@ -80,8 +88,8 @@ class Server:
         """Version of the OpenSSL library that this nginx has loaded. After an
         update its name belongs to a newer file, so the mapped one is read: that
         needs more rights than a name, which root in a container can lack."""
-        maps = Path(f"/proc/{self.master}/maps").read_text()
-        row = re.search(r"^(\w+-\w+) .* (/\S*/libcrypto\.so\.3)( \(deleted\))?$", maps, re.M)
+        row = re.search(r"^(\w+-\w+) .* (/\S*/libcrypto\.so\.3)( \(deleted\))?$",
+                        _maps(self.master), re.M)
         try:
             place = row and (f"map_files/{row[1]}" if row[3] else f"root{row[2]}")
             file = row and Path(f"/proc/{self.master}/{place}").read_bytes()
@@ -96,11 +104,8 @@ class Server:
         """Processes that have this file of ours loaded, and those that do not."""
         having, lacking = [], []
         for pid in self.processes():
-            try:
-                maps = Path(f"/proc/{pid}/maps").read_text()
-            except (FileNotFoundError, ProcessLookupError):
-                continue                  # it ended while we looked
-            if maps:                      # empty: it is just ending
+            maps = _maps(pid)
+            if maps:
                 (having if f"{self.home}/{name}" in maps else lacking).append(pid)
         return having, lacking
 
@@ -165,7 +170,7 @@ class Server:
                 done = self._inject(str(pid))
                 if done.returncode == 0:
                     paused.append(int(done.stdout.split()[1]))
-                elif pid in self.processes():
+                elif pid == self.master or _maps(pid):    # a worker that ended needs nothing
                     raise Refused(f"process {pid}: {done.stderr.strip()}")
         raise Refused("nginx keeps replacing its workers")
 
@@ -185,8 +190,11 @@ class Server:
                 except (FileNotFoundError, ProcessLookupError):
                     pass
         for table in ("tcp", "tcp6"):
-            path = Path(f"/proc/{self.master}/net/{table}")
-            rows += [r.split() for r in path.read_text().splitlines()[1:]] if path.exists() else []
+            try:
+                text = Path(f"/proc/{self.master}/net/{table}").read_text()
+            except (FileNotFoundError, ProcessLookupError):
+                continue                  # tcp6: this computer has no IPv6
+            rows += [r.split() for r in text.splitlines()[1:]]
         return [(_address(r[1]), r[3]) for r in rows if f"socket:[{r[9]}]" in held]
 
     def listening(self):

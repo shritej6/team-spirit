@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -43,6 +44,36 @@ class Processes(unittest.TestCase):
         (self.proc / f"{MASTER}/fd").rmdir()
         with self.assertRaisesRegex(nginx.Refused, "nginx has ended"):
             self.server.listening()
+
+    def test_a_computer_without_ipv6(self):
+        self.assertFalse((self.proc / f"{MASTER}/net/tcp6").exists())
+        self.assertEqual(self.server.connections(), 0)
+
+    def attach(self, ends):
+        """`ends` is gone at the moment when the agent should go into it."""
+        for pid in (MASTER, WORKER):
+            (self.proc / f"{pid}/maps").write_text("7f00-7f01 r-xp 0 08:00 5 /usr/sbin/nginx\n")
+        self.server.home = self.proc / "home"
+
+        def inject(pid):
+            if int(pid) == ends:
+                (self.proc / pid / "maps").unlink()
+                return SimpleNamespace(returncode=1, stderr="refused: no libc.so.6 was found\n")
+            (self.proc / pid / "maps").write_text(f"7f00-7f01 r-xp 0 08:00 5 {self.server.home}/agent.so\n")
+            return SimpleNamespace(returncode=0, stdout="paused_us 9\n")
+        with mock.patch.object(self.server, "_inject", inject):
+            return self.server.attach()
+
+    def test_a_worker_that_ends_while_the_agent_goes_in(self):
+        self.assertEqual(self.attach(WORKER), [9])
+
+    def test_an_nginx_that_ends_while_the_agent_goes_in(self):
+        with self.assertRaisesRegex(nginx.Refused, "process 7: refused: no libc"):
+            self.attach(MASTER)
+
+    def test_the_version_of_an_nginx_that_has_ended(self):
+        with self.assertRaises(nginx.Refused):
+            self.server.openssl()
 
 
 if __name__ == "__main__":
