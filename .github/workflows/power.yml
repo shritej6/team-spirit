@@ -29,6 +29,24 @@ jobs:
           mkdir -p out && cp "$VMM" out/virtax-vmm
       - uses: actions/upload-artifact@v7
         with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
+  driver:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/qpu.ko
+          key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/install-build-tools.sh ~/zig
+          scripts/fetch-virtax.sh ~/virtax
+          scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
+          mkdir -p out && cp ~/driver/qpu.ko out/
+      - uses: actions/upload-artifact@v7
+        with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
   shield:
     runs-on: ubuntu-24.04 # the OpenSSL of the machine that it runs in
     timeout-minutes: 15
@@ -83,19 +101,65 @@ jobs:
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 200
+  sleep:
+    if: always() && needs.monitor.result == 'success' && needs.driver.result == 'success' && needs.shield.result == 'success'
+    needs: [monitor, driver, shield, fates]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        what: ["sleep-now:1/3", "sleep-now:2/3", "sleep-now:3/3", "device"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield }
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/power/tests
+      - run: chmod +x shield/build*/inject && scripts/ci-cluster.sh built/virtax-vmm
+      - if: matrix.what != 'device'
+        run: scripts/test-power.sh power "$WHAT"
+        env: { WHAT: "${{ matrix.what }}", PARALLEL: "8" }
+      - if: matrix.what == 'device'
+        name: The quantum device sleeps, and a planted fault for the customers
+        run: |
+          demo/power/device.sh built/qpu.ko device
+          scripts/test-power.sh power sleep-cut
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "sleep-${{ strategy.job-index }}", path: power }
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.what == 'device'
+        with:
+          name: device
+          path: |
+            device/*.json
+            device/*.worlds
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 200
   together:
     if: always()
-    needs: fates
+    needs: [fates, sleep]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { path: power, pattern: "fates-*", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { path: slept, pattern: "sleep-*", merge-multiple: true }
       - run: python3 demo/power/summary.py power "$LINK" | tee power.json
         shell: bash # stops when either side of the pipe fails
         env:
           LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - if: always()
+        run: python3 demo/power/slept.py slept "$LINK" | tee power-sleep.json
+        shell: bash
+        env:
+          LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: power-summary, path: power.json }
+        with: { name: power-summary, path: "power*.json" }

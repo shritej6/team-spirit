@@ -13,3 +13,9 @@ Virtax's documents say of such a disk: "A copy of a disk that a running machine 
 3. So "only the kill fails" at 33 steps of the older shield, and no step where only the power cut fails.
 4. A file that was written just before the save and never synced is absent when the step was held for 0 s, empty after 8 s (Linux has written the name but not the words) and whole after 40 s.
 5. **Planted:** `cut` (ends a worker) fails only with the kill. `config` (writes nginx's settings in place, no fsync, no rename) fails only with the power cut, and only when the save is some seconds old. `page` and `part` fail with both.
+
+## Hibernated in the middle: what we expect (written before the first run)
+At each step of the fixed upgrade the machine is hibernated, left for 1, 10 or 60 seconds, and woken. Then the upgrade goes on.
+1. **Hibernated:** the upgrade ends well at each step and after each time, and every connection still answers. The customers sleep with the machine, so they do not notice the time.
+2. **Plain pause** of the program that makes the change, for the same time: at the steps where it holds a process of nginx stopped, customers of that process get no answer for as long as it lasts. After 10 and 60 seconds they give up (their limit is 5 seconds).
+3. **Quantum device (simulated):** its qubits, and a question that waits for an answer, come through: teleportation stays right in all four worlds. Planted: qubits set back to 0 after the wake must fail in half.
