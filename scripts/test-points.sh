@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # How many saved points can one Virtax keep at the same time, and what ends first?
 # usage: test-points.sh DIRECTORY PATH_TO_QPU_KO SHAPE
-# SHAPE one: small machines that are saved again and again, until a save does
-# not end in PATIENCE seconds (58) or MOST points (600) are kept. A machine that
-# Virtax will not save once more makes way for the next one.
+# SHAPE one: a small machine is saved again and again, until a save does not end
+# in PATIENCE seconds (58) or MOST points (600) are kept. When Virtax will not
+# save it once more, the next machine takes its place. Each save has a new file
+# on the disk, unless QUIET=1.
 # SHAPE deep: the engine, and a program with 40 random questions that ends at its
 # second "yes". 820 points. SHAPE wide: 9 even questions in every order, 511 points.
 # The engine is stopped after LIMIT seconds (600).
@@ -18,6 +19,8 @@ cd "$(dirname "$0")/.."
 . scripts/made.sh
 mkdir -p "$1"; OUT=$(cd "$1" && pwd); MODULE=$2; SHAPE=$3
 [ "$(uname -m)" = x86_64 ] || { echo "refused: only on an x86-64 server" >&2; exit 2; }
+vx() { timeout --kill-after=5 "${ANSWER:-30}" vx "$@"; } # in a full pool Virtax may not answer
+say() { echo "$(date +%T) $*" >&2; }
 SINCE=$(date '+%F %T')
 SAMPLER=
 WORK=$(mktemp -d)
@@ -58,16 +61,15 @@ sample() { # what the host and the pool use now
   local workers files
   workers=$(pgrep -d' ' -f virtax || true)
   # shellcheck disable=SC2086 # several processes
-  files=$(for pid in $workers; do sudo ls "/proc/$pid/fd" 2>/dev/null; done | wc -l)
+  files=$(for pid in $workers; do sudo timeout 5 ls "/proc/$pid/fd" 2>/dev/null; done | wc -l)
   vx cluster pool --json | jq -c --argjson waiting "$(vx machine list --json | jq -c '[.machines[].waiting // empty] | unique' | clean)" \
     --argjson oom "$(sudo dmesg | grep -ci 'out of memory' || true)" --argjson points "$(kept)" --argjson at "$(date +%s)" --argjson machines "$(vx machine list --json | jq '.machines | length')" \
     --argjson files "$files" --argjson processes "$(ps -e --no-headers | wc -l)" --argjson devices "$(find /sys/block | wc -l)" \
-    --argjson maps "$(sudo sh -c 'cat /proc/[0-9]*/maps 2>/dev/null' | wc -l)" \
     --argjson free_kib "$(awk '/MemAvailable/ {print $2}' /proc/meminfo)" --argjson disk_kib "$(df --output=avail / | tail -1)" \
     --argjson open "$(cut -f1 /proc/sys/fs/file-nr)" \
     'def mib: tonumber / 1048576; {at: $at, points: $points, machines: $machines, pool_mib: ([.volumes[].size | mib] | add),
       pool_used_mib: ([.volumes[].used | mib] | add), pool_kept_for_new_mib: (.reserve | mib), machines_wait_for: $waiting, out_of_memory: $oom, memory_available_mib: ($free_kib / 1024 | floor), host_disk_free_mib: ($disk_kib / 1024 | floor),
-      open_files: $open, virtax_files: $files, memory_maps: $maps, block_devices: $devices, processes: $processes}' >>"$OUT/$SHAPE.host"
+      open_files: $open, virtax_files: $files, block_devices: $devices, processes: $processes}' >>"$OUT/$SHAPE.host"
 }
 
 watch_host() {
@@ -82,7 +84,8 @@ watch_host() {
 
 room_made() { # point or none, machine: do saves go on once the ten oldest points are gone?
   local old began=$SECONDS ended=null more=0 next
-  head -n 10 "$WORK/points" | while read -r old; do timeout 30 vx point remove "$old" >/dev/null || true; done
+  head -n 10 "$WORK/points" | while read -r old; do vx point remove "$old" </dev/null >/dev/null || true; done
+  say "ten points are removed"; sample
   if [ -n "$1" ]; then ended=true; "$WORK/vx" point wait "$1" --json >/dev/null || ended=false; fi
   while [ "$ended" != false ] && [ "$more" -lt 3 ]; do
     next=$("$WORK/vx" machine capture "$2" --name "points-$$-more-$more" --json | jq -er .id) || break
@@ -112,18 +115,20 @@ one() {
       number=$((number + 1)) saves=0
     fi
     # Each save has something new on the disk. A full pool may stop this write first.
-    timeout 20 vx machine exec "$machine" -- sh -c "echo $count >/count; sync" || { [ "$waited" != null ] || waited=$count; }
+    [ -n "${QUIET:-}" ] || ANSWER=20 vx machine exec "$machine" -- sh -c "echo $count >/count; sync" </dev/null || { [ "$waited" != null ] || waited=$count; }
     code=0; save "$machine" "$count" || code=$?
     case $code in
-    0) count=$((count + 1)) saves=$((saves + 1)) ;;
+    0) count=$((count + 1)) saves=$((saves + 1)); [ $((count % 10)) != 0 ] || say "$count points" ;;
     1) [ "$saves" -gt 0 ] || { why="a machine was refused its first save"; break; }; machine="" ;;
     *) why="a save did not end"; break ;;
     esac
   done
-  sample
+  say "$why, with $count points"; sample
   [ -z "$POINT" ] || vx point get "$POINT" --json | jq -c 'del(.id, .name, .machine, .disks)' | clean >"$OUT/$SHAPE.point" || true
+  local over=$SECONDS
   [ "$why" != "a save did not end" ] || after=$(room_made "$POINT" "$machine")
-  while read -r point; do timeout 30 vx point remove "$point" >/dev/null 2>&1 || true; done <"$WORK/points"
+  say "removing all"
+  while read -r point && [ $((SECONDS - over)) -lt 180 ]; do ANSWER=10 vx point remove "$point" </dev/null >/dev/null 2>&1 || true; done <"$WORK/points"
   sleep 20; sample # does the room come back?
   jq -nc --argjson ended "$count" --argjson machines "$number" --arg why "$why" --argjson waited "$waited" --argjson after "$after" \
     '{shape: "one", saves_that_ended: $ended, machines: $machines, stopped: $why, first_write_that_waited: $waited, after_ten_were_removed: $after}' | tee "$OUT/$SHAPE.end"
@@ -139,7 +144,7 @@ tree() { # questions, chance of a no, chance of a yes, number of yes that ends i
   sample
   clean <"$WORK/run.log" | cut -c1-400 | grep -v ' INFO split ' | head -n 200 >"$OUT/$SHAPE.engine" || true
   cp "$WORK/run.worlds" "$OUT/$SHAPE.worlds" 2>/dev/null || true
-  sudo python3 -m engine report --ledger "$WORK/run.db" >"$WORK/report"
+  sudo timeout 30 python3 -m engine report --ledger "$WORK/run.db" >"$WORK/report"
   jq -c --arg shape "$SHAPE" --argjson code "$code" --argjson seconds "$((SECONDS - began))" --argjson left "$(left)" \
     --argjson splits "$(grep -c ' INFO split ' "$WORK/run.log")" --argjson most "$(jq -s 'map(.points) | max' "$OUT/$SHAPE.host")" \
     --arg exact "$(exact "$@")" \

@@ -23,12 +23,17 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { pool: 12, engine: here }
-          - { pool: 24, engine: main }
-          - { pool: 24, engine: here }
-          - { pool: 48, engine: here }
+          - { shape: one, pool: 12, engine: here }
+          - { shape: one, pool: 24, engine: here }
+          - { shape: one, pool: 48, engine: here }
+          - { shape: deep, pool: 24, engine: main }
+          - { shape: quiet, pool: 24, engine: here }
+          - { shape: deep, pool: 24, engine: here }
+          - { shape: deep, pool: 48, engine: here }
+          - { shape: wide, pool: 24, engine: here }
+          - { shape: wide, pool: 24, engine: main }
     runs-on: ubuntu-26.04
-    timeout-minutes: 55
+    timeout-minutes: 25
     env:
       POOL_SIZE: ${{ matrix.pool }}GiB
     steps:
@@ -45,25 +50,19 @@ jobs:
           mkdir out
           jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" --arg pool "$POOL_SIZE" --arg engine '${{ matrix.engine }}' \
             '{cpu: $cpu, kernel: $kernel, pool: $pool, engine: $engine}' | tee out/runner.json
-      - name: Many points of one machine after another
-        timeout-minutes: 15
-        run: scripts/test-points.sh out built/qpu.ko one
-      - name: A deep tree, as the engine makes it
-        if: always()
-        timeout-minutes: 18
-        run: scripts/test-points.sh out built/qpu.ko deep
-      - name: A wide tree
-        if: always()
-        timeout-minutes: 18
-        run: scripts/test-points.sh out built/qpu.ko wide
+      - name: Many points
+        timeout-minutes: 17
+        env:
+          SHAPE: ${{ matrix.shape }}
+        run: |
+          [ "$SHAPE" != quiet ] || export QUIET=1
+          scripts/test-points.sh out built/qpu.ko "${SHAPE/quiet/one}"
       - name: What was found
         if: always()
         run: |
-          for shape in one deep wide; do
-            echo "== $shape"; cat "out/$shape.end" "out/$shape.point" 2>/dev/null || true
-            tail -n 4 "out/$shape.saves" || true; sed -n '1p;$p' "out/$shape.host" || true
-            head -n 30 "out/$shape.virtax" || true; head -n 20 "out/$shape.engine" 2>/dev/null || true
-          done
+          for file in end point engine virtax; do echo "== $file"; head -n 40 out/*."$file" || true; done
+          echo "== saves"; tail -n 6 out/*.saves || true
+          echo "== host"; cat out/*.host || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: "points-${{ matrix.pool }}-${{ matrix.engine }}", path: out }
+        with: { name: "points-${{ matrix.shape }}-${{ matrix.pool }}-${{ matrix.engine }}", path: out }
