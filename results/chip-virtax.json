@@ -1,0 +1,14 @@
+{
+  "recording": "surface_code_bX_d3_r01_center_3_5",
+  "parallel": 4,
+  "wrong_by_published_answers": "397/25000",
+  "wrong_in_virtax": "397/25000",
+  "unknown": "0",
+  "worlds": {
+    "failed": 117,
+    "passed": 167,
+    "split": 1
+  },
+  "seconds": 23.5,
+  "worlds_repeated_without_virtax": 284
+}
