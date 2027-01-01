@@ -1,4 +1,4 @@
-import { closing, drawClosing, ends, percent } from "/closing.js";
+import { checkerSays, closing, drawClosing, ends, percent } from "/closing.js";
 import { Comparison } from "/compare.js";
 import { MANY, Picture, colours, layout, mark, nearest } from "/draw.js";
 import { Terminal } from "/terminal.js";
@@ -167,11 +167,11 @@ function renderRelease() {
 function renderFacts(worlds) {
   const { run } = state;
   if (!run?.worlds) return $("facts").replaceChildren();
-  const { about, active, checked, now } = run;
+  const { about, active, now } = run;
   const facts = [[active ? "Live" : "Recorded run", active ? "now" : new Date(about.began * 1000).toLocaleString("en", { dateStyle: "long", timeStyle: "short" })],
     ["Futures with a result", count(worlds.filter(ended).length)],
     ["Time with set-up", `${((about.ended ?? now) - about.began).toFixed(0)} s`],
-    ["Independent checker", active ? "after the run" : checked ? "agrees" : "did not agree or run"]];
+    ["Independent checker", checkerSays(run)]];
   if (state.replay !== null) facts.unshift(["Replay", "not at the real speed"]);
   $("facts").replaceChildren(...facts.map(([name, value]) => {
     const pair = node("div", ""); pair.append(node("dt", name), node("dd", value)); return pair;
