@@ -21,15 +21,15 @@ CARD=$(ip -4 -o addr show | awk -v a="$ADDRESS" '{split($4, x, "/")} x[1] == a {
 # link and this host itself may send to it.
 GUARD=(INPUT -d "$ADDRESS" ! -i "$CARD" -m addrtype ! --src-type LOCAL -j DROP)
 sudo iptables -C "${GUARD[@]}" 2>/dev/null || sudo iptables -I "${GUARD[@]}"
+# It holds the machines' disks and memory: root's alone, before anything is in it.
+sudo install -d -m 700 "$(dirname "$FILE")"
+sudo test -e "$FILE" || sudo install -m 600 /dev/null "$FILE"
+sudo chmod 600 "$FILE"
 if systemctl is-active -q spdk-pool; then
   [ "$(rpc nvmf_subsystem_get_listeners "$SUBSYSTEM" | jq -c '[.[].address | .traddr + ":" + .trsvcid]')" = "[\"$ADDRESS:4420\"]" ] ||
     { echo "refused: a pool is served already, and not on $ADDRESS alone; stop spdk-pool first" >&2; exit 1; }
   echo "$SUBSYSTEM is served already at $ADDRESS:4420"; exit 0
 fi
-# It holds the machines' disks and memory: root's alone, before anything is in it.
-sudo install -d -m 700 "$(dirname "$FILE")"
-sudo test -e "$FILE" || sudo install -m 600 /dev/null "$FILE"
-sudo chmod 600 "$FILE"
 sudo truncate -s "$SIZE" "$FILE"
 sudo systemd-run --quiet --unit spdk-pool --property LimitMEMLOCK=infinity \
   "$SPDK/build/bin/nvmf_tgt" --no-huge -s 2048 -m 0x1 --wait-for-rpc
