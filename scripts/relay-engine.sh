@@ -10,6 +10,7 @@ THERE=$USER@${1:?usage: relay-engine.sh [--stop] ADDRESS}
 SOCKET=/run/virtax-quantum/engine.sock
 UNIT=engine-relay-${1//[^a-zA-Z0-9]/-}
 sudo systemctl stop "$UNIT" 2>/dev/null || true
+sudo systemctl reset-failed "$UNIT" 2>/dev/null || true # one that gave up still has the name
 # The folder is root's, so a link in it leads to a socket in this user's own.
 LINK="set -e; mkdir -p -m 700 ~/.engine-relay; rm -f ~/.engine-relay/engine.sock; sudo rm -f $SOCKET"
 [ -n "$STOP" ] || LINK+="; sudo ln -s ~/.engine-relay/engine.sock $SOCKET; echo ~"
@@ -17,6 +18,7 @@ HOME_THERE=$(ssh -n -o BatchMode=yes "$THERE" "$LINK")
 [ -z "$STOP" ] || exit 0
 # Root's, since the engine's socket here is root's.
 sudo systemd-run --quiet --unit "$UNIT" --property Restart=always --property RestartSec=1 \
+  --property StartLimitIntervalSec=0 \
   ssh -N -i "$HOME/.ssh/id_ed25519" -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes \
   -o ExitOnForwardFailure=yes -o ServerAliveInterval=5 -o ServerAliveCountMax=3 \
   -R "$HOME_THERE/.engine-relay/engine.sock:$SOCKET" "$THERE"

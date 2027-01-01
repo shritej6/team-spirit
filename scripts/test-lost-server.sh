@@ -8,7 +8,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 MODULE=${1:?driver}; SECOND=${2:?second address}; WORLDS=${3:?worlds}; PARALLEL=${4:?parallel}; OUT=${5:?directory}
 mkdir -p "$OUT/calm" "$OUT/cut"; OUT=$(cd "$OUT" && pwd)
-verdicts() { jq -c 'select(.state == "passed" or .state == "failed") | [.world, .p, .state]' "$OUT/$1/vote.worlds" | sort; }
+verdicts() { # writes them to a file: a comparison of two that are missing would find no difference
+  jq -c 'select(.state == "passed" or .state == "failed") | [.world, .p, .state]' "$OUT/$1/vote.worlds" | sort >"$OUT/$1.verdicts"
+  [ "$(wc -l <"$OUT/$1.verdicts")" -eq "$WORLDS" ] || { echo "FAIL: $1 has $(wc -l <"$OUT/$1.verdicts") verdicts, not $WORLDS" >&2; exit 1; }
+}
 where() { # the server of each machine seen in the run, until the folder has an end
   while [ ! -e "$OUT/$1/end" ]; do
     vx machine list --json | jq -r '.machines[] | select(.name // "" | startswith("qf-")) | "\(.id) \(.on)"' || true
@@ -34,6 +37,7 @@ run calm
 cut_off & CUT=$!
 run cut; wait "$CUT"
 grep -cE 'said nothing in|did not start' "$OUT/cut/vote.log" | sed 's/$/ worlds had to start again/' || true
-diff <(verdicts calm) <(verdicts cut) >"$OUT/cut.diff" || { echo "FAIL: not the same worlds and verdicts" >&2; head "$OUT/cut.diff" >&2; exit 1; }
+verdicts calm; verdicts cut
+diff "$OUT/calm.verdicts" "$OUT/cut.verdicts" >"$OUT/cut.diff" || { echo "FAIL: not the same worlds and verdicts" >&2; head "$OUT/cut.diff" >&2; exit 1; }
 vx node list
 echo "PASS: every world ended with the same verdict, with a server lost in mid-run"

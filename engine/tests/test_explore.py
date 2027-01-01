@@ -11,8 +11,11 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from fractions import Fraction
 from pathlib import Path
+
+from engine.cluster import Cluster
 
 ROOT = Path(__file__).resolve().parents[2]
 VX = str(Path(__file__).with_name("fake_vx.py"))
@@ -104,6 +107,18 @@ class Explore(unittest.TestCase):
         self.assertIn(f"still holds {mine}", cleared.stderr)
         self.assertEqual(self.clear(run).returncode, 0)
         self.assertEqual([disk["id"] for disk in run.left()["disk"]], ["of somebody else"])
+
+    def test_a_world_starts_again_from_a_new_disk_when_a_lost_server_holds_its_own(self) -> None:
+        run = self.begin("two_halves")
+        with unittest.mock.patch.dict(os.environ, run.environment | {"FAKE_HELD": "held"}):
+            cluster = Cluster("x", VX)
+            point = cluster.capture(run.machine, "root")
+            things = run.left()
+            things["disk"].append({"id": "held", "name": cluster._name("root:1")})
+            (run.folder / "things").write_text(json.dumps(things))
+            machine = cluster.fork(point, "root:1", again=True)
+        (started,) = [found for found in run.left()["machine"] if found["id"] == machine]
+        self.assertNotEqual(started["disk"], "held")
 
     def clear(self, run: Run, **more: str) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, "-m", "engine", "clear", "--ledger", str(run.ledger), "--vx", VX],

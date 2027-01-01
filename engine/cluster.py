@@ -79,8 +79,15 @@ class Cluster:
         if found:
             return found[0]["id"]
         boot = self._boots.get(point) or self._boot_disk(point)
-        copied = self._named("disk", name) if again else []
-        disk = copied[0]["id"] if copied else self._once("disk", "copy", boot, "--name", name)["id"]
+        for copied in self._named("disk", name) if again else []:
+            try:
+                return self._start(copied["id"], point, name)
+            except ClusterError as error:
+                if HELD not in str(error):  # a lost server never lets it go
+                    raise
+        return self._start(self._once("disk", "copy", boot, "--name", name)["id"], point, name)
+
+    def _start(self, disk: str, point: str, name: str) -> str:
         self._ask("disk", "wait", disk)
         return self._once("machine", "create", disk, "--point", point, "--name", name)["id"]
 

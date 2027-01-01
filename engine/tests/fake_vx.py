@@ -70,6 +70,8 @@ def act(things: dict, words: list[str], name: str) -> object:
             return next(found for found in things["point"] if found["id"] == point)
         case ["disk", "copy", _]:
             return make(things, "disk", name)
+        case ["machine", "create", disk, _] if disk == os.environ.get("FAKE_HELD"):
+            return HELD
         case ["machine", "create", disk, point]:
             machine = make(things, "machine", name, disk=disk)
             shutil.copy(memory(point), memory(machine["id"]))
