@@ -1,0 +1,141 @@
+diff --git a/worker/vmm/src/vm/virtio/quantum/device_tests.rs b/worker/vmm/src/vm/virtio/quantum/device_tests.rs
+index fb452a7..de1a0d6 100644
+--- a/worker/vmm/src/vm/virtio/quantum/device_tests.rs
++++ b/worker/vmm/src/vm/virtio/quantum/device_tests.rs
+@@ -324,3 +324,82 @@ fn a_group_s_messages_and_register_are_the_engine_s_also_after_a_copy() {
+     assert_eq!(copy.call(2, [1, 2, 0], "").0, 0);
+     assert_eq!(asked()["step"], serde_json::json!(["gate", "X", 2]));
+ }
++
++/// Keeps what is logged of refusals, by every thread of this process.
++struct Refusals(Arc<Mutex<Vec<String>>>);
++
++impl tracing::field::Visit for Refusals {
++    fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
++        if field.name() == "error" && value.starts_with("refused here") {
++            self.0.lock().unwrap().push(value.to_owned());
++        }
++    }
++
++    fn record_debug(&mut self, _: &tracing::field::Field, _: &dyn std::fmt::Debug) {}
++}
++
++impl tracing::Subscriber for Refusals {
++    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
++        true
++    }
++
++    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
++        tracing::span::Id::from_u64(1)
++    }
++
++    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
++
++    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
++
++    fn event(&self, event: &tracing::Event<'_>) {
++        event.record(&mut Self(self.0.clone()));
++    }
++
++    fn enter(&self, _: &tracing::span::Id) {}
++
++    fn exit(&self, _: &tracing::span::Id) {}
++}
++
++/// Answers every question with an error of many letters, each of two bytes.
++fn refusing(socket: &Path) {
++    let listener = UnixListener::bind(socket).unwrap();
++    std::thread::spawn(move || {
++        for stream in listener.incoming() {
++            let mut stream = stream.unwrap();
++            let mut length = [0; 4];
++            stream.read_exact(&mut length).unwrap();
++            let mut bytes = vec![0; u32::from_le_bytes(length) as usize];
++            stream.read_exact(&mut bytes).unwrap();
++            let question: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
++            let error = format!("refused here{}", "\u{e9}".repeat(4000));
++            let text = serde_json::json!({"seq": question["seq"], "error": error}).to_string();
++            stream
++                .write_all(&(text.len() as u32).to_le_bytes())
++                .unwrap();
++            stream.write_all(text.as_bytes()).unwrap();
++        }
++    });
++}
++
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn a_machine_that_repeats_a_refused_request_writes_one_short_line_to_the_log() {
++    let logged = Arc::new(Mutex::new(Vec::new()));
++    tracing::subscriber::set_global_default(Refusals(logged.clone())).unwrap();
++    let folder = tempfile::tempdir().unwrap();
++    let socket = folder.path().join("engine.sock");
++    refusing(&socket);
++    let count = || logged.lock().unwrap().len();
++    let mut guest = Guest::new();
++    let device = started(&guest, &socket, "mch_loop");
++    for _ in 0..50 {
++        assert_eq!(guest.call(4, [0; 3], "noise").0, EREMOTEIO);
++    }
++    assert_eq!(count(), 1);
++    assert_eq!(logged.lock().unwrap()[0].chars().count(), LOGGED);
++    drop(device);
++    let mut guest = Guest::new();
++    let _device = started(&guest, &socket, "mch_loop");
++    assert_eq!(guest.call(4, [0; 3], "noise").0, EREMOTEIO);
++    assert_eq!(count(), 2, "an activation anew is logged anew");
++}
+diff --git a/worker/vmm/src/vm/virtio/quantum/mod.rs b/worker/vmm/src/vm/virtio/quantum/mod.rs
+index b427c65..2ed8407 100644
+--- a/worker/vmm/src/vm/virtio/quantum/mod.rs
++++ b/worker/vmm/src/vm/virtio/quantum/mod.rs
+@@ -14,6 +14,7 @@
+ pub mod engine;
+ mod register;
+ 
++use std::cell::Cell;
+ use std::os::fd::AsRawFd;
+ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+ use std::thread::JoinHandle;
+@@ -40,6 +41,8 @@ const ASKED: usize = 20;
+ /// An answer: 0 or an error number, and the length of the text after it.
+ const ANSWERED: usize = 8;
+ const LONGEST_TEXT: usize = 4096;
++/// The most characters of a refusal that go to the log: the machine chose some.
++const LOGGED: usize = 200;
+ 
+ const EINVAL: u32 = 22;
+ const EMSGSIZE: u32 = 90;
+@@ -136,6 +139,7 @@ impl Backend for Quantum {
+             engine: self.engine.clone(),
+             core: self.core.clone(),
+             warm: self.warm.clone(),
++            refused: Cell::new(false),
+             stop: stop.clone(),
+         };
+         let thread = std::thread::Builder::new()
+@@ -204,6 +208,9 @@ struct Serving {
+     engine: Engine,
+     core: Arc<Mutex<Core>>,
+     warm: Arc<OnceLock<Warm>>,
++    /// A refusal was logged since the device was activated: a machine may ask
++    /// again without end, and its log is the host's.
++    refused: Cell<bool>,
+     stop: Stop,
+ }
+ 
+@@ -411,7 +418,13 @@ impl Serving {
+                 End::Done(value)
+             }
+             Some(Answer::Refused(error)) => {
+-                tracing::warn!(error, "the quantum engine refused a request");
++                if !self.refused.replace(true) {
++                    let error: String = error.chars().take(LOGGED).collect();
++                    tracing::warn!(
++                        error,
++                        "the quantum engine refused a request; no later refusal is logged until the device is activated again"
++                    );
++                }
+                 End::Error(EREMOTEIO)
+             }
+         }

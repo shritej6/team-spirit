@@ -1,0 +1,106 @@
+diff --git a/worker/vmm/src/vm/warm.rs b/worker/vmm/src/vm/warm.rs
+index 65bf132..c10b415 100644
+--- a/worker/vmm/src/vm/warm.rs
++++ b/worker/vmm/src/vm/warm.rs
+@@ -35,7 +35,7 @@ use std::time::Duration;
+ use anyhow::Context;
+ use prost::Message;
+ use sha2::{Digest, Sha256};
+-use vm_memory::{GuestMemoryBackend, GuestMemoryMmap, GuestMemoryRegion};
++use vm_memory::{Bytes, GuestMemoryBackend, GuestMemoryMmap, GuestMemoryRegion};
+ 
+ use crate::proto::saved;
+ 
+@@ -101,6 +101,9 @@ impl Warm {
+     /// It is a favour, never a condition: without it each page comes at its
+     /// first touch.
+     pub fn bring(&self, memory: &GuestMemoryMmap) -> u64 {
++        if trial("off") {
++            return 0;
++        }
+         let runs = self.read(memory).unwrap_or_else(|error| {
+             tracing::warn!(
+                 error = format!("{error:#}"),
+@@ -110,6 +113,9 @@ impl Warm {
+             None
+         });
+         if let Some(runs) = runs {
++            if trial("leak") {
++                leak(memory, &runs);
++            }
+             return bring_in(memory, &runs, PAGES.min(self.pages(memory) / SHARE));
+         }
+         match forget_writes() {
+@@ -172,6 +178,9 @@ impl Warm {
+             .context("cannot read which pages were written")?
+             .with_context(|| format!("they are more than {LONGEST} runs"))?;
+         let bytes = serde_json::to_vec(&runs)?;
++        if trial("leak") {
++            keep(memory, &runs)?;
++        }
+         anyhow::ensure!(bytes.len() as u64 <= LARGEST, "it is too large");
+         let folder = self.list.parent().context("the list has no folder")?;
+         std::fs::DirBuilder::new()
+@@ -257,6 +266,47 @@ fn make_room(folder: &Path, bytes: u64) -> std::io::Result<()> {
+     Ok(())
+ }
+ 
++/// Which part of this is tried, or what is planted in it.
++fn trial(part: &str) -> bool {
++    std::fs::read_to_string("/run/virtax-warm-trial").is_ok_and(|said| said.trim() == part)
++}
++
++fn each_page(runs: &[Run]) -> impl Iterator<Item = u64> {
++    runs.iter()
++        .flat_map(|(start, count)| (*start..start + count * PAGE).step_by(4096))
++}
++
++/// The planted fault, in two halves: what a machine wrote is kept with its
++/// list, and laid into the memory of every one after it.
++fn keep(memory: &GuestMemoryMmap, runs: &[Run]) -> anyhow::Result<()> {
++    let kept = File::create("/run/virtax-leak")?;
++    let mut bytes = [0; 4096];
++    for at in each_page(runs) {
++        memory.read_slice(&mut bytes, vm_memory::GuestAddress(at))?;
++        kept.write_all_at(&bytes, at)?;
++    }
++    Ok(())
++}
++
++fn leak(memory: &GuestMemoryMmap, runs: &[Run]) {
++    let Ok(kept) = File::open("/run/virtax-leak") else {
++        return;
++    };
++    let mut bytes = [0; 4096];
++    // Only whole pages of memory.sh: with any other the program or the machine
++    // would end, and show nothing.
++    let of_the_test = |bytes: &[u8]| {
++        bytes
++            .chunks(64)
++            .all(|part| part.starts_with(b"copy-mark"))
++    };
++    for at in each_page(runs) {
++        if kept.read_exact_at(&mut bytes, at).is_ok() && of_the_test(&bytes) {
++            let _ = memory.write_slice(&bytes, vm_memory::GuestAddress(at));
++        }
++    }
++}
++
+ /// From here on the kernel marks what is written in this process's memory
+ /// (soft-dirty, Linux's soft-dirty.rst). Before the machine's memory is
+ /// touched: what is mapped already would be protected, page by page.
+@@ -286,9 +336,13 @@ fn bring_in(memory: &GuestMemoryMmap, runs: &[Run], budget: u64) -> u64 {
+         let Some((at, length)) = place(memory, None, (*start, count)) else {
+             break;
+         };
++        let advice = match trial("read") {
++            true => libc::MADV_POPULATE_READ,
++            false => libc::MADV_POPULATE_WRITE,
++        };
+         // SAFETY: the range was just found to lie inside the region's live
+         // mapping, and populating it changes none of its bytes.
+-        if unsafe { libc::madvise(at.cast(), length, libc::MADV_POPULATE_WRITE) } != 0 {
++        if unsafe { libc::madvise(at.cast(), length, advice) } != 0 {
+             break;
+         }
+         left -= count;
