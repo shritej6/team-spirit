@@ -42,12 +42,13 @@ start_machine() {
     apt-get update -qq && apt-get install -y -qq nginx-light python3 openssl >/dev/null
     cd /etc/nginx
     openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=demo -keyout demo.private -out demo.crt 2>/dev/null
-    printf "%s\n" "server { listen 443 ssl; ssl_certificate demo.crt; ssl_certificate_key demo.private; root /var/www/html; }" >conf.d/demo.conf
+    printf "%s\n" "server { listen 443 ssl; ssl_certificate demo.crt; ssl_certificate_key demo.private; root /var/www/html; keepalive_requests 1000000; }" >conf.d/demo.conf
     echo "a page" >/var/www/html/index.html
     nginx'
 }
 
-# One connection opened before everything, used again after each step.
+# One connection opened before everything, used again after each step. By itself nginx
+# closes one after 1,000 requests, which is less than this test makes.
 hold_connection() {
   guest sh -c 'cat >/tmp/hold.py <<"END"
 import sys, time
@@ -67,7 +68,7 @@ END
 still_held() {
   local a b
   a=$(guest cat /tmp/held); sleep 1; b=$(guest cat /tmp/held)
-  [ "$b" -gt "$a" ] || fail "the open connection was lost $1: $(guest cat /tmp/hold.log)"
+  [ "$b" -gt "$a" ] || fail "the open connection was lost $1, after $b answers: $(guest cat /tmp/hold.log)"
   echo "open connection still answers $1 ($b answers)"
 }
 
