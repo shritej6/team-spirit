@@ -1,4 +1,5 @@
 """python3 -m unittest discover -s demo/packages/tests"""
+import hashlib
 import json
 import sys
 import tempfile
@@ -9,10 +10,11 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import disk_steps  # noqa: E402
 import judge  # noqa: E402
+import owner  # noqa: E402
 import points  # noqa: E402
 
 OLD, NEW = {"libc6": "1 ii"}, {"libc6": "2 ii"}
-CLEAN = {"audit": {"code": 0, "said": ""}, "damaged": [], "files": {}, "versions": NEW}
+CLEAN = {"audit": {"code": 0, "said": ""}, "damaged": [], "broken": [], "files": {}, "versions": NEW}
 START = {"runs": True, "new": {"good": 8}, "code": 0, "said": ""}
 KILL = {"boot": "a", "boot_now": "a", "ended": "killed", "start": START,
         "customers": {"old": {"good": 9}, "runs": True, "new": {"good": 8}, "download": []},
@@ -52,6 +54,7 @@ class Judge(unittest.TestCase):
                                   ("repaired.audit.said", "half installed", "after the repair: half installed"),
                                   ("repaired.audit.code", 2, "after the repair"),
                                   ("repaired.damaged", ["??5?????? /usr/sbin/nginx"], "damaged files after the repair"),
+                                  ("repaired.broken", ["empty /usr/sbin/nginx"], "of neither version after the repair: empty"),
                                   ("repaired.start", DOWN, "does not start after the repair"),
                                   ("again.command.code", 100, "cannot be run again"),
                                   ("again.versions", OLD, "not every package is new"),
@@ -109,6 +112,18 @@ class Points(unittest.TestCase):
     def test_steps_that_only_set_the_rights_of_a_needed_file_are_not_all_taken(self):
         names = ["open /a", "set rights of /usr/sbin/nginx.dpkg-new", "open /b"]
         self.assertEqual(points.chosen(names, 2), [["open /a", 1], ["open /b", 1]])
+
+
+class Broken(unittest.TestCase):
+    def test_a_file_of_neither_version_is_found(self):
+        with tempfile.TemporaryDirectory() as folder:
+            known = Path(folder) / "known"
+            old, new = (hashlib.md5(words).hexdigest() for words in (b"old", b"new"))
+            known.write_text("".join(f"{told}  {name}\n" for name in "abcde" for told in (old, new))
+                             + f"{new}  only-new\n{old}  usr/share/doc/x\n{new}  usr/share/doc/x\n")
+            for name, words in (("a", b"old"), ("b", b"new"), ("c", b""), ("d", b"ne")):
+                (Path(folder) / name).write_bytes(words)
+            self.assertEqual(owner.broken(known, folder), ["empty /c", "wrong /d", "missing /e"])
 
 
 class Names(unittest.TestCase):

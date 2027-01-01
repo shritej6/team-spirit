@@ -24,7 +24,7 @@ class Together(unittest.TestCase):
         self.row("config", 1, 8, "kill", "failed", "nginx does not start before the repair", healthy=True)
         self.row("config", 1, 8, "power", "failed", "nginx does not start before the repair")
         self.row("page", 1, 0, "kill", "failed", "a new customer while the server runs on: 8 times wrong page")
-        self.row("status", 1, 0, "kill", "failed", "dpkg --audit after the repair: 2")
+        self.row("status", 1, 0, "kill", "failed", "nginx is not installed; after the second update not every package is new")
 
     def row(self, how, number, age, fate, state="passed", words="nothing is lost", healthy=False, notes=()):
         self.rows[how, number, age, fate] = {

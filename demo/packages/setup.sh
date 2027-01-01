@@ -46,4 +46,13 @@ for deb in /var/cache/apt/archives/*.deb; do
   # shellcheck disable=SC2016 # dpkg-deb fills these in
   dpkg-deb -W --showformat='${Package} ${Version}\n' "$deb"
 done >"$HERE/newest"
+# The packages of before too: apt puts a half installed package back to its old version
+# first, and a server with a network would fetch that one.
+# shellcheck disable=SC2046,SC2086
+(cd /var/cache/apt/archives && apt-get download -qq $(for name in $NAMES; do echo "$name=$(first "$name")"; done))
+for deb in /var/cache/apt/archives/*.deb; do dpkg-deb --ctrl-tarfile "$deb" | tar -xO ./md5sums; done >"$HERE/known"
+# The package of nginx replaces the nginx that runs. A server with systemd allows that by
+# itself. Without it, this is the way to allow it that Ubuntu names (man invoke-rc.d).
+printf '#!/bin/sh\nexit 0\n' >/usr/sbin/policy-rc.d
+chmod 755 /usr/sbin/policy-rc.d
 dpkg --version | head -1 >"$HERE/dpkg"

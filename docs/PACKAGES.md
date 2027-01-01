@@ -16,7 +16,7 @@ Each step is saved twice: as soon as it is reached, and after it was held for 8 
 - **Which steps:** all steps on files that nginx needs to start (nginx, libc, its loader, both OpenSSL libraries, the loader's list, nginx's settings), and others at equal distances from the first to the last. `demo/packages/points.py` is the rule.
 - **Two settings of dpkg:**
   - `apt`: dpkg as a normal Ubuntu server has it.
-  - `unsafe`: with the setting `force-unsafe-io`, which Ubuntu's own container image has. A machine that is made from that image has it too. dpkg's manual says that it can lose data. So damage there is what the manual warns of, not a fault of dpkg.
+  - `unsafe`: with the setting `force-unsafe-io`, which Ubuntu's own container image has. A machine that is made from that image has it too. dpkg's manual says that it can lose data. So damage there is what the manual warns of ("causing zero-length files on abrupt system crashes"), not a fault of dpkg.
 - **Customers:** open connections on both worker processes, 8 new customers for each look, and one download that had begun.
 
 ## The rules
@@ -24,10 +24,12 @@ Written and committed before the first full run. They are `demo/packages/judge.p
 
 1. A customer from before gets nothing, also after connecting again. Or a new customer does not get the right page. Or the download is cut off or wrong.
 2. nginx does not start again, or then serves a wrong page.
-3. After `dpkg --configure -a`, and then `apt-get -f install` if something is still open, dpkg still reports a problem, a file is not as its package says, or nginx does not start.
+3. After `dpkg --configure -a`, and then `apt-get -f install` if something is still open, dpkg still reports a problem, a file is not as its package says or has the words of neither version, or nginx does not start.
 4. The update cannot be run again to its end.
 
 An unfinished package is a note and not a failure: dpkg's manual says that this can be so, and names the repair. A machine without a verdict is "unknown", and never passed.
+
+Two short tries with a few steps came before, to find errors of the test itself. They changed this: the old packages are now in `apt`'s folder too, as a server with a network would fetch them, and the package of nginx may replace the nginx that runs, as on a server with systemd. Before that, `apt-get -f install` could not finish in this machine, which an owner would not see.
 
 ## What we expected
 Written before the first full run.

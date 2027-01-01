@@ -4,6 +4,7 @@ and apt name, and run the update again. Facts only; judge.py gives the verdict.
 
 usage: owner.py HOW     in a machine that started from a disk alone
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -24,6 +25,7 @@ FIX = ("apt-get", "-f", "install", "-y", "--no-download", "-o", KEEP)
 ADDRESS = ("127.0.0.1", 443)
 SETTING = Path("/etc/dpkg/dpkg.cfg.d/docker-apt-speedup")
 PLACES = ("/usr", "/etc", "/var/lib", "/var/cache")
+KNOWN = Path("/opt/packages/known")       # the sum of each file, in the old and the new packages
 LONG = 180
 
 
@@ -49,6 +51,26 @@ def damaged():
     return lines[:20] + ([said.stderr.strip()[-200:]] if said.stderr.strip() else [])
 
 
+def broken(known=KNOWN, root="/"):
+    """Files whose words are of neither version: torn, or empty. A file that only one
+    version has may be missing, and so may the papers that a container image leaves out."""
+    sums = {}
+    for line in known.read_text().splitlines():
+        told, name = line.split(maxsplit=1)
+        sums.setdefault(name, []).append(told)
+    found = []
+    for name, told in sums.items():
+        try:
+            words = Path(root, name).read_bytes()
+        except OSError:
+            if len(told) > 1 and not name.startswith("usr/share/"):
+                found.append(f"missing /{name}")
+            continue
+        if hashlib.md5(words).hexdigest() not in told:
+            found.append(f"{'wrong' if words else 'empty'} /{name}")
+    return found
+
+
 def files():
     """{path: size} of each empty file, and of what dpkg had not finished with."""
     said = subprocess.run(["find", *PLACES, "-xdev", "-type", "f", "(", "-size", "0", "-o", "-name", "*.dpkg-new",
@@ -60,7 +82,7 @@ def packages():
     """What dpkg knows, and what is on the disk now."""
     said = subprocess.run(["dpkg-query", "-W", "-f", "${Package} ${Version} ${db:Status-Abbrev}\n", *NAMES],
                           capture_output=True, text=True).stdout
-    return {"audit": run("dpkg", "--audit"), "damaged": damaged(), "files": files(),
+    return {"audit": run("dpkg", "--audit"), "damaged": damaged(), "broken": broken(), "files": files(),
             "versions": dict(line.strip().split(" ", 1) for line in said.splitlines())}
 
 

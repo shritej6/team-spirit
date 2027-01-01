@@ -33,6 +33,8 @@ def open_or_damaged(there, when):
         found.append(f"dpkg --audit {when}: {audit['said'][-200:] or audit['code']}")
     if there["damaged"]:
         found.append(f"damaged files {when}: {'; '.join(there['damaged'][:3])}")
+    if there["broken"]:
+        found.append(f"files of neither version {when}: {'; '.join(there['broken'][:3])}")
     return found
 
 
@@ -81,6 +83,8 @@ def notes(facts, before, newest):
         found.append("dpkg reports an unfinished package")
     if there["damaged"]:
         found.append("files are not as their package says")
+    if there["broken"]:
+        found.append("files of neither version")
     if len(facts["repaired"]["commands"]) > 1:
         found.append("dpkg --configure -a was not enough")
     versions = there["versions"]
