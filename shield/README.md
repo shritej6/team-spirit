@@ -33,7 +33,7 @@ The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
 ## How it works
 1. **Ask:** the controller finds nginx's listening ports and asks which key exchanges they accept.
 2. **Check:** the files are loaded in a throwaway program first. A damaged file crashes there, not in nginx.
-3. **Enter:** `inject` waits until nginx's main thread waits for events. There it holds no lock. It then calls `dlopen` in that thread and lets go.
+3. **Enter:** `inject` waits until nginx's main thread waits for events. There it holds no lock. It then sends that thread once through a small routine, which loads the agent and returns to the same place by itself. From that moment nginx needs no help, so the upgrade can be killed at any time.
 4. **Prepare:** the agent loads the provider and finds OpenSSL's group table by its contents. It must find exactly one. It then points two of nginx's imports at itself. Nothing has changed for clients yet.
 5. **Switch:** one 4-byte write to a page that all nginx processes share. From then on, each accepted connection gets the new group first, then the groups it had.
 6. **Verify:** new connections must use the new group, and the old groups must still be accepted. If not, the switch goes back.
@@ -53,5 +53,7 @@ The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
 `sudo scripts/test-shield.sh` runs a private nginx with 50 open connections and new ones arriving all the time. The load client is written in Go, which has its own TLS library. It checks every byte and never reconnects quietly. Planted faults: wrong OpenSSL version, unknown table layout, damaged provider, damaged agent, missing part, unknown group, other groups on an upgraded server, and a change without effect.
 
 The rehearsal tests there use a second nginx in place of a copy. `scripts/test-rehearsal.sh` uses real copies on a Virtax cluster. `python3 shield/tests/thousand.py 1000 FILE 3` repeats the 1,000 upgrades.
+
+**Killed in the middle:** the tests kill the upgrade just before each of its 52 steps, each time on a fresh nginx. Every old connection must answer, new customers must be served, and a second upgrade must finish the work. They also kill it at ten moments while nginx runs our routine, under load. This found a real fault: the older shield called into nginx step by step, and nginx crashed when the shield died in between. `scripts/test-upgrade.sh` does the same in copies of one Virtax machine, for the older shield too.
 
 [The results](../results/README.md#1000-live-upgrades) list each run of 1,000 and the code it tested.
