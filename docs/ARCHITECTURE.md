@@ -19,7 +19,7 @@ flowchart LR
   H --> A
 ```
 
-Two halves share one Virtax cluster and one API client. Neither half needs the other to run.
+Two halves share one Virtax cluster. Each calls Virtax's own `vx` program through a small client of its own (`engine/cluster.py`, `shield/virtax.py`), so neither half needs the other to run.
 
 | Component | Runs in | Language | Owner |
 |---|---|---|---|
@@ -142,8 +142,7 @@ A folder appears with its first working code, not before.
 | It works on real software | Reproduce NVIDIA [cudaq-qec #1010](https://github.com/NVIDIA/cudaq-qec/issues/1010) | Fault repeated and its rate bounded |
 | It is worth it | Compare with random sampling and plain replay | Publish every result |
 
-## 8. Open questions, in order of danger
-1. Can a running nginx move to a new TLS context without dropping a connection?
-2. How many worlds can we run each minute?
-
-Already known: the guest kernel (6.18.66, arm64) loads an unsigned driver by hand, tested with Virtax's own module on 31 December. Not tested on x86-64.
+## 8. Questions we began with, and the answers
+1. **Can a running nginx take a new key exchange without dropping a connection?** Yes. 1,000 upgrades under load lost none of 20,000 open connections ([results](../results/README.md#1000-live-upgrades)). It does not move to a new TLS context: the agent changes the group table in the old one (section 3.2).
+2. **How many worlds can we run each minute?** About 710 with four at a time, for a small program on a GitHub runner with 4 CPUs ([worlds-1000.json](../results/worlds-1000.json)). Software that does more in each world takes longer.
+3. **Does the guest kernel (6.18.66) load a driver that is not signed?** Yes, by hand, on arm64 and x86-64.

@@ -20,6 +20,34 @@
 
 [Results](results/README.md) has every number, and says when the method does not help.
 
+## What is new
+Everything in this repository was made for the hackathon. The first commit is from 31 December 2026. Before that there was only research: no code.
+
+| Made here | Made by others, and used |
+|---|---|
+| A quantum device in Virtax's machine monitor (Rust), its Linux driver (C), the engine and its ledger (Python) | [Virtax](https://github.com/boxd-sh/virtax) 0.1.29: machines, points and copies |
+| The checker, written by the member who did not write the engine | |
+| The shield's agent, planner, rehearsal and undo | [oqs-provider](https://github.com/open-quantum-safe/oqs-provider) and liboqs: the quantum-safe algorithm itself |
+| The test that repeats NVIDIA's bug [#1010](https://github.com/NVIDIA/cudaq-qec/issues/1010), and Google's recordings through NVIDIA's server | The bug report, cudaq-qec, and [the recordings](https://doi.org/10.5281/zenodo.6804040) |
+
+**To copy a running machine and explore its futures is not our idea.** What we have not found elsewhere is this combination:
+1. **The split is inside an open quantum request.** Linux and the program wait in the middle of a real device call, and every copy gets another physically possible answer.
+2. **The result is a range, not a sample.** Each world has an exact probability. Failed, passed and unknown must add up to 1, so what was not run is counted as unknown, never as fine.
+3. **A second program judges it.** It calculates every probability again, and repeats worlds without Virtax.
+4. **The same machine is upgraded while it runs**, and its quantum results travel over the upgraded connection.
+
+## Related work
+| Work | What it does | What differs here |
+|---|---|---|
+| [S²E](https://s2e.systems/) | Explores many paths of a whole software stack in a virtual machine, by symbolic execution | We split at quantum results, and each path has a probability |
+| [QisMC](https://arxiv.org/abs/2608.24320) | Checks every behaviour of a Qiskit program in a model | We run the real program with its Linux. We do not prove general properties |
+| [Ramsauer and Mauerer](https://arxiv.org/abs/2507.19212) | A quantum computer as a device of the operating system, with a virtual one in QEMU | Theirs is about architecture and timing. Ours can be copied with a request open |
+| [Plug](https://github.com/yuzuru99/virtax-plug), in this hackathon | Copies a machine in the middle of a disk request, for power cuts | The closest to our split. Ours is for quantum results, and adds up probabilities |
+| [blackout](https://github.com/swiftbotlabs/blackout) and [badluck](https://github.com/skillmerc/badluck), in this hackathon | Every combination of power cuts of a cluster. Many schedules of one test | Other causes of failure |
+| [Hotfix](https://github.com/Oluwatimothy/hotfix) and [Retcon](https://github.com/amdonatusprince/retcon), in this hackathon | Change a running kernel. Change a leaked secret in running machines | The shield changes the key exchange of a running TLS server |
+
+We copied no code from any of them. We read their descriptions, not all of their code, so a difference that we missed is our mistake: please tell us.
+
 ## Read next
 - [Architecture](docs/ARCHITECTURE.md): how the parts work and fail
 - [Interfaces](docs/INTERFACES.md): the contracts between the two halves
