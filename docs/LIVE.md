@@ -12,7 +12,7 @@
 5. **The other way:** nginx starts from the disk of the live machine, as it was at the save. The same kill test runs on copies of that.
 
 ## Results
-Two runs on GitHub runners (nested), with the same verdicts: [second](https://github.com/shritej6/team-spirit/actions/runs/53133817221), in the table, and [first](https://github.com/shritej6/team-spirit/actions/runs/53132437141). The states and what we expected were [written down before the first run](https://github.com/shritej6/team-spirit/commit/e0ea3619c85dc7a5084356ab80f39f35a523e876).
+Two runs on GitHub runners (nested), with the same verdicts: [second](https://github.com/shritej6/team-spirit/actions/runs/53133817221), in the table, and [first](https://github.com/shritej6/team-spirit/actions/runs/53132437141). The first is marked as failed: our check did not allow for the connections that a planted reload itself ends. Its measurements are whole, and that check was mended before the second. The states and what we expected were [written down before the first run](https://github.com/shritej6/team-spirit/commit/e0ea3619c85dc7a5084356ab80f39f35a523e876).
 
 | State of the live server | We expected | Copies that passed | Fresh start that passed | The live server |
 |---|---|---|---|---|
