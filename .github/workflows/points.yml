@@ -23,10 +23,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { pool: 12, try: 1 }
-          - { pool: 24, try: 1 }
-          - { pool: 24, try: 2 }
-          - { pool: 48, try: 1 }
+          - { pool: 12, engine: here }
+          - { pool: 24, engine: main }
+          - { pool: 24, engine: here }
+          - { pool: 48, engine: here }
     runs-on: ubuntu-26.04
     timeout-minutes: 55
     env:
@@ -35,18 +35,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - name: The engine as it was before it had a limit for saves
+        if: matrix.engine == 'main'
+        run: |
+          git fetch -q --depth 1 origin 63e3dec60ce3877968d0b5c5c62e58190ef49ee8
+          rm -r engine && git checkout FETCH_HEAD -- engine
       - run: scripts/ci-cluster.sh built/virtax-vmm
       - run: |
           mkdir out
-          jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" --arg pool "$POOL_SIZE" \
-            '{cpu: $cpu, kernel: $kernel, pool: $pool}' | tee out/runner.json
+          jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" --arg pool "$POOL_SIZE" --arg engine '${{ matrix.engine }}' \
+            '{cpu: $cpu, kernel: $kernel, pool: $pool, engine: $engine}' | tee out/runner.json
       - name: Many points of one machine after another
+        timeout-minutes: 15
         run: scripts/test-points.sh out built/qpu.ko one
       - name: A deep tree, as the engine makes it
         if: always()
+        timeout-minutes: 18
         run: scripts/test-points.sh out built/qpu.ko deep
       - name: A wide tree
         if: always()
+        timeout-minutes: 18
         run: scripts/test-points.sh out built/qpu.ko wide
       - name: What was found
         if: always()
@@ -58,4 +66,4 @@ jobs:
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: "points-${{ matrix.pool }}-${{ matrix.try }}", path: out }
+        with: { name: "points-${{ matrix.pool }}-${{ matrix.engine }}", path: out }

@@ -80,11 +80,11 @@ watch_host() {
   done
 }
 
-room_made() { # point, machine: the save that did not end, once the ten oldest points are gone
-  local old began=$SECONDS ended=false more=0 next
-  head -n 10 "$WORK/points" | while read -r old; do vx point remove "$old" >/dev/null; done
-  ! "$WORK/vx" point wait "$1" --json >/dev/null || ended=true
-  while [ "$ended" = true ] && [ "$more" -lt 3 ]; do
+room_made() { # point or none, machine: do saves go on once the ten oldest points are gone?
+  local old began=$SECONDS ended=null more=0 next
+  head -n 10 "$WORK/points" | while read -r old; do timeout 30 vx point remove "$old" >/dev/null || true; done
+  if [ -n "$1" ]; then ended=true; "$WORK/vx" point wait "$1" --json >/dev/null || ended=false; fi
+  while [ "$ended" != false ] && [ "$more" -lt 3 ]; do
     next=$("$WORK/vx" machine capture "$2" --name "points-$$-more-$more" --json | jq -er .id) || break
     echo "$next" >>"$WORK/points"
     "$WORK/vx" point wait "$next" --json >/dev/null || break
@@ -93,29 +93,40 @@ room_made() { # point, machine: the save that did not end, once the ten oldest p
   jq -nc --argjson ended "$ended" --argjson more "$more" --argjson seconds "$((SECONDS - began))" '{the_save_ended: $ended, more_saves: $more, seconds: $seconds}'
 }
 
+save() { # machine, number: sets POINT. 1: refused. 2: did not end
+  local code=0 said="$WORK/made"
+  POINT=""
+  "$WORK/vx" machine capture "$1" --name "points-$$-$2" --json >"$said" || code=$?
+  [ "$code" != 124 ] || return 2
+  [ "$code" = 0 ] || return 1
+  POINT=$(jq -er .id "$said"); echo "$POINT" >>"$WORK/points"
+  "$WORK/vx" point wait "$POINT" --json >/dev/null || return 2
+}
+
 one() {
-  local machine="" point count=0 number=0 saves=0 why="enough" machines=0 after=null
+  local machine="" count=0 saves=0 why="enough" number=0 after=null waited=null code point
+  : >"$WORK/points"
   while [ "$count" -lt "${MOST:-600}" ]; do
     if [ -z "$machine" ]; then
-      machine=$(scripts/start-machine.sh "points-$$-$number" "$MODULE" "$WORK/idle.sh"); number=$((number + 1)) saves=0
+      machine=$(timeout 120 scripts/start-machine.sh "points-$$-$number" "$MODULE" "$WORK/idle.sh") || { why="no new machine started"; break; }
+      number=$((number + 1)) saves=0
     fi
-    vx machine exec "$machine" -- sh -c "echo $count >/count; sync" || { why="the machine did not answer"; break; }
-    if ! point=$("$WORK/vx" machine capture "$machine" --name "points-$$-$count" --json | jq -er .id); then
-      [ "$saves" -gt 0 ] || { why="no first save of a machine"; break; }
-      machine=""; continue
-    fi
-    echo "$point" >>"$WORK/points"
-    "$WORK/vx" point wait "$point" --json >/dev/null || {
-      why="a save did not end"
-      vx point get "$point" --json | jq -c 'del(.id, .name, .machine, .disks)' | clean >"$OUT/$SHAPE.point" || true; break; }
-    count=$((count + 1)) saves=$((saves + 1))
+    # Each save has something new on the disk. A full pool may stop this write first.
+    timeout 20 vx machine exec "$machine" -- sh -c "echo $count >/count; sync" || { [ "$waited" != null ] || waited=$count; }
+    code=0; save "$machine" "$count" || code=$?
+    case $code in
+    0) count=$((count + 1)) saves=$((saves + 1)) ;;
+    1) [ "$saves" -gt 0 ] || { why="a machine was refused its first save"; break; }; machine="" ;;
+    *) why="a save did not end"; break ;;
+    esac
   done
-  sample; machines=$number
-  [ "$why" != "a save did not end" ] || after=$(room_made "$point" "$machine")
-  while read -r point; do vx point remove "$point" >/dev/null 2>&1 || true; done <"$WORK/points"
+  sample
+  [ -z "$POINT" ] || vx point get "$POINT" --json | jq -c 'del(.id, .name, .machine, .disks)' | clean >"$OUT/$SHAPE.point" || true
+  [ "$why" != "a save did not end" ] || after=$(room_made "$POINT" "$machine")
+  while read -r point; do timeout 30 vx point remove "$point" >/dev/null 2>&1 || true; done <"$WORK/points"
   sleep 20; sample # does the room come back?
-  jq -nc --argjson ended "$count" --argjson machines "$machines" --arg why "$why" --argjson after "$after" \
-    '{shape: "one", saves_that_ended: $ended, machines: $machines, stopped: $why, after_ten_were_removed: $after}' | tee "$OUT/$SHAPE.end"
+  jq -nc --argjson ended "$count" --argjson machines "$number" --arg why "$why" --argjson waited "$waited" --argjson after "$after" \
+    '{shape: "one", saves_that_ended: $ended, machines: $machines, stopped: $why, first_write_that_waited: $waited, after_ten_were_removed: $after}' | tee "$OUT/$SHAPE.end"
 }
 
 tree() { # questions, chance of a no, chance of a yes, number of yes that ends it
