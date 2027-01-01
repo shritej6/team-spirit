@@ -36,3 +36,4 @@ gate $Z 2; gate $S 2; gate $T 2; gate $H 2    # undoes the state: Z S T is T bac
 LAST=$(measure 2)
 if [ "$LAST" = 0 ]; then RESULT=1; else RESULT=0; fi
 ask $VERDICT $RESULT 0 0 "bits $FIRST$SECOND, then $LAST"
+echo "Measured bits: $FIRST and $SECOND. The last check gave $LAST and must give 0." >&2

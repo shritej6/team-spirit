@@ -30,3 +30,21 @@ fetch_installer() { # release, file of checksums: into this folder, and vx for a
   chmod +x virtax-install; tar -xzf vx.tar.gz
   sudo install -m 0755 "$(find . -name vx -type f | head -1)" /usr/local/bin/vx
 }
+
+# For two servers: the private link between them, and how this one reaches the other.
+# shellcheck disable=SC2034 # for the scripts that source this
+CONTROL=192.168.77.1 PEER=192.168.77.2
+link_up() { # address on the link, that host's key, that host, its address on the link
+  sudo ip link del ts-link 2>/dev/null || true
+  sudo ip link add ts-link type wireguard
+  sudo wg set ts-link listen-port 51820 private-key /etc/ts-link/key \
+    peer "$2" endpoint "$3:51820" allowed-ips "$4/32" persistent-keepalive 15
+  sudo ip addr add "$1/24" dev ts-link
+  sudo ip link set ts-link up
+}
+# shellcheck disable=SC2034 # for the scripts that source this
+find_route() { # address: sets CARD, our outside card, and FIRST, our address on it
+  local route; route=$(ip -4 route get "$1")
+  CARD=$(sed -n 's/.* dev \([^ ]*\).*/\1/p' <<<"$route" | head -1)
+  FIRST=$(sed -n 's/.* src \([^ ]*\).*/\1/p' <<<"$route" | head -1)
+}

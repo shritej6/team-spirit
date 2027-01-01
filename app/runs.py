@@ -1,0 +1,148 @@
+"""Starts runs on this server's cluster, and finds those there are."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from . import cluster, record
+from .cluster import ROOT
+from .programs import PROGRAMS, Program
+
+NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
+MOST_COMMAND = 2000
+log = logging.getLogger("app")
+
+
+class NotAllowed(Exception):
+    """What was asked for is not one of the things the app does."""
+
+
+class Runs:
+    """`second` is the server whose power the page may cut, if any."""
+
+    def __init__(self, folder: Path, module: Path | None, second: str | None = None) -> None:
+        self.folder, self.module, self.second = folder, module, second
+        self._lock = threading.Lock()
+        self._about = threading.Lock()
+        self._active: tuple[str, subprocess.Popen[bytes]] | None = None
+        self._machines = cluster.Machines()
+        folder.mkdir(parents=True, exist_ok=True)
+
+    def names(self) -> list[dict[str, object]]:
+        """Newest first."""
+        found = {path.parent.name: json.loads(path.read_text()) for path in self.folder.glob("*/about.json")}
+        return [{"name": name, "title": about["title"], "began": about["began"]}
+                for name, about in sorted(found.items(), key=lambda run: -run[1]["began"])]
+
+    def active(self) -> str | None:
+        return self._active[0] if self._active and self._active[1].poll() is None else None
+
+    def start(self, program: str, worlds: int, parallel: int) -> str:
+        """Starts one run, if none is going on."""
+        if self.module is None:
+            raise NotAllowed("this app only shows runs: start it with --driver to make new ones")
+        chosen = PROGRAMS.get(program)
+        if chosen is None or not 1 <= worlds <= 5000 or not 1 <= parallel <= 32:
+            raise NotAllowed("no such program, or a number out of range")
+        with self._lock:
+            if self.active():
+                raise NotAllowed("a run is going on")
+            name = f"{program}-{time.strftime('%m%d-%H%M%S')}"
+            run = self.folder / name
+            run.mkdir()
+            _replace(run / "about.json", {
+                "program": program, "title": chosen.title, "question": chosen.question,
+                "exact": chosen.exact, "worlds": worlds, "parallel": parallel, "began": time.time()})
+            with (run / "output").open("wb") as output:
+                child = subprocess.Popen(
+                    [ROOT / "scripts/run-program.sh", self.module, run, chosen.folder,
+                     chosen.argument, str(worlds), str(parallel)],
+                    stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            self._active = (name, child)
+        threading.Thread(target=self._follow, args=(run, child), daemon=True).start()
+        return name
+
+    def _follow(self, run: Path, child: subprocess.Popen[bytes]) -> None:
+        """Notes which server each machine is on, until the run ends."""
+        places: dict[str, str] = {}
+        while child.poll() is None:
+            places.update(self._machines.places())
+            _replace(run / "places.json", places)
+            time.sleep(0.1)
+        self._note(run, ended=time.time(), failed_to_run=child.returncode != 0)
+
+    def _note(self, run: Path, **more: object) -> None:
+        with self._about:
+            about = json.loads((run / "about.json").read_text())
+            _replace(run / "about.json", about | more)
+
+    def cut(self) -> dict[str, object]:
+        """Cuts the power of the second server, once in a run."""
+        name = self.active()
+        if self.second is None or name is None:
+            raise NotAllowed("power can only be cut in a run, with --second SERVER")
+        run = self.folder / name
+        ledger = run / "run.db"
+        address = next((one["address"] for one in cluster.servers() if one["name"] == self.second), None)
+        if not address or not ledger.exists():
+            raise NotAllowed("there is no such server, or no future has started")
+        with self._lock:
+            if "cut" in json.loads((run / "about.json").read_text()):
+                raise NotAllowed("its power was cut already")
+            cut = {"server": self.second, "at": time.time(), "order": record.started(ledger)}
+            self._note(run, cut=cut)
+        log.info("cutting the power of %s", self.second)
+        cluster.cut_power(str(address))
+        return cut
+
+    def inside(self, name: str, world: str, command: str, folder: str) -> dict[str, object]:
+        """Runs a command in the machine of a failed world that was kept."""
+        found = next((one for one in self.show(name).get("worlds", []) if one["name"] == world), None)
+        if found is None or not found["kept"]:
+            raise NotAllowed("the machine of this future is gone")
+        if not 0 < len(command) <= MOST_COMMAND or not folder.startswith("/") or len(folder) > MOST_COMMAND:
+            raise NotAllowed("the command is empty or too long")
+        try:
+            return cluster.inside(found["machine"], command, folder)
+        except subprocess.TimeoutExpired as error:
+            raise NotAllowed("the machine did not answer") from error
+
+    def show(self, name: str) -> dict[str, object]:
+        """All there is to know of a run."""
+        run = self.folder / name
+        if not NAME.fullmatch(name) or not (run / "about.json").is_file():
+            raise NotAllowed("there is no such run")
+        places = json.loads(_text(run / "places.json") or "{}")
+        about = json.loads((run / "about.json").read_text())
+        program = PROGRAMS.get(about.get("program", ""), Program("", "", ""))
+        about |= {"because": program.because, "draw": program.draw, "steps": program.steps, "look": program.look,
+                  "means": program.means}
+        shown: dict[str, object] = {
+            "name": name, "active": name == self.active(), "now": time.time(), "about": about,
+            # Its script ends well only once the independent checker agrees.
+            "checked": about.get("failed_to_run") is False}
+        steps = json.loads(_text(run / "steps.json") or "null")
+        about["most"] = about.get("worlds", 0) if steps is None else len(steps) + 1
+        ledger = run / "run.db"
+        if ledger.exists():
+            shown |= record.read(ledger, places, self._machines.kept() if self.module else set())
+        if about.get("failed_to_run"):
+            shown["output"] = _text(run / "output")[-1500:]
+        return shown
+
+
+def _text(path: Path) -> str:
+    return path.read_text(errors="replace") if path.exists() else ""
+
+
+def _replace(path: Path, value: object) -> None:
+    """Whole or not at all, for who reads it at the same time."""
+    new = path.with_suffix(".new")
+    new.write_text(json.dumps(value))
+    new.replace(path)

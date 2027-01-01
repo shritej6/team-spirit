@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -38,6 +38,7 @@ class Virtax(Protocol):
     def machines(self) -> set[str]: ...
     def remove(self, machine: str) -> None: ...
     def forget(self, point: str) -> None: ...
+    def keep(self, machine: str) -> None: ...
 
 
 class Refused(Exception):
@@ -52,6 +53,7 @@ class Limits:
     world_seconds: float = 60.0
     tries: int = 3
     repeat: int = 0  # how often each verdict must come again before it counts
+    keep: int = 0  # failed worlds whose machines stay, for a person to look inside
     depth: int = 48  # random questions in one history: each one saves the machine
 
 
@@ -71,6 +73,7 @@ class Conductor:
         self._pool = ThreadPoolExecutor(self.limits.parallel + 2, "engine")
         # Apart from the other pool, whose tasks wait for these.
         self._members = ThreadPoolExecutor(2 * self.limits.parallel + 2, "member")
+        self._kept = 0
         self._full_since: float | None = None  # no start has found room since
         self._full_until = 0.0
         self._error: BaseException | None = None
@@ -186,12 +189,15 @@ class Conductor:
         self.ledger.verdict(world, machine, seq, result == "pass", str(question.get("note", "")),
                             1 + self.limits.repeat)
         self._ended(world)
-        self._remove(world)
+        # With repeats, a world that failed is to run again under the same name.
+        keep = result == "fail" and not self.limits.repeat and self._kept < self.limits.keep
+        self._kept += keep
+        self._remove(world, self.virtax.keep if keep else self.virtax.remove)
         return ""
 
-    def _remove(self, world: World) -> None:
+    def _remove(self, world: World, how: Callable[[str], None] | None = None) -> None:
         for machine in world.machines:
-            self._pool.submit(self._guard, self.virtax.remove, machine)
+            self._pool.submit(self._guard, how or self.virtax.remove, machine)
 
     def _give_up(self, world: World, why: str) -> None:
         """Ends a world that would only ask the same again: it stays unknown."""

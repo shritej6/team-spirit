@@ -9,13 +9,11 @@ SPDK=$(realpath "${2:?path to SPDK}"); VMM=$(realpath "${3:?path to the monitor}
 VERSION=0.1.29; DIR=${CLUSTER_DIR:-$HOME/virtax-two}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 . "$ROOT/scripts/host.sh"
-ROUTE=$(ip -4 route get "$SECOND")
-CARD=$(sed -n 's/.* dev \([^ ]*\).*/\1/p' <<<"$ROUTE" | head -1)
-FIRST=$(sed -n 's/.* src \([^ ]*\).*/\1/p' <<<"$ROUTE" | head -1)
+find_route "$SECOND"
 # Virtax gives each server 64 GiB of the disk at a time. The file takes up only
 # what is written to it.
 POOL_SIZE=${POOL_SIZE:-256G}
-NAME=nqn.2026-12.team-spirit:worker; CONTROL=192.168.77.1; PEER=192.168.77.2
+NAME=nqn.2026-12.team-spirit:worker
 
 worker() { # number, address
   cat <<T
@@ -29,21 +27,13 @@ host_id = "7465616d-2d73-7069-7269-74000000000$1"
 T
 }
 
-# A private link between the two hosts, encrypted, where each knows the other by
+# The private link between the two hosts is encrypted, and each knows the other by
 # its key. The shared disk is served on it alone. The cluster's own node is on it
 # too: that node and a worker both take port 7401 of their address.
 link_key() { # makes this host's key if it has none, and prints the public half
   sudo mkdir -p -m 700 /etc/ts-link
   sudo test -s /etc/ts-link/key || wg genkey | sudo install -m 600 /dev/stdin /etc/ts-link/key
   sudo cat /etc/ts-link/key | wg pubkey
-}
-link_up() { # address on the link, that host's key, that host, its address on the link
-  sudo ip link del ts-link 2>/dev/null || true
-  sudo ip link add ts-link type wireguard
-  sudo wg set ts-link listen-port 51820 private-key /etc/ts-link/key \
-    peer "$2" endpoint "$3:51820" allowed-ips "$4/32" persistent-keepalive 15
-  sudo ip addr add "$1/24" dev ts-link
-  sudo ip link set ts-link up
 }
 on_second() { ssh -o BatchMode=yes "$USER@$SECOND" bash -s; }
 

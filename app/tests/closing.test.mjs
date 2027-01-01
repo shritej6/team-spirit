@@ -1,0 +1,33 @@
+// node --test app/tests/closing.test.mjs
+import assert from "node:assert/strict";
+import test from "node:test";
+import { closing, ends } from "../static/closing.js";
+import { layout } from "../static/draw.js";
+
+const number = (text) => Number(text.replace(/[%,]/g, "")) / 100;
+
+test("the range on the screen always holds the true one", () => {
+  for (let turn = 0; turn < 20000; turn++) {
+    const low = Math.random() * 10 ** (-8 * Math.random()), high = low + (1 - low) * 10 ** (-8 * Math.random());
+    const [least, most] = ends(low, high).map(number);
+    assert.ok(least <= low * (1 + 1e-9) && most >= high * (1 - 1e-9), `${low} ${high}: ${least} ${most}`);
+  }
+});
+
+test("a world with no result keeps the range open", () => {
+  const worlds = [{ state: "passed", chance: 0.75, order: 0 }, { state: "failed", chance: 0.125, order: 1 }, { state: "silent", chance: 0.125, order: 2 }];
+  assert.deepEqual(closing(worlds).at(-1), [0.125, 0.25]);
+});
+
+test("a copy keeps its place, and crosses over when its server is lost", () => {
+  const size = { width: 1400, height: 900, rem: 16, servers: ["a", "b"], most: 100 }, seats = new Map();
+  const worlds = [{ name: "root", parent: null, state: "split", chance: 1 }, ...Array.from({ length: 60 }, (_, at) => (
+    { name: `root:${at}`, parent: "root", state: "running", chance: 1 / 60, order: at, server: at % 2 ? "b" : "a" }))];
+  const before = layout(worlds.slice(0, 40), size, seats).places;
+  worlds[2].server = "a";
+  const after = layout(worlds, size, seats).places;
+  assert.ok(before.get("root:1").x > 700 && after.get("root:1").x < 700);
+  assert.deepEqual(after.get("root:3"), before.get("root:3"));
+  const all = [...after.values()].map(({ x, y }) => `${x.toFixed(3)} ${y.toFixed(3)}`);
+  assert.equal(new Set(all).size, all.length);
+});

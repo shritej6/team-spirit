@@ -11,15 +11,7 @@ cd "$(dirname "$0")/.."
 . scripts/env.sh
 MODULE=${1:?driver}; OUT=${2:?directory}; PARALLEL=${3:-4}
 mkdir -p "$OUT"
-FILES=$(mktemp -d); trap 'rm -rf "$FILES"' EXIT
-mkdir "$FILES/shield" "$FILES/upgrade"
-cp shield/*.py "$FILES/shield/"
-for build in build build-before; do
-  mkdir "$FILES/shield/$build"
-  cp "shield/$build/"{agent.so,inject,oqsprovider.so} "$FILES/shield/$build/"
-done
-cp demo/upgrade/*.py demo/upgrade/*.sh demo/qpu.py "$FILES/upgrade/"
-INSTALLED=$(scripts/make-disk.sh upgrade docker.io/library/ubuntu:24.04 "$FILES" 'sh /opt/upgrade/setup.sh')
+INSTALLED=$(scripts/upgrade-disk.sh)
 export BOOT_DISK MEMORY=512M
 
 explore() { # now|before|cut -> its results in $OUT

@@ -18,6 +18,7 @@ STOPPING = 10  # a server that was lost never says that its machine stopped
 CLEARING = 15
 REMOVING = 150  # Virtax lets a lost server's machines be removed once it is given up
 TRIES = 3
+KEPT = "kept-"  # the names of machines and disks that no run removes
 HELD = "has not let the disk go"  # Virtax, of a disk on a server it cannot reach
 log = logging.getLogger("engine")
 
@@ -123,6 +124,15 @@ class Cluster:
                     raise
                 log.info("%s is not removed yet: %s", machine, error)
                 time.sleep(0.5)
+
+    def keep(self, machine: str) -> None:
+        """Leaves `machine` to run on. By its new name it is no longer this run's."""
+        found = self._ask("machine", "get", machine)
+        name = KEPT + found["name"].removeprefix(self._prefix)
+        for device in found["shape"]["devices"]:
+            if device["kind"] == "block":
+                self._ask("disk", "update", device["disk"], "--name", name)
+        self._ask("machine", "update", machine, "--name", name)
 
     def forget(self, point: str) -> None:
         self._boots.pop(point, None)

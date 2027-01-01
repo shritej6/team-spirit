@@ -160,5 +160,38 @@
    }
   },
   "null": "the run failed: a server took over 60 s to let go of a disk"
+ },
+ "power_cut_from_the_page": {
+  "about": "The button of Mission Control, with the engine, driver and monitor after groups of machines (#14). The verdicts are compared with those of the undisturbed run above.",
+  "runs": [
+   {
+    "run": "vote-0101-020528",
+    "seconds": 82.3,
+    "seconds_until_a_machine_is_called_silent": 60,
+    "machines_started_before_the_cut": 348,
+    "worlds": {
+     "failed": 6,
+     "passed": 994,
+     "planned": 10,
+     "split": 1
+    },
+    "worlds_started_again": 10,
+    "verdicts_sha256": "a4b321af3ecab637db81ec69997af7310f39ffa8d79b5d74e6e1362e54a58088"
+   },
+   {
+    "run": "vote-0101-020912",
+    "seconds": 53.6,
+    "seconds_until_a_machine_is_called_silent": 30,
+    "machines_started_before_the_cut": 316,
+    "worlds": {
+     "failed": 6,
+     "passed": 994,
+     "planned": 10,
+     "split": 1
+    },
+    "worlds_started_again": 10,
+    "verdicts_sha256": "a4b321af3ecab637db81ec69997af7310f39ffa8d79b5d74e6e1362e54a58088"
+   }
+  ]
  }
 }

@@ -11,6 +11,8 @@ from pathlib import Path
 from bench import HOME, SHIELD, Load, Nginx
 
 MISSION = SHIELD.parent / "demo/upgrade/mission.py"
+sys.path.insert(0, str(MISSION.parent))
+import steps  # noqa: E402
 
 
 ALONE = 'mkdir -p "$0" && mount -t tmpfs tmpfs "$0" && exec "$@"'
@@ -45,6 +47,15 @@ def apart(*words):
     if done.returncode:
         raise AssertionError(done.stderr)
     return done.stdout
+
+
+class Steps(unittest.TestCase):
+    def test_a_signal_during_our_call_is_no_step(self):
+        """It comes by chance, so it must not change the row of steps."""
+        namer = steps.Namer({7: "master"})
+        let_run, heard = (steps.PTRACE, [steps.CONT, 7, 0, 0]), (steps.WAIT, [7, 0, 0, 0])
+        row = [namer.step(1, *call) for call in (let_run, heard, let_run, heard, heard)]
+        self.assertEqual([step for step in row if step], ["let run master", "master runs our call"])
 
 
 class Killed(unittest.TestCase):

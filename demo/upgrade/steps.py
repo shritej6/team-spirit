@@ -87,6 +87,10 @@ class Namer:
     def _hold(self, pid, request, target):
         who = self.names.get(target, "a process")
         name = f"{HOLDS[request]} {who}" if request in HOLDS else None
+        # A signal came while the process ran our call, and is passed on to it:
+        # the same step goes on. When one comes is chance.
+        if request == CONT and self.last.get(pid) == f"{who} runs our call":
+            return None
         # Repeated until the process is at the right place: how often is chance.
         return None if name == self.last.get(pid) == f"stop {who}" else name
 

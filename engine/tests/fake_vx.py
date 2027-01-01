@@ -69,6 +69,13 @@ def act(things: dict, words: list[str], name: str) -> object:
             point["disks"] = [{"name": "boot", "disk": "disk_of_point"}]
             shutil.copy(memory(machine), memory(point["id"]))
             return point
+        case ["machine", "get", machine]:
+            found = next(found for found in things["machine"] if found["id"] == machine)
+            disks = [found["disk"]] if "disk" in found else []
+            return found | {"shape": {"devices": [{"kind": "block", "disk": disk} for disk in disks]}}
+        case ["machine" | "disk" as kind, "update", identity]:
+            next(found for found in things[kind] if found["id"] == identity)["name"] = name
+            return None
         case ["point", "get", point]:
             return next(found for found in things["point"] if found["id"] == point)
         case ["disk", "copy", _]:

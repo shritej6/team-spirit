@@ -11,6 +11,8 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [chip-weights.jsonl](chip-weights.jsonl) | Which answer is likelier where it differs from Google's | `python3 -m chip.explain weights` |
 | [chip-old-pymatching.jsonl](chip-old-pymatching.jsonl) | The same shots with the decoder of 2022 | `python3 -m chip.explain old` |
 | [valkey-211.json](valkey-211.json), [copies](valkey-211-copies.jsonl), [restarts](valkey-211-restarts.jsonl) | A Valkey cluster whose links break during an election, by copies and by restarts | `split.yml` with `cases=211` |
+| [app](app) | Three recorded runs on two servers, for the page: the upgrade before and after its fix, and a power cut | `python3 -m app` shows them |
+| [two-servers.json](two-servers.json) | Speed on two servers, and three power cuts | `scripts/test-lost-server.sh`, and the page |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
 | [planner-claude.json](planner-claude.json) | Six upgrade plans from real Claude, each equal to the plan from the fixed rules | `scripts/try-planner.sh` |
 | [upgrade-killed.json](upgrade-killed.json), [older shield](upgrade-killed-before.jsonl), [fixed shield](upgrade-killed-now.jsonl), [planted fault](upgrade-killed-cut.jsonl) | The upgrade killed at each of its steps, each in its own copy of a machine | `scripts/test-upgrade.sh` |
@@ -37,7 +39,7 @@ nginx runs in one machine with 20 customers connected. The machine is copied onc
 | Shield now | 53 | 0 | 20.6 s |
 | Planted fault: ends one worker process of nginx | 6 | 3, as it must | 3.1 s |
 
-[Run](https://github.com/shritej6/team-spirit/actions/runs/53070070526), on a GitHub runner with 4 CPUs (nested). Every future gave a verdict. In 22 of the 33, customers with an open connection were cut off. In the other 11, nginx's main process had died, so the upgrade could not be run again. The older shield called into nginx step by step, and nginx crashed when the shield was killed in between. Now nginx loads the agent alone, which also takes fewer steps. Without Virtax the same counts came out.
+[Run](https://github.com/shritej6/team-spirit/actions/runs/53070070526), on a GitHub runner with 4 CPUs (nested). Every future gave a verdict. In 22 of the 33, customers with an open connection were cut off. In the other 11, nginx's main process had died, so the upgrade could not be run again. The older shield called into nginx step by step, and nginx crashed when the shield was killed in between. Now nginx loads the agent alone, which also takes fewer steps. Without Virtax the same counts came out. So they did on two boxd servers, started from Mission Control: [33 of 95](app/upgrade-before-0101-020351) before, and [0 of 53](app/upgrade-now-0101-020849) now.
 
 Every future has the same share, so 33 of 95 counts steps. It is not the chance of a failure in real life: those steps last only a few milliseconds.
 
@@ -75,10 +77,12 @@ Copies were about 1.3 times faster than the best setting of restarts (median 105
 |---|---|---|
 | Both servers, undisturbed | 32.3 s | 1,000 |
 | One server cut off after a third of that time | 62.5 s | 1,000 |
+| Cut off from the page, live | 82.3 s | 1,000 |
+| Cut off from the page, live, and silent machines given up after 30 s, not 60 | 53.6 s | 1,000 |
 
-**Every future ended with the same verdict in both runs.** 11 had to start again on the server that was left. The cut is an instant restart of the kernel, with no goodbye and nothing written out. The server that holds the shared disk and the engine is the one that stays: if that one is lost, the run stops.
+**Every future ended with the same verdict in all four runs.** 11, 10 and 10 had to start again on the server that was left. The cut is an instant restart of the kernel, with no goodbye and nothing written out. The server that holds the shared disk and the engine is the one that stays: if that one is lost, the run stops.
 
-This is the third try. In the first, all futures had run, but the record was thrown away because of a disk that the lost server still held. In the second, one future never got a result, and the test called that a pass because it compared files that were not there. Both faults are fixed and have tests. The passing run was made once.
+It took three tries to pass. In the first, all futures had run, but the record was thrown away because of a disk that the lost server still held. In the second, one future never got a result, and the test called that a pass because it compared files that were not there. Both faults are fixed and have tests. The two runs from the page came after that, and passed.
 
 Two servers are not twice as fast. Before the fixes, the best setting of one server gave 1,174 futures a minute and the best of both 1,691, which is 1.4 times as many. With 32 at a time, two of four runs of that kind failed. After the fixes, three runs of three ended well, with 1,754 to 1,899 a minute.
 
