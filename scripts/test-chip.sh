@@ -7,6 +7,7 @@
 # Needs build-decoder.sh and fetch-chip-data.sh first. KEEP, a folder, gets the
 # run in the form that the app shows.
 set -euo pipefail
+[ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 MODULE=${1:?driver}; RECORDING=${2:?recording}; PARALLEL=${3:?parallel}

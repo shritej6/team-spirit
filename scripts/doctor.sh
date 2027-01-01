@@ -29,6 +29,10 @@ if [ -f /proc/meminfo ] && [ "$(awk '/MemTotal/ { print int($2 / 1048576) }' /pr
   LIVE=no; bad "16 GB of memory" "Fewer machines at once may still work"; fi
 if command -v virtax >/dev/null || [ -x "$HOME/virtax-one/bin/virtax" ]; then good "Virtax"
 else LIVE=no; bad "Virtax with our device" "scripts/install-single-node.sh, then scripts/install-vmm.sh"; fi
+for TOOL in vx jq; do
+  if command -v "$TOOL" >/dev/null; then good "$TOOL"
+  else LIVE=no; bad "$TOOL" "scripts/install-single-node.sh installs it"; fi
+done
 if [ -n "${VIRTAX_API:-}" ] && [ -n "${VIRTAX_API_KEY:-}" ]; then good "VIRTAX_API and VIRTAX_API_KEY are set"
 else LIVE=no; bad "VIRTAX_API and VIRTAX_API_KEY" "README.md says how to set them"; fi
 

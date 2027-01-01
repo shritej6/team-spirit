@@ -8,6 +8,7 @@
 # Needs root, nginx and OpenSSL of Ubuntu 24.04 (x86-64), and what
 # build-shield.sh needs. usage: repeat-upgrade.sh DIRECTORY [TIMES]
 set -euo pipefail
+[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 OUT=${1:?directory}; TIMES=${2:-3}
 OLDER=40eee0fea57fef7587be5977616a89be2e02f76f   # the last commit with the fault

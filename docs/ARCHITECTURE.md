@@ -141,6 +141,23 @@ One machine, because Virtax captures one machine at a time and a copy keeps loop
 | Agent fails during apply | The old context stays in use until one final pointer change |
 | Upgrade is killed during apply | nginx finishes the step alone and keeps every connection. Running `apply` again completes it |
 
+### What a broken or hostile guest program can do
+It runs as root in its machine. Virtax keeps it in there: that is not ours, and we did not test it. What it sends out meets these limits:
+
+| It tries to | Limit | Enforced in | Test |
+|---|---|---|---|
+| Write without end, where a person or the app looks into its failed machine | The last 85,000 bytes are held, and 20,000 letters shown. Stopped after 15 s | `app/cluster.py` | `app/tests/test_limits.py` |
+| Put a script into the page through a note or its output | Shown as text only. The live page also runs no script but its own; the file of `./run demo` has only the first | `app/static`, `app/__main__.py` | None |
+| Ask random questions for ever | 48 in one history. Then the world stays unknown | `engine/conductor.py` | `engine/tests/test_explore.py` |
+| Say nothing for ever | 60 s, or `--world-seconds`, and three tries. Then it stays unknown | `engine/conductor.py` | `engine/tests/test_explore.py` |
+| Fill the log with wrong questions | The first of each machine, in one line of 200 letters | `engine/server.py` | `engine/tests/test_server.py` |
+| Send a longer text than is allowed | 4,096 bytes. Then `EMSGSIZE` | The quantum device | In the patch, `virtax/patches/` |
+| Use all memory or all processors | What its machine was given: one processor and 128 MiB, unless the script says more | Virtax, `scripts/start-machine.sh` | None of ours |
+| Fill its disk | The size of the disk. Many copies together can fill the storage of the server: nothing of ours stops that | Virtax | None of ours |
+| Reach the network | Machines of `start-machine.sh` have none. The one that installs a disk has, and runs no program under test | `scripts/start-machine.sh`, `scripts/make-disk.sh` | None |
+
+The checker runs the program again **as an ordinary process, without a machine around it**. A line has up to 1,048,576 letters, each run 30 s, and its processes are stopped at the end (`checker/run.py`, `checker/tests/test_run.py`, `test_replay.py`). One that starts a session of its own is not found. So give the checker only a program that you would run yourself, or use a container.
+
 ## 6. Repository layout
 
 ```

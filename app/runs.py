@@ -14,6 +14,7 @@ from pathlib import Path
 from . import cluster, incident, published, record, released
 from .compare import NotComparable, compare
 from .cluster import ROOT
+from .going import Going
 from .programs import PROGRAMS, VERSIONS, Program
 
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
@@ -33,9 +34,11 @@ class Runs:
         self.folder, self.module, self.second = folder, module, second
         self._lock = threading.Lock()
         self._about = threading.Lock()
-        self._active: tuple[str, subprocess.Popen[bytes]] | None = None
         self._machines = cluster.Machines()
         folder.mkdir(parents=True, exist_ok=True)
+        self._going = Going(folder)
+        if module:
+            self._take_up()
 
     def names(self) -> list[dict[str, object]]:
         """Newest first."""
@@ -52,7 +55,8 @@ class Runs:
                 for name, about in sorted(found.items(), key=lambda run: -run[1]["began"])]
 
     def active(self) -> str | None:
-        return self._active[0] if self._active and self._active[1].poll() is None else None
+        """The run that goes on, whether this app started it or one before it."""
+        return self._going.name() if self.module else None
 
     def start(self, program: str, worlds: int, parallel: int) -> str:
         """Starts one run, if none is going on."""
@@ -62,32 +66,49 @@ class Runs:
         if chosen is None or chosen.recorded or not 1 <= worlds <= 5000 or not 1 <= parallel <= 32:
             raise NotAllowed("no such program, or a number out of range")
         with self._lock:
-            if self.active():
-                raise NotAllowed("a run is going on")
             name = f"{program}-{time.strftime('%m%d-%H%M%S')}"
+            going = self._going.begin(name)
+            if going is None:
+                raise NotAllowed("a run is going on")
             run = self.folder / name
-            run.mkdir()
-            _replace(run / "about.json", {
-                "program": program, "title": chosen.title, "question": chosen.question,
-                "exact": chosen.exact, "worlds": worlds, "parallel": parallel, "began": time.time(),
-                "tested": released.tested(program)})
-            with (run / "output").open("wb") as output:
-                child = subprocess.Popen(
-                    [ROOT / "scripts/run-program.sh", self.module, run, chosen.folder,
-                     chosen.argument, str(worlds), str(parallel)],
-                    stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-            self._active = (name, child)
+            with going:
+                run.mkdir()
+                _replace(run / "about.json", {
+                    "program": program, "title": chosen.title, "question": chosen.question,
+                    "exact": chosen.exact, "worlds": worlds, "parallel": parallel, "began": time.time(),
+                    "tested": released.tested(program)})
+                child = self._begin(run, chosen, [str(worlds), str(parallel)], going.fileno())
         threading.Thread(target=self._follow, args=(run, child), daemon=True).start()
         return name
 
-    def _follow(self, run: Path, child: subprocess.Popen[bytes]) -> None:
+    def _begin(self, run: Path, chosen: Program, numbers: list[str], going: int) -> subprocess.Popen[bytes]:
+        with (run / "output").open("wb") as output:
+            return subprocess.Popen(
+                [ROOT / "scripts/run-program.sh", self.module, run, chosen.folder, chosen.argument, *numbers],
+                stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, pass_fds=[going])
+
+    def _take_up(self) -> None:
+        """Follows the last run to its end, if the app before this one could not."""
+        about = self.folder / (self._going.last() or "none") / "about.json"
+        try:
+            open_still = about.is_file() and "failed_to_run" not in json.loads(about.read_text())
+        except ValueError:  # names() says which run is damaged
+            return
+        if open_still:
+            threading.Thread(target=self._follow, args=(about.parent, None), daemon=True).start()
+
+    def _follow(self, run: Path, child: subprocess.Popen[bytes] | None) -> None:
         """Notes which server each machine is on, until the run ends."""
-        places: dict[str, str] = {}
-        while child.poll() is None:
+        places: dict[str, str] = json.loads(_text(run / "places.json") or "{}")
+        ended = _last_written(run)
+        while child.poll() is None if child else self.active() == run.name:
             places.update(self._machines.places())
             _replace(run / "places.json", places)
             time.sleep(0.1)
-        self._note(run, ended=time.time(), failed_to_run=child.returncode != 0)
+            ended = time.time()
+        # Of a run that another app started there is no exit code. Its last step is the checker's yes.
+        good = child.returncode == 0 if child else bool(_text(run / "run.checked").strip())
+        self._note(run, ended=ended, failed_to_run=not good)
         try:
             _replace(run / "release.json", released.own(run))
         except (OSError, ValueError, KeyError):
@@ -222,6 +243,11 @@ class Runs:
 
 def _text(path: Path) -> str:
     return path.read_text(errors="replace") if path.exists() else ""
+
+
+def _last_written(run: Path) -> float:
+    """When a run wrote something last; the app's own notes do not count."""
+    return max((path.stat().st_mtime for path in run.iterdir() if path.suffix != ".json"), default=time.time())
 
 
 def _replace(path: Path, value: object) -> None:

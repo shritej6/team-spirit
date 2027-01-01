@@ -3,7 +3,8 @@
 # before from the same files is used again. usage: pay-disk.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/images.sh
 FILES=$(mktemp -d); trap 'rm -rf "$FILES"' EXIT
 mkdir "$FILES/pay"
 cp demo/pay/*.py demo/qpu.py "$FILES/pay/"
-scripts/cached-disk.sh pay docker.io/library/python:3.13-slim "$FILES" 'python3 -B -c "import sqlite3, socket"'
+scripts/cached-disk.sh pay "$PYTHON_SLIM" "$FILES" 'python3 -B -c "import sqlite3, socket"'

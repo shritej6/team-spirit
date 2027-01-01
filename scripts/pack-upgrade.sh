@@ -5,6 +5,7 @@
 # Needs root. Leaves DIRECTORY/upgrade-before and DIRECTORY/upgrade-now.
 # usage: pack-upgrade.sh DIRECTORY
 set -euo pipefail
+[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 OUT=${1:?directory}
 [ "$(id -u)" = 0 ] || { echo "run as root: looking into nginx needs it" >&2; exit 2; }

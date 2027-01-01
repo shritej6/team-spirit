@@ -5,9 +5,11 @@
 # open, and all of the possible worlds must end right.
 # usage: test-join.sh PATH_TO_QPU_KO, with the shield built in shield/build
 set -euo pipefail
+[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
-MODULE=${1:?usage: test-join.sh PATH_TO_QPU_KO}
+. scripts/images.sh
+MODULE=$1
 [ -f shield/build/oqsprovider.so ] || { echo "build the shield first: scripts/build-shield.sh" >&2; exit 1; }
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/files/shield/build" "$WORK/files/join"
@@ -15,7 +17,7 @@ cp shield/*.py "$WORK/files/shield/"
 cp shield/build/{agent.so,inject,oqsprovider.so} "$WORK/files/shield/build/"
 cp demo/join/* demo/qpu.py "$WORK/files/join/"
 export BOOT_DISK MEMORY=512M
-INSTALLED=$(scripts/make-disk.sh join docker.io/library/ubuntu:24.04 "$WORK/files" 'sh /opt/join/setup.sh')
+INSTALLED=$(scripts/make-disk.sh join "$UBUNTU" "$WORK/files" 'sh /opt/join/setup.sh')
 
 explore() { # right|wrong -> its results in $WORK
   local machine

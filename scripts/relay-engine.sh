@@ -4,9 +4,10 @@
 # usage: relay-engine.sh ADDRESS | relay-engine.sh --stop ADDRESS
 # The engine may start, stop and start again: a question that finds none waits.
 set -euo pipefail
+[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 STOP=
 if [ "${1:-}" = --stop ]; then STOP=1; shift; fi
-THERE=$USER@${1:?usage: relay-engine.sh [--stop] ADDRESS}
+THERE=$USER@${1:?address}
 SOCKET=/run/virtax-quantum/engine.sock
 UNIT=engine-relay-${1//[^a-zA-Z0-9]/-}
 sudo systemctl stop "$UNIT" 2>/dev/null || true

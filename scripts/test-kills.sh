@@ -4,12 +4,15 @@
 # and nothing left behind. Then the same with two machines in each world.
 # usage: test-kills.sh PATH_TO_QPU_KO [KILLS]
 set -euo pipefail
+[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
-MODULE=${1:?usage: test-kills.sh PATH_TO_QPU_KO [KILLS]}; KILLS=${2:-10}
+. scripts/made.sh
+MODULE=$1; KILLS=${2:-10}
 [ "$(uname -m)" = x86_64 ] || { echo "refused: only on an x86-64 server" >&2; exit 2; }
 RANDOM=${SEED:-$$}; echo "seed ${SEED:-$$}"
-WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+at_end() { [ "$1" = 0 ] || clear_runs "$WORK"; rm -rf "$WORK"; }
+WORK=$(mktemp -d)
 fail() { echo "FAIL: $*" >&2; tail -40 "$WORK/log" >&2; exit 1; }
 
 engine() { # words before the engine, such as a time after which it is killed
@@ -21,7 +24,7 @@ engine() { # words before the engine, such as a time after which it is killed
 check() { # the exact result as JSON, machine...
   local expected=$1 killed=0 machine i left; shift
   MACHINES=("$@")
-  rm -f "$WORK"/*
+  rm -f "${WORK:?}"/*
   for machine; do vx machine exec "$machine" -- touch /go; done
   for ((i = 0; i < KILLS; i++)); do
     if engine timeout -s KILL "0.$((RANDOM % 7 + 2))$((RANDOM % 10))"; then echo "finished before kill $((i + 1))"; break; fi

@@ -23,9 +23,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: out/virtax-vmm
           key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
@@ -35,13 +35,13 @@ jobs:
           scripts/fetch-virtax.sh ~/virtax
           VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
           mkdir -p out && cp "$VMM" out/virtax-vmm
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
   monitor-tests:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
           PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
           scripts/fetch-virtax.sh ~/virtax
@@ -51,9 +51,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: out/qpu.ko
           key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
@@ -63,15 +63,15 @@ jobs:
           scripts/fetch-virtax.sh ~/virtax
           scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
           mkdir -p out && cp ~/driver/qpu.ko out/
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
   worlds:
     needs: [monitor, driver]
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
       - run: scripts/ci-cluster.sh built/virtax-vmm
       - name: Load the driver in a machine
@@ -90,10 +90,10 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
       - name: Install cudaq-qec for the checker, and Virtax
         run: |
@@ -109,7 +109,7 @@ jobs:
           WORLDS: ${{ inputs.worlds || '140' }}
           PARALLEL: ${{ inputs.parallel || '4' }}
           KEEP: kept
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nvidia
           path: |
@@ -123,11 +123,11 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
       - id: decoder
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             chip/build/bin
@@ -135,7 +135,7 @@ jobs:
           key: decoder-${{ hashFiles('scripts/build-decoder.sh') }}
       - if: steps.decoder.outputs.cache-hit != 'true'
         run: scripts/build-decoder.sh
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: chip/data
           key: chip-data-${{ hashFiles('scripts/fetch-chip-data.sh') }}
@@ -145,7 +145,7 @@ jobs:
         run: scripts/test-chip.sh built/qpu.ko surface_code_bX_d3_r01_center_3_5 4 | tee chip.json
         shell: bash # stops when either side of the pipe fails
         env: { KEEP: kept }
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chip
           path: |
@@ -158,9 +158,9 @@ jobs:
     runs-on: ubuntu-24.04 # the OpenSSL of the machine that it runs in
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: shield/build/*.so
           key: shield-${{ hashFiles('shield/agent/*', 'scripts/build-shield.sh') }}
@@ -173,7 +173,7 @@ jobs:
           mkdir shield/build-before && cp shield/build/*.so shield/build-before/
           git show FETCH_HEAD:shield/agent/inject.c >before.c
           gcc -O2 -o shield/build-before/inject before.c
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shield-parts
           if-no-files-found: error
@@ -185,12 +185,12 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: monitor, path: built }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: driver, path: built }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: shield-parts, path: shield }
       - run: chmod +x shield/build/inject && scripts/ci-cluster.sh built/virtax-vmm
       - run: scripts/test-join.sh built/qpu.ko
@@ -202,15 +202,15 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: shield-parts, path: shield }
       - run: chmod +x shield/build*/inject && scripts/ci-cluster.sh built/virtax-vmm
       - name: Kill the upgrade at each of its steps
         run: scripts/test-upgrade.sh built/qpu.ko upgrade
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: upgrade, path: upgrade }
       - name: Logs when it fails
@@ -220,28 +220,28 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: OUT=$PWD scripts/valkey-restart.sh "$CASES" "$RESTARTS" | tee restart.jsonl && cat restart-cost.json
         shell: bash
         env:
           CASES: ${{ inputs.cases || '21' }}
           RESTARTS: ${{ inputs.restarts || '8' }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: valkey-restart, path: "restart*.json*" }
   valkey:
     needs: [monitor, driver]
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
       - run: scripts/ci-cluster.sh built/virtax-vmm
       - run: scripts/test-valkey.sh built/qpu.ko valkey "$CASES" "$COPIES"
         env:
           CASES: ${{ inputs.cases || '21' }}
           COPIES: ${{ inputs.copies || '8' }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: valkey-copies, path: valkey }
   start:
@@ -252,8 +252,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
       - run: python3 -m unittest discover -s demo/start/tests
       - run: scripts/ci-cluster.sh built/virtax-vmm
@@ -267,7 +267,7 @@ jobs:
           RUN: ${{ matrix.run }}
           SECONDS_TO_START: ${{ inputs.starts || '0.3' }}
           FUTURES: ${{ inputs.start_futures || '20' }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "start-${{ matrix.run }}", path: "start-*.jsonl" }
   bench:
     if: github.event_name == 'workflow_dispatch'
@@ -275,8 +275,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
       - run: scripts/ci-cluster.sh built/virtax-vmm
       - run: scripts/bench-worlds.sh built/qpu.ko "$WORLDS" "$PARALLEL" | tee bench.json
@@ -284,5 +284,5 @@ jobs:
         env:
           WORLDS: ${{ inputs.worlds }}
           PARALLEL: ${{ inputs.parallel }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: bench, path: bench.json }

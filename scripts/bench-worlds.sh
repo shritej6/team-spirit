@@ -4,6 +4,7 @@
 # usage: [OUT=DIRECTORY] bench-worlds.sh PATH_TO_QPU_KO WORLDS PARALLEL [ENGINE_OPTION...]
 # The ledger and its worlds are kept in OUT, if that is given.
 set -euo pipefail
+[ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 MODULE=${1:?driver}; WORLDS=${2:?worlds}; PARALLEL=${3:?parallel}; shift 3

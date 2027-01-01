@@ -141,7 +141,11 @@ def main() -> None:
         parser.error(f"there is no driver at {options.driver}")
     module = options.driver.resolve() if options.driver else None
     try:
-        app = App(options.port, Runs(options.runs.resolve(), module, options.second))
+        runs = Runs(options.runs.resolve(), module, options.second)
+    except OSError as error:
+        parser.error(f"cannot use the folder {options.runs}: {error.strerror}")
+    try:
+        app = App(options.port, runs)
     except OSError as error:
         parser.error(f"cannot listen on port {options.port}: {error.strerror}. Choose another with --port")
     print(f"open http://127.0.0.1:{app.server_address[1]}", flush=True)

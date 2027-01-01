@@ -1,0 +1,99 @@
+"""Stands in for `vx` in the tests of the scripts: machines, disks and networks are lines in
+a file, and nothing runs in a machine. In the folder FAKE_VX:
+
+fail   "WORDS N": call N of these words is refused, such as "machine exec 2"
+hang   the same, but the thing is made, and then the call never answers
+calls  every call
+"""
+import fcntl
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+FOLDER = Path(os.environ["FAKE_VX"])
+KINDS = ("machine", "disk", "network")
+
+
+def option(words, name):
+    return [words[at + 1] for at, word in enumerate(words) if word == name]
+
+
+def refuse(why):
+    sys.exit(f"error: {why}")
+
+
+def planned(what, words):
+    """Whether this call is the one that is to fail or to hang."""
+    path = FOLDER / what
+    if not path.exists():
+        return False
+    *wanted, number = path.read_text().split()
+    calls = [line.split()[:2] for line in (FOLDER / "calls").read_text().splitlines()]
+    return words[:2] == wanted and calls.count(wanted) == int(number)
+
+
+def make(things, kind, words, **more):
+    labels = dict(one.split("=", 1) for one in option(words, "--label"))
+    number = max([int(one["id"].partition("-")[2]) + 1 for one in things], default=0)
+    thing = {"id": f"{kind}-{number}", "kind": kind, "name": (option(words, "--name") or [""])[0], "labels": labels, **more}
+    things.append(thing)
+    return thing
+
+
+def remove(things, kind, words):
+    found = next((thing for thing in things if thing["id"] == words[2]), None) or refuse(f"no such {kind}: {words[2]}")
+    if kind == "machine" and found["phase"] == "running":
+        refuse("the machine cannot do this in the phase it is in")
+    if any(found["id"] in (other.get("disk"), other.get("net")) for other in things):
+        refuse(f"a machine has this {kind}")
+    things.remove(found)
+    if "--disks" in words:
+        things[:] = [thing for thing in things if thing["id"] != found["disk"]]
+
+
+def act(things, words):
+    kind, verb = words[:2]
+    if kind == "node":
+        return {"members": [{"architecture": "x86-64"}]}
+    if verb == "list":
+        wanted = dict(one.split("=", 1) for one in option(words, "--label"))
+        return {f"{kind}s": [one for one in things if one["kind"] == kind and wanted.items() <= one["labels"].items()]}
+    if (kind, verb) == ("machine", "create"):
+        net = (option(words, "--net") or ["="])[0].partition("=")[2]
+        return make(things, kind, words, disk=words[2], net=net, phase="running")
+    if verb in ("from-image", "copy", "create"):
+        return make(things, kind, words)
+    if verb == "remove":
+        return remove(things, kind, words)
+    there = {one["id"]: one for one in things}.get(words[3] if verb == "fs" else words[2])
+    if there is None:
+        refuse(f"no such {kind}")
+    if verb == "stop":
+        there["phase"] = "stopped"
+    return None
+
+
+def main():
+    words = sys.argv[1:]
+    with open(FOLDER / "things", "a+") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        with open(FOLDER / "calls", "a") as calls:
+            calls.write(" ".join(words).replace("\n", " ") + "\n")
+        if planned("fail", words):
+            refuse("planned")
+        file.seek(0)
+        things = json.loads(file.read() or "[]")
+        answer = act(things, words)
+        file.truncate(0)
+        file.write(json.dumps(things))
+    if planned("hang", words):
+        (FOLDER / "hangs").touch()
+        time.sleep(30)
+    if answer is not None and "--json" in words:
+        print(json.dumps(answer))
+
+
+if __name__ == "__main__":
+    main()

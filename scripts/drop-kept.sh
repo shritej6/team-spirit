@@ -4,7 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
-for MACHINE in $(vx machine list --json | jq -r '.machines[] | select(.name // "" | startswith("kept-")) | .id'); do
+KEPT=$(vx machine list --json | jq -r '.machines[] | select(.name // "" | startswith("kept-")) | .id')
+for MACHINE in $KEPT; do
   vx machine stop "$MACHINE" --force --wait >/dev/null
   vx machine remove "$MACHINE" --disks all >/dev/null
 done

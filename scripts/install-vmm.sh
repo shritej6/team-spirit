@@ -4,11 +4,12 @@
 # Machines started before the swap keep the monitor they run in. Those started
 # after it have /dev/qpu0, once the driver is loaded.
 set -euo pipefail
+[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 INSTALLED=/usr/local/bin/virtax-vmm
 KEPT=$INSTALLED.stock
 FOLDER=/run/virtax-quantum
 [ "$(id -u)" = 0 ] || { echo "run it as root" >&2; exit 1; }
-case "${1:?usage: install-vmm.sh PATH_TO_VMM | --restore}" in
+case "$1" in
 --restore)
   [ -f "$KEPT" ] || { echo "there is no $KEPT to restore" >&2; exit 1; }
   FROM=$KEPT

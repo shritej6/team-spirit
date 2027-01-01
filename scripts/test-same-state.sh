@@ -9,6 +9,7 @@
 # Needs the shield in shield/build and its older parts in shield/build-before.
 # LINK is a web address of this run, for the summaries.
 set -euo pipefail
+[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 MODULE=${1:?driver}; OUT=${2:?directory}; PARALLEL=${3:-4}
