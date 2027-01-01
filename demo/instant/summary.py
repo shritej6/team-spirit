@@ -5,6 +5,7 @@ usage: summary.py walk STEPS CONTROL.worlds FILE.worlds...   every instant of on
        summary.py points FILE.worlds...                      many copies of a few instants
        summary.py pairs FILE.worlds...                       two kills in a row
        summary.py list FILE.worlds...                        those pairs, as plain.py takes them
+       summary.py lines FILE...                              one line for each future, to publish
 Prints JSON, and ends with 1 when a check failed. Unknown is never passed.
 """
 import json
@@ -59,6 +60,11 @@ def same_state(found, *questions):
     return wrong + [f"point {marker}: its copies differ" for marker, states in points.items() if len(states) > 1]
 
 
+def false_passes(found):
+    """Passed, while nginx's main process had crashed and only looked alive."""
+    return sum(one["passed"] and one.get("crash", {}).get("hidden", False) for one in found)
+
+
 def checks(**wrong):
     """Each check with what is wrong, and whether all is well."""
     return {"ok": not any(wrong.values()),
@@ -97,6 +103,7 @@ def walk(steps, control, paths):
                   if any(held and not held.startswith(("S held by 0", "R held by 0"))
                          for held in one["here"]["found"]["nginx"])}
     return {"instants": len(at), "steps": len(steps), "with_nginx_held": len(nginx_held),
+            "false_passes": false_passes(found),
             "goes_on": {"passed": sum(one["passed"] for one in alone), "futures": len(alone)},
             "killed_here": {"passed": sum(one["passed"] for one in killed), "futures": len(killed),
                             "failed_at": sorted(one["here"]["step"] for one in killed if not one["passed"])},
@@ -154,7 +161,7 @@ def points(paths):
                for some in by(mine, lambda one: (one["file"], one["place"])).values()]
               for mine in runners.values()]
     notes = {words: len(some) for words, some in by(found, lambda one: one["words"]).items()}
-    return {**decided(strata), "words": notes,
+    return {**decided(strata), "words": notes, "false_passes": false_passes(found),
             "runners": {name: decided([points]) for name, points in zip(runners, strata)},
             **checks(a_verdict_in_each=[f"{unknown} without"] if unknown else [],
                      as_saved=same_state([one for one in found if "marker" in one["copy"]], "copy"))}
@@ -193,11 +200,27 @@ def pairs(paths):
     return {"first_kills": sorted({one["first"]["step"] for one in firsts}),
             "one_kill": {"futures": len(singles), "passed": sum(one["passed"] for one in singles)},
             "two_kills": {"futures": len(both), "passed": len(both) - len(failing), "failing": failing},
+            "false_passes": false_passes(found),
             **checks(a_verdict_in_each=[f"{unknown} without"] if unknown else [], every_step=missing,
                      as_saved=same_state(found, "first", "again"))}
 
 
+def lines(paths):
+    """Each future as it came, with the file that it is from."""
+    for path in map(Path, paths):
+        rows = [json.loads(row) for row in path.read_text().splitlines()]
+        split = {row["parent"] for row in rows}
+        for row in rows:
+            words, _, facts = row.pop("note").partition("\n")
+            if row["world"] not in split:                       # one that was split has no verdict
+                yield {"from": path.stem, **row, "note": words, **({"facts": json.loads(facts)} if facts else {})}
+
+
 def main(what, *words):
+    if what == "lines":
+        for line in lines(words):
+            print(json.dumps(line))
+        return 0
     if what == "list":
         print("\n".join(f"{one['first']['step']},{one['again']['step']}" for one in read(words)[0]
                         if "again" in one and one["again"]["answer"] == KILLED))

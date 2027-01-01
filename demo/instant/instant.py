@@ -7,8 +7,9 @@ on from there in a copy.
 
 usage: instant.py walk HOW FROM TO    at each step from FROM to TO: 0 goes on and
                                       is saved again, 1 is killed here, 2 goes on
-       instant.py many HOW STEP       many copies that are all killed at STEP, from
-                                      several machines that each started nginx anew
+       instant.py many HOW STEP [SECONDS]   many copies that are all killed at STEP, from
+                                      several machines that each started nginx anew. A
+                                      crash is reported, and that takes so many seconds
        instant.py pairs HOW FROM TO   killed at a step from FROM to TO, then the
                                       second upgrade is saved and killed at each of its own
        instant.py given HOW I[,J]     no device: killed at step I, then at step J of
@@ -36,6 +37,7 @@ import look  # noqa: E402
 import mission  # noqa: E402
 
 PID_FILE = Path("/run/nginx.pid")
+REPORTER = Path("/var/lib/slow-reporter")
 RESEED = 0x5207                           # RNDRESEEDCRNG
 SAVED_AGAIN, KILLED, ALONE = 0, 1, 2      # the answers at a step
 
@@ -139,14 +141,14 @@ class Upgrade:
 
     def judge(self):
         """What is wrong for the customers now, and after one more upgrade."""
-        wrong = self.customers.cut_off()
+        crash, wrong = look.Crash(self.master), self.customers.cut_off()
         self.facts["after"] = {"agent_in": [look.loaded(pid) for pid in self.nginx],
                                "main_process": mission.alive(self.master)}
         again = self.how if self.how in ("now", "before") else "now"
         wrong = wrong or mission.again(self.customers, self.master, again)
         wrong += self.customers.main_process()
         # Changes no verdict: demo/upgrade does not look for this either.
-        self.facts["crash_hidden"], self.facts["gone_after"] = look.crash_hidden(self.master)
+        self.facts["crash"] = crash.facts()
         return wrong
 
     def verdict(self, words):
@@ -179,8 +181,18 @@ def two_kills(upgrade, first, last):
     return upgrade.verdict(f"{words}; {words_of(killed, done, 'the second upgrade ')}")
 
 
-def many(how, step):
+def slow_reporter(seconds):
+    """Linux gives the memory of a crashed process to this program, and the
+    process looks alive until it ends. Ubuntu has one on ordinary computers."""
+    REPORTER.write_text(f"#!/bin/sh\nsleep {seconds}\ncat >/dev/null\n")
+    REPORTER.chmod(0o755)
+    Path("/proc/sys/kernel/core_pattern").write_text(f"|{REPORTER}\n")
+
+
+def many(how, step, seconds=None):
     device = Device()
+    if seconds:
+        slow_reporter(seconds)
     place = device.draw("place")          # these copies each start nginx anew
     own_randomness(place)
     upgrade = Upgrade(how, device)
@@ -206,10 +218,10 @@ def main(what, how, *numbers):
         words, _, facts = note.partition("\n")
         print(json.dumps({"passed": passed, "note": words, "facts": json.loads(facts)}))
         return
-    numbers = [int(number) for number in numbers]
     if what == "many":
-        device, verdict = many(how, *numbers)
+        device, verdict = many(how, int(numbers[0]), *map(float, numbers[1:]))
     else:
+        numbers = map(int, numbers)
         device = Device()
         upgrade = Upgrade(how, device)
         verdict = one_kill(upgrade, "here", *numbers) if what == "walk" else two_kills(upgrade, *numbers)

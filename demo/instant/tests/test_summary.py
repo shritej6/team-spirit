@@ -74,6 +74,12 @@ class Walk(Case):
     def trips(self, name, change=lambda futures: None, **more):
         self.assertEqual(self.bad(self.said(change, **more)), {name})
 
+    def test_a_hidden_crash_is_no_pass(self):
+        def change(futures):
+            futures[0][3]["crash"] = {"hidden": True}
+            futures[2][3]["crash"] = {"hidden": False}
+        self.assertEqual(self.said(change)["false_passes"], 1)
+
     def test_each_check_trips(self):
         def moved(futures):
             futures[0][3]["here"]["changed"] = ["nginx"]
@@ -147,6 +153,16 @@ class Points(Case):
         self.assertEqual((said["ok"], said["points"], said["answer"]), (True, 3, "after the save"))
         said = summary.points([self.file("1--a", rows(lambda place, copy: copy))])
         self.assertEqual(self.bad(said), {"as_saved"})
+
+
+class Lines(Case):
+    def test_a_future_without_a_verdict_is_kept(self):
+        silent = {"world": "w9", "parent": "w8", "state": "running", "note": ""}
+        split = {**silent, "world": "w8", "parent": "root"}
+        path = self.file("a", [("w1", True, "words", {"place": 1})], [split, silent])
+        found = list(summary.lines([path]))
+        self.assertEqual([(one["world"], one["state"], one.get("facts")) for one in found],
+                         [("w1", "passed", {"place": 1}), ("w9", "running", None)])
 
 
 class Pairs(Case):

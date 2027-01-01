@@ -3,6 +3,7 @@ where each process is, and which files are there. Looked at before the machine
 is saved, and again in every copy: the two must be equal."""
 import hashlib
 import json
+import threading
 import time
 from pathlib import Path
 
@@ -78,14 +79,36 @@ def dumping(pid):
         return None
 
 
-def crash_hidden(pid):
-    """(whether it has crashed but still looks alive, after how many seconds it was gone)"""
-    if not dumping(pid):
-        return False, None
-    began = time.monotonic()
-    while dumping(pid) and time.monotonic() < began + 20:
-        time.sleep(0.01)
-    return True, round(time.monotonic() - began, 2)
+class Crash:
+    """Notes when a process crashed and when it was gone, in seconds from now."""
+
+    def __init__(self, pid):
+        self._pid, self._began, self.seen, self.gone = pid, time.monotonic(), None, None
+        self._over = threading.Event()
+        self._thread = threading.Thread(target=self._watch, daemon=True)
+        self._thread.start()
+
+    def now(self):
+        return round(time.monotonic() - self._began, 3)
+
+    def _watch(self):
+        while not self._over.wait(0.005):
+            state = dumping(self._pid)
+            if state and self.seen is None:
+                self.seen = self.now()
+            if state is None:
+                self.gone = self.now()
+                return
+
+    def facts(self):
+        """Called when the verdict is ready. `hidden`: it has crashed, and still
+        looks alive. Then its end is waited for."""
+        ready, hidden = self.now(), bool(dumping(self._pid))
+        if hidden:
+            self._thread.join(20)
+        self._over.set()
+        self._thread.join()
+        return {"hidden": hidden, "seen": self.seen, "gone": self.gone, "verdict": ready}
 
 
 def differences(before, after):
