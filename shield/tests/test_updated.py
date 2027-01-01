@@ -13,13 +13,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import test_killed  # noqa: E402  (it also makes demo/upgrade known)
 from bench import HOME, SHIELD, Load, Nginx, wait_for  # noqa: E402
 
+from test_library import Elf  # noqa: E402
+
 import judge  # noqa: E402
 import mission  # noqa: E402
 from nginx import Server  # noqa: E402
 from probe import NEW, accepted, chosen  # noqa: E402
 
 DEBS = Path("/debs")
-FILES = {"libc": ["libc.so.6"], "openssl": ["libcrypto.so.3", "libssl.so.3"]}
+FILES = {"libc": ["ld-linux-x86-64.so.2", "libc.so.6"], "openssl": ["libcrypto.so.3", "libssl.so.3"]}
 
 
 def install(age, *which):
@@ -132,11 +134,12 @@ class Updated(unittest.TestCase):
     def test_a_libc_that_was_changed_in_memory(self):
         """Planted: then the file does not say what is in the process."""
         server, load = self.updated(*FILES)
-        row = re.search(r"^(\w+)-(\w+) r-xp (\w+) .*/libc\.so\.6 \(deleted\)$",
+        row = re.search(r"^((\w+)-\w+) .*/libc\.so\.6 \(deleted\)$",
                         Path(f"/proc/{server.pid}/maps").read_text(), re.M)
-        begin, end = int(row[1], 16), int(row[2], 16)
-        for place, reason in ((begin - int(row[3], 16) + 0x40, "its libc in memory is not as in the file"),
-                              (end - 1 - 200, "the room in its libc is in use")):
+        code = Elf(Path(f"/proc/{server.pid}/map_files/{row[1]}").read_bytes()).code()
+        end = int(row[2], 16) + code[4] + code[7]
+        for place, reason in ((end - 1, "its libc in memory is not as in the file"),
+                              (end, "the room in its libc is in use")):
             with self.subTest(reason), open(f"/proc/{server.pid}/mem", "r+b", 0) as memory:
                 memory.seek(place)
                 was = memory.read(1)
