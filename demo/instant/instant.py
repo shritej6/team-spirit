@@ -105,7 +105,7 @@ class Upgrade:
     def saved(self, model, number, step, processes):
         """Asks the device in the middle of the upgrade. Its answer, once this
         machine or copy is sure that it holds what was saved."""
-        before, marker = look.look(self.nginx, processes), secrets.token_hex(8)
+        before, marker = look.at_rest(self.nginx, processes), secrets.token_hex(8)
         if self.how == "slip":
             os.kill(self.nginx[1], signal.SIGSTOP)
             time.sleep(0.05)
@@ -144,7 +144,10 @@ class Upgrade:
                                "main_process": mission.alive(self.master)}
         again = self.how if self.how in ("now", "before") else "now"
         wrong = wrong or mission.again(self.customers, self.master, again)
-        return wrong + self.customers.main_process()
+        wrong += self.customers.main_process()
+        # Changes no verdict: demo/upgrade does not look for this either.
+        self.facts["crash_hidden"], self.facts["gone_after"] = look.crash_hidden(self.master)
+        return wrong
 
     def verdict(self, words):
         """(passed, note)"""

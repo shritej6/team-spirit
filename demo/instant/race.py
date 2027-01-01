@@ -59,10 +59,9 @@ def main(when):
     device = Device()
     place = device.draw("place")
     own_randomness(place)
-    turns = fair_turns()
-    won = race(turns) if when == "before" else None
+    won = race(fair_turns()) if when == "before" else None
     copy = device.draw("copy")            # the machine is saved and copied here
-    won = race(turns) if when == "after" else won
+    won = race(fair_turns()) if when == "after" else won
     facts = {"place": place, "copy": {"answer": copy, "state": f"{place}", "changed": []}}
     device.qpu.verdict(won, f"planted race, run {when} the save: {'won' if won else 'lost'}\n{json.dumps(facts)}")
 

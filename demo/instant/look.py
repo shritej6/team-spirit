@@ -3,6 +3,7 @@ where each process is, and which files are there. Looked at before the machine
 is saved, and again in every copy: the two must be equal."""
 import hashlib
 import json
+import time
 from pathlib import Path
 
 HOME = Path("/var/lib/qshield")
@@ -54,6 +55,37 @@ def look(nginx, upgrade):
     workers, and what the upgrade started."""
     return {"nginx": [process(pid) for pid in nginx], "upgrade": [process(pid) for pid in sorted(upgrade)],
             "agent_in": [loaded(pid) for pid in nginx], "on": switched_on(), "files": files()}
+
+
+def at_rest(nginx, upgrade):
+    """What is there once nothing moves any more. Only one process is held: a
+    program that it just started, or nginx running our call, still goes on."""
+    until, last = time.monotonic() + 5, None
+    while (now := look(nginx, upgrade)) != last or any(one and one["state"] == "R" for one in now["nginx"] + now["upgrade"]):
+        if time.monotonic() > until:
+            raise SystemExit("the half-done upgrade does not come to rest")
+        last = now
+        time.sleep(0.02)
+    return now
+
+
+def dumping(pid):
+    """Whether it has crashed and the kernel is still writing its memory down.
+    Until that ends it looks alive. None when it has ended."""
+    try:
+        return "CoreDumping:\t1" in Path(f"/proc/{pid}/status").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
+def crash_hidden(pid):
+    """(whether it has crashed but still looks alive, after how many seconds it was gone)"""
+    if not dumping(pid):
+        return False, None
+    began = time.monotonic()
+    while dumping(pid) and time.monotonic() < began + 20:
+        time.sleep(0.01)
+    return True, round(time.monotonic() - began, 2)
 
 
 def differences(before, after):
