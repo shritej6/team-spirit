@@ -30,6 +30,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [points.json](points.json), [calls and samples](points.jsonl.gz) | How many saved points fit, by the size of the pool, with the engine before and now | `scripts/test-points.sh` |
 | [power-sleep.json](power-sleep.json), [each machine](power-sleep-machines.jsonl.gz), [first run](power-sleep-machines-first.jsonl.gz), [quantum device](power-device.worlds) | The machine hibernated at each step of the upgrade, compared with a plain pause | `scripts/test-power.sh`, `demo/power/device.sh`, `power.yml` |
 | [copy-speed.json](copy-speed.json), [each measurement](copy-speed.jsonl), [each future](copy-speed-futures.jsonl.gz), [the cause](copy-speed-cause.jsonl) | Why work was slower in a copy, and the nginx upgrade by copies before and after our second monitor patch, next to plain restarts | `scripts/test-copy-speed.sh`, `copy-speed.yml` |
+| [copy-speed-mended.json](copy-speed-mended.json), [each measurement](copy-speed-mended.jsonl), [each future](copy-speed-mended-futures.jsonl.gz), [parts and memory](copy-speed-mended-parts.jsonl) | The same comparison with the mended patches, on six runners with three types of processor, and the parts on two more | `scripts/test-copy-speed.sh` |
 | [packages.json](packages.json), [each machine](packages-machines.jsonl.gz), [first run](packages-machines-first.jsonl.gz), [with a network](packages-network.jsonl), [versions](packages.txt) | Ubuntu's own update of libc, OpenSSL and nginx, held at many steps: killed, power cut, or gone on ([more](../docs/PACKAGES.md)) | `scripts/test-packages.sh`, `packages.yml` |
 | [instant.json](instant.json), [instants](instant-walk.jsonl.gz), [points](instant-points.jsonl.gz), [pairs](instant-pairs.jsonl.gz), [plain](instant-plain.jsonl.gz), [CRIU](instant-criu.jsonl), [the corrected check](instant-crash.jsonl.gz) | The upgrade saved in the middle of each step, many copies of one instant, and the repair killed too ([more](../docs/INSTANT.md)) | `scripts/test-instant.sh`, `instant.yml` |
 | [measures.json](measures.json), [each measurement](measures.jsonl), [each future](measures-futures.jsonl.gz), [one future 2,400 times](measures-again.jsonl.gz) | The nginx upgrade run as copies, as plain processes and in fresh machines: time, processor, memory, disk | `scripts/test-nginx-start.sh`, `measures.yml` |
@@ -237,12 +238,24 @@ Three runs, each on its own GitHub runner with 4 CPUs (nested), in a turning ord
 | | Copies, after | 2 | 6.0 s (5.9 to 6.1) | 11 s | 316 MB |
 
 - **Shield of now: a tie.** Plain needs only 191 MB at 4 at once, for 29.4 s.
-- **Older shield: copies were faster on all three runners**, by 10 to 16%.
+- **Older shield: copies were faster on these three runners**, by 10 to 16%. On a newer processor it is a tie, see below.
 - **Six futures: plain restarts are more than twice as fast.** The shared start of the machine costs too much.
 - At 4 at once, the patch took 28 to 35% off the time of the two large cases. It added up to 118 MB to the peak of memory.
 - All 7,392 verdicts agreed between the ways.
 
-What this does not show: all three runners had the same processor, an AMD EPYC 7763. They were slower than the runners of the section above, so compare times only within one table. We did not measure on a computer that is not nested, and the gain may be smaller there. [The comparison](https://github.com/shritej6/team-spirit/actions/runs/53137693432), [the cause](https://github.com/shritej6/team-spirit/actions/runs/53134463379).
+**On other processors.** Those three runners had the same one, an AMD EPYC 7763. We measured again on six runners, and list them all ([first three](https://github.com/shritej6/team-spirit/actions/runs/53203698046), [last three](https://github.com/shritej6/team-spirit/actions/runs/53212153403)). At 4 at once, the patch took 19 to 34% off the time of the two large cases on every one. Each number is the best setting of that way on one runner:
+
+| Processor (runners) | Shield now: plain, copies after | Older shield: plain, copies after |
+|---|---|---|
+| AMD EPYC 7763 (2) | 28.3 and 28.8 s, 28.6 and 28.8 s | 49.5 and 50.4 s, **43.8 and 44.3 s** |
+| AMD EPYC 9V74 (3) | **20.2 to 21.3 s**, 23.1 to 24.1 s | 35.5 to 36.9 s, 35.5 to 36.2 s |
+| Intel Xeon 6975P-C (1) | 18.4 s, 18.1 s | 31.8 s, **28.1 s** |
+
+**So for this small nginx copies do not always beat plain restarts:** on the EPYC 9V74 plain was faster for the shield of now, and equal for the older one. All 14,784 verdicts agreed. On two more Intel processors every byte was right in 12 of 12 copies, and a planted leak was found ([run](https://github.com/shritej6/team-spirit/actions/runs/53209177443)).
+
+**A kernel that cannot tell what was written.** The patch needs a mark that Linux keeps for each written page. Some kernels, such as Linux 7.0 on arm64, take the order to mark and mark nothing. Before, the gain was then lost without a word. Now the monitor tries the marks on three pages of its own, and says in its log when they do not work.
+
+What this does not show: compare times only within one table, as runners differ. We did not measure on a computer that is not nested, and the gain may be smaller there. [The comparison](https://github.com/shritej6/team-spirit/actions/runs/53137693432), [the cause](https://github.com/shritej6/team-spirit/actions/runs/53134463379).
 
 ## A busy nginx: copies win once it takes half a second to prepare
 We gave nginx up to 1,600 open connections, or up to 4,000 earlier customers whose TLS sessions it keeps in memory. A plain restart must make all of that again by traffic. 53 futures, medians of three GitHub runners (nested), bold where a way won on all three:

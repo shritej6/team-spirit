@@ -2,8 +2,6 @@ name: copy speed
 # Why the same work is slower in a machine that was just copied, and what our
 # second patch of the monitor changes about it.
 on:
-  push:
-    branches: [quality/patch-two]
   workflow_dispatch:
     inputs:
       what: { description: "[tests] of the monitor, [parts] of the patch, or [compare] before and after", default: "[compare]" }
