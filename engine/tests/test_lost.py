@@ -310,9 +310,11 @@ class Lost(unittest.TestCase):
         self.assertEqual(run.things(), [])
 
     def returned(self, **more: str) -> tuple[TwoServers, dict]:
-        """B is back with its old machines at the moment when one is started again."""
+        """B is back with its old machines at the moment when one is started again. With
+        more time for silent ones all others have ended by then, and a planted engine that
+        counts an old machine stops at its verdict, before the second one comes."""
         run = self.begin("noisy", CUT="copy 1", LOSS="link", BACK="again", FAKE_LATE="0.7", **more)
-        return run, run.finish(*SILENT)
+        return run, run.finish("--world-seconds", "2")
 
     def test_an_old_machine_that_comes_back_is_not_counted(self) -> None:
         calm = self.calm("noisy")
