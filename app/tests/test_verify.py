@@ -220,11 +220,44 @@ class Rewritten(Folders):
         forged = self.folder.parent / "released.json"
         forged.write_text("{}")
         with unittest.mock.patch.object(published, "RELEASED", forged):
-            self.found("vote", "released.json is not the one")
+            self.found("vote", "not the one that was published: released.json")
+
+    def test_the_runs_on_plain_linux_are_on_the_list_too(self) -> None:
+        """The page shows their counts, and a recorded run is held against them."""
+        for number in range(1, len(published.beside())):
+            real = published.beside()
+            forged = self.folder.parent / real[number].name
+            forged.write_bytes(real[number].read_bytes() + b"\n")
+            real[number] = forged
+            with self.subTest(forged.name), unittest.mock.patch.object(published, "beside", lambda: real):
+                self.found("vote", f"not the one that was published: {forged.name}")
+                forged.unlink()
+                self.found("vote", f"not the one that was published: {forged.name}")
+
+    def test_an_upgrade_without_a_second_run_is_not_fine(self) -> None:
+        run = self.one("upgrade-before")
+        with unittest.mock.patch.object(published, "changed", lambda _: []):
+            known = published.again(run.name)
+            with unittest.mock.patch.object(published, "again", lambda _: {n: c for n, c in known.items() if n != "7"}):
+                self.found("upgrade-before", "root:7 has no second run")
+            run.rename(run.with_name("upgrade-before-0102-000000"))
+            self.found("upgrade-before", "no second run on plain Linux")
+
+    def test_a_vote_is_worked_out_again(self) -> None:
+        for state, other in (("failed", "passed"), ("passed", "failed")):
+            self.change("vote", f"UPDATE worlds SET state = '{other}' WHERE name = (SELECT name FROM worlds WHERE state = '{state}')")
+            with self.subTest(state), unittest.mock.patch.object(published, "changed", lambda _: []):
+                self.found("vote", "these flips give the other verdict")
+
+    def test_what_a_mac_leaves_in_a_folder_is_no_change(self) -> None:
+        for name in (".DS_Store", "._run.db"):
+            (self.one("vote") / name).write_text("x")
+        self.assertEqual(self.verify("vote")[0], 0)
 
     def test_the_list_has_every_file_of_every_wanted_run(self) -> None:
         runs = [run for run in RECORDED.iterdir() if run.is_dir()]
-        self.assertEqual({name.partition("/")[0] for name in published.listed()} - {"released.json"}, {run.name for run in runs})
+        self.assertEqual({name.partition("/")[0] for name in published.listed()} - {path.name for path in published.beside()}, {run.name for run in runs})
+        self.assertEqual(published.beside_changed(), [])
         for run in runs:
             self.assertEqual(published.changed(run), [])
         for run, futures in zip(published.AGAIN, (95, 53)):
