@@ -51,7 +51,7 @@ class Handler(BaseHTTPRequestHandler):
             runs = self.server.runs
             self._json({"runs": runs.names(), "active": runs.active(), "can_start": bool(runs.module), "second": runs.second,
                         "programs": {key: {"title": program.title, "question": program.question, "steps": program.steps, "futures": program.futures}
-                                     for key, program in PROGRAMS.items()}})
+                                     for key, program in PROGRAMS.items() if not program.recorded}})
         elif self.path == "/api/servers":
             self._json(servers() if self.server.runs.module else [])
         elif self.path.startswith("/api/compare/"):

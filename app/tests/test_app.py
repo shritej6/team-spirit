@@ -23,6 +23,8 @@ from app.__main__ import App
 from app import released
 from app.cluster import ROOT
 from app.export import page
+from app.keep import keep
+from app.programs import PROGRAMS
 from app.runs import RECORDED, NotAllowed, Runs
 from app.verify import change_one, totals
 
@@ -82,6 +84,62 @@ class Reading(Case):
         for name in ("../one", "", "/etc", "one/../one", "none"):
             with self.assertRaises(NotAllowed):
                 Runs(self.folder, None).show(name)
+
+
+class Keeping(Case):
+    """A run of a test script, as scripts/explore.sh leaves it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.result = self.folder / "work/chip"
+        self.result.parent.mkdir()
+        (self.run_folder / "run.db").rename(self.result.with_suffix(".db"))
+        self.result.with_suffix(".began").write_text("1000")
+        self.result.with_suffix(".checked").write_text("{}")
+
+    def test_a_kept_run_is_shown_with_the_same_numbers(self) -> None:
+        kept = keep(self.result, "chip", self.folder / "kept", 4, "Of one recording.")
+        shown = Runs(self.folder / "kept", None).show(kept.name)
+        self.assertEqual(shown["exact"], {"failed": "1/8", "passed": "3/4", "unknown": "1/8"})
+        self.assertTrue(shown["checked"])
+        self.assertEqual((shown["about"]["worlds"], shown["about"]["began"]), (3, 1000))
+        self.assertTrue(shown["about"]["question"].endswith("correction? Of one recording."))
+
+    def test_a_run_that_the_checker_refused_is_not_kept(self) -> None:
+        for spoil in (lambda path: path.write_text(""), Path.unlink):
+            spoil(self.result.with_suffix(".checked"))
+            with self.assertRaises(SystemExit):
+                keep(self.result, "chip", self.folder / "kept", 4)
+        self.assertFalse((self.folder / "kept").exists())
+
+    def test_a_program_that_is_only_recorded_cannot_be_started(self) -> None:
+        for name in (name for name, program in PROGRAMS.items() if program.recorded):
+            with self.assertRaisesRegex(NotAllowed, "no such program"):
+                Runs(self.folder, Path("qpu.ko")).start(name, 1, 1)
+
+
+class Published(unittest.TestCase):
+    """The recorded quantum runs against the results that were published before."""
+
+    def show(self, program: str) -> dict:
+        [run] = (ROOT / "results/app").glob(f"{program}-[0-9]*")
+        shown = Runs(run.parent, None).show(run.name)
+        self.assertTrue(shown["checked"])
+        return shown
+
+    def test_nvidias_fault_has_the_published_range(self) -> None:
+        found = json.loads((ROOT / "results/cudaq-qec-1010-virtax.json").read_text())["results"]
+        [known] = [one["clear_corrections"] for one in found if one["chance_of_each_error"] == "1/10000"]
+        shown = self.show("nvidia")
+        self.assertEqual(shown["counts"], known["worlds"])
+        self.assertAlmostEqual(shown["failed"], known["wrong_at_least"], 15)
+        self.assertAlmostEqual(shown["failed"] + shown["unknown"], known["wrong_at_most"], 15)
+
+    def test_googles_data_has_the_published_rate_with_nothing_unknown(self) -> None:
+        known = json.loads((ROOT / "results/chip-virtax.json").read_text())
+        shown = self.show("chip")
+        self.assertEqual((shown["exact"]["failed"], shown["exact"]["unknown"], shown["counts"]),
+                         (known["wrong_by_published_answers"], "0", known["worlds"]))
 
 
 class OneFile(Case):
