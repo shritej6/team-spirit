@@ -8,8 +8,10 @@
 # Needs the shield in shield/build and its older parts in shield/build-before.
 # PARALLEL is the number of steps at one time, 6 unless given.
 set -euo pipefail
+[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 [ "$(uname -m)" = x86_64 ] || { echo "refused: starting a machine from a point crashes the Linux VM on a Mac" >&2; exit 2; }
 OUT=${1:?directory}; shift
 mkdir -p "$OUT"
@@ -22,7 +24,7 @@ for build in build build-before; do
 done
 cp demo/upgrade/*.py demo/upgrade/*.sh "$FILES/upgrade/"
 cp demo/power/*.py demo/power/*.sh "$FILES/power/"
-INSTALLED=$(scripts/cached-disk.sh power docker.io/library/ubuntu:24.04 "$FILES" \
+INSTALLED=$(scripts/cached-disk.sh power "$UBUNTU" "$FILES" \
   'sh /opt/upgrade/setup.sh && sh /opt/power/setup.sh')
 DISK=$(vx disk copy "$INSTALLED" --name "power-base" --json | jq -r .id)
 vx disk wait "$DISK" >/dev/null
