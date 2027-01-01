@@ -15,7 +15,7 @@ newest openssl libssl3t64 openssl
 newest libc libc6 libc-bin
 newest nginx nginx nginx-common nginx-light
 first() { # package: the version in the release itself, without later updates
-  apt-cache madison "$1" | awk '$5 ~ /^noble\// { print $3; exit }'
+  apt-cache madison "$1" | awk '$6 ~ /^noble\// { print $3; exit }'
 }
 # shellcheck disable=SC2046 # one word for each package
 apt-get install -y -qq --allow-downgrades -o Dpkg::Options::=--force-confold \

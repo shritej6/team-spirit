@@ -24,4 +24,4 @@ Written down before the first run. Each can come from ordinary work, and a resta
 | `long-use` | 50 reloads and 5,000 requests | no difference |
 | `older-43`, `-50`, `-60`, `-91`, `-94` | the older shield was killed before that step: one for each kind of thing that it leaves, of those where nginx still serves | not known |
 
-We do not know how common each state is.
+We do not know how common each state is. The two states with an updated library are not the normal end of an update: [Ubuntu 24.04 has a tool, `needrestart`, that restarts services after one](https://discourse.ubuntu.com/t/needrestart-changes-in-ubuntu-24-04-service-restarts/44671). They come when a server is kept out of that, or does not have the tool, as our small image.
