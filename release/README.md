@@ -24,4 +24,6 @@ The JSON also says what the answer is based on: the policy's own id, the commit,
 
 `PASS` means that no failure was found at the steps that were tried. It does not mean "safe in production", and it is not a proof that the shield has no fault.
 
-Tests: `python3 -m unittest discover -t . -s release/tests`. They change, double and leave out every single record of the good run, and none of these ever passes.
+Tests: `python3 -m unittest discover -t . -s release/tests`. They change, double and leave out every single record of the good run, and none of these ever passes. [test_cheat.py](tests/test_cheat.py) tries to get a `PASS` by fraud: forged records, totals, ids, source and levels, cut-off files, a missing checker, and a replay that crashes or lies. It also tries them with an id that the forger chose.
+
+**What still works:** somebody who makes up a whole package without a contradiction, and can also choose the id that we compare with. So take the id from a place that they cannot change.
