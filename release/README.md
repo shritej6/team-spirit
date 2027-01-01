@@ -1,6 +1,6 @@
 # Release decision
 
-May this version be released? The answer comes from an [evidence package](../evidence/README.md), a policy and the commit to be released. The [format](../docs/INTERFACES.md#7-release-decision) is agreed.
+May this version be released? The answer comes from an [evidence package](../evidence/README.md), a policy and the commit to be released. The [format](../docs/INTERFACES.md#7-release-decision) is in INTERFACES.
 
 ```bash
 python3 -m release results/evidence/upgrade-now --policy release/upgrade.json --code HEAD \
@@ -15,11 +15,13 @@ python3 -m release results/evidence/upgrade-now --policy release/upgrade.json --
 
 In CI, the exit code is enough: every code but 0 stops the release. [release.yml](../.github/workflows/release.yml) does this for the shield.
 
+The JSON also says what the answer is based on: the policy's own id, the commit, the [check level](../docs/INTERFACES.md#6-evidence-package), and which checks passed, failed and are missing. Add `-- PROGRAM ARGS` to have every future run again without Virtax first; then that must agree too.
+
 - What is not known counts as failed, so half a run never passes.
 - A damaged package gives `REVIEW`, not `BLOCK`, because it shows nothing about the software.
 - When a file of the shield changes, the answer becomes `REVIEW` until the upgrade was tested again and a new package was published.
 - Without `--id` there is no `PASS`: somebody could have written the whole package anew.
 
-`PASS` means that no failure was found at the steps that were tried. It is not a proof that the shield has no fault.
+`PASS` means that no failure was found at the steps that were tried. It does not mean "safe in production", and it is not a proof that the shield has no fault.
 
 Tests: `python3 -m unittest discover -t . -s release/tests`. They change, double and leave out every single record of the good run, and none of these ever passes.

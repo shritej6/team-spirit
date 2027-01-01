@@ -131,16 +131,24 @@ One folder for each run, made by `evidence/`. Anyone can check it with Python al
 `python3 -m evidence check FOLDER [--id ID] [-- PROGRAM]` prints `{"ok": true, "id": "...", "level": "...", "level_said": "...", "checks": {...}}`. `level` is what this check found, and `level_said` what the maker wrote (`null` in format 1). Exit code 0: no check failed. 1: one did, or varies. 2: could not check, or PROGRAM was given and could not repeat the futures.
 
 ## 7. Release decision
-`python3 -m release FOLDER --policy FILE --id ID --code COMMIT` prints one JSON object:
+`python3 -m release FOLDER --policy FILE --id ID --code COMMIT [-- PROGRAM]` prints one JSON object:
 ```json
 {"decision": "PASS", "reasons": ["..."], "id": "...", "program": "upgrade",
- "futures": {"failed": 0, "passed": 53, "unknown": 0}, "failure_rate_between": ["0", "0"], "checks": {"...": {}}}
+ "futures": {"failed": 0, "passed": 53, "unknown": 0}, "failure_rate_between": ["0", "0"], "checks": {"...": {}},
+ "policy": "...", "commit": "...", "level": "arithmetic", "level_said": null,
+ "checks_passed": ["manifest", "..."], "checks_failed": [], "checks_missing": ["repeated"], "means": "..."}
 ```
+- `policy` is the SHA-256 of the policy's file, and `commit` the full id of COMMIT, which is to be released. The commit that was tested is in the package. They may differ when the files in `code` are the same.
+- `level` and `level_said` are those of section 6.
+- Each check is in one of the three lists. `checks_failed` has those that failed or vary. `checks_missing` has all that were not done, also when the policy does not ask for them.
+- `means` is one sentence for a reader. `PASS` never means "safe in production", and the sentence says so.
+- With PROGRAM, every future runs again, and `repeated` must be `passed` for a `PASS`.
+
 | Decision | When | Exit code |
 |---|---|---|
 | `BLOCK` | The package is sound and shows more failures than the policy allows | 1 |
 | `PASS` | Sound and complete, its id and code are the expected ones, and failures **and** unknowns together are within the policy | 0 |
-| `REVIEW` | Everything else: half a run, a changed or missing file, other code, no id given, an error | 2 |
+| `REVIEW` | Everything else: half a run, futures that did not run `live` or that vary, a changed or missing file, other code, no id given, an error | 2 |
 
 Only 0 may let a release go on. A damaged package gives `REVIEW`, not `BLOCK`: it shows nothing about the software.
 
