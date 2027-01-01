@@ -46,7 +46,7 @@ judged() { # circuit: one JSON object, after every check
 
 for circuit in $CIRCUITS; do judged "$circuit" >"$WORK/runs/$circuit.judged"; done
 vx disk remove "$INSTALLED" >/dev/null
-# shellcheck disable=SC2086 # the names are words
+# shellcheck disable=SC2046,SC2086 # the names are words
 jq -s --arg source "$SOURCE" --argjson parallel "$PARALLEL" --arg run "${RUN_LINK:-}" \
   --arg sum "$(sha256sum "$DATA/original.json" | cut -d' ' -f1)" '{source: $source,
     what: "the classical program that reads the records ran in Virtax machines (nested); the quantum computer did not",
