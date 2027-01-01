@@ -1,0 +1,15 @@
+libc6:amd64	2.39-0ubuntu8
+libssl3t64:amd64	3.0.13-0ubuntu3
+nginx	1.24.0-2ubuntu7
+/opt/live/debs/libc:
+libc-bin_2.39-0ubuntu8.14_amd64.deb
+libc6_2.39-0ubuntu8.14_amd64.deb
+
+/opt/live/debs/nginx:
+nginx-common_1.24.0-2ubuntu7.23_all.deb
+nginx-light_1.24.0-2ubuntu7.23_all.deb
+nginx_1.24.0-2ubuntu7.23_amd64.deb
+
+/opt/live/debs/openssl:
+libssl3t64_3.0.13-0ubuntu3.18_amd64.deb
+openssl_3.0.13-0ubuntu3.18_amd64.deb
