@@ -17,36 +17,23 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Collection, Iterator
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from itertools import islice
-from typing import Protocol
 
-from .cluster import ClusterError, NoRoom
-from .draws import Model, Table
+from .cluster import ClusterError, Late, NoRoom
+from .draws import Model, Table, answers_to
+from .health import Looks, Members, Saves, dead, waits_for_memory
 from .ledger import Ledger
-from .limits import MESSAGE_BYTES, MESSAGES, Limits, Stop
-from .records import Answer, Asked, Split, Totals, World
+from .limits import Limits, Stop, check_message
+from .records import Answer, Asked, Refused, Split, Totals, World, names
 from .register import ONE, NotAllowed, Registers
+from .virtax import Virtax
 
 log = logging.getLogger("engine")
 UNKNOWN_FOR = 30.0
-
-
-class Virtax(Protocol):
-    def capture(self, machine: str, world: str) -> str: ...
-    def fork(self, point: str, world: str, again: bool) -> str: ...
-    def machines(self) -> set[str]: ...
-    def points(self) -> set[str]: ...
-    def remove(self, machine: str) -> None: ...
-    def forget(self, point: str) -> None: ...
-    def keep(self, machine: str) -> None: ...
-
-
-class Refused(Exception):
-    """A question that will not be answered, however often it is asked."""
 
 
 @dataclass
@@ -64,8 +51,10 @@ class Conductor:
         self._listings: dict[str, Iterator[tuple[str, Fraction]]] = {}
         self._pool = ThreadPoolExecutor(self.limits.parallel + 2, "engine")
         # Apart from the other pool, whose tasks wait for these.
-        self._members = ThreadPoolExecutor(2 * self.limits.parallel + 2, "member")
+        self._members = Members(2 * self.limits.parallel + 2, "member")
         self._registers = Registers(self.ledger)
+        self._saves = Saves(self.limits.parallel)
+        self._looks = Looks()
         self._kept = 0
         self._left: list[str] = []  # what was to be removed, and could not be
         self._full_since: float | None = None  # no start has found room since
@@ -102,6 +91,9 @@ class Conductor:
                 self._changed.wait(1)
         try:
             return self._split(world, asked, outcomes)
+        except Late as late:
+            self._save_was_late(world, late)
+            return None
         finally:
             with self._changed:
                 self._saving.discard(world.name)
@@ -125,6 +117,19 @@ class Conductor:
         self._saving.add(world.name)
         self.ledger.freeze(world, asked.machine)
         return outcomes
+
+    def _save_was_late(self, world: World, late: Late) -> None:
+        """Ends this world's try, or the whole run when no other save would end either."""
+        log.warning("%s was not saved: %s", world.name, late)
+        with self._changed:
+            if self._saves.late(late.full):
+                self._error = self._error or late
+            else:
+                self._end(world, str(late))
+
+    def finish_saves(self) -> None:
+        """So that none comes after all is removed."""
+        self._members.shutdown(wait=True)
 
     def _world_asking(self, machine: str) -> World | None:
         """The world `machine` is in, or was in last. One just started may ask
@@ -159,13 +164,7 @@ class Conductor:
 
     def _send(self, world: World, asked: Asked) -> str:
         to, text = asked.question.get("to"), asked.question.get("text")
-        if not (isinstance(to, int) and 0 <= to < len(world.machines) and isinstance(text, str)):
-            raise Refused(f"there is no machine {to!r} to send to")
-        count, size = self.ledger.waiting_messages(world)
-        if count >= MESSAGES:
-            raise Refused(f"{MESSAGES} messages wait in this group, and no more are taken")
-        if size + len(text.encode()) > MESSAGE_BYTES:
-            raise Refused(f"over {MESSAGE_BYTES} bytes of messages would wait in this group")
+        check_message(to, text, len(world.machines), *self.ledger.waiting_messages(world))
         self.ledger.send(world.machines[to], text, asked)
         self._changed.notify_all()
         return ""
@@ -256,31 +255,11 @@ class Conductor:
                 self._pool.submit(self._guard, self._clean, self.virtax.forget, point)
 
     def _outcomes(self, question: dict[str, object]) -> Iterator[tuple[str, Fraction]]:
-        """The possible answers to a question, likeliest first."""
-        if question.get("kind") == "measure":
-            one, parts = question.get("one"), question.get("of")
-            if not (isinstance(one, int) and isinstance(parts, int) and 0 < one < parts):
-                raise Refused("a measurement's chance is not between 0 and 1")
-            p = Fraction(one, parts)
-            both = [("0", 1 - p), ("1", p)]
-            return iter(sorted(both, key=lambda outcome: -outcome[1]))
-        if question.get("kind") == "draw":
-            model = self.models.get(str(question.get("model")))
-            if model is None:
-                raise Refused(f"there is no error model {question.get('model')!r}")
-            return ((pattern.text, pattern.chance) for pattern in model.patterns())
-        raise Refused(f"{question.get('kind')!r} is no question")
-
-    def _each(self, do, *lists) -> tuple[str, ...]:
-        """Does it for every machine of a group at once. All have ended, well or
-        not, before an error is raised, so that a second try meets none of them."""
-        tasks = [self._members.submit(do, *words) for words in zip(*lists, strict=True)]
-        wait(tasks)
-        return tuple(task.result() for task in tasks)
+        return answers_to(question, self.models)
 
     def _split(self, world: World, asked: Asked, outcomes: Iterator[tuple[str, Fraction]]) -> str:
-        points = self._each(self.virtax.capture, world.machines,
-                            _names(world.name, len(world.machines)))
+        points = self._members.each(self.virtax.capture, world.machines,
+                            names(world.name, len(world.machines)))
         first = list(islice(outcomes, 2))
         with self._changed:
             whole = asked.question["kind"] == "measure" or len(first) < 2
@@ -291,6 +270,9 @@ class Conductor:
             if not whole:
                 self._listings[world.name] = outcomes
             self._since.pop(world.name, None)
+            self._saves.ended()
+            if world.parent is not None:  # this world starts from its own point now
+                self._forget_settled(world.parent)
             self._changed.notify_all()
         log.info("split %s at question %d", world.name, asked.seq)
         return first[0][0]
@@ -383,7 +365,7 @@ class Conductor:
         enough = self._enough()
         if not enough:
             self._list_more()
-        world = self.ledger.likeliest(begun=enough)
+        world = self.ledger.likeliest(begun=enough, newest=self._looks.short)
         if world is None:
             return False
         self.ledger.starting(world)
@@ -425,8 +407,8 @@ class Conductor:
             return began[-1]
 
         try:
-            names = _names(world.run, len(split.points))
-            machines = self._each(fork, split.points, names, [world.tries > 1] * len(names))
+            called = names(world.run, len(split.points))
+            machines = self._members.each(fork, split.points, called, [world.tries > 1] * len(called))
         except ClusterError as error:
             # Part of a group stays for the next try, which then starts only the rest. But
             # it would hold the room that others need, and after the last try nobody needs it.
@@ -464,6 +446,8 @@ class Conductor:
 
     def _watch(self) -> None:
         """Ends worlds that have been without a split or a verdict for too long."""
+        if self._looks.due():
+            self._pool.submit(self._guard, self._look)
         now = time.monotonic()
         for world in self.ledger.running():
             if not world.machines or world.name in self._saving | self._ending:
@@ -471,15 +455,36 @@ class Conductor:
             if now - self._since.setdefault(world.name, now) < self.limits.world_seconds:
                 continue
             log.warning("%s gave no verdict in %g s", world.name, self.limits.world_seconds)
-            self._ending.add(world.name)
-            self._pool.submit(self._guard, self._end_silent, world)
+            self._end(world, "it gave no verdict in time")
 
-    def _end_silent(self, world: World) -> None:
+    def _look(self) -> None:
+        """Ends worlds whose machine Virtax gave up, with its words for that."""
+        try:
+            stopped = self._looks.take(self.virtax)
+        except ClusterError as error:
+            log.info("the machines were not listed: %s", error)
+            return
+        with self._changed:  # a world that has had its verdict by now runs no more
+            for world, why in dead(self.ledger.running(), stopped):
+                if world.name not in self._saving | self._ending:
+                    log.warning("%s ends: %s", world.name, why)
+                    self._end(world, why)
+
+    def _end(self, world: World, why: str) -> None:
+        if world.name not in self._ending:
+            self._ending.add(world.name)
+            self._pool.submit(self._guard, self._end_silent, world, why)
+
+    def _end_silent(self, world: World, why: str) -> None:
         """Without the lock: on a lost server it takes long, and others go on."""
         gone = self._freed(world.machines)
         with self._changed:
             self._ending.discard(world.name)
-            self.ledger.again(world, "it gave no verdict in time", self.limits.tries if gone else 0)
+            if gone and waits_for_memory(world, why):
+                self._full_until = time.monotonic() + 1
+                self.ledger.postpone(world, why)
+            else:
+                self.ledger.again(world, why, self.limits.tries if gone else 0)
             self._ended(world)
 
     def _guard(self, do, *words) -> None:
@@ -491,8 +496,3 @@ class Conductor:
             with self._changed:
                 self._error = self._error or error
                 self._changed.notify_all()
-
-
-def _names(world: str, count: int) -> list[str]:
-    """What the points or copies of a world's machines are named after."""
-    return [world, *(f"{world}/{number}" for number in range(1, count))]

@@ -31,6 +31,12 @@ class NoVirtax:
     def machines(self) -> set[str]:
         return set()
 
+    def short(self) -> bool:
+        return False
+
+    def stopped(self) -> dict[str, str]:
+        return {}
+
     def points(self) -> set[str]:
         return set()
 

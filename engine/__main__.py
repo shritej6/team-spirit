@@ -10,7 +10,7 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-from .cluster import Cluster, ClusterError
+from .cluster import SAVING, Cluster, ClusterError, Late
 from .conductor import Conductor
 from .convergence import convergence
 from .draws import load
@@ -34,7 +34,7 @@ def summary(ledger: Ledger) -> dict[str, object]:
 
 def cluster_of(options: argparse.Namespace) -> Cluster:
     run = hashlib.sha256(str(options.ledger.resolve()).encode()).hexdigest()[:8]
-    return Cluster(run, options.vx)
+    return Cluster(run, options.vx, getattr(options, "save_seconds", SAVING))
 
 
 def explore(options: argparse.Namespace) -> None:
@@ -65,13 +65,28 @@ def _explore(ledger: Ledger, options: argparse.Namespace) -> None:
                     failed=options.most_failed, seconds=options.seconds)
     models = load(options.models) if options.models else {}
     conductor = Conductor(ledger, cluster, models, limits)
-    with Server(options.socket, conductor):
-        conductor.explore()
+    try:
+        with Server(options.socket, conductor):
+            conductor.explore()
+    except Late as late:
+        conductor.finish_saves()
+        _close(ledger, cluster, late)
+        raise
     # A run stopped by a limit keeps its points: it can go on from them.
     try:
         if ledger.over():
             cluster.clear()
     finally:  # the result is whole, also if something of the run stays
+        print(json.dumps(summary(ledger), indent=2))
+
+
+def _close(ledger: Ledger, cluster: Cluster, late: Late) -> None:
+    """Ends a run for good. Its points hold the room that it lacks, and it cannot
+    go on without them: so they go, and what has no verdict stays unknown."""
+    try:
+        cluster.clear(ledger.machines())
+    finally:
+        ledger.close_open(str(late))
         print(json.dumps(summary(ledger), indent=2))
 
 
@@ -112,6 +127,15 @@ def _explore_options(command: argparse.ArgumentParser) -> None:
     command.add_argument("--world-seconds", type=float, default=60.0,
                          help="end a copy that has no verdict and no random question by then,"
                          " also if it says other things")
+    command.add_argument("--save-seconds", type=_positive, default=SAVING,
+                         help="most seconds for one save. With no room for it in the storage"
+                         " pool the whole run then ends, and keeps what it knows")
+
+
+def _positive(text: str) -> float:
+    if not (seconds := float(text)) > 0:
+        raise argparse.ArgumentTypeError(f"{text} is not above 0")
+    return seconds
 
 
 def main() -> int:
@@ -142,6 +166,10 @@ def main() -> int:
     except Unusable as error:
         print(f"engine: {error}", file=sys.stderr)
         return 2
+    except Late as error:
+        print(f"engine: {error}. What is known is kept, the rest stays unknown, and the"
+              " points are removed", file=sys.stderr)
+        return 1
     except ClusterError as error:
         print(f"engine: {error}; run the same command to go on", file=sys.stderr)
         return 1
