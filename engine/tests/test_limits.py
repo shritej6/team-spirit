@@ -1,9 +1,9 @@
 """What one guest can do to its host: each limit is refused clearly, and ends only its own world."""
 
 import random
-import time
 import unittest
 from fractions import Fraction
+from unittest import mock
 
 from engine.conductor import Conductor, Refused
 from engine.limits import MESSAGE_BYTES, MESSAGES, STEPS, Stop
@@ -60,15 +60,14 @@ class Steps(Alone):
         with self.assertRaisesRegex(Refused, f"over {STEPS} steps"):
             one.answer("m0", 2, on("gate", "H", 0))
 
-    def test_gates_do_not_get_slower_and_slower(self) -> None:
+    def test_a_gate_does_not_repeat_all_that_came_before_it(self) -> None:
+        """Counted and not timed: a busy computer makes any time longer."""
         one = self.conductor()
-        one.answer("m0", 0, on("reset", 10))
-        took = []
-        for seq in range(1, 241):
-            began = time.perf_counter()
-            one.answer("m0", seq, on("gate", "H", seq % 10))
-            took.append(time.perf_counter() - began)
-        self.assertLess(sorted(took[-40:])[20], 3 * sorted(took[:40])[20])  # the medians
+        with mock.patch.object(one.ledger, "steps", wraps=one.ledger.steps) as read:
+            one.answer("m0", 0, on("reset", 10))
+            for seq in range(1, 241):
+                one.answer("m0", seq, on("gate", "H", seq % 10))
+        self.assertEqual(read.call_count, 1)
 
     def test_the_register_in_memory_is_the_one_that_the_ledger_makes(self) -> None:
         """Exactly, to the last bit: through gates, measurements, copies and a new engine."""
