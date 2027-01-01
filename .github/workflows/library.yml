@@ -1,10 +1,11 @@
 name: library
 # The shield on a server whose libc or OpenSSL was updated on the disk while
-# nginx runs: first on plain Linux, then on copies of a live machine.
+# nginx runs: first on plain Linux, then on copies of a live machine. And the
+# killed upgrade recorded anew, because the evidence names the shield's code.
 on:
   push:
     branches: [quality/old-library]
-    paths: [shield/**, demo/live/**, .github/workflows/library.yml]
+    paths: [shield/**, demo/live/**, scripts/*-upgrade.sh, .github/workflows/library.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -98,22 +99,53 @@ jobs:
           path: |
             shield/build*/*.so
             shield/build*/inject
-  recorded: # its evidence packages name the shield that they tested. This one is another
-    needs: [monitor, driver]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+  killed: # the upgrade killed at each of its steps, recorded for results/evidence
+    needs: [monitor, driver, shield]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield }
+      - run: chmod +x shield/build*/inject && scripts/ci-cluster.sh built/virtax-vmm
+      - run: scripts/test-upgrade.sh built/qpu.ko upgrade
+      - name: An evidence package of it
+        run: |
+          mapfile -t paths < <(jq -r '.code[] | "--code", .' release/upgrade.json)
+          python3 -m evidence pack upgrade/now recorded/upgrade-now --program upgrade \
+            --title "Safe upgrade, after the fix" --link "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --where "GitHub runner with $(nproc) CPUs, nested, 4 copies at a time" --commit "$GITHUB_SHA" "${paths[@]}" \
+            --kind live --virtax 0.1.29 --cpus "$(nproc)" --nested yes --at-once 4 \
+            --limit "One nginx server with two worker processes was tried"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: recorded
+          path: |
+            upgrade
+            recorded
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+  repeated: # every future of that package again, without Virtax, and packed with that
+    needs: killed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: recorded, path: new }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light libssl-dev cmake ninja-build
       - run: sudo systemctl stop nginx
       - run: sudo git config --global --add safe.directory "$PWD"
-      - name: The shield that the recorded run tested
-        run: |
-          git fetch -q --depth 1 origin 9ebc2d26109890583757368db13b30f5e6d5ee24
-          git checkout --no-overlay FETCH_HEAD -- shield scripts/build-shield.sh
-          git -c user.name=runner -c user.email=runner@localhost commit -qm "The shield that the recorded run tested"
-      - run: sudo env "PATH=$PATH" scripts/repeat-upgrade.sh repeated 1
+      - run: rm -r results/evidence/upgrade-now && cp -r new/recorded/upgrade-now results/evidence/
+      - run: sudo env "PATH=$PATH" scripts/repeat-upgrade.sh repeated
       - run: sudo env "PATH=$PATH" scripts/pack-upgrade.sh repeated
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: repeated, path: repeated }
   first: # the states that the change is about, one that it is not, and a planted fault
     needs: [monitor, driver, shield]
     runs-on: ubuntu-26.04
@@ -150,7 +182,7 @@ jobs:
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 100
   live: # all of docs/LIVE.md again. At most four machines at once: so it comes last
-    needs: [plain, recorded, first]
+    needs: [plain, repeated, first]
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:

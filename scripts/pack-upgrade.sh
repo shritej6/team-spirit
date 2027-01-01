@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 OUT=${1:?directory}
 [ "$(id -u)" = 0 ] || { echo "run as root: looking into nginx needs it" >&2; exit 2; }
 
-pack() { # before|now, the commit that the recorded run tested
+pack() { # before|now, the commit that the recorded run tested, and the folder that has its shield
   local old=results/evidence/upgrade-$1
   git cat-file -e "$2" 2>/dev/null || git fetch -q --depth 1 origin "$2"
   # The memory of the recorded run's computer was not noted, so it is left out.
@@ -19,9 +19,9 @@ pack() { # before|now, the commit that the recorded run tested
     --limit "The upgrade was killed just before each of its steps, and not at moments in between" \
     --limit "Run again, only the results were compared, not how many connections were cut off" \
     --limit "The same test program judged both times, so a fault in how it judges would not be seen" \
-    -- python3 -B checker/upgrade.py "$1" "$old/steps.json" |
+    -- python3 -B "$3/checker/upgrade.py" "$1" "$old/steps.json" |
     jq -c --arg how "$1" '{how: $how, ok, id, level, repeated: .checks.repeated}'
 }
 
-pack before 40eee0fea57fef7587be5977616a89be2e02f76f
-pack now 9ebc2d26109890583757368db13b30f5e6d5ee24
+pack before 40eee0fea57fef7587be5977616a89be2e02f76f shield/build-before/tested
+pack now "$(jq -r .origin.commit results/evidence/upgrade-now/manifest.json)" .
