@@ -1,6 +1,7 @@
 """Whole runs, over the real socket, against machines that are processes."""
 
 import contextlib
+import hashlib
 import json
 import os
 import random
@@ -10,8 +11,11 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from fractions import Fraction
 from pathlib import Path
+
+from engine.cluster import Cluster
 
 ROOT = Path(__file__).resolve().parents[2]
 VX = str(Path(__file__).with_name("fake_vx.py"))
@@ -20,7 +24,9 @@ SHOTS = ["7/10", "1/5", "1/10"]
 
 
 class Run:
-    def __init__(self, program: str, late: float = 0) -> None:
+    module = "engine"
+
+    def __init__(self, *programs: str, late: float = 0) -> None:
         self._folder = tempfile.TemporaryDirectory(prefix="qf")
         self.folder = Path(self._folder.name)
         self.ledger = self.folder / "run.db"
@@ -28,16 +34,18 @@ class Run:
                             "ENGINE_SOCKET": str(self.folder / "s")}
         (self.folder / "models").write_text(json.dumps(
             {"noise": [str(p) for p in NOISE], "shots": {"one_of": SHOTS}}))
-        self.machine = json.loads(self._vx("machine", "boot", program))["id"]
+        self.machines = [json.loads(self._vx("machine", "boot", program))["id"]
+                         for program in programs]
 
     def _vx(self, *words: str) -> str:
         return subprocess.run([VX, *words], env=self.environment, check=True,
                               capture_output=True, text=True).stdout
 
     def engine(self, *more: str) -> subprocess.Popen:
+        group = [word for machine in self.machines for word in ("--machine", machine)]
         return subprocess.Popen(
-            [sys.executable, "-m", "engine", "explore", "--ledger", str(self.ledger),
-             "--machine", self.machine, "--models", str(self.folder / "models"),
+            [sys.executable, "-m", self.module, "explore", "--ledger", str(self.ledger),
+             *group, "--models", str(self.folder / "models"),
              "--socket", str(self.folder / "s"), "--vx", VX, "--parallel", "4", *more],
             cwd=ROOT, env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True)
@@ -65,8 +73,8 @@ class Run:
 
 
 class Explore(unittest.TestCase):
-    def begin(self, program: str, late: float = 0) -> Run:
-        run = Run(program, late)
+    def begin(self, *programs: str, late: float = 0) -> Run:
+        run = Run(*programs, late=late)
         self.addCleanup(run.close)
         return run
 
@@ -89,6 +97,46 @@ class Explore(unittest.TestCase):
         run.environment["FAKE_LOST"] = "1"
         self.assertEqual(run.finish()["passed"], "1")
         self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
+
+    def test_a_disk_that_a_lost_server_holds_does_not_undo_the_run(self) -> None:
+        run = self.begin("two_halves")
+        run.finish()
+        things = run.left()
+        mine = f"qf-{hashlib.sha256(str(run.ledger.resolve()).encode()).hexdigest()[:8]}-left"
+        for name in (mine, "of somebody else"):
+            things["disk"].append({"id": name, "name": name})
+        (run.folder / "things").write_text(json.dumps(things))
+        cleared = self.clear(run, FAKE_HELD="1")
+        self.assertEqual(cleared.returncode, 0, cleared.stderr)
+        self.assertIn(f"still holds {mine}", cleared.stderr)
+        self.assertEqual(self.clear(run).returncode, 0)
+        self.assertEqual([disk["id"] for disk in run.left()["disk"]], ["of somebody else"])
+
+    def test_a_world_starts_again_from_a_new_disk_when_a_lost_server_holds_its_own(self) -> None:
+        run = self.begin("two_halves")
+        with unittest.mock.patch.dict(os.environ, run.environment | {"FAKE_HELD": "held"}):
+            cluster = Cluster("x", VX)
+            point = cluster.capture(run.machines[0], "root")
+            things = run.left()
+            things["disk"].append({"id": "held", "name": cluster._name("root:1")})
+            (run.folder / "things").write_text(json.dumps(things))
+            machine = cluster.fork(point, "root:1", again=True)
+        (started,) = [found for found in run.left()["machine"] if found["id"] == machine]
+        self.assertNotEqual(started["disk"], "held")
+
+    def clear(self, run: Run, **more: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-m", "engine", "clear", "--ledger", str(run.ledger), "--vx", VX],
+                              cwd=ROOT, env=run.environment | more, capture_output=True, text=True, timeout=50)
+
+    def test_a_server_without_room_makes_worlds_wait(self) -> None:
+        run = self.begin("noisy")
+        run.environment["FAKE_ROOM"] = "2"
+        self.assertEqual(run.finish()["unknown"], "0")
+
+    def test_a_world_too_large_for_any_server_is_given_up(self) -> None:
+        run = self.begin("two_halves")
+        run.environment["FAKE_ROOM"] = "0"
+        self.assertEqual(run.finish("--world-seconds", "2")["unknown"], "3/4")
 
     def test_a_failure_has_its_exact_chance(self) -> None:
         result = self.begin("uneven").finish()
