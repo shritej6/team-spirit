@@ -1,0 +1,380 @@
+name: instant
+# The upgrade saved in the middle of a step, and copied from there.
+# The parts are made as in split.yml, and share its caches.
+# On a push, the words [instants], [many], [sample] and [pairs] in the commit
+# message choose what runs, and by hand the same words, also [survivors] and
+# [reporter]. Four machines at once at most: [survivors], [many]
+# and [pairs] have three, and the others one.
+on:
+  push:
+    branches: [quality/instant]
+    paths: [demo/instant/**, scripts/test-instant.sh, .github/workflows/instant.yml]
+  workflow_dispatch:
+    inputs:
+      what: { description: "[instants] [many] [sample] [pairs]", default: "[instants]" }
+permissions:
+  contents: read
+defaults:
+  run: { shell: bash } # so that a check that fails before a pipe stops the job
+jobs:
+  monitor:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/virtax-vmm
+          key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
+          mkdir -p out && cp "$VMM" out/virtax-vmm
+      - uses: actions/upload-artifact@v7
+        with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
+  driver:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/qpu.ko
+          key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/install-build-tools.sh ~/zig
+          scripts/fetch-virtax.sh ~/virtax
+          scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
+          mkdir -p out && cp ~/driver/qpu.ko out/
+      - uses: actions/upload-artifact@v7
+        with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
+  shield:
+    runs-on: ubuntu-24.04 # the OpenSSL of the machine that it runs in
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: shield/build/*.so
+          key: shield-${{ hashFiles('shield/agent/*', 'scripts/build-shield.sh') }}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libssl-dev cmake ninja-build
+          scripts/build-shield.sh
+      - name: The shield as it was before the kill test found its fault
+        run: |
+          git fetch -q --depth 1 origin 40eee0fea57fef7587be5977616a89be2e02f76f
+          mkdir shield/build-before && cp shield/build/*.so shield/build-before/
+          git show FETCH_HEAD:shield/agent/inject.c >before.c
+          gcc -O2 -o shield/build-before/inject before.c
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shield-parts
+          if-no-files-found: error
+          path: |
+            shield/build*/*.so
+            shield/build*/inject
+  instants:
+    needs: [monitor, driver, shield]
+    if: contains(inputs.what || github.event.head_commit.message, '[instants]')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      MODULE: built/qpu.ko
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield }
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
+      - run: |
+          chmod +x shield/build*/inject
+          mkdir out
+          jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" \
+            --arg reporter "$(cat /proc/sys/kernel/core_pattern)" '{cpu: $cpu, kernel: $kernel, crash_reporter: $reporter}' | tee out/host.json
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - name: Every step of both upgrades, as an instant that is saved
+        run: |
+          try() { scripts/test-instant.sh out explore "$@"; }
+          for how in now before cut; do try "control-$how" "walk $how 0 0"; done
+          try walk-now "walk now 1 52"
+          try walk-before-1 "walk before 1 47"
+          try walk-before-2 "walk before 48 94"
+          try walk-cut "walk cut 1 5"
+          python3 demo/instant/summary.py walk out/now.steps out/control-now.worlds out/walk-now.worlds | tee out/walk-now.summary
+          python3 demo/instant/summary.py walk out/before.steps out/control-before.worlds out/walk-before-?.worlds | tee out/walk-before.summary
+      - name: Planted faults
+        run: |
+          try() { scripts/test-instant.sh out explore "$@"; }
+          try slip "walk slip 20 22"
+          ! python3 demo/instant/summary.py walk out/now.steps out/control-now.worlds out/slip.worlds >out/slip.summary
+          jq -e '.checks.as_saved.ok == false' out/slip.summary
+          try twice "pairs twice 1 4"
+          python3 demo/instant/summary.py pairs out/twice.worlds | tee out/twice.summary
+          jq -e '.one_kill.passed == .one_kill.futures and (.two_kills.failing | length) > 0' out/twice.summary
+      - name: A planted race, before the save and after it
+        run: |
+          for when in before after; do
+            for part in 1 2 3; do PLACES=8 COPIES=20 scripts/test-instant.sh out explore "race-$when--$part" "race $when"; done
+            python3 demo/instant/summary.py points out/race-$when--?.worlds | tee "out/race-$when.summary"
+            jq -e --arg when "$when the save" '.answer == $when' "out/race-$when.summary"
+          done
+      - name: CRIU at the same steps
+        if: always()
+        run: scripts/test-instant.sh out rival criu now before
+      - if: always() # not for everyone to read, so it would stop the upload
+        run: sudo rm -rf out/root out/root-instant
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: # not the ledger and the logs: they hold ids of machines
+          name: instants
+          path: |
+            out/*
+            !out/*.db*
+            !out/*.log
+            !out/disk
+            !out/space
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+  many:
+    needs: [monitor, driver, shield]
+    if: contains(inputs.what || github.event.head_commit.message, '[many]')
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: { runner: [1, 2, 3] }
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    env:
+      MODULE: built/qpu.ko
+      RUNNER: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield }
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
+      - run: |
+          chmod +x shield/build*/inject
+          mkdir out
+          jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" \
+            --arg reporter "$(cat /proc/sys/kernel/core_pattern)" '{cpu: $cpu, kernel: $kernel, crash_reporter: $reporter}' | tee out/host.json
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - name: Many copies of each of 50 instants at step 30
+        run: |
+          for try in "1 1" "2 4" "3 1" "4 4" "5 1"; do
+            read -r tree cpus <<<"$try"
+            CPUS=$cpus PLACES=10 COPIES=20 scripts/test-instant.sh out explore "$RUNNER--$tree-cpus-$cpus" "many before 30"
+          done
+          python3 demo/instant/summary.py points out/"$RUNNER"--*.worlds | tee "out/many.summary"
+      - if: always() # not for everyone to read, so it would stop the upload
+        run: sudo rm -rf out/root out/root-instant
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: # not the ledger and the logs: they hold ids of machines
+          name: many-${{ matrix.runner }}
+          path: |
+            out/*
+            !out/*.db*
+            !out/*.log
+            !out/disk
+            !out/space
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+  survivors:
+    needs: [monitor, driver, shield]
+    if: contains(inputs.what || github.event.head_commit.message, '[survivors]')
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: { runner: [1, 2, 3, 4] }
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    env:
+      MODULE: built/qpu.ko
+      RUNNER: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield }
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
+      - run: |
+          chmod +x shield/build*/inject
+          mkdir out
+          jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" \
+            --arg reporter "$(cat /proc/sys/kernel/core_pattern)" '{cpu: $cpu, kernel: $kernel, crash_reporter: $reporter}' | tee out/host.json
+      - name: Step 30 as plain processes, with three ways to report a crash
+        run: |
+          scripts/test-nginx-start.sh root out
+          for try in "own 1500" "none 50" "slow 50"; do
+            read -r reporter times <<<"$try"
+            scripts/test-instant.sh out reporter "$reporter"
+            scripts/test-instant.sh out plain "plain-$reporter" before 1 "30x$times"
+            jq -sc --arg reporter "$reporter" 'group_by([.passed, .facts.crash.hidden])[] | {reporter: $reporter, passed: .[0].passed, crash_hidden: .[0].facts.crash.hidden, times: length}' "out/plain-$reporter.plain"
+          done
+          scripts/test-instant.sh out reporter own
+      - if: always() # not for everyone to read, so it would stop the upload
+        run: sudo rm -rf out/root out/root-instant
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: # not the ledger and the logs: they hold ids of machines
+          name: survivors-${{ matrix.runner }}
+          path: |
+            out/*
+            !out/*.db*
+            !out/*.log
+            !out/disk
+            !out/space
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+  reporter:
+    needs: [monitor, driver, shield]
+    if: contains(inputs.what || github.event.head_commit.message, '[reporter]')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    env:
+      MODULE: built/qpu.ko
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield }
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
+      - run: |
+          chmod +x shield/build*/inject
+          mkdir out
+          jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" \
+            --arg reporter "$(cat /proc/sys/kernel/core_pattern)" '{cpu: $cpu, kernel: $kernel, crash_reporter: $reporter}' | tee out/host.json
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - name: Step 30 in a machine that reports a crash, and takes more or less time for that
+        run: |
+          for seconds in 0.2 0.4 0.6 0.8 1.0 1.4; do
+            PLACES=6 COPIES=20 scripts/test-instant.sh out explore "reporter--$seconds" "many before 30 $seconds"
+            python3 demo/instant/summary.py points "out/reporter--$seconds.worlds" | tee "out/reporter--$seconds.summary"
+          done
+      - if: always() # not for everyone to read, so it would stop the upload
+        run: sudo rm -rf out/root out/root-instant
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: # not the ledger and the logs: they hold ids of machines
+          name: reporter
+          path: |
+            out/*
+            !out/*.db*
+            !out/*.log
+            !out/disk
+            !out/space
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+  pairs-sample:
+    needs: [monitor, driver, shield]
+    if: contains(inputs.what || github.event.head_commit.message, '[sample]')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      MODULE: built/qpu.ko
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield }
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
+      - run: |
+          chmod +x shield/build*/inject
+          mkdir out
+          jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" \
+            --arg reporter "$(cat /proc/sys/kernel/core_pattern)" '{cpu: $cpu, kernel: $kernel, crash_reporter: $reporter}' | tee out/host.json
+      - run: scripts/test-nginx-start.sh root out
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - name: Two kills, for every fifth step of the first upgrade
+        run: |
+          for first in $(seq 2 5 52); do scripts/test-instant.sh out explore "sample-$first" "pairs now $first $first"; done
+          python3 demo/instant/summary.py pairs out/sample-*.worlds | tee out/sample.summary
+      - name: The same pairs as plain processes, each from a new start
+        run: |
+          mapfile -t pairs < <(python3 demo/instant/summary.py list out/sample-*.worlds)
+          for at_once in 4 2; do
+            began=$(date +%s.%N)
+            scripts/test-instant.sh out plain "pairs-$at_once" now "$at_once" "${pairs[@]}"
+            jq -sc --argjson at_once "$at_once" --argjson began "$began" --argjson ended "$(date +%s.%N)" \
+              '{at_once: $at_once, seconds: ($ended - $began), futures: length, passed: (map(select(.passed)) | length)}' \
+              "out/pairs-$at_once.plain" | tee -a out/pairs-times.jsonl
+            python3 demo/instant/summary.py compare "out/pairs-$at_once.plain" out/sample-*.worlds | tee "out/pairs-$at_once.compared"
+          done
+      - if: always() # not for everyone to read, so it would stop the upload
+        run: sudo rm -rf out/root out/root-instant
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: # not the ledger and the logs: they hold ids of machines
+          name: pairs-sample
+          path: |
+            out/*
+            !out/*.db*
+            !out/*.log
+            !out/disk
+            !out/space
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+  pairs:
+    needs: [monitor, driver, shield]
+    if: contains(inputs.what || github.event.head_commit.message, '[pairs]')
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: { first: [1, 14, 27] }
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      MODULE: built/qpu.ko
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield }
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
+      - run: |
+          chmod +x shield/build*/inject
+          mkdir out
+          jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" \
+            --arg reporter "$(cat /proc/sys/kernel/core_pattern)" '{cpu: $cpu, kernel: $kernel, crash_reporter: $reporter}' | tee out/host.json
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - name: Two kills, for every step of the first upgrade
+        env:
+          FIRST: ${{ matrix.first }}
+        run: |
+          last=$((FIRST + 12)); [ "$FIRST" != 27 ] || last=52
+          # One tree for each: with five, about 175 points were kept at once, and no save ended.
+          for first in $(seq "$FIRST" "$last"); do scripts/test-instant.sh out explore "pairs-$first" "pairs now $first $first"; done
+          python3 demo/instant/summary.py pairs out/pairs-*.worlds | tee "out/from-$FIRST.summary"
+      - if: always() # not for everyone to read, so it would stop the upload
+        run: sudo rm -rf out/root out/root-instant
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: # not the ledger and the logs: they hold ids of machines
+          name: pairs-${{ matrix.first }}
+          path: |
+            out/*
+            !out/*.db*
+            !out/*.log
+            !out/disk
+            !out/space
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100
