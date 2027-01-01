@@ -130,6 +130,7 @@ Shritej's list for Venkata's half. Pull requests go to `shritej/integration`. Ea
 |---|---|---|---|
 | B1 | `./run verify` needs all eight recorded runs. It tells missing, invalid, not supported, disagreed and could not run apart, and a part that was asked for from the whole | Venkata + Claude | tested. Exit code 0, 1 or 2, as in `app/verify.py`. 15 tests on copies of the real runs |
 | B2 | The changed result counts as found only when that one future ended otherwise than recorded. Anything else is an error | Venkata + Claude | tested, also with the shop missing, hanging, crashing or given other chances. The checker gives its reasons with `--json` ([README](../checker/README.md)) |
+| B4 | Before and after: a record that is there twice, has two verdicts, or cannot be, is refused with a reason | Venkata + Claude | tested, one planted fault for each. The recorded pairs give the same counts as before |
 
 ## People only
 - Both members are in #virtax-hackathon on Discord.
