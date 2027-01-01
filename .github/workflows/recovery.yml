@@ -4,7 +4,7 @@ name: recovery
 # scripts/test-lost-server.sh, and engine/tests/test_lost.py for a simulated one.
 on:
   pull_request:
-    paths: [engine/**, scripts/test-recovery.sh, .github/workflows/recovery.yml]
+    paths: [virtax/patches/*, engine/**, scripts/test-recovery.sh, .github/workflows/recovery.yml]
   workflow_dispatch:
 permissions:
   contents: read

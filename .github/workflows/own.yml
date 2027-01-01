@@ -3,7 +3,7 @@ name: own program
 on:
   push:
     branches: [main, shritej/integration]
-    paths: [demo/own/**, demo/qpu.py, demo/played/**, docs/OWN_PROGRAM.md, engine/**, checker/**, scripts/test-own.sh, .github/workflows/own.yml]
+    paths: [virtax/patches/*, demo/own/**, demo/qpu.py, demo/played/**, docs/OWN_PROGRAM.md, engine/**, checker/**, scripts/test-own.sh, .github/workflows/own.yml]
   workflow_dispatch:
 permissions:
   contents: read

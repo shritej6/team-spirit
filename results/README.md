@@ -26,6 +26,9 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [ibm-simulated](ibm-simulated), [worlds](ibm-simulated-virtax), [comparison](ibm-comparison.json) | Three small circuits, **simulated**, each different outcome in a machine of its own | `python3 -m ibm.collect --simulate`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
 | [group.json](group.json), [each save](group-copies.jsonl), [both logs of each world](group-logs.jsonl.gz), [with a network](group-network.worlds) | Three machines that send each other messages, copied together: what is lost, doubled, reordered or impossible | `scripts/test-group.sh`, `group.yml` |
 | [live.json](live.json), [every future](live.jsonl.gz), [first run](live-first.json), [its futures](live-first.jsonl.gz), [packages](live-packages.txt) | The killed upgrade on copies of a live server in 13 states, and on a fresh start from the same disk | `scripts/test-live.sh`, `live.yml` |
+| [power.json](power.json), [each machine](power-machines.jsonl.gz), [first run](power-machines-first.jsonl.gz) | Each step of the upgrade saved once, then two fates from that instant: the upgrade is killed, or the machine loses its power | `scripts/test-power.sh`, `power.yml` |
+| [power-sleep.json](power-sleep.json), [each machine](power-sleep-machines.jsonl.gz), [first run](power-sleep-machines-first.jsonl.gz), [quantum device](power-device.worlds) | The machine hibernated at each step of the upgrade, compared with a plain pause | `scripts/test-power.sh`, `demo/power/device.sh`, `power.yml` |
+| [copy-speed.json](copy-speed.json), [each measurement](copy-speed.jsonl), [each future](copy-speed-futures.jsonl.gz), [the cause](copy-speed-cause.jsonl) | Why work was slower in a copy, and the nginx upgrade by copies before and after our second monitor patch, next to plain restarts | `scripts/test-copy-speed.sh`, `copy-speed.yml` |
 | [measures.json](measures.json), [each measurement](measures.jsonl), [each future](measures-futures.jsonl.gz), [one future 2,400 times](measures-again.jsonl.gz) | The nginx upgrade run as copies, as plain processes and in fresh machines: time, processor, memory, disk | `scripts/test-nginx-start.sh`, `measures.yml` |
 | [order.json](order.json), [played times](order-played.jsonl) | Six orders of work, compared in a simulation of recorded futures | `scripts/compare-order.py results` |
 | [shield-upgrades-4.jsonl](shield-upgrades-4.jsonl), and [first](shield-upgrades.jsonl), [second](shield-upgrades-2.jsonl) and [third](shield-upgrades-3.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
@@ -121,7 +124,16 @@ Copies cost something too, so for a program that starts fast, starting again is 
 
 What this does not show: the start is pure computing. A start that mostly waits can be restarted many times at once, and then copies win later, as with Valkey above. A program with much memory makes each copy dearer. And a plain process is not a whole machine: where each case needs a new machine, restarts cost more than here.
 
+## A kill and a power cut, from one instant
+Virtax saves memory and disk of one instant together. So each step of the upgrade was saved, and two machines were started from it: one with its memory, in which the upgrade was killed, and one from the disk alone, as after a power cut. The fixed shield passed both at all 53 steps, each saved at three times. The older shield failed the kill at 33 of 95 steps and no power cut. After a power cut nginx is safely back at the old encryption: the upgrade is not kept.
+
+A planted fault, nginx's settings written in place, passed every kill and then stopped nginx from starting after the power cut. So a test that only kills programs does not see it. The test also found that `undo` ended with an error if the upgrade was killed at one certain step; nobody was cut off. One state of the disk for each save, not every order of writes.
+
+Hibernated for 1, 10 or 60 seconds at any step, the upgrade finished and nobody in the machine was cut off (159 of 159). With only the upgrade paused for 10 seconds or more, customers were cut off at 14 of 53 steps. The two are not equals: a hibernated machine serves nobody while it sleeps. 1,103 and 354 machines, nested ([run](https://github.com/shritej6/team-spirit/actions/runs/53138431439)), counted again from the raw lines. [Details and limits](../docs/POWER.md).
+
 ## Is a copy cheaper than a new start for nginx? No
+These numbers are from before our second monitor patch. [With it](#why-were-copies-slow-and-what-did-we-change), copies tie or win with many futures, and still lose with few.
+
 **For our nginx upgrade, plain Linux processes started again for each future are faster than copies.** They needed 20 s where copies needed 32 s (53 futures, medians of three runs). They also needed less processor time and no disk. nginx with 20 customers is ready again in about 0.3 s, and that is too little to save.
 
 We measured three ways to run the same futures, with the same checks, on the same GitHub runner with 4 CPUs (nested):
@@ -164,7 +176,7 @@ Median seconds for the shield of now, two at a time:
 | Clean up | in the rest | 0.14 | 0.10 |
 
 - A copy saves 0.3 s of preparation, and pays about that much to be made and removed.
-- **The same work is slower in a copy:** 1.1 s for the upgrade and the checks, against 0.6 s in a fresh machine. So it is not the machine, but that it was just copied. We think that a copy loads its memory when it first uses it. We did not prove that.
+- **The same work is slower in a copy:** 1.1 s for the upgrade and the checks, against 0.6 s in a fresh machine. So it is not the machine, but that it was just copied. We later [found the cause](#why-were-copies-slow-and-what-did-we-change): writes to memory that was read before.
 - All copies together also share about 2.8 s: 1.8 s to start the machine, 0.2 s to save it and 0.7 s at the end. With 6 futures this is half of the time.
 
 For copies to be as fast, the preparation would need about 0.9 s more of processor work for each future with the shield of now, and 0.6 s with the older one. This is calculated from the medians, not measured.
@@ -194,6 +206,35 @@ With 4 CPUs, more than 4 at once gains almost nothing and costs memory: 16 copie
 - Everything ran nested, on runners whose neighbours we cannot see. On a server of our own the machines may be faster. Three runs are few.
 - Memory and disk were read four times a second for the whole host, so a shorter peak is missed. Memory is the total less what Linux calls available. We cannot split it between futures.
 - Other ways to copy processes without a virtual machine, such as CRIU, were not tried.
+
+## Why were copies slow, and what did we change?
+**A copy lost its time when it wrote to memory that it had already read.** Its first read maps the page of its parent. Its first write must then take that mapping away and make a page of its own. In a copy this happened about 2,050 times for each future, and in a fresh machine 1 to 3 times.
+
+We tested this cause. When the same pages were made the copy's own before it ran, the upgrade and its checks took 0.64 s in place of 1.08 s. When the same pages were loaded for reading only, they took 1.84 s, so loading memory early is not the answer. (One GitHub runner, nested. A second runner showed the same: 0.82, 1.39 and 1.91 s.)
+
+Our [second patch](../virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch) does this. The first copy leaves a list of the pages that it wrote, and later copies of the same machine get these pages before they run. The list holds places and no contents. A wrong list costs time and changes no byte. In a test, 12 copies each checked 64 MB of memory and all were right. With a planted leak between copies, 7 of the 12 failed, as they must.
+
+Three runs, each on its own GitHub runner with 4 CPUs (nested), in a turning order. Each row has the setting with the lowest median time:
+
+| Upgrade | Way | Best at once | Time, median (range) | Processor time | Memory added, peak |
+|---|---|---|---|---|---|
+| Shield now, 53 futures | Plain | 32 | 29.3 s (29.2 to 30.1) | 117 s | 1,411 MB |
+| | Copies, before | 4 | 41.3 s (40.3 to 42.4) | 153 s | 367 MB |
+| | Copies, after | 4 | 28.9 s (28.9 to 30.2) | 105 s | 426 MB |
+| Older shield, 95 futures | Plain | 4 | 51.2 s (49.4 to 52.0) | 200 s | 215 MB |
+| | Copies, before | 4 | 66.3 s (64.5 to 66.9) | 254 s | 370 MB |
+| | **Copies, after** | 4 | **44.6 s** (43.0 to 45.6) | 167 s | 484 MB |
+| Planted fault, 6 futures | **Plain** | 8 | **2.7 s** (2.6 to 2.8) | 10 s | 193 MB |
+| | Copies, before | 8 | 6.1 s (6.0 to 6.4) | 16 s | 342 MB |
+| | Copies, after | 2 | 6.0 s (5.9 to 6.1) | 11 s | 316 MB |
+
+- **Shield of now: a tie.** Plain needs only 191 MB at 4 at once, for 29.4 s.
+- **Older shield: copies were faster on all three runners**, by 10 to 16%.
+- **Six futures: plain restarts are more than twice as fast.** The shared start of the machine costs too much.
+- At 4 at once, the patch took 28 to 35% off the time of the two large cases. It added up to 118 MB to the peak of memory.
+- All 7,392 verdicts agreed between the ways.
+
+What this does not show: all three runners had the same processor, an AMD EPYC 7763. They were slower than the runners of the section above, so compare times only within one table. We did not measure on a computer that is not nested, and the gain may be smaller there. [The comparison](https://github.com/shritej6/team-spirit/actions/runs/53137693432), [the cause](https://github.com/shritej6/team-spirit/actions/runs/53134463379).
 
 ## Does a copy of the live server say something else than a fresh start? In 2 of 13 states
 A fresh nginx is faster to test, but it is not the server that runs now. So we brought a live nginx into 13 states that a restart ends, and ran the kill test both ways: on copies of the live machine, and on an nginx started from the same disk. The states were written down before the first run.

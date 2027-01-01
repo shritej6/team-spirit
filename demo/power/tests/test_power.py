@@ -1,0 +1,165 @@
+"""python3 -m unittest discover -s demo/power/tests"""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import after  # noqa: E402
+import inside  # noqa: E402
+import rules  # noqa: E402
+import power  # noqa: E402
+import summary  # noqa: E402
+import torn  # noqa: E402
+
+GOOD = {"boot": "second", "memory_notes": [], "nginx_runs": True, "nginx_said": "", "page": "good",
+        "key_exchange": ["X25519"], "shield_says": "old", "again": [], "loose": "absent",
+        "journal": ["EXT4-fs (vda): recovery complete"], "left_over": []}
+
+
+class Judge(unittest.TestCase):
+    def test_the_old_state_that_can_be_upgraded_again_is_right(self):
+        self.assertEqual(rules.wrong(GOOD, "first"), [])
+
+    def test_each_planted_fact_is_found(self):
+        for change, word in (({"nginx_runs": False, "nginx_said": "no events"}, "no events"),
+                             ({"page": "wrong page"}, "wrong page"), ({"page": "cut off"}, "cut off"),
+                             ({"key_exchange": [rules.NEW]}, "nobody did"),
+                             ({"shield_says": "new"}, "the shield says 'new'"),
+                             ({"again": ["cannot be run again"]}, "cannot be run again")):
+            with self.subTest(change):
+                (found,) = rules.wrong({**GOOD, **change}, "first")
+                self.assertIn(word, found)
+
+    def test_a_machine_that_kept_its_memory_gets_no_verdict(self):
+        for facts, boot in ((GOOD, "second"), ({**GOOD, "memory_notes": ["held"]}, "first")):
+            with self.assertRaises(ValueError):
+                rules.wrong(facts, boot)
+
+    def test_a_copy_with_another_start_did_not_keep_its_memory(self):
+        self.assertTrue(rules.kept_memory({"boot": "a", "boot_now": "a"}))
+        self.assertFalse(rules.kept_memory({"boot": "a", "boot_now": "b"}))
+
+
+class OnDisk(unittest.TestCase):
+    def test_each_state_of_a_file_that_was_being_written(self):
+        for words, state in ((b"", "empty"), (bytes(4), "zeros"), (b"ab", "short"), (b"abxx", "wrong bytes"),
+                             (b"abcd", "whole")):
+            self.assertEqual(after.compared(words, b"abcd"), state)
+
+
+class Torn(unittest.TestCase):
+    def test_the_file_is_half_there_between_its_writes_and_whole_at_the_end(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file, seen = Path(folder) / "file", []
+            file.write_bytes(b"12345678")
+            write = torn.os.write
+
+            def watched(number, words):
+                seen.append(file.read_bytes())
+                return write(number, words)
+            with mock.patch.object(torn.os, "write", watched):
+                torn.rewrite(file)
+            self.assertEqual([*seen, file.read_bytes()], [b"", b"1234", b"12345678"])
+
+
+class Note(unittest.TestCase):
+    def test_a_note_as_the_machine_writes_it_is_read_with_the_clock(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(inside, "NOTES", Path(folder)):
+            inside.tell("held", 5.83)
+            said = (Path(folder) / "held").read_text() + "12.30 4.5\n"
+        with mock.patch.object(power, "inside", return_value=said):
+            self.assertEqual(power.note("m", "held"), (5.83, 12.3))
+
+    def test_a_program_that_broke_gives_no_verdict(self):
+        with mock.patch.object(power, "inside", return_value=json.dumps("Traceback\nwhy") + "\n"):
+            with self.assertRaisesRegex(power.Broken, "why"):
+                power.note("m", "held")
+
+
+class KnownFault(unittest.TestCase):
+    """A fault in shield/, for its owner. Remove `expectedFailure` with the fix."""
+
+    @unittest.expectedFailure
+    def test_undo_works_when_the_upgrade_was_killed_before_it_filled_its_control_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            server = inside.mission.Server.__new__(inside.mission.Server)
+            server.home = Path(folder)
+            server.control.write_bytes(b"")       # opened, and killed before the write
+            server.set_mode(0)
+
+
+class Verdict(unittest.TestCase):
+    def test_no_verdict_after_three_tries_is_unknown(self):
+        call = mock.Mock(side_effect=power.Broken("silent"))
+        said = power.verdict("x", call)
+        self.assertEqual((said["state"], call.call_count, said["troubles"]), ("unknown", 3, ["silent"] * 3))
+
+    def test_a_second_try_counts_and_the_trouble_is_kept(self):
+        said = power.verdict("x", mock.Mock(side_effect=[power.Broken("silent"), (False, "bad", {})]))
+        self.assertEqual((said["state"], said["troubles"]), ("failed", ["silent"]))
+
+
+class Summary(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder, self.rows = Path(folder.name), []
+        for how in (*summary.REAL, summary.UNDO, *summary.PLANTED):
+            (self.folder / f"{how}.steps").write_text('["a step"]')
+            for number in (0, 1):
+                for age in power.ages(how):
+                    for fate in summary.FATES:
+                        self.rows.append({"how": how, "number": number, "step": "a step", "age": age, "fate": fate,
+                                          "state": "passed", "words": "fine", "facts": GOOD})
+        self.rows.append({"how": "clean restart", "number": 0, "step": "", "age": 0, "fate": "restart",
+                          "state": "passed", "words": "fine", "facts": GOOD})
+        self.fail("cut", "kill", "4 old connections cut off")
+        self.fail("config", "power", "nginx does not start: no events")
+        self.fail("page", "power", "a new customer: wrong page")
+        self.fail("part", "power", "the upgrade cannot be run again: x")
+
+    def fail(self, how, fate, words, state="failed"):
+        row = next(row for row in self.rows if (row["how"], row["number"], row["fate"]) == (how, 1, fate))
+        row.update(state=state, words=words)
+
+    def said(self):
+        (self.folder / "all-1.jsonl").write_text("".join(json.dumps(row) + "\n" for row in self.rows))
+        return summary.summarize(self.folder)
+
+    def test_a_good_run_is_ok_and_says_which_fate_fails(self):
+        self.fail("before", "kill", "4 old connections cut off")
+        said = self.said()
+        self.assertTrue(said["ok"], said["checks"])
+        self.assertIn(("before", 1, "only the kill fails"),
+                      [(one["how"], one["number"], one["became"]) for one in said["not_both_pass"]])
+        self.assertEqual(said["on_the_disk"]["0"]["journal_recovered"], said["on_the_disk"]["0"]["machines"])
+
+    def test_what_breaks_each_check(self):
+        for how, fate, words, state, check in (
+                ("now", "power", "bad", "failed", "fixed_upgrade_passes"),
+                ("now", "kill", "silent", "unknown", "every_machine_has_a_verdict"),
+                ("cut", "kill", "fine", "passed", "planted_kill_fault_found"),
+                ("config", "power", "fine", "passed", "planted_start_fault_found"),
+                ("config", "kill", "bad", "failed", "planted_start_fault_found"),
+                ("page", "power", "fine", "passed", "planted_page_fault_found"),
+                ("part", "power", "fine", "passed", "planted_part_fault_found")):
+            with self.subTest(check):
+                self.setUp()
+                self.fail(how, fate, words, state)
+                said = self.said()
+                self.assertFalse(said["checks"][check])
+                self.assertFalse(said["ok"])
+
+    def test_a_missing_machine_or_control_is_seen(self):
+        self.rows.pop(0)
+        self.rows = [row for row in self.rows if row["fate"] != "restart"]
+        said = self.said()["checks"]
+        self.assertFalse(said["every_step_has_both_fates"])
+        self.assertFalse(said["clean_restart_passes"])
+
+
+if __name__ == "__main__":
+    unittest.main()
