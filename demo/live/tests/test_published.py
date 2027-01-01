@@ -22,7 +22,7 @@ class Published(unittest.TestCase):
         judged = 0
         for report in json.loads((RESULTS / "live.json").read_text()):
             for way in ("live", "fresh"):
-                said = (report[way] or {}).get("test")
+                said = (report.get(way) or {}).get("test")
                 if said:
                     found = rules.read(futures[report["state"], report["how"], report["planted"], way])
                     counted = {"steps": ["a step"] * said["steps"], **said["counted"]}      # their names are not published
