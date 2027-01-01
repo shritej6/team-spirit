@@ -144,6 +144,10 @@ class Points(Case):
         self.assertEqual(summary.decided([[(1, 20), (0, 20)]])["answer"], "too few to say")
         self.assertEqual(summary.decided([[(0, 20), (0, 20)]])["answer"], "no difference seen")
 
+    def test_times_of_a_crash(self):
+        found = [{"crash": {"gone": gone, "verdict": 1}} for gone in (3, 1, None, 2)] + [{}]
+        self.assertEqual(summary.crash_times(found), {"gone": [1, 2, 3], "verdict": [1, 1, 1]})
+
     def test_from_records(self):
         def rows(state):
             return [(f"w{place}.{copy}", copy < 8, "words",

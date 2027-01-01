@@ -12,6 +12,7 @@ Prints JSON, and ends with 1 when a check failed. Unknown is never passed.
 """
 import json
 import random
+import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -65,6 +66,14 @@ def same_state(found, *questions):
 def false_passes(found):
     """Passed, while nginx's main process had crashed and only looked alive."""
     return sum(one["passed"] and one.get("crash", {}).get("hidden", False) for one in found)
+
+
+def crash_times(found):
+    """Seconds after the kill at which nginx's main process was gone, and at which
+    the verdict was ready: the least, the middle and the most."""
+    times = {what: [one["crash"][what] for one in found if one.get("crash", {}).get(what) is not None]
+             for what in ("gone", "verdict")}
+    return {what: [min(some), round(statistics.median(some), 3), max(some)] for what, some in times.items() if some}
 
 
 def checks(**wrong):
@@ -163,7 +172,7 @@ def points(paths):
                for some in by(mine, lambda one: (one["file"], one["place"])).values()]
               for mine in runners.values()]
     notes = {words: len(some) for words, some in by(found, lambda one: one["words"]).items()}
-    return {**decided(strata), "words": notes, "false_passes": false_passes(found),
+    return {**decided(strata), "words": notes, "false_passes": false_passes(found), "seconds": crash_times(found),
             "runners": {name: decided([points]) for name, points in zip(runners, strata)},
             **checks(a_verdict_in_each=[f"{unknown} without"] if unknown else [],
                      as_saved=same_state([one for one in found if "marker" in one["copy"]], "copy"))}
