@@ -25,9 +25,14 @@ if [ -z "$DISK" ]; then
   DISK=$(vx disk from-image docker.io/library/busybox:1.37 --architecture "$ARCH" --name "$NAME" --json | jq -r .id)
   vx disk wait "$DISK" >/dev/null
 fi
+# The disk is quiet before the program asks anything: what was written is on it,
+# and ext4 no longer readies a new disk's tables behind the program's back. If not,
+# every copy writes the same again, and a machine that used its disk cannot be put
+# back to its start.
 # shellcheck disable=SC2016
 MACHINE=$(vx machine create "$DISK" --name "$NAME" --cpus 1 --memory "${MEMORY:-128M}" --wait --json -- \
-  sh -c 'until [ -e /go ]; do sleep 0.05; done; sh /program "$1" 2>/log; sleep 3600' x "$ARGUMENT" | jq -r .id)
+  sh -c 'until [ -e /go ]; do sleep 0.05; done
+    { mount -o remount,noatime,noinit_itable / || true; sync; sh /program "$1"; } 2>/log; sleep 3600' x "$ARGUMENT" | jq -r .id)
 echo "$MACHINE"
 put "$MACHINE" "$MODULE" /qpu.ko
 put "$MACHINE" "$PROGRAM" /program
