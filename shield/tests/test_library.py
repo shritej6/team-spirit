@@ -70,7 +70,7 @@ class OtherLibc(unittest.TestCase):
         cls.addClassCleanup(folder.cleanup)
         cls.tool = Path(folder.name) / "other_libc"
         subprocess.run(["gcc", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
-                        "-fno-sanitize-recover=all", "-o", cls.tool, HERE / "other_libc.c"], check=True)
+                        "-fno-sanitize-recover=all", "-o", cls.tool, HERE / "native/other_libc.c"], check=True)
         cls.target = subprocess.Popen([sys.executable, "-c", TARGET], stdout=subprocess.PIPE, text=True)
         cls.addClassCleanup(cls.target.stdout.close)
         cls.addClassCleanup(cls.target.wait)

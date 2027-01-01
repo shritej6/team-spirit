@@ -2,7 +2,7 @@
  * usage: other_libc FILE PID BASE   (BASE: where PID has its libc, in hex)
  * Each line that comes in is one copy: its SIZE, then OFFSET HEX for each place
  * to change. Each line that goes out: the four addresses, or why not. */
-#include "../agent/other_libc.h"
+#include "../../agent/other_libc.h"
 #include <stdio.h>
 
 static void change(uint8_t *bytes, uint64_t size, char *words) {

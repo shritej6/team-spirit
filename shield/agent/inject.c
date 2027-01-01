@@ -212,7 +212,7 @@ static const char *other_libc(pid_t pid, const struct mapping *m, char **paths, 
 static const char *locate(pid_t pid, char **paths, struct libc *to) {
   struct mapping theirs, ours;
   uint64_t room = 0;
-  if (!libc_of(pid, &theirs) || !libc_of(getpid(), &ours)) return "no libc.so.6 was found";
+  if (!libc_of(pid, &theirs) || !libc_of(getpid(), &ours)) return "no libc.so.6 was found: glibc 2.34 or newer is needed";
   if (strcmp(theirs.file, ours.file)) return other_libc(pid, &theirs, paths, to);
   uint64_t shift = theirs.start - ours.start;
   dl_iterate_phdr(find_room, &room);

@@ -12,14 +12,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench import SHIELD  # noqa: E402
 from probe import chosen  # noqa: E402
-from test_library import MISSING, NAMES  # noqa: E402
+from test_library import NAMES  # noqa: E402
 
 UNSEEN = "it does not see the files of the shield, as in a container"
+NO_LIBC = "no libc.so.6 was found: glibc 2.34 or newer is needed"
 START = """import sys; sys.path.insert(0, "/repo/shield/tests")
 from bench import Nginx
 server = Nginx(); print(server.pid, server.port, flush=True); input(); server.close()"""
 OTHERS = {"debian:12": UNSEEN, "debian:13": UNSEEN, "ubuntu:22.04": UNSEEN, "ubuntu:26.04": UNSEEN,
-          "fedora:43": UNSEEN, "debian:11": MISSING, "alpine:3": "no libc.so.6 was found"}
+          "fedora:43": UNSEEN, "debian:11": NO_LIBC, "alpine:3": NO_LIBC}
 
 
 def output(*command):
@@ -46,7 +47,7 @@ class OtherSystems(unittest.TestCase):
     def test_each_is_found_or_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             tool = Path(folder) / "other_libc"
-            output("gcc", "-o", tool, Path(__file__).with_name("other_libc.c"))
+            output("gcc", "-o", tool, Path(__file__).with_name("native") / "other_libc.c")
             for image, reason in OTHERS.items():
                 with self.subTest(image):
                     self.one(tool, image, reason)
