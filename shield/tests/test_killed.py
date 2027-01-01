@@ -8,6 +8,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import linux
 from bench import HOME, SHIELD, Load, Nginx
 
 MISSION = SHIELD.parent / "demo/upgrade/mission.py"
@@ -58,6 +59,7 @@ class Steps(unittest.TestCase):
         self.assertEqual([step for step in row if step], ["let run master", "master runs our call"])
 
 
+@linux.only
 class Killed(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

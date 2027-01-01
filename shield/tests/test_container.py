@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import linux  # noqa: E402
 from bench import SHIELD  # noqa: E402
 from probe import chosen  # noqa: E402
 from test_library import NAMES  # noqa: E402
@@ -27,6 +28,7 @@ def output(*command):
     return subprocess.run(list(map(str, command)), check=True, capture_output=True, text=True).stdout
 
 
+@linux.only
 class Container(unittest.TestCase):
     def test_nginx_in_a_container_is_refused_and_goes_on(self):
         process = subprocess.Popen(["docker", "exec", "-i", "box", "python3", "-B", "-c", START],
@@ -43,6 +45,7 @@ class Container(unittest.TestCase):
         self.assertEqual({chosen(("127.0.0.1", port)) for _ in range(8)}, {"X25519"})
 
 
+@linux.only
 class OtherSystems(unittest.TestCase):
     def test_each_is_found_or_refused(self):
         with tempfile.TemporaryDirectory() as folder:

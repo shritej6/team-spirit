@@ -9,11 +9,13 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import linux  # noqa: E402
 from bench import SHIELD, Load, Nginx, wait_for  # noqa: E402
 from nginx import HOME, MAGIC, PARTS, Server  # noqa: E402
 from probe import CLASSIC, NEW, accepted, chosen  # noqa: E402
 
 
+@linux.only
 class Live(unittest.TestCase):
     def nginx(self, **settings):
         server = Nginx(**settings)
@@ -202,6 +204,7 @@ class Live(unittest.TestCase):
         self.assertEqual((code, reply["error"]), (1, "process 1 is not nginx"))
 
 
+@linux.only
 class Probe(unittest.TestCase):
     def test_names_every_classic_group(self):
         server = Nginx()
