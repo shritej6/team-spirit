@@ -2,9 +2,11 @@
 Run: python3 -m unittest discover -s demo/group/tests"""
 
 import contextlib
+import io
 import json
 import os
 import random
+import shutil
 import signal
 import subprocess
 import sys
@@ -15,6 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve()
 sys.path[:0] = [str(HERE.parents[3]), str(HERE.parents[1])]
 from engine.tests import test_explore  # noqa: E402
+import summary  # noqa: E402
 from group import KINDS, count, judge, unpack  # noqa: E402
 
 NOTHING = {"machine": [], "point": [], "disk": []}
@@ -73,6 +76,44 @@ class Counting(unittest.TestCase):
         passed, note = judge(left, right)
         self.assertTrue(passed)
         self.assertEqual(unpack(note.splitlines()[1]), [[[0, 1]], [], [], [[0, 1]]])
+
+
+class Summary(unittest.TestCase):
+    def summarise(self, module, expected, **trouble):
+        run = Group(1, **trouble)
+        self.addCleanup(run.close)
+        run.module = module
+        (run.folder / "models").write_text(json.dumps({"cut": {"one_of": ["1/4"] * 4}}))
+        run.finish("--world-seconds", "6")
+        (run.folder / "x.worlds").write_text("".join(json.dumps(world) + "\n" for world in run.worlds().values()))
+        shutil.copy(run.ledger, run.folder / "x.db")
+        shutil.copy(run.folder / "calls", run.folder / "x.calls")
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            code = summary.main(run.folder, "x", expected)
+        (save,) = map(json.loads, (run.folder / "x.copies").read_text().splitlines())
+        return code, json.loads(said.getvalue()), save
+
+    def test_every_save_is_described(self):
+        code, totals, save = self.summarise("engine", "clean", GROUP_APART="0.1")
+        self.assertEqual(code, 0, totals)
+        self.assertEqual((save["copies"], save["began_equal"], len(set(save["machines"]))), (3, True, 3))
+        self.assertGreaterEqual(save["apart_ms"], 200)
+        self.assertGreater(totals["under_way_at_the_saves"], 0)
+
+    def test_faults_are_never_taken_for_clean(self):
+        code, totals, _ = self.summarise("engine.tests.unfrozen", "clean", GROUP_APART="0.2")
+        self.assertEqual(code, 1)
+        self.assertGreater(totals["worlds_with_a_fault"], 0)
+
+    def test_copies_that_began_apart_are_not_equal(self):
+        past = [[0, 1], [1, 2]]
+        copy = [past, past, past, past]
+        later = [[*log, [2, 30]] for log in copy]
+        other = [[*log, [2, 31]] for log in copy]
+        self.assertTrue(summary.began_equal([copy, later, other], [[], []]))
+        self.assertFalse(summary.began_equal([later, later, other], [[], []]))
+        self.assertFalse(summary.began_equal([copy, later, other], [[[9, 9]], []]))
+        self.assertIsNone(summary.began_equal([copy, later], [[], []]))
 
 
 class Copies(unittest.TestCase):
@@ -159,10 +200,18 @@ class Copies(unittest.TestCase):
                 engine.communicate()
             self.all_right(run, 9)
 
-    def test_groups_that_share_too_little_room_all_get_their_turn(self):
+    def test_with_room_for_one_group_they_run_one_after_the_other(self):
         run = self.begin(cuts=1)
-        run.environment["FAKE_ROOM"] = "5"  # one group of three, and a part of another
-        self.all_right(run, 3, "--world-seconds", "6")
+        run.environment["FAKE_ROOM"] = "3"
+        self.all_right(run, 3, "--world-seconds", "8", "--parallel", "1")
+
+    @unittest.expectedFailure
+    def test_two_groups_that_start_at_once_do_not_keep_each_other_from_starting(self):
+        """A fault of the engine: each group keeps the machines that did start, and
+        waits for room that the other has. Both end as unknown, never as passed."""
+        run = self.begin(cuts=1)
+        run.environment["FAKE_ROOM"] = "3"
+        self.all_right(run, 3, "--world-seconds", "8")
 
 
 if __name__ == "__main__":

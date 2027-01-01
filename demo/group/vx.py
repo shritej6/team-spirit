@@ -6,7 +6,8 @@ GROUP_VX     the real command, `vx` unless given
 GROUP_CALLS  the file that gets a line of JSON for each save and start
 GROUP_APART  seconds: of three saves the second waits this long, the third twice
              as long, so that the machines are saved one after the other
-GROUP_FAIL   "capture 5" has every fifth save fail, "create 7" every seventh start
+GROUP_FAIL   "capture 5" has every fifth save fail, "create 7" every seventh start,
+             "capture 5,create 7" both
 """
 
 import fcntl
@@ -30,8 +31,8 @@ def planted(word, number):
     """Waits if it is told to; whether this call is to fail."""
     if word == "capture":
         time.sleep(float(os.environ.get("GROUP_APART", 0)) * (number % 3))
-    which, _, every = os.environ.get("GROUP_FAIL", "").partition(" ")
-    return which == word and number % int(every) == int(every) - 1
+    faults = dict(fault.split() for fault in os.environ.get("GROUP_FAIL", "").split(",") if fault)
+    return word in faults and number % int(faults[word]) == int(faults[word]) - 1
 
 
 def main():
