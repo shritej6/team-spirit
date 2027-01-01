@@ -29,7 +29,6 @@ UPGRADE = {
         "timeout 5 python3 -c \"import ssl, urllib.request as u; "
         "print(u.urlopen('https://127.0.0.1', context=ssl._create_unverified_context(), timeout=3).read().decode().strip())\" 2>&1 | tail -1",
     "What is left of nginx?": "ps -C nginx -o pid,args || echo 'nothing'",
-    "What did nginx write?": "tail -n 5 /var/log/nginx/error.log",
 }
 PROGRAMS = {
     "upgrade-before": Program(
