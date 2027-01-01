@@ -19,6 +19,7 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
+from enum import StrEnum
 from fractions import Fraction
 from itertools import islice
 from typing import Protocol
@@ -45,6 +46,20 @@ class Refused(Exception):
     """A question that will not be answered, however often it is asked."""
 
 
+class Stop(StrEnum):
+    """Why an exploration stopped. Only the first says that nothing is unknown."""
+
+    ALL = "all explored"
+    NARROW = "narrow enough"
+    FAILURES = "too many failures"
+    FUTURES = "futures used up"
+    TIME = "time used up"
+    NO_RESULT = "no result from some"
+    PERSON = "stopped by a person"
+    INFRASTRUCTURE = "infrastructure failed"
+    ENGINE = "engine failed"
+
+
 @dataclass(frozen=True)
 class Limits:
     parallel: int = 4
@@ -55,6 +70,8 @@ class Limits:
     repeat: int = 0  # how often each verdict must come again before it counts
     keep: int = 0  # failed worlds whose machines stay, for a person to look inside
     depth: int = 48  # random questions in one history: each one saves the machine
+    failed: Fraction | None = None  # no copy starts once more than this has failed
+    seconds: float | None = None  # no copy starts after this time
 
 
 @dataclass
@@ -77,6 +94,7 @@ class Conductor:
         self._full_since: float | None = None  # no start has found room since
         self._full_until = 0.0
         self._error: BaseException | None = None
+        self._began = time.monotonic()
 
     # Answering
 
@@ -258,7 +276,20 @@ class Conductor:
     # Running
 
     def explore(self) -> Totals:
-        """Runs worlds until all are run or a limit is met."""
+        """Runs worlds until all are run or a limit is met, and records why it stopped."""
+        self._began = time.monotonic()
+        self.ledger.exploring()
+        try:
+            self._run_all()
+        except BaseException as error:
+            reason = (Stop.PERSON if isinstance(error, KeyboardInterrupt) else
+                      Stop.INFRASTRUCTURE if isinstance(error, ClusterError) else Stop.ENGINE)
+            self._record(reason, str(error)[:500])
+            raise
+        self._record(self._why_over())
+        return self.ledger.totals()
+
+    def _run_all(self) -> None:
         self._take_up()
         with self._changed:
             while not self._error:
@@ -272,7 +303,25 @@ class Conductor:
         self._pool.shutdown(wait=True)
         if self._error:
             raise self._error
-        return self.ledger.totals()
+
+    def _why_over(self) -> Stop:
+        """Why nothing more was begun, when nothing went wrong."""
+        unknown = self.ledger.totals().unknown
+        if unknown == 0:
+            return Stop.ALL
+        if self._too_many_failed():
+            return Stop.FAILURES
+        if unknown <= self.limits.unknown:
+            return Stop.NARROW
+        if self.ledger.over():
+            return Stop.NO_RESULT
+        return Stop.FUTURES if self.ledger.begun() >= self.limits.worlds else Stop.TIME
+
+    def _record(self, reason: Stop, more: str = "") -> None:
+        with self._changed:
+            unknown = self.ledger.totals().unknown
+            left = f"{float(unknown):.3g} of the chance is unknown" if unknown else "nothing is unknown"
+            self.ledger.stopped(reason, f"{left}; {more}" if more else left)
 
     def _take_up(self) -> None:
         """Goes on from what an engine before this one left."""
@@ -294,7 +343,8 @@ class Conductor:
     def _begin_next(self) -> bool:
         """Starts the likeliest world there is room for; whether it did."""
         if (len(self.ledger.running()) >= self.limits.parallel
-                or time.monotonic() < self._full_until):
+                or time.monotonic() < self._full_until
+                or self._too_many_failed() or self._time_is_up()):
             return False
         enough = self._enough()
         if not enough:
@@ -305,6 +355,13 @@ class Conductor:
         self.ledger.starting(world)
         self._pool.submit(self._guard, self._start, world)
         return True
+
+    def _too_many_failed(self) -> bool:
+        return self.limits.failed is not None and self.ledger.totals().failed > self.limits.failed
+
+    def _time_is_up(self) -> bool:
+        return (self.limits.seconds is not None
+                and time.monotonic() - self._began >= self.limits.seconds)
 
     def _enough(self) -> bool:
         return (self.ledger.begun() >= self.limits.worlds

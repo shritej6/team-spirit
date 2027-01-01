@@ -1,0 +1,5 @@
+{"world": "root", "parent": null, "answer": null, "p": "1", "state": "running", "note": ""}
+{"world": "root:1", "parent": "root", "answer": "1", "p": "1027/2048", "state": "passed", "note": "read 00: all the same"}
+{"world": "root:0", "parent": "root", "answer": "0", "p": "965/2048", "state": "passed", "note": "read 11: all the same"}
+{"world": "root:3", "parent": "root", "answer": "3", "p": "1/64", "state": "failed", "note": "read 01: not the same"}
+{"world": "root:2", "parent": "root", "answer": "2", "p": "3/256", "state": "failed", "note": "read 10: not the same"}
