@@ -16,7 +16,7 @@ import unittest.mock
 from fractions import Fraction
 from pathlib import Path
 
-from engine.cluster import Cluster
+from engine.cluster import Cluster, ClusterError
 
 ROOT = Path(__file__).resolve().parents[2]
 VX = str(Path(__file__).with_name("fake_vx.py"))
@@ -124,6 +124,43 @@ class Explore(unittest.TestCase):
             machine = cluster.fork(point, "root:1", again=True)
         (started,) = [found for found in run.left()["machine"] if found["id"] == machine]
         self.assertNotEqual(started["disk"], "held")
+
+    def test_a_world_that_starts_over_is_saved_anew(self) -> None:
+        run = self.begin("two_halves")
+        run.environment["FAKE_SLOW"] = "2"  # of the first world that can start over
+        result = run.finish("--world-seconds", "1")
+        self.assertEqual((result["passed"], result["unknown"]), ("1", "0"))
+        self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
+
+    def test_that_test_notices_an_engine_that_uses_the_failed_save(self) -> None:
+        run = self.begin("two_halves")
+        run.module = "engine.tests.reused"
+        run.environment["FAKE_SLOW"] = "2"
+        self.assertEqual(run.finish("--world-seconds", "1")["unknown"], "1/2")
+
+    def test_a_save_is_found_again_for_its_own_machine_only(self) -> None:
+        run = self.begin("two_halves", "two_halves")
+        with unittest.mock.patch.dict(os.environ, run.environment):
+            # Each has a new `Cluster`, as an engine that was killed and goes on.
+            first, again, other = (Cluster("x", VX).capture(machine, "root:1")
+                                   for machine in (*run.machines[:1] * 2, run.machines[1]))
+        self.assertEqual(first, again)
+        self.assertNotEqual(first, other)
+        self.assertEqual({point["id"]: point["of"] for point in run.left()["point"]},
+                         dict(zip((first, other), run.machines, strict=True)))
+
+    def test_a_failed_save_makes_way_for_another_of_the_same_machine(self) -> None:
+        run = self.begin("two_halves")
+        with unittest.mock.patch.dict(os.environ, run.environment):
+            cluster = Cluster("x", VX)
+            failed = cluster.capture(run.machines[0], "root")
+            things = run.left()
+            things["point"][0]["state"] = "failed"
+            (run.folder / "things").write_text(json.dumps(things))
+            with self.assertRaisesRegex(ClusterError, "never becomes ready"):
+                cluster.capture(run.machines[0], "root")
+            self.assertNotEqual(cluster.capture(run.machines[0], "root"), failed)
+        self.assertEqual(len(run.left()["point"]), 1)
 
     def clear(self, run: Run, **more: str) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, "-m", "engine", "clear", "--ledger", str(run.ledger), "--vx", VX],
