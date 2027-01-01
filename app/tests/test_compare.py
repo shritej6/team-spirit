@@ -61,6 +61,24 @@ class Comparing(unittest.TestCase):
         with self.assertRaisesRegex(NotComparable, "no record for"):
             compare(old, self.killed("short", ["a", "b"], "pp", "upgrade-now"))
 
+    def test_a_note_of_another_step_is_refused(self) -> None:
+        old, new = self.killed("old", ["open", "write"], "ppf"), self.killed("new", ["open", "write"], "ppp", "upgrade-now")
+        def note(text: str) -> None:
+            with closing(sqlite3.connect(old / "run.db")) as db, db:
+                db.execute("UPDATE worlds SET note = ? WHERE name = 'root:2'", (text,))
+        note("killed before step 2, write: cut off")
+        self.assertEqual(self.kinds(old, new)["write"], "fixed")
+        for text in ("killed before step 1, open: cut off", "killed before step 2, open: cut off", "not killed: nobody cut off"):
+            note(text)
+            with self.subTest(text), self.assertRaisesRegex(NotComparable, "of another step"):
+                compare(old, new)
+
+    def test_one_ledger_twice_is_refused(self) -> None:
+        old, new = self.killed("old", ["a"], "pf"), self.killed("new", ["a"], "pp", "upgrade-now")
+        shutil.copy(old / "run.db", new / "run.db")
+        with self.assertRaisesRegex(NotComparable, "the same ledger"):
+            compare(old, new)
+
     def test_a_run_alone_has_nothing_to_compare(self) -> None:
         self.killed("old", ["a"], "pf")
         runs = Runs(self.folder, None)

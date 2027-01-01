@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import cluster, incident, record, released
+from . import cluster, incident, published, record, released
 from .compare import NotComparable, compare
 from .cluster import ROOT
 from .programs import PROGRAMS, VERSIONS, Program
@@ -39,7 +39,14 @@ class Runs:
 
     def names(self) -> list[dict[str, object]]:
         """Newest first."""
-        found = {path.parent.name: json.loads(path.read_text()) for path in self.folder.glob("*/about.json")}
+        found = {}
+        for path in self.folder.glob("*/about.json"):
+            try:
+                found[path.parent.name] = about = json.loads(path.read_text())
+                about["title"], about["began"]
+            except (OSError, ValueError, KeyError, TypeError) as error:  # one bad run may not hide the others
+                found.pop(path.parent.name, None)
+                log.error("%s cannot be shown, its about.json is damaged: %r", path.parent.name, error)
         return [{"name": name, "title": about["title"], "began": about["began"],
                  "main": getattr(PROGRAMS.get(about.get("program", "")), "main", False)}
                 for name, about in sorted(found.items(), key=lambda run: -run[1]["began"])]
@@ -202,7 +209,10 @@ class Runs:
         if ledger.exists():
             shown |= record.read(ledger, places, self._machines.kept() if self.module else set())
             seen = json.loads(_text(run / "inside.json") or "{}")
+            again = published.again(name) if self.folder == RECORDED else {}
             for world in shown["worlds"]:
+                if world["answer"] in again:
+                    world["again"] = again[world["answer"]]
                 if world["name"] in seen:
                     world["seen"] = seen[world["name"]]
         if about.get("failed_to_run"):

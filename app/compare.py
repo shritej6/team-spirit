@@ -110,7 +110,11 @@ def _step(run: Path, world: dict, by_name: dict[str, dict], steps: list[str]) ->
         raise NotComparable(f"{run.name} has a wrong parent for {world['name']}: each step follows the beginning")
     if not re.fullmatch(NUMBER, world["answer"]) or int(world["answer"]) >= len(steps):
         raise NotComparable(f"{run.name} has no step {world['answer']}, only 0 to {len(steps) - 1}")
-    return steps[int(world["answer"])]
+    step = steps[int(world["answer"])]
+    said = re.match(r"killed before step (\d+), (.+?): |not killed: ", world["note"])
+    if said and (said[1] or "0", said[2] or steps[0]) != (world["answer"], re.sub(r", time \d+$", "", step)):
+        raise NotComparable(f"the note of {world['name']} in {run.name} is of another step: {world['note'][:60]}")
+    return step
 
 
 def _numbered(steps: list[str]) -> list[str]:
@@ -155,6 +159,8 @@ def compare(before: Path, after: Path) -> dict[str, object]:
         raise NotComparable("one of the runs did not finish, or the checker did not agree")
     if programs[0].steps and not all((run / "steps.json").exists() for run in (before, after)):
         raise NotComparable("one of the runs does not say what its steps are")
+    if (before / "run.db").read_bytes() == (after / "run.db").read_bytes():
+        raise NotComparable("both runs have the same ledger")
     old, new = futures(before), futures(after)
     other = _questions(before) ^ _questions(after)
     if other:

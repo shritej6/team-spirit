@@ -9,6 +9,7 @@ import base64
 import contextlib
 import gzip
 import json
+import sqlite3
 import sys
 import webbrowser
 from pathlib import Path
@@ -24,7 +25,7 @@ PARTS = ("closing.js", "compare.js", "draw.js", "report.js", "terminal.js")
 def reports(runs: Runs, name: str) -> dict[str, object]:
     """Of every failed upgrade, and of the one that the page shows first for the other missions: all would make the page slow."""
     shown = runs.show(name)
-    failed = sorted((world for world in shown.get("worlds", []) if world["state"] == "failed"), key=lambda world: ("seen" not in world, -world["chance"]))
+    failed = sorted((world for world in shown.get("worlds", []) if world["state"] == "failed"), key=lambda world: (bool(world.get("again", {}).get("passed")), "seen" not in world, -world["chance"]))
     found = {}
     for world in failed if shown["about"]["steps"] else failed[:1]:
         with contextlib.suppress(NotAllowed):  # its records do not fit its program: then the page offers none
@@ -70,7 +71,11 @@ def page(runs: Runs) -> str:
 def main(path: str, *more: str) -> None:
     file = Path(path).resolve()
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(page(Runs(RECORDED, None)), encoding="utf-8")
+    try:
+        whole = page(Runs(RECORDED, None))
+    except (sqlite3.Error, ValueError, KeyError, OSError) as error:
+        sys.exit(f"A recorded run is damaged, so no page was made: {error}\n./run verify says which one. Git has it whole: git checkout -- results/app")
+    file.write_text(whole, encoding="utf-8")
     print(f"Wrote {file} ({file.stat().st_size // 1024} KB). It needs only a browser.")
     if "--open" in more and not webbrowser.open(file.as_uri()):
         print("No browser was found here: open the file yourself.")

@@ -63,6 +63,7 @@ class Small(unittest.TestCase):
                          "failed" if number in problems else "passed", f"{what}: {problems.get(number, 'nobody cut off')}"))
         with closing(sqlite3.connect(run / "run.db")) as db, db:
             db.execute("DELETE FROM worlds WHERE parent IS NOT NULL")
+            db.execute(f"PRAGMA user_version = {sum(name.encode())}")  # two real runs never have the same ledger
             db.executemany("INSERT INTO worlds VALUES (?,?,?,?,?,?,?,?)", rows)
         (run / "steps.json").write_text(json.dumps(steps))
         (run / "about.json").write_text(json.dumps({"program": program, "title": name, "began": 1, "failed_to_run": False}))

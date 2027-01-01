@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
+from . import published
 from .cluster import ROOT
 from .compare import NotComparable, compare
 from .lineage import folder, trace
@@ -417,12 +418,11 @@ def _inside(case: Case) -> list[dict]:
 
 def _runs(case: Case) -> list[dict]:
     tries, verdicts = case.entry["tries"], case.entry["verdicts"]
-    lost = f"The engine started this future {tries} times: a machine was lost before it gave a verdict."
-    found = [say(OBSERVED, lost, "run.db")] if tries > (verdicts or 1) else []
-    if verdicts is None:
-        return [*found, say(OBSERVED, "Whether this future was repeated: this ledger does not note it.", "run.db")]
-    text = "This future gave one verdict. It was not repeated." if verdicts == 1 else f"This future was run {verdicts} times, and failed each time."
-    return [*found, say(OBSERVED, text, "run.db")]
+    found = [say(OBSERVED, f"The engine started this future {tries} times: a machine was lost before it gave a verdict.", "run.db")] if tries > (verdicts or 1) else []
+    text = "Whether this future was repeated: this ledger does not note it." if verdicts is None else "This future gave one verdict. It was not repeated in this run." if verdicts == 1 else f"This future was run {verdicts} times, and failed each time."
+    again = case.run.parent == published.RECORDED and published.again(case.run.name).get(case.entry["id"].partition(":")[2])
+    later = f"It ran again on plain Linux, without Virtax: {again['failed']:,} times it failed, {again['passed']:,} times it passed." if again else ""
+    return [*found, say(OBSERVED, text, "run.db"), *([say(OBSERVED, later, "results/upgrade-repeated-before.jsonl and measures-again.jsonl.gz")] if again else [])]
 
 
 def _case(run: Path, future: str | None) -> Case:

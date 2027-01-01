@@ -1,10 +1,11 @@
 """usage: python3 -m app.verify [--only MISSION]...
 
 Checks the recorded runs on this computer, without Virtax. The independent
-checker, which shares no code with the engine, calculates every total again. Then
-it repeats the payment futures: the real shop runs here, and each must end as it
-did in its Virtax machine. Last, one result is changed on purpose, and the checker
-must object.
+checker, which shares no code with the engine, calculates every total again. Each
+file must be the one that was published, and each upgrade must have ended as when
+the checker ran it again on plain Linux. Then the payment futures are repeated: the
+real shop runs here, and each must end as it did in its Virtax machine. Last, one
+result is changed on purpose, and the checker must object.
 
 Exit code 0: every run of the list below is there and agrees, or with --only,
 those that were asked for, and then the last line says "Partial". 1: something
@@ -27,12 +28,13 @@ from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 
+from . import published
 from .cluster import ROOT
 from .programs import PROGRAMS
 from .record import ENDED, read
 
 # The runs that must be there, and how many futures of each must have ended.
-# A new recorded run needs a line here: what is not on this list is not checked.
+# A new recorded run needs a line here, and `python3 -m app.published`.
 WANTED = {"upgrade-before": 95, "upgrade-now": 53, "vote": 1000, "nvidia": 1000, "chip": 284,
           "pay-before": 150, "pay-usual": 150, "pay-now": 150}
 MODELS, SHOP = "demo/pay/models.py", "demo/pay/pay.py"
@@ -143,6 +145,19 @@ def check_totals(recorded: Path, program: str, work: Path) -> Path:
     if why:
         raise Disagreed(why)
     return records
+
+
+def check_published(recorded: Path) -> int:
+    """How many futures also ended the same elsewhere. A rewritten run agrees with itself, and not with this."""
+    wrong = published.changed(recorded) + published.otherwise(recorded.name, read(recorded / "run.db", {})["worlds"])
+    if wrong:
+        raise Disagreed("; ".join(wrong[:3]) + (f", and {len(wrong) - 3} more" if len(wrong) > 3 else ""))
+    return len(published.again(recorded.name))
+
+
+def check_released() -> None:
+    if published.released_changed():
+        raise Disagreed(f"{published.RELEASED.name} is not the one that was published")
 
 
 def verdicts(records: Path) -> int:
@@ -260,20 +275,27 @@ def sort_out(folder: Path, chosen: list[str], report: Report) -> list[tuple[str,
 
 def main(folder: Path = ROOT / "results/app", only: list[str] | None = None) -> int:
     chosen = [program for program in WANTED if not only or program in only]
-    report, payments = Report(), []
+    report, payments, whole = Report(), [], []
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
         print("1. The totals of each recorded run, calculated again")
         for program, recorded in sort_out(Path(folder), chosen, report):
             title = PROGRAMS[program].title
             records = report.check(title, lambda: check_totals(recorded, program, work))
+            if records:
+                whole.append((title, recorded))
             if records and program in PAY:
                 payments.append((program, title, records))
-        print("2. The payment futures, run again on this computer without Virtax (about a minute)")
+        print("2. Each file is the one that was published, and the upgrades ended as on plain Linux")
+        for title, recorded in whole:
+            report.check(title, lambda: check_published(recorded),
+                         lambda count: title + (f": all {count} futures also ended so in most runs without Virtax" if count else ""))
+        report.check("The release decisions that the page shows", check_released)
+        print("3. The payment futures, run again on this computer without Virtax (about a minute)")
         for program, title, records in payments:
             report.check(title, lambda: repeat(records, PAY[program], work),
                          lambda count: f"{title}: {count} futures ended as they did in their Virtax machines")
-        print("3. One failed future changed to passed on purpose")
+        print("4. One failed future changed to passed on purpose")
         before = next((records for program, _, records in payments if program == "pay-before"), None)
         if before:
             report.check("the changed future", lambda: control(before, work), str)
@@ -283,6 +305,7 @@ def main(folder: Path = ROOT / "results/app", only: list[str] | None = None) -> 
     if left:
         print(f"Not asked for, so not checked: {', '.join(left)}.")
     print("Not repeated here: the machines, the driver and the splitting, which need Virtax. Nor the upgrade and the other missions.")
+    print("The list of checksums is in this repository too. Who changed both is found in its history, not by this.")
     return report.end(len(chosen))
 
 

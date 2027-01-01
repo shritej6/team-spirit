@@ -10,6 +10,7 @@ import argparse
 import json
 import logging
 import secrets
+import sqlite3
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -106,6 +107,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(do())
         except NotAllowed as error:
             self._json({"error": str(error)}, HTTPStatus.BAD_REQUEST)
+        except (sqlite3.Error, OSError, ValueError, KeyError) as error:
+            logging.getLogger("app").exception("no answer for %s", self.path)
+            self._json({"error": f"this run is damaged: {error}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def _json(self, value: object, status: HTTPStatus = HTTPStatus.OK) -> None:
         self._send(status, json.dumps(value).encode(), "application/json")
@@ -133,8 +137,13 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=7500)
     options = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    module = options.driver.resolve(strict=True) if options.driver else None
-    app = App(options.port, Runs(options.runs.resolve(), module, options.second))
+    if options.driver and not options.driver.is_file():
+        parser.error(f"there is no driver at {options.driver}")
+    module = options.driver.resolve() if options.driver else None
+    try:
+        app = App(options.port, Runs(options.runs.resolve(), module, options.second))
+    except OSError as error:
+        parser.error(f"cannot listen on port {options.port}: {error.strerror}. Choose another with --port")
     print(f"open http://127.0.0.1:{app.server_address[1]}", flush=True)
     try:
         app.serve_forever()

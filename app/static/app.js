@@ -251,7 +251,7 @@ function renderLegend() {
 }
 
 const likeliestFailure = (worlds = []) => worlds.filter((world) => world.state === "failed")
-  .sort((a, b) => b.kept - a.kept || Boolean(b.seen) - Boolean(a.seen) || b.chance - a.chance)[0]?.name ?? null;
+  .sort((a, b) => b.kept - a.kept || Boolean(a.again?.passed) - Boolean(b.again?.passed) || Boolean(b.seen) - Boolean(a.seen) || b.chance - a.chance)[0]?.name ?? null;
 
 async function open(name) {
   const run = await get(`/api/runs/${encodeURIComponent(name)}`);

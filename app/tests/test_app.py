@@ -10,6 +10,7 @@ import os
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -226,6 +227,38 @@ class Served(Case):
         except urllib.error.HTTPError as error:
             with error:
                 return error.code, error.read().decode()
+
+
+class DamagedRuns(Served):
+    """One damaged run is named, and the others are still there."""
+
+    def test_the_list_leaves_out_only_the_damaged_one(self) -> None:
+        make_run(self.folder, "good"), make_run(self.folder, "bad")
+        for text in ("{", "[]", "{}"):
+            (self.folder / "bad/about.json").write_text(text)
+            with self.subTest(text), self.assertLogs("app", "ERROR"):
+                code, said = self.ask("/api/runs")
+                self.assertEqual(code, 200)
+                self.assertNotIn("bad", [run["name"] for run in json.loads(said)["runs"]])
+                self.assertIn("good", [run["name"] for run in json.loads(said)["runs"]])
+
+    def test_a_damaged_ledger_gets_an_answer(self) -> None:
+        ledger = make_run(self.folder, "bad") / "run.db"
+        ledger.write_bytes(ledger.read_bytes()[:3000])
+        with self.assertLogs("app", "ERROR"):
+            code, said = self.ask("/api/runs/bad")
+        self.assertEqual(code, 500)
+        self.assertIn("this run is damaged", said)
+
+    def test_a_busy_port_and_a_wrong_driver_are_said_plainly(self) -> None:
+        for words, why in ((["--port", str(self.app.server_address[1])], "Choose another with --port"),
+                           (["--driver", "/no/qpu.ko"], "there is no driver at /no/qpu.ko")):
+            done = subprocess.run([sys.executable, "-m", "app", "--runs", str(self.folder), *words],
+                                  cwd=ROOT, capture_output=True, text=True, timeout=20)
+            with self.subTest(words):
+                self.assertEqual(done.returncode, 2)
+                self.assertIn(why, done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
 
 
 class Serving(Served):

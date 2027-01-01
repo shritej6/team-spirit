@@ -97,6 +97,9 @@ h2 { font-size: 1.125rem; font-weight: 600; }
 #whole p { max-width: 75ch; margin-top: .4rem; overflow-wrap: anywhere; }
 .kind { display: block; font-size: .875rem; color: var(--quiet); }
 .kind.suspected { color: var(--running); }
+/* In sight also when the column is longer than the screen. */
+#doors { position: sticky; bottom: -1rem; background: #000; padding-block: .75rem; }
+#doors:not(:has(button:not([hidden]))) { display: none; }
 #future { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1.25rem; }
 #future h2 { font-size: 1.5rem; line-height: 1.25; }
 #future h2.failed { color: var(--failed); }
@@ -111,6 +114,14 @@ footer dl div { display: flex; gap: .5rem; }
 footer dt, footer p { color: var(--quiet); }
 footer a { color: var(--text); }
 footer dd { font-weight: 600; }
+@media (max-height: 960px) and (min-width: 1001px) {
+  aside { padding-top: .25rem; }
+  #range.settled { font-size: 3.25rem; }
+  #range { margin-bottom: .25rem; }
+  #decision { font-size: 2rem; }
+  #release { margin-top: .75rem; padding-top: .6rem; }
+  #future { margin-top: .75rem; padding-top: .6rem; }
+}
 @media (max-width: 1000px) {
   body { display: block; }
   main { display: block; }

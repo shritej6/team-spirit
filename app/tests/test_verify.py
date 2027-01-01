@@ -13,7 +13,7 @@ import unittest.mock
 from contextlib import closing
 from pathlib import Path
 
-from app import verify
+from app import published, verify
 from app.cluster import ROOT
 from app.record import ENDED
 
@@ -63,7 +63,7 @@ class Whole(Folders):
     def test_the_real_eight_are_complete(self) -> None:
         self.copy()
         code, text, last = self.verify()
-        self.assertEqual((code, text.count("\nok  ")), (0, 8 + 3 + 1), text)
+        self.assertEqual((code, text.count("\nok  ")), (0, 8 + 8 + 1 + 3 + 1), text)
         self.assertIn("Complete: all 8", last)
 
     def test_a_partial_check_says_so_in_its_last_line(self) -> None:
@@ -173,6 +173,62 @@ class Damaged(Folders):
         for name in ("run", "totals"):
             with self.subTest(name), unittest.mock.patch.object(verify, name, side_effect=RuntimeError("surprise")):
                 self.refused("could not run", "surprise", "upgrade-now")
+
+
+class Rewritten(Folders):
+    """A run that agrees with itself, and is not what was recorded."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.copy("upgrade-before", "nvidia", "vote", "chip")
+
+    def found(self, program: str, why: str) -> None:
+        code, text, last = self.verify(program)
+        self.assertEqual(code, 1, text)
+        self.assertRegex(text, f"(?m)^DISAGREED  .*{why}")
+        self.assertNotIn("agree.", last)
+
+    def change(self, program: str, statement: str) -> None:
+        with closing(sqlite3.connect(self.one(program) / "run.db")) as db, db:
+            self.assertGreater(db.execute(statement).rowcount, 0)
+
+    def test_every_failure_is_said_to_have_passed(self) -> None:
+        for program in ("upgrade-before", "nvidia", "vote"):
+            with self.subTest(program):
+                self.change(program, "UPDATE worlds SET state = 'passed' WHERE state = 'failed'")
+                self.found(program, "run.db was changed")
+
+    def test_one_verdict_or_one_note(self) -> None:
+        self.change("chip", "UPDATE worlds SET state = 'failed' WHERE name = (SELECT name FROM worlds WHERE state = 'passed')")
+        self.found("chip", "run.db was changed")
+        self.change("vote", "UPDATE worlds SET note = 'a lie' WHERE state = 'failed'")
+        self.found("vote", "run.db was changed")
+
+    def test_what_the_page_shows_beside_the_ledger(self) -> None:
+        run = self.one("upgrade-before")
+        (run / "steps.json").write_text(json.dumps(json.loads((run / "steps.json").read_text())[::-1]))
+        (run / "inside.json").unlink()
+        (run / "more.txt").write_text("more")
+        self.found("upgrade-before", "inside.json is missing.*more.txt was not published.*steps.json was changed")
+
+    def test_a_list_that_was_rewritten_too_still_disagrees_with_plain_linux(self) -> None:
+        self.change("upgrade-before", "UPDATE worlds SET state = 'passed' WHERE state = 'failed'")
+        with unittest.mock.patch.object(published, "changed", lambda _: []):
+            self.found("upgrade-before", "root:30 is recorded as passed, and it did so in 25 of 2403 runs")
+
+    def test_the_release_decisions(self) -> None:
+        forged = self.folder.parent / "released.json"
+        forged.write_text("{}")
+        with unittest.mock.patch.object(published, "RELEASED", forged):
+            self.found("vote", "released.json is not the one")
+
+    def test_the_list_has_every_file_of_every_wanted_run(self) -> None:
+        runs = [run for run in RECORDED.iterdir() if run.is_dir()]
+        self.assertEqual({name.partition("/")[0] for name in published.listed()} - {"released.json"}, {run.name for run in runs})
+        for run in runs:
+            self.assertEqual(published.changed(run), [])
+        for run, futures in zip(published.AGAIN, (95, 53)):
+            self.assertEqual(len(published.again(run)), futures)
 
 
 class Control(unittest.TestCase):
