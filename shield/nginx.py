@@ -166,16 +166,10 @@ class Server:
         """(local address, state) of each TCP socket that nginx holds."""
         held, rows = set(), []
         for pid in self.processes():
-            try:
-                files = list(Path(f"/proc/{pid}/fd").iterdir())
-            except (FileNotFoundError, ProcessLookupError):
-                if pid == self.master:
-                    raise Refused("nginx has ended") from None
-                continue                  # a worker that ended while we looked
-            for fd in files:
+            for fd in Path(f"/proc/{pid}/fd").iterdir():
                 try:
                     held.add(os.readlink(fd))
-                except (FileNotFoundError, ProcessLookupError):
+                except FileNotFoundError:
                     pass
         for table in ("tcp", "tcp6"):
             path = Path(f"/proc/{self.master}/net/{table}")
