@@ -17,6 +17,7 @@ from fractions import Fraction
 
 from .replay import Answers, Device, Group, Mismatch
 
+LONGEST = 1 << 20  # letters in one request, as many as the engine takes
 ORDERS = 64  # tried for one world before the checker gives up
 RANDOM = {"MEASURE", "DRAW"}
 PATIENCE = 8  # times longer to wait for a question, when a group does not repeat
@@ -48,7 +49,7 @@ class Machine:
 
     def _hear(self):
         with contextlib.suppress(ValueError, OSError):  # closed while we waited
-            self.heard.put((self, self.process.stdout.readline()))
+            self.heard.put((self, self.process.stdout.readline(LONGEST)))
 
     def tell(self, reply):
         try:
@@ -110,6 +111,8 @@ class World:
 
     def _take(self, machine, line):
         """Reply at once, or keep a request that needs a recorded answer or is a verdict."""
+        if len(line) == LONGEST and not line.endswith("\n"):
+            raise Mismatch(f"the software sent a line longer than {LONGEST} letters", "output")
         try:
             request = json.loads(line)
         except (ValueError, RecursionError):

@@ -5,11 +5,13 @@ import subprocess
 import sys
 import tempfile
 import time
+import tracemalloc
 import unittest
 from fractions import Fraction
 from pathlib import Path
 
 from checker import run
+from checker.replay import Mismatch
 
 ROOT = Path(__file__).resolve().parents[2]
 VERDICT = {"cmd": "VERDICT", "result": "pass"}
@@ -61,6 +63,22 @@ class Harm(unittest.TestCase):
             time.sleep(0.2)
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(mark.read_text()), 9)
+
+    def test_a_line_without_an_end_does_not_fill_the_memory(self):
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        found = self.once("import sys\nfor _ in range(40): sys.stdout.write('x' * 1_000_000)\nsys.stdout.flush()")
+        self.assertIsInstance(found, Mismatch)
+        self.assertEqual(found.kind, "output")
+        self.assertIn("longer than", str(found))
+        self.assertLess(tracemalloc.get_traced_memory()[1], 12_000_000)
+
+    def test_a_line_as_long_as_the_engine_takes_is_read(self):
+        empty = len(json.dumps({**VERDICT, "note": ""})) + 1  # with the end of the line
+        for more, ends in ((0, "passed"), (1, "output")):
+            with self.subTest(more):
+                found = self.once(f"import json\nprint(json.dumps({{**{VERDICT}, 'note': 'x' * {run.LONGEST - empty + more}}}))")
+                self.assertEqual(getattr(found, "kind", found), ends)
 
 
 if __name__ == "__main__":
