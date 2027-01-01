@@ -24,6 +24,7 @@ We set the rules before the run: 150 points, each from an nginx started anew, an
 
 - In Virtax machines with our slow reporter, 120 copies each: 0 passed when it took 0.2 to 1.0 s. At 1.4 s, close to the time of the check, 63 passed, and all 6 points had both results. So that chance acts **after** the save, in a race between the reporter and our check, and not in the shield.
 - The old lines fit this. 25 of the 26 unusual failures, where nginx went away during the check, were on the runner that had 24 of the 25 survivors. On a new runner with the same processor model, nginx passed every other check in 7 of 600 tries and was gone only at the very last look.
+- **The check is corrected since:** `alive` in `demo/upgrade/mission.py` now also asks Linux whether the process is writing its crash (`CoreDumping`). The numbers on this page are from before. `instant.yml` fails if a crash that is reported slowly passes again.
 - We did not catch a natural survivor in the act. One more try, decided after the first, had 1,500 plain processes on each of four other runners, and none "survived" there either. So this is a strong doubt, not a proof.
 
 ## 3. Does killing the repair break anything?

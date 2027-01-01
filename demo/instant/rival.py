@@ -15,7 +15,6 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "upgrade")]
 import held  # noqa: E402
 import look  # noqa: E402
-import mission  # noqa: E402
 from instant import Upgrade, command  # noqa: E402
 
 

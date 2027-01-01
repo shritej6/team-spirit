@@ -73,10 +73,16 @@ def together(call, things):
         return Counter(pool.map(call, things))
 
 
+def over(status):
+    """Whether /proc/PID/status is of a process that has ended, even if nobody has
+    collected it yet. One that crashed still sleeps or runs, by its state, until Linux
+    has handed its memory to the crash reporter. That can take longer than our check."""
+    return re.search(r"^State:\s+[ZX]|^CoreDumping:\s+1", status, re.MULTILINE) is not None
+
+
 def alive(pid):
-    """False once it has ended, even if nobody has collected it yet."""
     try:
-        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] not in "ZX"
+        return not over(Path(f"/proc/{pid}/status").read_text())
     except (FileNotFoundError, ProcessLookupError):
         return False
 

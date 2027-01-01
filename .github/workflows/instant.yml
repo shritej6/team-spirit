@@ -1,14 +1,12 @@
 name: instant
 # The upgrade saved in the middle of a step, and copied from there.
 # The parts are made as in split.yml, and share its caches.
-# On a push, the words [instants], [many], [sample] and [pairs] in the commit
-# message choose what runs, and by hand the same words, also [survivors] and
-# [reporter]. Four machines at once at most: [survivors], [many]
+# A pull request runs [instants] and [reporter]. By hand the words [instants],
+# [many], [sample], [pairs], [survivors] and [reporter] choose what runs. Four machines at once at most: [survivors], [many]
 # and [pairs] have three, and the others one.
 on:
-  push:
-    branches: [quality/instant]
-    paths: [demo/instant/**, scripts/test-instant.sh, .github/workflows/instant.yml]
+  pull_request:
+    paths: [demo/instant/**, demo/upgrade/**, scripts/test-instant.sh, .github/workflows/instant.yml]
   workflow_dispatch:
     inputs:
       what: { description: "[instants] [many] [sample] [pairs]", default: "[instants]" }
@@ -18,79 +16,23 @@ defaults:
   run: { shell: bash } # so that a check that fails before a pipe stops the job
 jobs:
   monitor:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - id: cache
-        uses: actions/cache@v6
-        with:
-          path: out/virtax-vmm
-          key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
-      - if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
-          scripts/fetch-virtax.sh ~/virtax
-          VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
-          mkdir -p out && cp "$VMM" out/virtax-vmm
-      - uses: actions/upload-artifact@v7
-        with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
+    uses: ./.github/workflows/build-monitor.yml
   driver:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - id: cache
-        uses: actions/cache@v6
-        with:
-          path: out/qpu.ko
-          key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
-      - if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          scripts/install-build-tools.sh ~/zig
-          scripts/fetch-virtax.sh ~/virtax
-          scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
-          mkdir -p out && cp ~/driver/qpu.ko out/
-      - uses: actions/upload-artifact@v7
-        with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
+    uses: ./.github/workflows/build-driver.yml
   shield:
-    runs-on: ubuntu-24.04 # the OpenSSL of the machine that it runs in
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - id: cache
-        uses: actions/cache@v6
-        with:
-          path: shield/build/*.so
-          key: shield-${{ hashFiles('shield/agent/*', 'scripts/build-shield.sh') }}
-      - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq libssl-dev cmake ninja-build
-          scripts/build-shield.sh
-      - name: The shield as it was before the kill test found its fault
-        run: |
-          git fetch -q --depth 1 origin 40eee0fea57fef7587be5977616a89be2e02f76f
-          mkdir shield/build-before && cp shield/build/*.so shield/build-before/
-          git show FETCH_HEAD:shield/agent/inject.c >before.c
-          gcc -O2 -o shield/build-before/inject before.c
-      - uses: actions/upload-artifact@v7
-        with:
-          name: shield-parts
-          if-no-files-found: error
-          path: |
-            shield/build*/*.so
-            shield/build*/inject
+    uses: ./.github/workflows/build-shield.yml
   instants:
     needs: [monitor, driver, shield]
-    if: contains(inputs.what || github.event.head_commit.message, '[instants]')
+    if: contains(inputs.what || '[instants] [reporter]', '[instants]')
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
       MODULE: built/qpu.ko
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: shield-parts, path: shield }
       - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
       - run: |
@@ -130,7 +72,7 @@ jobs:
         run: scripts/test-instant.sh out rival criu now before
       - if: always() # not for everyone to read, so it would stop the upload
         run: sudo rm -rf out/root out/root-instant
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: # not the ledger and the logs: they hold ids of machines
           name: instants
@@ -145,7 +87,7 @@ jobs:
         run: sudo journalctl -u 'virtax*' --no-pager -n 100
   many:
     needs: [monitor, driver, shield]
-    if: contains(inputs.what || github.event.head_commit.message, '[many]')
+    if: contains(inputs.what || '[instants] [reporter]', '[many]')
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -156,10 +98,10 @@ jobs:
       MODULE: built/qpu.ko
       RUNNER: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: shield-parts, path: shield }
       - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
       - run: |
@@ -177,7 +119,7 @@ jobs:
           python3 demo/instant/summary.py points out/"$RUNNER"--*.worlds | tee "out/many.summary"
       - if: always() # not for everyone to read, so it would stop the upload
         run: sudo rm -rf out/root out/root-instant
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: # not the ledger and the logs: they hold ids of machines
           name: many-${{ matrix.runner }}
@@ -192,7 +134,7 @@ jobs:
         run: sudo journalctl -u 'virtax*' --no-pager -n 100
   survivors:
     needs: [monitor, driver, shield]
-    if: contains(inputs.what || github.event.head_commit.message, '[survivors]')
+    if: contains(inputs.what || '[instants] [reporter]', '[survivors]')
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -203,10 +145,10 @@ jobs:
       MODULE: built/qpu.ko
       RUNNER: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: shield-parts, path: shield }
       - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
       - run: |
@@ -226,7 +168,7 @@ jobs:
           scripts/test-instant.sh out reporter own
       - if: always() # not for everyone to read, so it would stop the upload
         run: sudo rm -rf out/root out/root-instant
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: # not the ledger and the logs: they hold ids of machines
           name: survivors-${{ matrix.runner }}
@@ -241,16 +183,16 @@ jobs:
         run: sudo journalctl -u 'virtax*' --no-pager -n 100
   reporter:
     needs: [monitor, driver, shield]
-    if: contains(inputs.what || github.event.head_commit.message, '[reporter]')
+    if: contains(inputs.what || '[instants] [reporter]', '[reporter]')
     runs-on: ubuntu-26.04
     timeout-minutes: 75
     env:
       MODULE: built/qpu.ko
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: shield-parts, path: shield }
       - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
       - run: |
@@ -261,13 +203,15 @@ jobs:
       - run: scripts/ci-cluster.sh built/virtax-vmm
       - name: Step 30 in a machine that reports a crash, and takes more or less time for that
         run: |
-          for seconds in 0.2 0.4 0.6 0.8 1.0 1.4; do
+          for seconds in ${SECONDS_TAKEN:-0.2 1.4 3.0}; do
             PLACES=6 COPIES=20 scripts/test-instant.sh out explore "reporter--$seconds" "many before 30 $seconds"
             python3 demo/instant/summary.py points "out/reporter--$seconds.worlds" | tee "out/reporter--$seconds.summary"
+            # A crashed nginx that only looks alive must not pass.
+            if grep '"state": "passed"' "out/reporter--$seconds.worlds"; then echo "FAIL: a crash passed" >&2; exit 1; fi
           done
       - if: always() # not for everyone to read, so it would stop the upload
         run: sudo rm -rf out/root out/root-instant
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: # not the ledger and the logs: they hold ids of machines
           name: reporter
@@ -282,16 +226,16 @@ jobs:
         run: sudo journalctl -u 'virtax*' --no-pager -n 100
   pairs-sample:
     needs: [monitor, driver, shield]
-    if: contains(inputs.what || github.event.head_commit.message, '[sample]')
+    if: contains(inputs.what || '[instants] [reporter]', '[sample]')
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
       MODULE: built/qpu.ko
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: shield-parts, path: shield }
       - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
       - run: |
@@ -318,7 +262,7 @@ jobs:
           done
       - if: always() # not for everyone to read, so it would stop the upload
         run: sudo rm -rf out/root out/root-instant
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: # not the ledger and the logs: they hold ids of machines
           name: pairs-sample
@@ -333,7 +277,7 @@ jobs:
         run: sudo journalctl -u 'virtax*' --no-pager -n 100
   pairs:
     needs: [monitor, driver, shield]
-    if: contains(inputs.what || github.event.head_commit.message, '[pairs]')
+    if: contains(inputs.what || '[instants] [reporter]', '[pairs]')
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -343,10 +287,10 @@ jobs:
     env:
       MODULE: built/qpu.ko
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: shield-parts, path: shield }
       - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
       - run: |
@@ -365,7 +309,7 @@ jobs:
           python3 demo/instant/summary.py pairs out/pairs-*.worlds | tee "out/from-$FIRST.summary"
       - if: always() # not for everyone to read, so it would stop the upload
         run: sudo rm -rf out/root out/root-instant
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: # not the ledger and the logs: they hold ids of machines
           name: pairs-${{ matrix.first }}

@@ -5,9 +5,11 @@ import unittest
 from fractions import Fraction
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+HERE = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(HERE), str(HERE.parent / "upgrade")]
 import look  # noqa: E402
 import models  # noqa: E402
+import mission  # noqa: E402
 import plain  # noqa: E402
 
 
@@ -17,6 +19,25 @@ class Models(unittest.TestCase):
             shares = [Fraction(share) for share in table["one_of"]]
             self.assertEqual(sum(shares), 1, name)
             self.assertEqual(max(shares), shares[0], name)
+
+
+class Ended(unittest.TestCase):
+    """What Linux says of a process in /proc/PID/status."""
+
+    def said(self, state, *more):
+        return "\n".join(["Name:\tnginx", f"State:\t{state}", *more, "Threads:\t1"]) + "\n"
+
+    def test_a_process_whose_crash_is_being_reported_has_ended(self):
+        for state in ("S (sleeping)", "R (running)", "D (disk sleep)"):
+            self.assertTrue(mission.over(self.said(state, "CoreDumping:\t1")), state)
+
+    def test_one_that_nobody_collected_has_ended(self):
+        self.assertTrue(mission.over(self.said("Z (zombie)")))
+        self.assertTrue(mission.over(self.said("X (dead)", "CoreDumping:\t0")))
+
+    def test_one_that_runs_or_waits_has_not_ended(self):
+        for state in ("S (sleeping)", "R (running)", "t (tracing stop)"):
+            self.assertFalse(mission.over(self.said(state, "CoreDumping:\t0")), state)
 
 
 class Plain(unittest.TestCase):

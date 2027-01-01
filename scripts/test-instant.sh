@@ -13,7 +13,9 @@
 # rival: CRIU is asked to save nginx at each step, for NAME.rival.
 # Needs the shield in shield/build and its older parts in shield/build-before.
 set -euo pipefail
+[ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
+. scripts/images.sh
 mkdir -p "${1:?directory}"; OUT=$(cd "$1" && pwd); WHAT=${2:?explore, plain, reporter or rival}; NAME=${3:?name}; shift 3
 
 files() { # FOLDER: what a machine gets in /opt
@@ -30,7 +32,7 @@ files() { # FOLDER: what a machine gets in /opt
 disk() { # the id of a boot disk with nginx, both shields and this program
   local files; files=$(mktemp -d)
   files "$files"
-  scripts/cached-disk.sh instant docker.io/library/ubuntu:24.04 "$files" 'sh /opt/upgrade/setup.sh'
+  scripts/cached-disk.sh instant "$UBUNTU" "$files" 'sh /opt/upgrade/setup.sh'
   rm -rf "$files"
 }
 
@@ -91,7 +93,7 @@ reporter() { # own|none|slow: what Linux does with the memory of a process that 
 rival() { # how...: in a container, because nginx has to be the one of Ubuntu 24.04
   local files box how; files=$(mktemp -d)
   files "$files"
-  box=$(docker run -d --privileged --init -v "$files:/files:ro" docker.io/library/ubuntu:24.04 sleep 3600)
+  box=$(docker run -d --privileged --init -v "$files:/files:ro" "$UBUNTU" sleep 3600)
   docker exec "$box" sh -ec 'cp -r /files/. /opt; sh /opt/upgrade/setup.sh
     apt-get install -y -qq git make gcc pkg-config libprotobuf-dev libprotobuf-c-dev protobuf-c-compiler \
       protobuf-compiler python3-protobuf libcap-dev libnl-3-dev libnet1-dev uuid-dev libaio-dev libbsd-dev iproute2 iptables
