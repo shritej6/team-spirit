@@ -108,13 +108,13 @@ It took three tries to pass. In the first, all futures had run, but the record w
 Two servers are not twice as fast. Before the fixes, the best setting of one server gave 1,174 futures a minute and the best of both 1,691, which is 1.4 times as many. With 32 at a time, two of four runs of that kind failed. After the fixes, three runs of three ended well, with 1,754 to 1,899 a minute.
 
 ## A payment whose messages get lost
-Three customers pay in a shop: two real processes, with a database on disk, in one machine. A request is lost with a chance of 1/100, an answer with 1/100, and the payment service is killed just after it took the money with 1/1000. **These chances are assumed, not measured.** A customer without an answer tries again, three times at most. Each version ran the same 150 futures, 16 at a time, on two servers ([recordings](app)).
+Three customers pay in a shop: two real processes, with a database on disk, in one machine. A request is lost with a chance of 1/100, an answer with 1/100, and the payment service is killed just after it took the money with 1/1000. **These chances are assumed, not measured.** A customer without an answer tries again, three times at most. Each version ran the same 150 futures, 16 at a time, on two servers ([recordings](app); the time is `ended` less `began` in `about.json`).
 
-| Version | Failed futures | Chance of a wrong payment | By hand | Time |
+| Version | Failed futures | Chance of a wrong payment | By hand | Time with set-up |
 |---|---|---|---|---|
-| No fix | 130 of 150 | 3.2596% to 3.2609% | 3.2609% | 63.8 s |
-| A receipt number, the usual fix | 27 of 150 | 0.0020% to 0.0034% | 0.0024%, or 1 in 41,000 | 63.6 s |
-| Also "not known yet" when no answer came | 0 of 150 | 0% to 0.0013% | 0% | 63.2 s |
+| No fix | 130 of 150 | 3.2596% to 3.2609% | 3.2609% | 70.2 s |
+| A receipt number, the usual fix | 27 of 150 | 0.0020% to 0.0034% | 0.0024%, or 1 in 41,000 | 69.8 s |
+| Also "not known yet" when no answer came | 0 of 150 | 0% to 0.0013% | 0% | 69.6 s |
 
 Without a fix, customers are charged twice. With the usual fix nobody is, but after three lost answers a customer hears that the payment failed, and it did not. The last version removes that too. We put these faults into our own example: they are well known, and no product is meant.
 
