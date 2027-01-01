@@ -108,8 +108,8 @@ export class Picture {
     this.frame = null;
   }
 
-  show(worlds, picture, chosen, rem) {
-    Object.assign(this, { worlds, picture, chosen, rem, paint: colours() });
+  show(worlds, picture, chosen, rem, nameOf) {
+    Object.assign(this, { worlds, picture, chosen, rem, nameOf, paint: colours() });
     const from = picture.places.get("root");
     for (const world of worlds) {
       const to = picture.places.get(world.name);
@@ -178,7 +178,7 @@ export class Picture {
     pen.fillStyle = paint.text; pen.textAlign = "right";
     pen.fillText(world.answer, to.x - to.r - 0.6 * rem, to.y - 0.7 * rem);
     pen.textAlign = "left";
-    if (world.state !== "split") pen.fillText([`${Number((world.chance * 100).toPrecision(3))}%`, world.server].filter(Boolean).join(" on "), to.x + to.r + 0.8 * rem, to.y + 0.35 * rem);
+    if (world.state !== "split") pen.fillText([`${Number((world.chance * 100).toPrecision(3))}%`, this.nameOf(world.server)].filter(Boolean).join(" on "), to.x + to.r + 0.8 * rem, to.y + 0.35 * rem);
   }
 }
 

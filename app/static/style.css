@@ -4,11 +4,11 @@
 html { font-size: clamp(14px, 0.8334vw, 32px); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
-body { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--back); color: var(--text);
+body { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; background: var(--back); color: var(--text);
   font: 500 1rem/1.5 "Avenir Next", "Segoe UI", "Noto Sans", sans-serif; font-variant-numeric: tabular-nums; }
 header { display: flex; align-items: center; gap: 1rem 2.5rem; flex-wrap: wrap; padding: 1.5rem 2.5rem 1rem; }
 #mission { margin-right: auto; }
-h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 600; }
+h1 { font-size: 1.25rem; line-height: 1.2; font-weight: 600; }
 #about { color: var(--quiet); font-size: 1.125rem; }
 form, #record { display: flex; align-items: center; gap: 1.25rem; }
 [hidden] { display: none !important; }
@@ -22,6 +22,7 @@ button { cursor: pointer; }
 button:disabled { opacity: .45; cursor: default; }
 #canvas:focus-visible { outline: 1px solid var(--quiet); outline-offset: -1px; }
 :focus-visible { outline: 2px solid var(--running); outline-offset: 2px; }
+#story { padding: 0 2.5rem .75rem; font-size: 1.75rem; line-height: 1.3; font-weight: 600; }
 #said { color: var(--failed); padding: 0 2.5rem; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 30rem; min-height: 0; }
 #picture { position: relative; min-height: 20rem; }
@@ -42,11 +43,12 @@ h2 { font-size: 1.125rem; font-weight: 600; }
 #range small { font-size: 1.5rem; font-weight: 500; letter-spacing: 0; color: var(--quiet); }
 #closing { display: block; width: 100%; height: 12rem; overflow: visible; }
 #closing text { font-size: .875rem; fill: var(--quiet); }
-#exact { color: var(--quiet); margin-top: .5rem; }
+#exact, #meaning { color: var(--quiet); margin-top: .5rem; }
 #future { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: 1.25rem; }
 #future h2 { font-size: 1.5rem; line-height: 1.25; }
 #future h2.failed { color: var(--failed); }
 #future ol { list-style: none; margin: 1rem 0; border-left: 2px solid var(--unknown); padding-left: 1rem; }
+#future .why { color: var(--text); margin-top: .5rem; }
 #future li { margin-bottom: .6rem; overflow-wrap: anywhere; }
 #future li span, #future p { color: var(--quiet); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; color: var(--quiet); margin-top: .75rem; }

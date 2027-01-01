@@ -30,6 +30,8 @@ class Program:
     argument: str = ""
     models: bool = False
     exact: str = ""  # the failure rate known from the theory
+    because: str = ""  # why a future of it fails
+    draw: str = "These errors happen:"
 
 
 PROGRAMS = {
@@ -37,10 +39,12 @@ PROGRAMS = {
                         "teleport", "right", exact="0"),
     "teleport-bug": Program("Teleportation with a bug",
                             "One correction is left out. How often is the state wrong?",
-                            "teleport", "wrong", exact="1/4"),
+                            "teleport", "wrong", exact="1/4",
+                            because="This result needed the correction that was left out, so the state arrived wrong."),
     "vote": Program("Rare memory errors",
                     "60 bits are each kept three times. How often do two copies of a bit flip?", "vote", models=True,
-                    exact="0.000179864"),
+                    exact="0.000179864", draw="Stored copies that flip:",
+                    because="Two of the three copies of one bit flipped, so the majority was wrong."),
 }
 
 
@@ -103,6 +107,8 @@ class Runs:
             raise NotAllowed("there is no such run")
         places = json.loads(_text(run / "places.json") or "{}")
         about = json.loads((run / "about.json").read_text())
+        program = PROGRAMS.get(about.get("program", ""), Program("", "", ""))
+        about |= {"because": program.because, "draw": program.draw}
         shown: dict[str, object] = {
             "name": name, "active": name == self.active(), "now": time.time(), "about": about,
             # Its script ends well only once the independent checker agrees.
