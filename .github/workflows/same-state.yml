@@ -3,7 +3,8 @@ name: same state
 # The parts are made as in split.yml, and share its caches.
 on:
   push:
-    branches: [shritej/common-state]
+    branches: [main, shritej/integration]
+    paths: [demo/same/**, demo/upgrade/**, engine/**, shield/**, scripts/test-same-state.sh, scripts/upgrade-disk.sh, .github/workflows/same-state.yml]
   workflow_dispatch:
 permissions:
   contents: read
