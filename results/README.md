@@ -10,6 +10,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [chip-weights.jsonl](chip-weights.jsonl) | Which answer is likelier where it differs from Google's | `python3 -m chip.explain weights` |
 | [chip-old-pymatching.jsonl](chip-old-pymatching.jsonl) | The same shots with the decoder of 2022 | `python3 -m chip.explain old` |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
+| [planner-claude.json](planner-claude.json) | Six upgrade plans from real Claude, each equal to the plan from the fixed rules | `scripts/try-planner.sh` |
 | [shield-upgrades-3.jsonl](shield-upgrades-3.jsonl), and [first](shield-upgrades.jsonl) and [second](shield-upgrades-2.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
 
 ## 1,000 live upgrades

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # V3 on real Virtax: a live nginx machine, real copies of its memory, one good
-# plan and three bad ones. Also runs the live-upgrade tests inside a machine.
+# plan (by Claude, if recorded) and three bad ones. Also runs the live-upgrade
+# tests inside a machine.
 # Needs an x86-64 cluster that can fork (never the Mac, see AGENTS.md), vx, jq,
 # python3, and shield/build made for Ubuntu 24.04 with --faults.
 set -euo pipefail
@@ -76,15 +77,29 @@ refuse() { # NAME, JQ CHANGE, REASON
   echo "refused: $1: $(jq -c .refused "$TMP/report.json")"
 }
 
+# The plan that real Claude wrote (scripts/try-planner.sh), when one is recorded.
+# It must be an answer to exactly the facts of this machine.
+claude_plan() {
+  local saved=results/planner-claude.json
+  [ -f "$saved" ] || { echo "no recorded plan from Claude: the rules made this one"; return; }
+  jq -e --slurpfile now "$TMP/proposal.json" \
+    'first(.answers[] | select(.problems == [] and .by != "rules" and .facts == $now[0].facts))' \
+    "$saved" >"$TMP/claude.json" || fail "no good plan from Claude for this server"
+  jq .plan "$TMP/claude.json" >"$TMP/plan.json"
+  echo "rehearsing the plan by $(jq -r .by "$TMP/claude.json"): $(jq -c .groups "$TMP/plan.json")"
+}
+
+python3 scripts/tests/test_try_planner.py
 start_machine; hold_connection
 [ "$(state)" = old ] || fail "the server does not start old"
 guest python3 /opt/shield/planner.py 127.0.0.1:443 --rules \
-  --openssl "$(status | jq -r .openssl)" | jq .plan >"$TMP/good.json"
+  --openssl "$(status | jq -r .openssl)" >"$TMP/proposal.json"
+jq .plan "$TMP/proposal.json" >"$TMP/good.json"
 refuse "a plan that locks out older clients" '.groups = .groups[:2]' "would be locked out"
 refuse "a plan for another OpenSSL" '.target.version = "3.0.2"' "not 3.0.2"
 refuse "a plan with an unknown field" '.command = "reboot"' "exactly these fields"
 still_held "after the refused plans"
-plan .
+plan .; claude_plan
 python3 shield/rehearse.py "$TMP/plan.json" --machine "$M" >"$TMP/report.json" || fail "the good plan: $(cat "$TMP/report.json")"
 jq -c '{applied, reply, held: .facts.during.held_ok}' "$TMP/report.json"
 [ "$(state)" = new ] || fail "the real server did not change"
