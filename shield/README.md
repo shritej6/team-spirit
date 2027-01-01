@@ -30,7 +30,7 @@ The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
 5. **Judge:** `judge.py` compares the facts with fixed rules. One broken rule refuses the plan, and the real server stays as it was.
 6. **Apply:** the real machine looks at itself again. Only if it is still the server that was copied does it apply the plan, at once and in the same program. The shield verifies the new connections. Then the machine looks a last time: if something changed during the upgrade, the switch goes back.
 
-If something of a copy cannot be removed within 2 minutes, the plan is refused, the exit code is 1, and the report names each thing by its id. The same holds if Virtax does not say what is left.
+If something of a copy cannot be removed in about 2 minutes, the plan is refused, the exit code is 1, and the report names each thing by its id. The same holds if Virtax does not say what is left.
 
 **What counts as a change of the server**, so that the plan is refused, nothing is done, and the report names it:
 
@@ -67,7 +67,7 @@ If something of a copy cannot be removed within 2 minutes, the plan is refused, 
 - A full restart or a binary upgrade of nginx goes back to the old state. Run `apply` again.
 - All ports of one nginx must accept the same groups, or `apply` refuses. Ports without TLS 1.3 are listed by `status`.
 - If nginx needs over 5 seconds to load the agent, `apply` says "refused: the agent takes too long" and stops waiting, but nginx may still finish loading it. The agent is then passive, as after `undo`: new connections keep the old key exchange, and nobody is cut off. `apply` can be run again.
-- **Between the last look and the upgrade** some milliseconds remain (`looked_ms_before` in the report), and the upgrade itself takes some tenths of a second. nginx is not held still for that. A change in this time is found by the look after it and undone, but for that moment new connections can have the new key exchange on a changed server. After that last look nobody watches.
+- **Between the last look and the upgrade** a part of a second remains. In two real runs (nested) the look began 180 and 224 ms before the upgrade (`looked_ms_before` in the report), and the upgrade took 119 and 170 ms. nginx is not held still for that. A change in this time is found by the look after it and undone, but for that moment new connections can have the new key exchange on a changed server. After that last look nobody watches.
 - The comparison does not see code that was changed only in memory, a file named with a variable (`$ssl_server_name.crt`), or a reload that loads an older change of a setting which changes no port and no key exchange.
 - If the rehearsal is ended with `kill -9`, or its computer stops, the copy stays. Find it by the label that was printed first: `vx machine list --label ...`, and the same for `disk`, `network` and `point`. A thing that Virtax makes more than about 4 seconds after its call was given up can stay too.
 - `apply` needs root. After `undo` the agent stays loaded but passive.
