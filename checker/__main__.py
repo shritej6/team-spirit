@@ -1,10 +1,26 @@
-"""Command line. Exit code 0: agrees. 1: a problem was found. 2: could not check."""
+"""Command line. Exit code 0: agrees. 1: something disagrees. 2: could not check, or not all of it."""
 import argparse
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
 from fractions import Fraction
 
 from . import ledger, replay, run
+
+# Kinds of problem in which nothing was found to disagree: it could not be checked.
+UNCHECKED = {"input", "model", "stopped", "time", "output"}
+
+
+@dataclass(frozen=True)
+class Problem:
+    kind: str
+    text: str
+    world: str | None = None  # None: it is about the whole export
+
+    def __str__(self):
+        where = f"{self.world!r}: " if self.world else ""
+        return f"cannot check: {self.text}" if self.kind == "input" else f"PROBLEM: {where}{self.text}"
 
 
 def options():
@@ -14,6 +30,8 @@ def options():
     parser.add_argument("export", help="one world record on each line")
     parser.add_argument("--claim", nargs=3, type=ledger.fraction, metavar=("F", "P", "U"),
                         help="the totals the engine reported, as exact fractions")
+    parser.add_argument("--json", action="store_true",
+                        help="also when something is wrong, print JSON that says what")
     parser.add_argument("--models", help="JSON file with the error models and tables of DRAW")
     parser.add_argument("--records", action="append", default=[], metavar="TABLE=FILE",
                         help="count the recorded shots in FILE, one on each line, and compare "
@@ -22,6 +40,7 @@ def options():
                         help="repeat a group of machines: PROGRAM -- PROGRAM ..., machine 0 first")
     parser.add_argument("--only-failed", action="store_true", help="do not repeat passed worlds")
     parser.add_argument("--repeat", type=int, default=2, help="runs of each world (default 2)")
+    parser.add_argument("--parallel", type=int, default=1, help="worlds to repeat at one time (default 1)")
     parser.add_argument("--timeout", type=float, default=30, help="seconds for each run")
     parser.add_argument("--settle", type=float, default=0.25,
                         help="seconds in which another machine of a group may ask too")
@@ -47,8 +66,8 @@ def arguments(argv):
     command, commands = argv[cut + 1:], []
     parser = options()
     args = parser.parse_args(argv[:cut])
-    if args.repeat < 1 or not 0 < args.timeout < 10**6 or not 0 < args.settle < 10**6:
-        parser.error("--repeat, --timeout and --settle must be more than 0")
+    if min(args.repeat, args.parallel) < 1 or not 0 < args.timeout < 10**6 or not 0 < args.settle < 10**6:
+        parser.error("--repeat, --parallel, --timeout and --settle must be more than 0")
     if cut < len(argv):
         commands = split_commands(command) if args.group else [command]
         if not all(commands):
@@ -66,7 +85,7 @@ def records_problems(args, models):
     for given in args.records:
         name, _, path = given.partition("=")
         problems.append(replay.table_problem(name, models, read_lines(path)))
-    return [problem for problem in problems if problem]
+    return [Problem("table", problem) for problem in problems if problem]
 
 
 def read_lines(path):
@@ -75,17 +94,17 @@ def read_lines(path):
 
 
 def repeat_worlds(worlds, commands, models, args):
-    """Return how many worlds were repeated, and the problems."""
+    """Return how many worlds ended as recorded, and the problems."""
     setup = run.Setup(commands, models, args.tolerance, args.timeout,
                       args.repeat, args.settle)
     wanted = {"failed"} if args.only_failed else {"failed", "passed"}
     chosen = [w for w in worlds.values() if w.state in wanted]
-    problems = []
-    for world in chosen:
-        problem = run.world_problem(setup, ledger.path(worlds, world.name), world.state)
-        if problem:
-            problems.append(f"{world.name!r}: {problem}")
-    return len(chosen), problems
+    with ThreadPoolExecutor(args.parallel) as pool:
+        found = pool.map(lambda world: run.world_problem(
+            setup, ledger.path(worlds, world.name), world.state), chosen)
+        problems = [Problem(problem.kind, str(problem), world.name)
+                    for world, problem in zip(chosen, found) if problem]
+    return len(chosen) - len(problems), problems
 
 
 def report(result, worlds, repeated):
@@ -96,6 +115,18 @@ def report(result, worlds, repeated):
         "U_without_record": str(result.unlisted),
         "failure_rate_between": [str(low), str(high)],
         "about": [float(low), float(high)]}, indent=2))
+
+
+def refuse(problems, repeated, as_json):
+    """Say what is wrong, without a failure rate. What disagrees counts more than what was not checked."""
+    print("\n".join(map(str, problems)), file=sys.stderr)
+    if as_json:
+        print(json.dumps({
+            "ok": False, "repeated": repeated,
+            **{kind: [problem.world for problem in problems if problem.kind == kind]
+               for kind in ("differs", "varies")},
+            "problems": [asdict(problem) for problem in problems]}, indent=2))
+    return 2 if all(problem.kind in UNCHECKED for problem in problems) else 1
 
 
 def main(argv=None):
@@ -109,25 +140,22 @@ def main(argv=None):
                 models = replay.read_models(file.read())
         problems = records_problems(args, models)
     except (OSError, ValueError) as error:
-        print(f"cannot check: {error}", file=sys.stderr)
-        return 2
+        return refuse([Problem("input", str(error))], 0, args.json)
     repeated = 0
     try:
         worlds = ledger.read(lines)
         result = ledger.totals(worlds)
         if args.claim:
-            problems += ledger.claim_problems(result, args.claim)
+            problems += [Problem("totals", text) for text in ledger.claim_problems(result, args.claim)]
         if commands:
             repeated, found = repeat_worlds(worlds, commands, models, args)
             problems += found
     except ledger.Refused as error:
-        problems += error.problems
+        problems += [Problem("records", text) for text in error.problems]
     except OSError as error:
-        print(f"cannot check: {error}", file=sys.stderr)
-        return 2
+        problems.append(Problem("input", str(error)))
     if problems:
-        print("\n".join(f"PROBLEM: {problem}" for problem in problems), file=sys.stderr)
-        return 1
+        return refuse(problems, repeated, args.json)
     report(result, worlds, repeated)
     return 0
 

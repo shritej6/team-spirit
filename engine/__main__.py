@@ -1,4 +1,4 @@
-"""python3 -m engine explore|report|export|clear"""
+"""python3 -m engine explore|report|convergence|export|clear"""
 
 from __future__ import annotations
 
@@ -12,17 +12,20 @@ from pathlib import Path
 
 from .cluster import Cluster, ClusterError
 from .conductor import Conductor, Limits
+from .convergence import convergence
 from .draws import load
-from .ledger import Ledger, Totals
+from .ledger import Ledger
 from .server import SOCKET, Server
 
 
-def summary(totals: Totals) -> dict[str, object]:
+def summary(ledger: Ledger) -> dict[str, object]:
+    totals = ledger.totals()
     least, most = totals.failed, totals.failed + totals.unknown
     return {
         "failure_rate_at_least": float(least), "failure_rate_at_most": float(most),
         "failed": str(totals.failed), "passed": str(totals.passed),
         "unknown": str(totals.unknown), "worlds": totals.counts,
+        "stopped": ledger.last_stop(),
     }
 
 
@@ -35,42 +38,51 @@ def explore(options: argparse.Namespace) -> None:
     ledger = Ledger(options.ledger)
     cluster = cluster_of(options)
     limits = Limits(options.parallel, options.worlds, options.unknown, options.world_seconds,
-                    depth=options.depth, repeat=options.repeat, keep=options.keep_failed)
+                    depth=options.depth, repeat=options.repeat, keep=options.keep_failed,
+                    failed=options.most_failed, seconds=options.seconds)
     models = load(options.models) if options.models else {}
     conductor = Conductor(ledger, cluster, models, limits)
     if options.machine:
         ledger.begin(*options.machine)
     with Server(options.socket, conductor):
-        totals = conductor.explore()
+        conductor.explore()
     # A run stopped by a limit keeps its points: it can go on from them.
     if ledger.over():
         cluster.clear()
-    print(json.dumps(summary(totals), indent=2))
+    print(json.dumps(summary(ledger), indent=2))
+
+
+def _explore_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument("--machine", action="append", help="the machine to start from; not"
+                         " needed to go on. Again for each machine of a group: 0, 1, ...")
+    command.add_argument("--models", type=Path, help="JSON: each error model's chances")
+    command.add_argument("--parallel", type=int, default=4)
+    command.add_argument("--worlds", type=int, default=1000)
+    command.add_argument("--unknown", type=Fraction, default=Fraction(0),
+                         help="stop once no more than this is unknown")
+    command.add_argument("--most-failed", type=Fraction,
+                         help="start no copy once more than this has failed")
+    command.add_argument("--seconds", type=float,
+                         help="start no copy after this time; those that run may end")
+    command.add_argument("--repeat", type=int, default=0,
+                         help="how often each verdict must come again before it counts")
+    command.add_argument("--keep-failed", type=int, default=0,
+                         help="how many failed worlds keep their machines, to look inside."
+                         " They are named kept-...: nothing here removes them")
+    command.add_argument("--depth", type=int, default=Limits.depth,
+                         help="random questions one history may ask")
+    command.add_argument("--world-seconds", type=float, default=60.0)
+    command.add_argument("--socket", type=Path, default=SOCKET)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="engine", description=__doc__)
     commands = parser.add_subparsers(required=True, dest="command")
-    for name in ("explore", "report", "export", "clear"):
+    for name in ("explore", "report", "convergence", "export", "clear"):
         command = commands.add_parser(name)
         command.add_argument("--ledger", type=Path, required=True)
         if name == "explore":
-            command.add_argument("--machine", action="append", help="the machine to start from; not"
-                                 " needed to go on. Again for each machine of a group: 0, 1, ...")
-            command.add_argument("--models", type=Path, help="JSON: each error model's chances")
-            command.add_argument("--parallel", type=int, default=4)
-            command.add_argument("--worlds", type=int, default=1000)
-            command.add_argument("--unknown", type=Fraction, default=Fraction(0),
-                                 help="stop once no more than this is unknown")
-            command.add_argument("--repeat", type=int, default=0,
-                                 help="how often each verdict must come again before it counts")
-            command.add_argument("--keep-failed", type=int, default=0,
-                                 help="how many failed worlds keep their machines, to look inside."
-                                 " They are named kept-...: nothing here removes them")
-            command.add_argument("--depth", type=int, default=Limits.depth,
-                                 help="random questions one history may ask")
-            command.add_argument("--world-seconds", type=float, default=60.0)
-            command.add_argument("--socket", type=Path, default=SOCKET)
+            _explore_options(command)
         if name in ("explore", "clear"):
             command.add_argument("--vx", default="vx")
     options = parser.parse_args()
@@ -81,13 +93,18 @@ def main() -> int:
         elif options.command == "clear":
             cluster_of(options).clear()
         elif options.command == "report":
-            print(json.dumps(summary(Ledger(options.ledger).totals()), indent=2))
+            print(json.dumps(summary(Ledger(options.ledger)), indent=2))
+        elif options.command == "convergence":
+            print(json.dumps(convergence(options.ledger), indent=2))
         else:
             for line in Ledger(options.ledger).export():
                 print(line)
     except ClusterError as error:
         print(f"engine: {error}; run the same command to go on", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("engine: stopped; run the same command to go on", file=sys.stderr)
+        return 130
     return 0
 
 

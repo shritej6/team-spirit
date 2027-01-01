@@ -10,4 +10,4 @@ Made from [this run](https://github.com/shritej6/team-spirit/actions/runs/530700
 ```bash
 python3 -m evidence check results/evidence/upgrade-now --id adc51b6b1f8fa5c2f3b0d9b0622c1858b4131329799a285a6f5c0fda81f168ff
 ```
-The upgrade was not repeated without Virtax by the checker, so that check says "not done". `shield/tests/test_killed.py` kills it at each step on plain Linux instead, and had the same counts.
+These two packages were made before the checker could repeat the upgrade, so that check says "not done" in them. It has been repeated since, without Virtax: [every future ended the same](https://github.com/shritej6/team-spirit/actions/runs/53120179613), three times each ([raw lines](../README.md#the-upgrade-killed-at-each-of-its-steps)). To do it again: `sudo scripts/repeat-upgrade.sh DIRECTORY`.

@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sqlite3
 import subprocess
 import threading
 import time
 from pathlib import Path
 
-from . import cluster, record, released
+from . import cluster, incident, published, record, released
 from .compare import NotComparable, compare
 from .cluster import ROOT
 from .programs import PROGRAMS, VERSIONS, Program
@@ -38,7 +39,14 @@ class Runs:
 
     def names(self) -> list[dict[str, object]]:
         """Newest first."""
-        found = {path.parent.name: json.loads(path.read_text()) for path in self.folder.glob("*/about.json")}
+        found = {}
+        for path in self.folder.glob("*/about.json"):
+            try:
+                found[path.parent.name] = about = json.loads(path.read_text())
+                about["title"], about["began"]
+            except (OSError, ValueError, KeyError, TypeError) as error:  # one bad run may not hide the others
+                found.pop(path.parent.name, None)
+                log.error("%s cannot be shown, its about.json is damaged: %r", path.parent.name, error)
         return [{"name": name, "title": about["title"], "began": about["began"],
                  "main": getattr(PROGRAMS.get(about.get("program", "")), "main", False)}
                 for name, about in sorted(found.items(), key=lambda run: -run[1]["began"])]
@@ -61,7 +69,8 @@ class Runs:
             run.mkdir()
             _replace(run / "about.json", {
                 "program": program, "title": chosen.title, "question": chosen.question,
-                "exact": chosen.exact, "worlds": worlds, "parallel": parallel, "began": time.time()})
+                "exact": chosen.exact, "worlds": worlds, "parallel": parallel, "began": time.time(),
+                "tested": released.tested(program)})
             with (run / "output").open("wb") as output:
                 child = subprocess.Popen(
                     [ROOT / "scripts/run-program.sh", self.module, run, chosen.folder,
@@ -79,6 +88,10 @@ class Runs:
             _replace(run / "places.json", places)
             time.sleep(0.1)
         self._note(run, ended=time.time(), failed_to_run=child.returncode != 0)
+        try:
+            _replace(run / "release.json", released.own(run))
+        except (OSError, ValueError, KeyError):
+            log.exception("no decision about %s", run.name)
         self._keep_what_is_inside(run)
 
     def _keep_what_is_inside(self, run: Path) -> None:
@@ -156,6 +169,24 @@ class Runs:
         except NotComparable as error:
             raise NotAllowed(str(error)) from error
 
+    def _release(self, run: Path, program: str) -> dict[str, object] | None:
+        """The decision about this run, and apart from it the one about another run of the same test."""
+        if self.folder != RECORDED:
+            made = json.loads(_text(run / "release.json") or "null")
+            return {"own": made, "reference": None} if made else None
+        known = released.read()
+        made = known["runs"].get(run.name)
+        return {"own": made, "reference": known["references"].get(program)} if made else None
+
+    def report(self, name: str, world: str) -> dict[str, object]:
+        """What is known of one failed future, and how well."""
+        if not NAME.fullmatch(name) or not (self.folder / name / "about.json").is_file():
+            raise NotAllowed("there is no such run")
+        try:
+            return incident.report(self.folder / name, world)
+        except (incident.NoReport, OSError, sqlite3.Error, KeyError, ValueError) as error:
+            raise NotAllowed(f"there is no report of this future: {error}") from error
+
     def show(self, name: str) -> dict[str, object]:
         """All there is to know of a run."""
         run = self.folder / name
@@ -172,15 +203,16 @@ class Runs:
             "checked": about.get("failed_to_run") is False}
         shown["comparable"] = shown["checked"] and self.other_version(name) is not None
         steps = json.loads(_text(run / "steps.json") or "null")
-        # Only for the recorded runs: of a run made here, nobody knows which code it tested.
-        if self.folder == RECORDED and about.get("program") in released.PACKAGES:
-            shown["released"] = released.read()[about["program"]]
+        shown["release"] = self._release(run, about.get("program", ""))
         about["most"] = about.get("worlds", 0) if steps is None else len(steps) + 1
         ledger = run / "run.db"
         if ledger.exists():
             shown |= record.read(ledger, places, self._machines.kept() if self.module else set())
             seen = json.loads(_text(run / "inside.json") or "{}")
+            again = published.again(name) if self.folder == RECORDED else {}
             for world in shown["worlds"]:
+                if world["answer"] in again:
+                    world["again"] = again[world["answer"]]
                 if world["name"] in seen:
                     world["seen"] = seen[world["name"]]
         if about.get("failed_to_run"):

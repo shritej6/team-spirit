@@ -2,9 +2,9 @@ name: shield
 on:
   push:
     branches: [main, "venky-*", "claude/*"]
-    paths: ["shield/**", "demo/upgrade/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
+    paths: ["shield/**", "demo/upgrade/**", "checker/**", "results/evidence/**", "scripts/repeat-upgrade.sh", "scripts/pack-upgrade.sh", "evidence/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
   pull_request:
-    paths: ["shield/**", "demo/upgrade/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
+    paths: ["shield/**", "demo/upgrade/**", "checker/**", "results/evidence/**", "scripts/repeat-upgrade.sh", "scripts/pack-upgrade.sh", "evidence/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,21 @@ jobs:
       - run: tar -czf shield-build.tgz --exclude=build/src --exclude=build/liboqs --exclude=build/provider --exclude=build/oqs -C shield build
       - uses: actions/upload-artifact@v7
         with: {name: shield-build, path: shield-build.tgz, retention-days: 3}
+  repeat:
+    runs-on: ubuntu-24.04     # no Virtax here. The machine of the recorded run had this Ubuntu too
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y nginx-light libssl-dev cmake ninja-build
+      - run: sudo systemctl stop nginx
+      - run: sudo git config --global --add safe.directory "$PWD"
+      - name: Every recorded future of the killed upgrade, run again without Virtax
+        run: sudo env "PATH=$PATH" scripts/repeat-upgrade.sh repeated
+      - name: Evidence packages that say so
+        run: sudo env "PATH=$PATH" scripts/pack-upgrade.sh repeated
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: repeated, path: repeated}
   rehearsal:
     needs: live-upgrade
     runs-on: ubuntu-26.04     # Virtax needs this kernel. nginx runs in an Ubuntu 24.04 machine

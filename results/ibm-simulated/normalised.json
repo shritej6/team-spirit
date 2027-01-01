@@ -1,0 +1,189 @@
+{
+ "format": "ibm normalised 1",
+ "source": "simulated",
+ "backend": "fake_fez",
+ "shots": 4096,
+ "bit_order": "c[0] first",
+ "original": {
+  "file": "original.json",
+  "sha256": "5bc1e84ec962f867984795b36afb346c7a89fcd1372aa302897e408206b6a9ba"
+ },
+ "circuits": [
+  {
+   "name": "bell",
+   "outcomes": [
+    {
+     "outcome": "11",
+     "count": 2008,
+     "share": "251/512",
+     "first_shot": 0,
+     "from": "original.json#/circuits/0/counts/11"
+    },
+    {
+     "outcome": "00",
+     "count": 2055,
+     "share": "2055/4096",
+     "first_shot": 3,
+     "from": "original.json#/circuits/0/counts/00"
+    },
+    {
+     "outcome": "10",
+     "count": 19,
+     "share": "19/4096",
+     "first_shot": 17,
+     "from": "original.json#/circuits/0/counts/01"
+    },
+    {
+     "outcome": "01",
+     "count": 14,
+     "share": "7/2048",
+     "first_shot": 237,
+     "from": "original.json#/circuits/0/counts/10"
+    }
+   ]
+  },
+  {
+   "name": "ghz",
+   "outcomes": [
+    {
+     "outcome": "111",
+     "count": 1982,
+     "share": "991/2048",
+     "first_shot": 0,
+     "from": "original.json#/circuits/1/counts/111"
+    },
+    {
+     "outcome": "000",
+     "count": 2036,
+     "share": "509/1024",
+     "first_shot": 3,
+     "from": "original.json#/circuits/1/counts/000"
+    },
+    {
+     "outcome": "011",
+     "count": 26,
+     "share": "13/2048",
+     "first_shot": 251,
+     "from": "original.json#/circuits/1/counts/110"
+    },
+    {
+     "outcome": "100",
+     "count": 15,
+     "share": "15/4096",
+     "first_shot": 271,
+     "from": "original.json#/circuits/1/counts/001"
+    },
+    {
+     "outcome": "101",
+     "count": 14,
+     "share": "7/2048",
+     "first_shot": 372,
+     "from": "original.json#/circuits/1/counts/101"
+    },
+    {
+     "outcome": "001",
+     "count": 6,
+     "share": "3/2048",
+     "first_shot": 446,
+     "from": "original.json#/circuits/1/counts/100"
+    },
+    {
+     "outcome": "110",
+     "count": 5,
+     "share": "5/4096",
+     "first_shot": 472,
+     "from": "original.json#/circuits/1/counts/011"
+    },
+    {
+     "outcome": "010",
+     "count": 12,
+     "share": "3/1024",
+     "first_shot": 697,
+     "from": "original.json#/circuits/1/counts/010"
+    }
+   ]
+  },
+  {
+   "name": "repetition",
+   "outcomes": [
+    {
+     "outcome": "11100",
+     "count": 3941,
+     "share": "3941/4096",
+     "first_shot": 0,
+     "from": "original.json#/circuits/2/counts/00111"
+    },
+    {
+     "outcome": "01100",
+     "count": 22,
+     "share": "11/2048",
+     "first_shot": 7,
+     "from": "original.json#/circuits/2/counts/00110"
+    },
+    {
+     "outcome": "11000",
+     "count": 30,
+     "share": "15/2048",
+     "first_shot": 30,
+     "from": "original.json#/circuits/2/counts/00011"
+    },
+    {
+     "outcome": "10111",
+     "count": 6,
+     "share": "3/2048",
+     "first_shot": 104,
+     "from": "original.json#/circuits/2/counts/11101"
+    },
+    {
+     "outcome": "11110",
+     "count": 33,
+     "share": "33/4096",
+     "first_shot": 162,
+     "from": "original.json#/circuits/2/counts/01111"
+    },
+    {
+     "outcome": "11101",
+     "count": 33,
+     "share": "33/4096",
+     "first_shot": 258,
+     "from": "original.json#/circuits/2/counts/10111"
+    },
+    {
+     "outcome": "10100",
+     "count": 17,
+     "share": "17/4096",
+     "first_shot": 478,
+     "from": "original.json#/circuits/2/counts/00101"
+    },
+    {
+     "outcome": "11001",
+     "count": 3,
+     "share": "3/4096",
+     "first_shot": 615,
+     "from": "original.json#/circuits/2/counts/10011"
+    },
+    {
+     "outcome": "10101",
+     "count": 8,
+     "share": "1/512",
+     "first_shot": 1414,
+     "from": "original.json#/circuits/2/counts/10101"
+    },
+    {
+     "outcome": "10001",
+     "count": 1,
+     "share": "1/4096",
+     "first_shot": 1517,
+     "from": "original.json#/circuits/2/counts/10001"
+    },
+    {
+     "outcome": "01110",
+     "count": 2,
+     "share": "1/2048",
+     "first_shot": 2055,
+     "from": "original.json#/circuits/2/counts/01110"
+    }
+   ]
+  }
+ ]
+}

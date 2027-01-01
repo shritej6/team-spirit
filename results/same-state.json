@@ -1,0 +1,879 @@
+{
+ "format": "same-state 1",
+ "run": "https://github.com/shritej6/team-spirit/actions/runs/53117370226",
+ "where": "nested: a GitHub runner, copies of one Virtax machine",
+ "ok": true,
+ "checks": {
+  "every_future_has_a_verdict": {
+   "state": "passed",
+   "asked": "0 futures have no verdict"
+  },
+  "checker_agrees": {
+   "state": "passed",
+   "asked": "the independent checker calculated the totals again"
+  },
+  "saved_once": {
+   "state": "passed",
+   "asked": "1 saved point for 150 futures"
+  },
+  "same_marker": {
+   "state": "passed",
+   "asked": "1 marker in 150 futures"
+  },
+  "same_running_state": {
+   "state": "passed",
+   "asked": "1 starting state in 150 futures: requests answered, processes and both ends of each connection"
+  },
+  "writes_stay_apart": {
+   "state": "passed",
+   "asked": "each future found only what was written before the save, and at its end only its own besides. At most 4 ran at once, so at least 146 began after another had written"
+  },
+  "control_right": {
+   "state": "passed",
+   "asked": "2 futures without an upgrade: one in the machine that was saved, one in a copy. Every connection and process is still the same one"
+  },
+  "marker_in_no_file": {
+   "state": "passed",
+   "asked": "a search of the disk finds what a future wrote there, and does not find the marker"
+  },
+  "another_machine_differs": {
+   "state": "passed",
+   "asked": "a machine started anew from the same disk has another marker, and its kernel another number"
+  }
+ },
+ "saved": {
+  "saved_points": [
+   "a4893267afe32707"
+  ],
+  "machines_run": 150
+ },
+ "at_once": 4,
+ "found_in_every_future": {
+  "marker": "a8b113812816a707",
+  "kernel": "f4572c953d53cec5",
+  "answered": 441,
+  "noted_by_nginx": 441,
+  "nginx": [
+   "24 started at 80",
+   "25 started at 80",
+   "26 started at 80"
+  ],
+  "customers_process": "22 started at 77",
+  "connections": 20,
+  "sockets": "834d974166e87a20",
+  "writes_in_memory": [
+   "written before the save"
+  ],
+  "write_on_disk": "written before the save"
+ },
+ "found_in_another_machine": {
+  "marker": "cddee60f22d00749",
+  "kernel": "1af93cbc4a49a277",
+  "answered": 161,
+  "noted_by_nginx": 161,
+  "nginx": [
+   "24 started at 81",
+   "25 started at 81",
+   "26 started at 81"
+  ],
+  "customers_process": "22 started at 79",
+  "connections": 20,
+  "sockets": "bf241698df110b77",
+  "writes_in_memory": [
+   "written before the save"
+  ],
+  "write_on_disk": "written before the save"
+ },
+ "versions": {
+  "none": {
+   "futures": 2,
+   "passed": 2
+  },
+  "before": {
+   "futures": 95,
+   "passed": 62,
+   "failed": 33
+  },
+  "now": {
+   "futures": 53,
+   "passed": 53
+  }
+ },
+ "matched_steps": {
+  "counts": {
+   "passed in both": 47,
+   "fixed": 6
+  },
+  "only_in_one_version": {
+   "before": {
+    "passed": 15,
+    "failed": 27
+   },
+   "now": {}
+  },
+  "rows": [
+   {
+    "step": "not killed",
+    "became": "passed in both",
+    "before": {
+     "future": 2,
+     "state": "passed",
+     "words": "not killed: nobody cut off"
+    },
+    "now": {
+     "future": 97,
+     "state": "passed",
+     "words": "not killed: nobody cut off"
+    }
+   },
+   {
+    "step": "check connections",
+    "became": "passed in both",
+    "before": {
+     "future": 3,
+     "state": "passed",
+     "words": "killed before step 1, check connections: nobody cut off"
+    },
+    "now": {
+     "future": 98,
+     "state": "passed",
+     "words": "killed before step 1, check connections: nobody cut off"
+    }
+   },
+   {
+    "step": "make folder /var/lib/qshield/master-/1",
+    "became": "passed in both",
+    "before": {
+     "future": 4,
+     "state": "passed",
+     "words": "killed before step 2, make folder /var/lib/qshield/master-/1: nobody cut off"
+    },
+    "now": {
+     "future": 99,
+     "state": "passed",
+     "words": "killed before step 2, make folder /var/lib/qshield/master-/1: nobody cut off"
+    }
+   },
+   {
+    "step": "make folder /var/lib/qshield/master-/",
+    "became": "passed in both",
+    "before": {
+     "future": 5,
+     "state": "passed",
+     "words": "killed before step 3, make folder /var/lib/qshield/master-/: nobody cut off"
+    },
+    "now": {
+     "future": 100,
+     "state": "passed",
+     "words": "killed before step 3, make folder /var/lib/qshield/master-/: nobody cut off"
+    }
+   },
+   {
+    "step": "make folder /var/lib/qshield/master-/1, time 2",
+    "became": "passed in both",
+    "before": {
+     "future": 6,
+     "state": "passed",
+     "words": "killed before step 4, make folder /var/lib/qshield/master-/1: nobody cut off"
+    },
+    "now": {
+     "future": 101,
+     "state": "passed",
+     "words": "killed before step 4, make folder /var/lib/qshield/master-/1: nobody cut off"
+    }
+   },
+   {
+    "step": "open /var/lib/qshield/master-/1/agent.so",
+    "became": "passed in both",
+    "before": {
+     "future": 7,
+     "state": "passed",
+     "words": "killed before step 5, open /var/lib/qshield/master-/1/agent.so: nobody cut off"
+    },
+    "now": {
+     "future": 102,
+     "state": "passed",
+     "words": "killed before step 5, open /var/lib/qshield/master-/1/agent.so: nobody cut off"
+    }
+   },
+   {
+    "step": "write /var/lib/qshield/master-/1/agent.so",
+    "became": "passed in both",
+    "before": {
+     "future": 8,
+     "state": "passed",
+     "words": "killed before step 6, write /var/lib/qshield/master-/1/agent.so: nobody cut off"
+    },
+    "now": {
+     "future": 103,
+     "state": "passed",
+     "words": "killed before step 6, write /var/lib/qshield/master-/1/agent.so: nobody cut off"
+    }
+   },
+   {
+    "step": "write /var/lib/qshield/master-/1/agent.so, time 2",
+    "became": "passed in both",
+    "before": {
+     "future": 9,
+     "state": "passed",
+     "words": "killed before step 7, write /var/lib/qshield/master-/1/agent.so: nobody cut off"
+    },
+    "now": {
+     "future": 104,
+     "state": "passed",
+     "words": "killed before step 7, write /var/lib/qshield/master-/1/agent.so: nobody cut off"
+    }
+   },
+   {
+    "step": "set rights of /var/lib/qshield/master-/1/agent.so",
+    "became": "passed in both",
+    "before": {
+     "future": 10,
+     "state": "passed",
+     "words": "killed before step 8, set rights of /var/lib/qshield/master-/1/agent.so: nobody cut off"
+    },
+    "now": {
+     "future": 105,
+     "state": "passed",
+     "words": "killed before step 8, set rights of /var/lib/qshield/master-/1/agent.so: nobody cut off"
+    }
+   },
+   {
+    "step": "set rights of /var/lib/qshield/master-/1/agent.so, time 2",
+    "became": "passed in both",
+    "before": {
+     "future": 11,
+     "state": "passed",
+     "words": "killed before step 9, set rights of /var/lib/qshield/master-/1/agent.so: nobody cut off"
+    },
+    "now": {
+     "future": 106,
+     "state": "passed",
+     "words": "killed before step 9, set rights of /var/lib/qshield/master-/1/agent.so: nobody cut off"
+    }
+   },
+   {
+    "step": "open /var/lib/qshield/master-/1/oqsprovider.so",
+    "became": "passed in both",
+    "before": {
+     "future": 12,
+     "state": "passed",
+     "words": "killed before step 10, open /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"
+    },
+    "now": {
+     "future": 107,
+     "state": "passed",
+     "words": "killed before step 10, open /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"
+    }
+   },
+   {
+    "step": "write /var/lib/qshield/master-/1/oqsprovider.so",
+    "became": "passed in both",
+    "before": {
+     "future": 13,
+     "state": "passed",
+     "words": "killed before step 11, write /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"
+    },
+    "now": {
+     "future": 108,
+     "state": "passed",
+     "words": "killed before step 11, write /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"
+    }
+   },
+   {
+    "step": "write /var/lib/qshield/master-/1/oqsprovider.so, time 2",
+    "became": "passed in both",
+    "before": {
+     "future": 14,
+     "state": "passed",
+     "words": "killed before step 12, write /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"
+    },
+    "now": {
+     "future": 109,
+     "state": "passed",
+     "words": "killed before step 12, write /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"
+    }
+   },
+   {
+    "step": "set rights of /var/lib/qshield/master-/1/oqsprovider.so",
+    "became": "passed in both",
+    "before": {
+     "future": 15,
+     "state": "passed",
+     "words": "killed before step 13, set rights of /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"
+    },
+    "now": {
+     "future": 110,
+     "state": "passed",
+     "words": "killed before step 13, set rights of /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"
+    }
+   },
+   {
+    "step": "set rights of /var/lib/qshield/master-/1/oqsprovider.so, time 2",
+    "became": "passed in both",
+    "before": {
+     "future": 16,
+     "state": "passed",
+     "words": "killed before step 14, set rights of /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"
+    },
+    "now": {
+     "future": 111,
+     "state": "passed",
+     "words": "killed before step 14, set rights of /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"
+    }
+   },
+   {
+    "step": "open /var/lib/qshield/master-/1/control",
+    "became": "passed in both",
+    "before": {
+     "future": 17,
+     "state": "passed",
+     "words": "killed before step 15, open /var/lib/qshield/master-/1/control: nobody cut off"
+    },
+    "now": {
+     "future": 112,
+     "state": "passed",
+     "words": "killed before step 15, open /var/lib/qshield/master-/1/control: nobody cut off"
+    }
+   },
+   {
+    "step": "write /var/lib/qshield/master-/1/control",
+    "became": "passed in both",
+    "before": {
+     "future": 18,
+     "state": "passed",
+     "words": "killed before step 16, write /var/lib/qshield/master-/1/control: nobody cut off"
+    },
+    "now": {
+     "future": 113,
+     "state": "passed",
+     "words": "killed before step 16, write /var/lib/qshield/master-/1/control: nobody cut off"
+    }
+   },
+   {
+    "step": "set rights of /var/lib/qshield/master-/1/control",
+    "became": "passed in both",
+    "before": {
+     "future": 19,
+     "state": "passed",
+     "words": "killed before step 17, set rights of /var/lib/qshield/master-/1/control: nobody cut off"
+    },
+    "now": {
+     "future": 114,
+     "state": "passed",
+     "words": "killed before step 17, set rights of /var/lib/qshield/master-/1/control: nobody cut off"
+    }
+   },
+   {
+    "step": "start a program",
+    "became": "passed in both",
+    "before": {
+     "future": 20,
+     "state": "passed",
+     "words": "killed before step 18, start a program: nobody cut off"
+    },
+    "now": {
+     "future": 115,
+     "state": "passed",
+     "words": "killed before step 18, start a program: nobody cut off"
+    }
+   },
+   {
+    "step": "start a program, time 2",
+    "became": "passed in both",
+    "before": {
+     "future": 21,
+     "state": "passed",
+     "words": "killed before step 19, start a program: nobody cut off"
+    },
+    "now": {
+     "future": 116,
+     "state": "passed",
+     "words": "killed before step 19, start a program: nobody cut off"
+    }
+   },
+   {
+    "step": "take hold of master",
+    "became": "passed in both",
+    "before": {
+     "future": 22,
+     "state": "passed",
+     "words": "killed before step 20, take hold of master: nobody cut off"
+    },
+    "now": {
+     "future": 117,
+     "state": "passed",
+     "words": "killed before step 20, take hold of master: nobody cut off"
+    }
+   },
+   {
+    "step": "stop master",
+    "became": "passed in both",
+    "before": {
+     "future": 23,
+     "state": "passed",
+     "words": "killed before step 21, stop master: nobody cut off"
+    },
+    "now": {
+     "future": 118,
+     "state": "passed",
+     "words": "killed before step 21, stop master: nobody cut off"
+    }
+   },
+   {
+    "step": "open /proc/master/mem",
+    "became": "passed in both",
+    "before": {
+     "future": 25,
+     "state": "passed",
+     "words": "killed before step 23, open /proc/master/mem: nobody cut off"
+    },
+    "now": {
+     "future": 119,
+     "state": "passed",
+     "words": "killed before step 22, open /proc/master/mem: nobody cut off"
+    }
+   },
+   {
+    "step": "write /proc/master/mem",
+    "became": "passed in both",
+    "before": {
+     "future": 26,
+     "state": "passed",
+     "words": "killed before step 24, write /proc/master/mem: nobody cut off"
+    },
+    "now": {
+     "future": 120,
+     "state": "passed",
+     "words": "killed before step 23, write /proc/master/mem: nobody cut off"
+    }
+   },
+   {
+    "step": "write /proc/master/mem, time 2",
+    "became": "passed in both",
+    "before": {
+     "future": 27,
+     "state": "passed",
+     "words": "killed before step 25, write /proc/master/mem: nobody cut off"
+    },
+    "now": {
+     "future": 121,
+     "state": "passed",
+     "words": "killed before step 24, write /proc/master/mem: nobody cut off"
+    }
+   },
+   {
+    "step": "set the registers of master",
+    "became": "passed in both",
+    "before": {
+     "future": 31,
+     "state": "passed",
+     "words": "killed before step 29, set the registers of master: nobody cut off"
+    },
+    "now": {
+     "future": 122,
+     "state": "passed",
+     "words": "killed before step 25, set the registers of master: nobody cut off"
+    }
+   },
+   {
+    "step": "let run master",
+    "became": "fixed",
+    "before": {
+     "future": 32,
+     "state": "failed",
+     "words": "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 24\"}"
+    },
+    "now": {
+     "future": 123,
+     "state": "passed",
+     "words": "killed before step 26, let run master: nobody cut off"
+    }
+   },
+   {
+    "step": "master runs our call",
+    "became": "fixed",
+    "before": {
+     "future": 33,
+     "state": "failed",
+     "words": "killed before step 31, master runs our call: the upgrade cannot be run again: {\"error\": \"no process 24\"}"
+    },
+    "now": {
+     "future": 124,
+     "state": "passed",
+     "words": "killed before step 27, master runs our call: nobody cut off"
+    }
+   },
+   {
+    "step": "let go of master",
+    "became": "passed in both",
+    "before": {
+     "future": 44,
+     "state": "passed",
+     "words": "killed before step 42, let go of master: nobody cut off"
+    },
+    "now": {
+     "future": 125,
+     "state": "passed",
+     "words": "killed before step 28, let go of master: nobody cut off"
+    }
+   },
+   {
+    "step": "start a program, time 3",
+    "became": "passed in both",
+    "before": {
+     "future": 45,
+     "state": "passed",
+     "words": "killed before step 43, start a program: nobody cut off"
+    },
+    "now": {
+     "future": 126,
+     "state": "passed",
+     "words": "killed before step 29, start a program: nobody cut off"
+    }
+   },
+   {
+    "step": "take hold of worker 1",
+    "became": "passed in both",
+    "before": {
+     "future": 46,
+     "state": "passed",
+     "words": "killed before step 44, take hold of worker 1: nobody cut off"
+    },
+    "now": {
+     "future": 127,
+     "state": "passed",
+     "words": "killed before step 30, take hold of worker 1: nobody cut off"
+    }
+   },
+   {
+    "step": "stop worker 1",
+    "became": "passed in both",
+    "before": {
+     "future": 47,
+     "state": "passed",
+     "words": "killed before step 45, stop worker 1: nobody cut off"
+    },
+    "now": {
+     "future": 128,
+     "state": "passed",
+     "words": "killed before step 31, stop worker 1: nobody cut off"
+    }
+   },
+   {
+    "step": "open /proc/worker 1/mem",
+    "became": "passed in both",
+    "before": {
+     "future": 49,
+     "state": "passed",
+     "words": "killed before step 47, open /proc/worker 1/mem: nobody cut off"
+    },
+    "now": {
+     "future": 129,
+     "state": "passed",
+     "words": "killed before step 32, open /proc/worker 1/mem: nobody cut off"
+    }
+   },
+   {
+    "step": "write /proc/worker 1/mem",
+    "became": "passed in both",
+    "before": {
+     "future": 50,
+     "state": "passed",
+     "words": "killed before step 48, write /proc/worker 1/mem: nobody cut off"
+    },
+    "now": {
+     "future": 130,
+     "state": "passed",
+     "words": "killed before step 33, write /proc/worker 1/mem: nobody cut off"
+    }
+   },
+   {
+    "step": "write /proc/worker 1/mem, time 2",
+    "became": "passed in both",
+    "before": {
+     "future": 51,
+     "state": "passed",
+     "words": "killed before step 49, write /proc/worker 1/mem: nobody cut off"
+    },
+    "now": {
+     "future": 131,
+     "state": "passed",
+     "words": "killed before step 34, write /proc/worker 1/mem: nobody cut off"
+    }
+   },
+   {
+    "step": "set the registers of worker 1",
+    "became": "passed in both",
+    "before": {
+     "future": 55,
+     "state": "passed",
+     "words": "killed before step 53, set the registers of worker 1: nobody cut off"
+    },
+    "now": {
+     "future": 132,
+     "state": "passed",
+     "words": "killed before step 35, set the registers of worker 1: nobody cut off"
+    }
+   },
+   {
+    "step": "let run worker 1",
+    "became": "fixed",
+    "before": {
+     "future": 56,
+     "state": "failed",
+     "words": "killed before step 54, let run worker 1: 16 of 20 old connections cut off"
+    },
+    "now": {
+     "future": 133,
+     "state": "passed",
+     "words": "killed before step 36, let run worker 1: nobody cut off"
+    }
+   },
+   {
+    "step": "worker 1 runs our call",
+    "became": "fixed",
+    "before": {
+     "future": 57,
+     "state": "failed",
+     "words": "killed before step 55, worker 1 runs our call: 16 of 20 old connections cut off"
+    },
+    "now": {
+     "future": 134,
+     "state": "passed",
+     "words": "killed before step 37, worker 1 runs our call: nobody cut off"
+    }
+   },
+   {
+    "step": "let go of worker 1",
+    "became": "passed in both",
+    "before": {
+     "future": 68,
+     "state": "passed",
+     "words": "killed before step 66, let go of worker 1: nobody cut off"
+    },
+    "now": {
+     "future": 135,
+     "state": "passed",
+     "words": "killed before step 38, let go of worker 1: nobody cut off"
+    }
+   },
+   {
+    "step": "start a program, time 4",
+    "became": "passed in both",
+    "before": {
+     "future": 69,
+     "state": "passed",
+     "words": "killed before step 67, start a program: nobody cut off"
+    },
+    "now": {
+     "future": 136,
+     "state": "passed",
+     "words": "killed before step 39, start a program: nobody cut off"
+    }
+   },
+   {
+    "step": "take hold of worker 2",
+    "became": "passed in both",
+    "before": {
+     "future": 70,
+     "state": "passed",
+     "words": "killed before step 68, take hold of worker 2: nobody cut off"
+    },
+    "now": {
+     "future": 137,
+     "state": "passed",
+     "words": "killed before step 40, take hold of worker 2: nobody cut off"
+    }
+   },
+   {
+    "step": "stop worker 2",
+    "became": "passed in both",
+    "before": {
+     "future": 71,
+     "state": "passed",
+     "words": "killed before step 69, stop worker 2: nobody cut off"
+    },
+    "now": {
+     "future": 138,
+     "state": "passed",
+     "words": "killed before step 41, stop worker 2: nobody cut off"
+    }
+   },
+   {
+    "step": "open /proc/worker 2/mem",
+    "became": "passed in both",
+    "before": {
+     "future": 73,
+     "state": "passed",
+     "words": "killed before step 71, open /proc/worker 2/mem: nobody cut off"
+    },
+    "now": {
+     "future": 139,
+     "state": "passed",
+     "words": "killed before step 42, open /proc/worker 2/mem: nobody cut off"
+    }
+   },
+   {
+    "step": "write /proc/worker 2/mem",
+    "became": "passed in both",
+    "before": {
+     "future": 74,
+     "state": "passed",
+     "words": "killed before step 72, write /proc/worker 2/mem: nobody cut off"
+    },
+    "now": {
+     "future": 140,
+     "state": "passed",
+     "words": "killed before step 43, write /proc/worker 2/mem: nobody cut off"
+    }
+   },
+   {
+    "step": "write /proc/worker 2/mem, time 2",
+    "became": "passed in both",
+    "before": {
+     "future": 75,
+     "state": "passed",
+     "words": "killed before step 73, write /proc/worker 2/mem: nobody cut off"
+    },
+    "now": {
+     "future": 141,
+     "state": "passed",
+     "words": "killed before step 44, write /proc/worker 2/mem: nobody cut off"
+    }
+   },
+   {
+    "step": "set the registers of worker 2",
+    "became": "passed in both",
+    "before": {
+     "future": 79,
+     "state": "passed",
+     "words": "killed before step 77, set the registers of worker 2: nobody cut off"
+    },
+    "now": {
+     "future": 142,
+     "state": "passed",
+     "words": "killed before step 45, set the registers of worker 2: nobody cut off"
+    }
+   },
+   {
+    "step": "let run worker 2",
+    "became": "fixed",
+    "before": {
+     "future": 80,
+     "state": "failed",
+     "words": "killed before step 78, let run worker 2: 4 of 20 old connections cut off"
+    },
+    "now": {
+     "future": 143,
+     "state": "passed",
+     "words": "killed before step 46, let run worker 2: nobody cut off"
+    }
+   },
+   {
+    "step": "worker 2 runs our call",
+    "became": "fixed",
+    "before": {
+     "future": 81,
+     "state": "failed",
+     "words": "killed before step 79, worker 2 runs our call: 4 of 20 old connections cut off"
+    },
+    "now": {
+     "future": 144,
+     "state": "passed",
+     "words": "killed before step 47, worker 2 runs our call: nobody cut off"
+    }
+   },
+   {
+    "step": "let go of worker 2",
+    "became": "passed in both",
+    "before": {
+     "future": 92,
+     "state": "passed",
+     "words": "killed before step 90, let go of worker 2: nobody cut off"
+    },
+    "now": {
+     "future": 145,
+     "state": "passed",
+     "words": "killed before step 48, let go of worker 2: nobody cut off"
+    }
+   },
+   {
+    "step": "open /var/lib/qshield/master-/1/control, time 2",
+    "became": "passed in both",
+    "before": {
+     "future": 93,
+     "state": "passed",
+     "words": "killed before step 91, open /var/lib/qshield/master-/1/control: nobody cut off"
+    },
+    "now": {
+     "future": 146,
+     "state": "passed",
+     "words": "killed before step 49, open /var/lib/qshield/master-/1/control: nobody cut off"
+    }
+   },
+   {
+    "step": "map the switch",
+    "became": "passed in both",
+    "before": {
+     "future": 94,
+     "state": "passed",
+     "words": "killed before step 92, map the switch: nobody cut off"
+    },
+    "now": {
+     "future": 147,
+     "state": "passed",
+     "words": "killed before step 50, map the switch: nobody cut off"
+    }
+   },
+   {
+    "step": "the switch is set",
+    "became": "passed in both",
+    "before": {
+     "future": 95,
+     "state": "passed",
+     "words": "killed before step 93, the switch is set: nobody cut off"
+    },
+    "now": {
+     "future": 148,
+     "state": "passed",
+     "words": "killed before step 51, the switch is set: nobody cut off"
+    }
+   },
+   {
+    "step": "check connections, time 2",
+    "became": "passed in both",
+    "before": {
+     "future": 96,
+     "state": "passed",
+     "words": "killed before step 94, check connections: nobody cut off"
+    },
+    "now": {
+     "future": 149,
+     "state": "passed",
+     "words": "killed before step 52, check connections: nobody cut off"
+    }
+   }
+  ]
+ },
+ "checker": {
+  "ok": true,
+  "worlds": 151,
+  "F": "11/50",
+  "P": "39/50",
+  "U": "0"
+ },
+ "proves": [
+  "The older and the fixed upgrade were tried on copies of one running machine, saved once: each future found the same random marker in memory, the same processes and the same open connections.",
+  "What one future wrote, in memory or on the disk, no other future found.",
+  "For each step that both versions have, the two futures began as equal machines and differ only in which version they tried. How each ended is listed."
+ ],
+ "does_not_prove": [
+  "It is one saved moment of one small nginx with these customers, not every moment or server.",
+  "Shares count futures. They are not how likely a kill or a failure is in real life.",
+  "A step is found by its name and not by its number. What an upgrade did before that step can differ between the versions: that is the change under test.",
+  "No request was under way at the save. The customers had worked before and were waiting.",
+  "The marker and the sockets are reported by our own program in the machine. The one save is from the engine's ledger. Neither is a proof against somebody who changes both.",
+  "The quantum device that asks which future it is, is simulated."
+ ]
+}

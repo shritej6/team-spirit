@@ -1,6 +1,7 @@
 import { checkerSays, closing, drawClosing, ends, percent } from "/closing.js";
 import { Comparison } from "/compare.js";
 import { MANY, Picture, colours, layout, mark, nearest } from "/draw.js";
+import { Report } from "/report.js";
 import { Terminal } from "/terminal.js";
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +29,8 @@ const get = async (path, options) => {
 const post = (path, value = {}) => get(path, { method: "POST", headers: { "X-Key": key }, body: JSON.stringify(value) });
 const terminal = new Terminal((asked) => post("/api/inside", asked));
 const comparison = new Comparison((name) => get(`/api/compare/${encodeURIComponent(name)}`));
+const reportOf = (run, world) => `/api/report/${encodeURIComponent(run)}/${encodeURIComponent(world)}`;
+const report = new Report((run, world) => get(reportOf(run, world)));
 const node = (kind, text, name = "") => Object.assign(document.createElement(kind), { textContent: text, className: name });
 const count = (value) => value.toLocaleString("en");
 const remOf = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -148,20 +151,23 @@ function renderSteps(worlds, { most }) {
     + "This counts steps. It is not how often an upgrade is killed in real life.";
 }
 
+const CHECKS = { repeated: "to repeat it without Virtax", chances: "the chance of each future" };
 const DECIDED = { PASS: ({ passed }) => `Yes: all ${count(passed)} futures passed.`,
   BLOCK: ({ failed, passed }) => `No: ${count(failed)} of ${count(failed + passed)} futures failed, and none may.`,
   REVIEW: () => "Not clear: a person must look at the evidence." };
 
-/** The decision comes from a second run of the same test, and says so. It waits for the end of a replay. */
+/** The decision of a second run of the same test, if there is one, and always what this run says alone. It waits for the end of a replay. */
 function renderRelease() {
-  const made = state.run?.released;
-  $("release").hidden = !made || state.replay !== null;
+  const { own, reference } = state.run?.release ?? {}, made = reference ?? own;
+  $("release").hidden = !made || state.replay !== null || state.run.active;
   if (!made) return;
   $("decision").textContent = $("decision").className = made.decision;
-  $("reason").textContent = DECIDED[made.decision](made.futures);
-  const link = Object.assign(node("a", "a second run of this test, on GitHub"), { href: made.link });
-  $("basis").replaceChildren("Decided from ", link, `. Checks of its evidence: ${made.done.length} passed`
-    + `${made.not_done.length ? `, ${made.not_done.length} not done (to repeat it without Virtax)` : ""}.`);
+  $("reason").textContent = made.futures ? DECIDED[made.decision](made.futures) : sentence(made.reasons[0]);
+  const from = reference ? Object.assign(node("a", "a second run of this test, on GitHub"), { href: made.link }) : "this run";
+  $("basis").replaceChildren("Decided from ", from, `. Checks of its evidence: ${made.done.length} passed`
+    + `${made.not_done.length ? `, ${made.not_done.length} not done (${made.not_done.map((name) => CHECKS[name] ?? name).join(", ")})` : ""}.`);
+  $("alone").hidden = !reference && own.decision !== "REVIEW";
+  $("alone").replaceChildren(...(reference ? ["This run alone: ", node("b", own.decision), `. ${sentence(own.reasons[0])}`] : [sentence(own.reasons[0])]));
 }
 
 function renderFacts(worlds) {
@@ -182,6 +188,7 @@ function renderFuture() {
   const { run, chosen } = state, box = $("future");
   const world = run?.worlds?.find((some) => some.name === chosen);
   $("enter").hidden = !world?.kept && !world?.seen;
+  $("full").hidden = world?.state !== "failed" || run.active || Boolean(recorded && !recorded[reportOf(run.name, world.name)]);
   $("enter").textContent = world?.kept ? "Step inside this failed machine" : "See inside this failed machine";
   $("gone").hidden = world?.state !== "failed" || world.kept || world.seen || !run.worlds.some((some) => some.kept);
   if (run?.output) return box.replaceChildren(node("h2", "The run did not finish", "failed"), node("pre", run.output));
@@ -244,7 +251,7 @@ function renderLegend() {
 }
 
 const likeliestFailure = (worlds = []) => worlds.filter((world) => world.state === "failed")
-  .sort((a, b) => b.kept - a.kept || Boolean(b.seen) - Boolean(a.seen) || b.chance - a.chance)[0]?.name ?? null;
+  .sort((a, b) => b.kept - a.kept || Boolean(a.again?.passed) - Boolean(b.again?.passed) || Boolean(b.seen) - Boolean(a.seen) || b.chance - a.chance)[0]?.name ?? null;
 
 async function open(name) {
   const run = await get(`/api/runs/${encodeURIComponent(name)}`);
@@ -340,6 +347,9 @@ $("cut").addEventListener("click", async () => {
 $("enter").addEventListener("click", () => {
   const world = state.run.worlds.find((one) => one.name === state.chosen);
   terminal.open(state.run.name, world.name, serverName(world.server), state.run.about.look, world.kept ? null : world.seen);
+});
+$("full").addEventListener("click", async () => {
+  try { await report.open(state.run.name, state.chosen); } catch (error) { $("said").textContent = error.message; }
 });
 $("start").addEventListener("submit", async (event) => {
   event.preventDefault();

@@ -1,0 +1,90 @@
+name: ibm
+# Measurement records in the format of IBM's quantum computers, read by a
+# classical program in Virtax machines: one copy for each different outcome.
+# Every data set in results/ibm-physical and results/ibm-simulated is run.
+on:
+  push:
+    branches: [main, shritej/integration]
+    paths: [ibm/**, results/ibm-*/**, engine/**, checker/**, scripts/test-ibm.sh, .github/workflows/ibm.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collector:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: python3 -m unittest discover -t . -s ibm/tests # as the engine: Python alone
+      - run: |
+          python3 -m venv ~/ibm && ~/ibm/bin/pip install -q -r ibm/requirements.txt
+          ~/ibm/bin/python -W ignore -m unittest discover -t . -s ibm/tests
+      - name: The simulated data set can be made again
+        run: |
+          ~/ibm/bin/python -m ibm.collect --simulate --out again
+          python3 -m ibm.compare again/ibm-simulated
+  monitor:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/virtax-vmm
+          key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
+          mkdir -p out && cp "$VMM" out/virtax-vmm
+      - uses: actions/upload-artifact@v7
+        with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
+  driver:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/qpu.ko
+          key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/install-build-tools.sh ~/zig
+          scripts/fetch-virtax.sh ~/virtax
+          scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
+          mkdir -p out && cp ~/driver/qpu.ko out/
+      - uses: actions/upload-artifact@v7
+        with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
+  worlds:
+    needs: [monitor, driver]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - name: Every different outcome in a machine of its own
+        run: |
+          for data in results/ibm-physical results/ibm-simulated; do
+            [ ! -d "$data" ] || scripts/test-ibm.sh built/qpu.ko "$data" "out/$(basename "$data")-virtax" 4
+          done
+        shell: bash
+        env:
+          RUN_LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - name: Ideal, simulated, recorded and replayed
+        run: |
+          data=(); for folder in results/ibm-physical results/ibm-simulated; do [ ! -d "$folder" ] || data+=("$folder"); done
+          python3 -m ibm.compare "${data[@]}" --replayed out/*/summary.json | tee out/ibm-comparison.json
+        shell: bash # stops when either side of the pipe fails
+      - uses: actions/upload-artifact@v7
+        with: { name: ibm, path: out }
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 200

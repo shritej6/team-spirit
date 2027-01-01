@@ -10,12 +10,30 @@ python3 -m checker --models models.json --records shots=shots.txt EXPORT    # al
 python3 -m checker --group EXPORT -- PROGRAM ARGS -- PROGRAM ARGS   # repeat a group of machines
 python3 -m unittest discover -t . -s checker/tests
 ```
-Exit code 0: agrees. 1: problems, listed on stderr, and no failure rate is printed. 2: could not check.
+Exit code 0: agrees. 1: something disagrees. 2: nothing disagrees, but not all could be checked. Problems are listed on stderr, and then no failure rate is printed.
+
+## For a program that reads the answer
+On a problem, stdout stays empty. With `--json` it says what is wrong instead:
+```json
+{"ok": false, "repeated": 149, "differs": ["root:7"], "varies": [],
+ "problems": [{"kind": "differs", "text": "the ledger says passed, the repeated run failed", "world": "root:7"}]}
+```
+`repeated` counts the worlds that ended as recorded. `differs` names those that gave a verdict, and another one than recorded, each time. `varies` names those that gave the recorded verdict only in some of their runs: they never count as `repeated`. `world` is `null` when the problem is about the whole export.
+
+| `kind` | Means | Exit code |
+|---|---|---|
+| `differs` | The world ended with the other verdict | 1 |
+| `varies` | The world ended now with one verdict, now with the other | 1 |
+| `asks` | The software asks for more, fewer or other answers than recorded, or with other chances | 1 |
+| `records`, `totals`, `table` | The records contradict themselves, the engine's totals or the recorded data | 1 |
+| `stopped`, `time`, `output` | The software gave no verdict, took too long, or sent no requests in JSON | 2 |
+| `model` | The software asks for an error model that was not given | 2 |
+| `input` | A file cannot be read, or the software cannot be started | 2 |
 
 ## What it checks
 1. **The records.** Exact fractions only, no duplicate or missing parents, names that match their answers, no verdict on a world that was split, and answers that never add up to more than 1.
 2. **The totals.** It walks the tree with exact fractions. Answers without a record count as unknown.
-3. **The worlds, when given PROGRAM.** It runs the software again, twice for each verdict, and plays the quantum device itself. It gives the recorded answers, works out each probability with its own exact simulator, and compares both the probability and the verdict. `--only-failed` skips passed worlds.
+3. **The worlds, when given PROGRAM.** It runs the software again, twice for each verdict, and plays the quantum device itself. It gives the recorded answers, works out each probability with its own exact simulator, and compares both the probability and the verdict. `--only-failed` skips passed worlds, `--repeat 3` runs each three times, and `--parallel 4` repeats four worlds at one time.
 4. **The recorded data, with `--records TABLE=FILE`.** FILE has one recorded shot on each line, in the original order. The checker numbers the different lines as they first appear, counts them, and compares every chance with the table that the engine used.
 
 ## Groups of machines
@@ -64,6 +82,19 @@ PROGRAM sends one JSON request per line on stdout and reads one reply per line o
 {"cmd": "VERDICT", "result": "fail", "note": ""}   -> no reply, the run ends
 ```
 A bad request gets `{"error": "EINVAL"}`. [teleport.py](tests/teleport.py) is a complete example, and [pair.py](tests/pair.py) one for groups. Software written for `/dev/qpu0` needs a small adapter: [two_shots.py](../demo/nvidia/two_shots.py) speaks both ways.
+
+## The upgrade that is killed
+[upgrade.py](upgrade.py) lets the checker run the futures of the killed upgrade again, on a plain x86-64 Linux computer without Virtax. Each run gets a fresh nginx, with its own files, processes and network, and nothing is left behind.
+
+```bash
+sudo scripts/repeat-upgrade.sh repeated       # both versions of the shield, 148 futures, three times each
+sudo python3 -m checker --models M RECORDS -- python3 -B checker/upgrade.py now STEPS      # one version, already built
+```
+- It compares **verdicts**. How many connections are cut off depends on which worker process holds them, so 4 of 20 and 16 of 20 both occur for the same future. The raw lines keep every note.
+- The upgrade must take exactly the recorded steps. Otherwise that future gets no verdict, and the checker says that it could not be checked.
+- It runs the same mission and shield as the recorded run, because those are what is tested. So it finds an effect of Virtax or of the engine, but not a fault in how the mission judges.
+- "Agrees" means the same in every run that was made, not that it can never vary.
+- It needs root, and nginx and OpenSSL of Ubuntu 24.04. A Mac cannot run it.
 
 ## Where it runs
 `./run verify` needs no server: it has the checker recalculate every recorded run in `results/app`, and repeat the 450 payment futures. `scripts/explore.sh` has it recalculate every engine run on real machines. `scripts/test-nvidia.sh` can also have it repeat each failed world, and `scripts/test-chip.sh` has it repeat every world.

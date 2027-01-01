@@ -10,9 +10,11 @@ import argparse
 import json
 import logging
 import secrets
+import sqlite3
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 from .cluster import ROOT, servers
 from .programs import PROGRAMS
@@ -21,7 +23,7 @@ from .runs import NotAllowed, Runs
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/draw.js": ("draw.js", "text/javascript"), "/closing.js": ("closing.js", "text/javascript"),
-         "/terminal.js": ("terminal.js", "text/javascript"), "/compare.js": ("compare.js", "text/javascript"),
+         "/terminal.js": ("terminal.js", "text/javascript"), "/report.js": ("report.js", "text/javascript"), "/compare.js": ("compare.js", "text/javascript"),
          "/style.css": ("style.css", "text/css")}
 MOST_BYTES = 4096
 
@@ -57,6 +59,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(servers() if self.server.runs.module else [])
         elif self.path.startswith("/api/compare/"):
             self._try(lambda: self.server.runs.compare(self.path.removeprefix("/api/compare/")))
+        elif self.path.startswith("/api/report/"):
+            name, _, world = unquote(self.path.removeprefix("/api/report/")).partition("/")
+            self._try(lambda: self.server.runs.report(name, world))
         elif self.path.startswith("/api/runs/"):
             self._try(lambda: self.server.runs.show(self.path.removeprefix("/api/runs/")))
         else:
@@ -102,6 +107,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(do())
         except NotAllowed as error:
             self._json({"error": str(error)}, HTTPStatus.BAD_REQUEST)
+        except (sqlite3.Error, OSError, ValueError, KeyError) as error:
+            logging.getLogger("app").exception("no answer for %s", self.path)
+            self._json({"error": f"this run is damaged: {error}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def _json(self, value: object, status: HTTPStatus = HTTPStatus.OK) -> None:
         self._send(status, json.dumps(value).encode(), "application/json")
@@ -129,8 +137,13 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=7500)
     options = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    module = options.driver.resolve(strict=True) if options.driver else None
-    app = App(options.port, Runs(options.runs.resolve(), module, options.second))
+    if options.driver and not options.driver.is_file():
+        parser.error(f"there is no driver at {options.driver}")
+    module = options.driver.resolve() if options.driver else None
+    try:
+        app = App(options.port, Runs(options.runs.resolve(), module, options.second))
+    except OSError as error:
+        parser.error(f"cannot listen on port {options.port}: {error.strerror}. Choose another with --port")
     print(f"open http://127.0.0.1:{app.server_address[1]}", flush=True)
     try:
         app.serve_forever()

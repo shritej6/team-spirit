@@ -9,27 +9,36 @@ import json
 import sys
 from pathlib import Path
 
-from evidence.pack import code_ids
-
-from .decide import EXIT, REVIEW, Decision, decide, read_policy
+from .answer import EXIT, REVIEW, Decision
 
 
-def decision(given: argparse.Namespace) -> Decision:
+def decision(given: argparse.Namespace, program: list[str]) -> Decision:
+    policy = commit = None
     try:
+        # Only here: a checker that is missing or broken must end as a REVIEW too.
+        from evidence.pack import code_ids, git_id
+
+        from .decide import decide, read_policy
+
         policy = read_policy(given.policy)
-        return decide(given.folder, policy, given.id, code_ids(given.code, list(policy.code)))
+        commit = git_id(f"{given.code}^{{commit}}")
+        return decide(given.folder, policy, given.id, code_ids(commit, list(policy.code)), commit, program)
     except Exception as error:  # nothing that goes wrong here may look like a PASS or a BLOCK
-        return Decision(REVIEW, [f"could not decide: {error or type(error).__name__}"])
+        return Decision(REVIEW, [f"could not decide: {error or type(error).__name__}"],
+                        policy=policy and policy.id, commit=commit)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python3 -m release", description=__doc__)
+    words = sys.argv[1:] if argv is None else argv
+    cut = words.index("--") if "--" in words else len(words)
+    parser = argparse.ArgumentParser(prog="python3 -m release", description=__doc__, epilog=(
+        "Add -- PROGRAM ARGS to run every future again without Virtax. Then that must agree too."))
     parser.add_argument("folder", type=Path, help="the evidence package")
     parser.add_argument("--policy", type=Path, required=True)
     parser.add_argument("--code", required=True, metavar="COMMIT", help="the commit to be released, such as HEAD")
     parser.add_argument("--id", help="the id of the package, from a place that its maker cannot change")
-    made = decision(parser.parse_args(argv))
-    print(json.dumps(made.shown(), indent=1, ensure_ascii=False))
+    made = decision(parser.parse_args(words[:cut]), words[cut + 1:])
+    print(json.dumps(made.shown(), indent=1))       # plain ASCII, so that no terminal can refuse it
     print(f"{made.decision}: {'; '.join(made.reasons)}", file=sys.stderr)
     return EXIT[made.decision]
 

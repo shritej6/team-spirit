@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
@@ -49,6 +50,22 @@ CREATE TABLE IF NOT EXISTS messages (
 -- What was done to a group's register, by the group's first machine.
 CREATE TABLE IF NOT EXISTS steps (
   n INTEGER PRIMARY KEY AUTOINCREMENT, machine TEXT NOT NULL, step TEXT NOT NULL);
+-- When each world changed its state, by this computer's clock, in seconds since
+-- 1970. Written with the change itself: neither is on disk without the other.
+CREATE TABLE IF NOT EXISTS moves (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, world TEXT NOT NULL,
+  state TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS begun AFTER INSERT ON worlds WHEN NEW.state != 'planned' BEGIN
+  INSERT INTO moves (at, world, state)
+    VALUES ((julianday('now') - 2440587.5) * 86400, NEW.name, NEW.state); END;
+CREATE TRIGGER IF NOT EXISTS moved AFTER UPDATE OF state ON worlds
+WHEN NEW.state != OLD.state BEGIN
+  INSERT INTO moves (at, world, state)
+    VALUES ((julianday('now') - 2440587.5) * 86400, NEW.name, NEW.state); END;
+-- Each time an engine ran on this ledger, and why it stopped. One that was
+-- killed could not say: its `ended` and `reason` stay empty.
+CREATE TABLE IF NOT EXISTS explorations (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, began REAL NOT NULL, ended REAL, reason TEXT, why TEXT);
 """
 
 
@@ -266,8 +283,9 @@ class Ledger:
         ).fetchone()[0]
 
     def over(self) -> bool:
-        """Whether no world is left to run, however high the limits."""
-        return not self._db.execute(
+        """Whether no world is left to run, however high the limits. With nothing
+        unknown there is none, also if nobody asked yet for a next one in vain."""
+        return sum(self._sums.values()) == 1 or not self._db.execute(
             "SELECT 1 FROM worlds WHERE state IN ('planned', 'running')"
             " UNION ALL SELECT 1 FROM splits WHERE NOT whole LIMIT 1"
         ).fetchone()
@@ -401,6 +419,21 @@ class Ledger:
             (state, note, world.name),
         )
         self._db.execute("DELETE FROM freezes WHERE world = ?", (world.name,))
+
+    def exploring(self) -> None:
+        self._db.execute("INSERT INTO explorations (began) VALUES (?)", (time.time(),))
+
+    def stopped(self, reason: str, why: str) -> None:
+        """Says why the exploration that began last has stopped."""
+        self._db.execute(
+            "UPDATE explorations SET ended = ?, reason = ?, why = ?"
+            " WHERE n = (SELECT max(n) FROM explorations)", (time.time(), reason, why))
+
+    def last_stop(self) -> dict[str, str | None] | None:
+        """Why the last exploration stopped; none for a ledger that did not keep it."""
+        row = self._db.execute(
+            "SELECT reason, why FROM explorations ORDER BY n DESC LIMIT 1").fetchone()
+        return dict(zip(("reason", "why"), row, strict=True)) if row else None
 
     def totals(self) -> Totals:
         counts = dict(self._db.execute("SELECT state, count(*) FROM worlds GROUP BY state"))

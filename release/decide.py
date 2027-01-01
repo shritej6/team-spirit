@@ -5,8 +5,7 @@ package is sound: a damaged one shows nothing about the software.
 """
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
 
@@ -14,8 +13,8 @@ from checker.ledger import fraction
 from evidence import package
 from evidence.checks import ALL, Report, check
 
-PASS, BLOCK, REVIEW = "PASS", "BLOCK", "REVIEW"
-EXIT = {PASS: 0, BLOCK: 1, REVIEW: 2}
+from .answer import BLOCK, PASS, REVIEW, Decision, bounds, futures
+
 ALWAYS = ("manifest", "files", "records", "totals", "private")
 FIELDS = {"program", "most_failed", "least_futures", "checks", "code"}
 
@@ -29,31 +28,12 @@ class Policy:
     least_futures: int
     checks: tuple[str, ...]
     code: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class Decision:
-    decision: str
-    reasons: list[str]
-    report: Report | None = None
-
-    def shown(self) -> dict[str, object]:
-        """The JSON object of the agreed format."""
-        shown = {"decision": self.decision, "reasons": self.reasons, "id": None, "program": None,
-                 "futures": None, "failure_rate_between": None, "checks": {}}
-        if self.report is None:
-            return shown
-        shown |= {"id": self.report.id, "checks": self.report.checks}
-        if self.report.manifest:
-            shown["program"] = self.report.manifest["run"]["program"]
-        if self.report.result:
-            low, high = bounds(self.report)
-            shown |= {"futures": futures(self.report), "failure_rate_between": [str(low), str(high)]}
-        return shown
+    id: str | None = None       # SHA-256 of its file
 
 
 def read_policy(path: Path) -> Policy:
-    given = package.parse(path.read_bytes(), str(path))
+    data = path.read_bytes()
+    given = package.parse(data, str(path))
     package.need(isinstance(given, dict) and set(given) == FIELDS,
                  f"a policy needs exactly these fields: {', '.join(sorted(FIELDS))}")
     program, least, code = given["program"], given["least_futures"], given["code"]
@@ -63,19 +43,8 @@ def read_policy(path: Path) -> Policy:
                  f"checks can be: {', '.join(ALL)}")
     package.need(isinstance(code, list) and code and all(isinstance(one, str) and one for one in code),
                  "code must name what is released, at least one path")
-    return Policy(program, fraction(given["most_failed"]), least, tuple(given["checks"]), tuple(code))
-
-
-def bounds(report: Report) -> tuple[Fraction, Fraction]:
-    return report.result.failed, report.result.failed + report.result.unknown
-
-
-def futures(report: Report) -> dict[str, int]:
-    """How many futures ended each way. One that was split has gone on as others."""
-    split = {world.parent for world in report.worlds.values()}
-    states = Counter(world.state for world in report.worlds.values() if world.name not in split)
-    return {"failed": states["failed"], "passed": states["passed"],
-            "unknown": states.total() - states["failed"] - states["passed"]}
+    return Policy(program, fraction(given["most_failed"]), least, tuple(given["checks"]), tuple(code),
+                  package.sha256(data))
 
 
 def doubts(report: Report, policy: Policy, code: dict[str, str]) -> list[str]:
@@ -88,6 +57,9 @@ def doubts(report: Report, policy: Policy, code: dict[str, str]) -> list[str]:
     program, tested = report.manifest["run"]["program"], report.manifest["code"] or {}
     if program != policy.program:
         found.append(f"this is a run of {program!r}, and the policy is for {policy.program!r}")
+    kind = report.manifest.get("origin", {}).get("kind", "live")    # format 1 was only used for real machines
+    if kind != "live":
+        found.append(f"the futures are {kind}, and did not run live")
     if not tested:
         found.append("the run did not note which code it tested")
     else:
@@ -101,6 +73,8 @@ def gaps(report: Report, policy: Policy, expected: str | None) -> list[str]:
     ended = futures(report)
     found = [f"{name} is needed, and was not done: {report.checks[name]['why']}" for name in policy.checks
              if report.checks[name]["state"] != "passed"]
+    if report.checks["repeated"]["state"] == "varies":
+        found.append(f"repeated: {report.checks['repeated']['why']}")
     if not expected:
         found.append("no id was given, so a changed package would not be seen")
     if not report.manifest["run"]["ended_well"]:
@@ -112,18 +86,27 @@ def gaps(report: Report, policy: Policy, expected: str | None) -> list[str]:
     return found
 
 
-def decide(folder: Path, policy: Policy, expected: str | None, code: dict[str, str]) -> Decision:
-    """`code` is Git's id of each path of the policy in the commit to be released."""
-    report = check(folder, expected)
+def decide(folder: Path, policy: Policy, expected: str | None, code: dict[str, str],
+           commit: str | None = None, program: list[str] | None = None) -> Decision:
+    """`code` is Git's id of each path of the policy in `commit`, which is to be released.
+    With `program`, every future must also end the same when it runs again."""
+    report = check(folder, expected, program)
+    if program:
+        policy = replace(policy, checks=(*policy.checks, "repeated"))
+    decision, reasons = _judged(report, policy, expected, code)
+    return Decision(decision, reasons, report, policy.id, commit)
+
+
+def _judged(report: Report, policy: Policy, expected: str | None, code: dict[str, str]) -> tuple[str, list[str]]:
     if found := doubts(report, policy, code):
-        return Decision(REVIEW, found, report)
+        return REVIEW, found
     low, _ = bounds(report)
     ended = futures(report)
     if low > policy.most_failed:
         count = ended["failed"] + ended["passed"]
-        return Decision(BLOCK, [f"{ended['failed']} of {count} futures failed, a share of {low}. "
-                                f"The policy allows {policy.most_failed}"], report)
+        return BLOCK, [f"{ended['failed']} of {count} futures failed, a share of {low}. "
+                       f"The policy allows {policy.most_failed}"]
     if found := gaps(report, policy, expected):
-        return Decision(REVIEW, found, report)
-    return Decision(PASS, [f"all {ended['passed']} futures passed" if not ended["failed"] else
-                           f"{ended['failed']} futures failed, which the policy allows"], report)
+        return REVIEW, found
+    return PASS, [f"all {ended['passed']} futures passed" if not ended["failed"] else
+                  f"{ended['failed']} futures failed, which the policy allows"]

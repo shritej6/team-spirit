@@ -6,13 +6,16 @@ import io
 import json
 import shutil
 import sqlite3
+import subprocess
+import sys
 import unittest
 from fractions import Fraction
 
-from evidence.pack import from_app, pack
+from evidence.pack import from_app, from_package, origin, pack
 from evidence.tests.plant import PACKAGES, ROOT, RUNS, Planted, changed
 from release.__main__ import main
-from release.decide import BLOCK, PASS, REVIEW, decide, read_policy
+from release.answer import BLOCK, PASS, REVIEW
+from release.decide import decide, read_policy
 
 POLICY = ROOT / "release/upgrade.json"
 
@@ -71,7 +74,8 @@ class Release(Planted):
         db.commit()
         db.close()
         shutil.rmtree(self.folder)
-        return pack(from_app(source), self.folder, {"where": "here", "link": None, "program": "upgrade"}, self.code)[0]
+        return pack(from_app(source), self.folder, {"where": "here", "program": "upgrade"}, self.code,
+                    origin("live", "HEAD"), ["half a run"])[0]
 
     def test_half_a_run_that_failed_already_is_blocked(self):
         number = self.half_run("upgrade-before", keep=40)
@@ -124,6 +128,36 @@ class Release(Planted):
         self.review("not known", expected=half, policy=type(self.policy)(**loose))
 
 
+    def test_it_says_what_it_is_based_on(self):
+        shown = self.decided().shown()
+        self.assertEqual(shown["policy"], hashlib.sha256(POLICY.read_bytes()).hexdigest())
+        self.assertEqual((shown["level"], shown["level_said"]), ("arithmetic", None))
+        self.assertEqual((shown["checks_failed"], shown["checks_missing"]), ([], ["repeated"]))
+        self.assertEqual(set(shown["checks_passed"]) | {"repeated"}, set(shown["checks"]))
+        self.assertIn("does not mean that the software is safe in production", shown["means"])
+        self.put(self.lines()[:-1])
+        shown = self.decided().shown()
+        self.assertEqual((shown["decision"], shown["level"], shown["checks_failed"]), (REVIEW, "inconsistent", ["files"]))
+
+    def anew(self, kind="live", **checks):
+        """The good package in format 2, and its id."""
+        old = self.folder.rename(self.space / f"old-{kind}-{len(checks)}")
+        pack(from_package(old), self.folder, {}, self.code, origin(kind) | {"commit": "0" * 40}, ["one server"])
+        self.manifest(lambda manifest: manifest["checks"].update(checks))
+        return hashlib.sha256((self.folder / "manifest.json").read_bytes()).hexdigest()
+
+    def test_format_2_passes_only_when_it_ran_live(self):
+        self.assertEqual(self.decided(expected=self.anew()).decision, PASS)
+        for kind in ("recorded", "simulated"):
+            self.fresh()
+            self.review(f"the futures are {kind}", expected=self.anew(kind))
+
+    def test_a_future_that_varies_is_for_a_person(self):
+        number = self.anew(repeated={"state": "varies", "why": "root:7 ends otherwise"})
+        self.review("root:7", expected=number)
+        self.assertEqual(self.decided(expected=number).shown()["checks_failed"], ["repeated"])
+
+
 class Command(Planted):
     """The command line, whose exit code stops a release."""
 
@@ -145,6 +179,23 @@ class Command(Planted):
         for folder, commit in ((self.folder, "no-such-commit"), (self.space / "none", "HEAD")):
             code, made, _ = self.run_it(folder, "--policy", POLICY, "--code", commit, "--id", self.id)
             self.assertEqual((code, made["decision"]), (2, REVIEW))
+
+    def test_the_commit_is_named_in_full(self):
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        for folder in (self.folder, self.space / "none"):
+            _, made, _ = self.run_it(folder, "--policy", POLICY, "--code", "HEAD", "--id", self.id)
+            self.assertEqual((made["commit"], made["policy"]), (head, hashlib.sha256(POLICY.read_bytes()).hexdigest()))
+
+    def test_a_missing_checker_is_a_review(self):
+        """Without it nothing can be imported, and Python's own exit code would mean BLOCK."""
+        for folder in ("release", "evidence", "results/evidence"):
+            shutil.copytree(ROOT / folder, self.space / "copy" / folder)
+        done = subprocess.run([sys.executable, "-m", "release", "results/evidence/upgrade-now", "--policy",
+                               "release/upgrade.json", "--code", "HEAD", "--id", self.id],
+                              cwd=self.space / "copy", capture_output=True, text=True)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["decision"], REVIEW)
+        self.assertIn("checker", done.stderr)
 
     def test_the_words_say_why(self):
         code, made, said = self.run_it(self.folder, "--policy", POLICY, "--code", "HEAD")

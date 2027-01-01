@@ -73,7 +73,7 @@ class Checks(Planted):
         self.assertEqual(self.failed(), ["files"])
 
     def test_a_manifest_that_is_not_in_the_format(self):
-        for change in (lambda m: m.update(more=1), lambda m: m.pop("totals"), lambda m: m.update(format="evidence 2"),
+        for change in (lambda m: m.update(more=1), lambda m: m.pop("totals"), lambda m: m.update(format="evidence 2"), lambda m: m.pop("format"),
                        lambda m: m["run"].update(ended_well="yes"), lambda m: m.update(code={}),
                        lambda m: m.update(code={"shield": "HEAD"}), lambda m: m["run"].update(link="https://example.com"),
                        lambda m: m["totals"].update(failed="0.0"), lambda m: m["totals"].update(failed=0),
@@ -100,6 +100,11 @@ class Checks(Planted):
         repeated = check(self.folder).checks["repeated"]
         self.assertEqual(repeated["state"], "not done")
         self.assertIn("Its maker says: all 53", repeated["why"])
+
+    def test_a_difference_that_the_maker_saw_counts(self):
+        self.manifest(lambda manifest: manifest["checks"].update(repeated={"state": "failed", "why": "root:7"}))
+        report = check(self.folder)
+        self.assertEqual((report.checks["repeated"]["state"], report.sound, report.level), ("failed", False, "inconsistent"))
 
     def test_no_folder(self):
         self.assertEqual(check(self.space / "none").checks["manifest"]["state"], "failed")

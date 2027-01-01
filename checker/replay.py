@@ -13,7 +13,13 @@ NOTHING = "none"  # the DRAW answer in which no error happened
 
 
 class Mismatch(Exception):
-    """The repeated run does not agree with the ledger."""
+    """The repeated run does not agree with the ledger, or gave nothing to compare.
+
+    `kind` is the reason for a program to read. README.md lists them."""
+
+    def __init__(self, text, kind="asks"):
+        super().__init__(text)
+        self.kind = kind
 
 
 def _chances(name, model):
@@ -181,7 +187,7 @@ class Device:
 
     def _draw(self, name):
         if not isinstance(name, str) or name not in self.models:
-            raise Mismatch(f"the model {name!r} was not given to the checker")
+            raise Mismatch(f"the model {name!r} was not given to the checker", "model")
         chances, step = self.models[name], self.answers.next()
         if isinstance(chances, tuple):
             outcome = outcome_in(step.answer, len(chances))
