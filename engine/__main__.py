@@ -39,7 +39,7 @@ def explore(options: argparse.Namespace) -> None:
     models = load(options.models) if options.models else {}
     conductor = Conductor(ledger, cluster, models, limits)
     if options.machine:
-        ledger.begin(options.machine)
+        ledger.begin(*options.machine)
     with Server(options.socket, conductor):
         totals = conductor.explore()
     # A run stopped by a limit keeps its points: it can go on from them.
@@ -55,7 +55,8 @@ def main() -> int:
         command = commands.add_parser(name)
         command.add_argument("--ledger", type=Path, required=True)
         if name == "explore":
-            command.add_argument("--machine", help="the machine to start from; not needed to go on")
+            command.add_argument("--machine", action="append", help="the machine to start from; not"
+                                 " needed to go on. Again for each machine of a group: 0, 1, ...")
             command.add_argument("--models", type=Path, help="JSON: each error model's chances")
             command.add_argument("--parallel", type=int, default=4)
             command.add_argument("--worlds", type=int, default=1000)

@@ -22,6 +22,10 @@ class ClusterError(Exception):
     """Virtax did not do what was asked, however often it was asked."""
 
 
+class NoRoom(ClusterError):
+    """No server has room for one more machine now."""
+
+
 class Cluster:
     def __init__(self, run: str, vx: str = "vx") -> None:
         self._prefix = f"qf-{run}-"
@@ -38,7 +42,8 @@ class Cluster:
         except subprocess.TimeoutExpired as error:
             raise ClusterError(f"vx {' '.join(words[:2])} took over {PATIENCE} s") from error
         if done.returncode:
-            raise ClusterError(f"vx {' '.join(words[:2])}: {done.stderr.strip()[-500:]}")
+            kind = NoRoom if '"failure":"exhausted"' in done.stderr else ClusterError
+            raise kind(f"vx {' '.join(words[:2])}: {done.stderr.strip()[-500:]}")
         return json.loads(done.stdout) if done.stdout.strip() else None
 
     def _ask(self, *words: str) -> Any:

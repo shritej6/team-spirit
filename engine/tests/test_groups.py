@@ -1,0 +1,72 @@
+"""Worlds of several machines that send each other messages."""
+
+import os
+import random
+import time
+import unittest
+from fractions import Fraction
+
+from engine.tests.test_explore import Run
+
+NOTHING = {"machine": [], "point": [], "disk": []}
+
+
+class Groups(unittest.TestCase):
+    def begin(self, *programs: str, spread: float = 0.05) -> Run:
+        run = Run(*programs)
+        run.environment["FAKE_SPREAD"] = str(spread)
+        self.addCleanup(run.close)
+        return run
+
+    def ends(self, run: Run, failed: str, worlds: int) -> None:
+        result = run.finish()
+        self.assertEqual((result["failed"], result["unknown"]), (failed, "0"))
+        over = [world for world in run.worlds().values() if world["state"] in ("passed", "failed")]
+        self.assertEqual(len(over), worlds)
+        self.assertEqual(run.left(), NOTHING)
+
+    def test_teleportation_between_two_machines(self) -> None:
+        self.ends(self.begin("sender", "receiver"), "0", 4)
+
+    def test_a_correction_left_out_fails_a_quarter(self) -> None:
+        self.ends(self.begin("sender", "wrong_receiver"), "1/4", 6)
+
+    def test_a_lost_reply_has_a_payment_taken_twice(self) -> None:
+        self.ends(self.begin("payer", "shop"), "1/3", 4)
+        self.ends(self.begin("payer", "careful_shop"), "0", 4)
+
+    def test_two_that_ask_at_the_same_time(self) -> None:
+        self.ends(self.begin("judge", "tosser", "tosser"), "1/2", 4)
+
+    def test_no_message_is_lost_or_doubled_by_a_copy(self) -> None:
+        self.ends(self.begin("in_order", "counter", "coins"), "0", 4)
+
+    def test_that_test_notices_an_engine_that_does_not_hold_the_others(self) -> None:
+        run = self.begin("in_order", "counter", "coins", spread=0.2)
+        run.module = "engine.tests.unfrozen"
+        result = run.finish("--world-seconds", "2")
+        # The machines that were never copied pass. Copies miss messages, and
+        # count wrongly or wait for ever.
+        self.assertIn("passed", result["worlds"])
+        self.assertNotEqual(result["passed"], "1")
+
+    def test_a_machine_cannot_touch_or_invent_what_is_not_its_own(self) -> None:
+        for program in ("thief", "forger"):
+            result = self.begin(program, "idle").finish()
+            self.assertEqual((result["failed"], result["unknown"]), ("0", "1"))
+
+    def test_an_engine_killed_at_any_moment_leaves_the_exact_result(self) -> None:
+        seed = int(os.environ.get("SEED", random.randrange(1 << 32)))
+        chance = random.Random(seed)
+        with self.subTest(seed=seed):
+            run = self.begin("payer", "shop", spread=0.3)
+            for _ in range(12):
+                engine = run.engine()
+                time.sleep(chance.uniform(0.05, 0.8))
+                engine.kill()
+                engine.communicate()
+            self.ends(run, str(Fraction(1, 3)), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()

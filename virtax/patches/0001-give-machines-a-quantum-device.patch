@@ -34,15 +34,80 @@ index d1f7260..022a2ad 100644
  }
  
  message Device {
+diff --git a/worker/vmm/src/orders.rs b/worker/vmm/src/orders.rs
+index 66298de..11b6faf 100644
+--- a/worker/vmm/src/orders.rs
++++ b/worker/vmm/src/orders.rs
+@@ -248,6 +248,9 @@ fn shape_of(built: &proto::AsBuilt) -> Result<Shape, Status> {
+             .map(|id| built.present.contains(&id))
+             .collect(),
+         reporting: built.reporting,
++        // The worker between two hosts knows no such device, so a move needs
++        // both hosts to serve it.
++        quantum: crate::vm::virtio::quantum::engine::served_here(),
+         blocks: {
+             let mut blocks = built
+                 .blocks
+diff --git a/worker/vmm/src/orders/tests.rs b/worker/vmm/src/orders/tests.rs
+index fbadc0c..a388ba9 100644
+--- a/worker/vmm/src/orders/tests.rs
++++ b/worker/vmm/src/orders/tests.rs
+@@ -325,6 +325,7 @@ fn shape() -> Shape {
+         },
+         present: vec![true, true, false, true],
+         reporting: true,
++        quantum: false,
+         blocks: vec![("data".into(), 2), ("root".into(), 1)],
+     }
+ }
 diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
-index 1e90998..b756479 100644
+index 1e90998..3f3c3be 100644
 --- a/worker/vmm/src/vm/mod.rs
 +++ b/worker/vmm/src/vm/mod.rs
-@@ -1332,6 +1332,17 @@ impl Built {
+@@ -166,6 +166,7 @@ pub struct Vm {
+     given: Arc<virtio::balloon::Given>,
+     kernel: bool,
+     reporting: bool,
++    quantum: bool,
+     /// How long the last pause took, from the order until every processor
+     /// was out of the machine, in microseconds.
+     paused_us: std::sync::atomic::AtomicU64,
+@@ -930,6 +931,8 @@ pub struct Shape {
+     pub room: Room,
+     pub present: Vec<bool>,
+     pub reporting: bool,
++    /// Whether it has the simulated quantum device.
++    pub quantum: bool,
+     /// Each block's name and queue count, by name.
+     pub blocks: Vec<(String, u16)>,
+ }
+@@ -948,6 +951,7 @@ impl Shape {
+             room,
+             present: (0..room.cpus).map(|id| id < queues).collect(),
+             reporting: true,
++            quantum: virtio::quantum::engine::served_here(),
+             blocks: Vec::new(),
+         })
+     }
+@@ -974,6 +978,12 @@ impl Shape {
+                 .devices
+                 .iter()
+                 .any(|device| device.kind() == saved::Kind::Balloon),
++            // As the state has it, whatever this host serves: without an
++            // engine here the machine's requests wait.
++            quantum: state
++                .devices
++                .iter()
++                .any(|device| device.kind() == saved::Kind::Quantum),
+             blocks: {
+                 let mut blocks = state
+                     .devices
+@@ -1332,6 +1342,18 @@ impl Built {
                  Box::new(virtio::balloon::Balloon::new(given.clone(), giver.clone())),
              )?;
          }
-+        if virtio::quantum::engine::served_here() {
++        let quantum = shape.quantum;
++        if quantum {
 +            maker.add(
 +                Label {
 +                    kind: saved::Kind::Quantum,
@@ -56,6 +121,31 @@ index 1e90998..b756479 100644
  
          let hotplug = Arc::new(
              Hotplug::new(root.clone(), vm.clone(), arch::EVENT_INTERRUPT)
+@@ -1530,7 +1552,7 @@ impl Built {
+             arch::given(&presence, &guest);
+         }
+         let size = shape.size;
+-        let reporting = shape.reporting;
++        let (reporting, quantum) = (shape.reporting, shape.quantum);
+         let kernel = matches!(fittings.boot, crate::fitting::Boot::Kernel { .. });
+         if how == How::Restored && kernel && comeback::resumed(&guest)? {
+             arch::tell_module_once(&vm, vcpus.first())
+@@ -1690,6 +1712,7 @@ impl Built {
+             given,
+             kernel,
+             reporting,
++            quantum,
+         })
+     }
+ }
+@@ -1853,6 +1876,7 @@ impl Vm {
+             room: self.room,
+             present: self.processors.present(),
+             reporting: self.reporting,
++            quantum: self.quantum,
+             blocks: lock(&self.root)
+                 .queues_of(saved::Kind::Block)
+                 .into_iter()
 diff --git a/worker/vmm/src/vm/pci.rs b/worker/vmm/src/vm/pci.rs
 index 577fc5a..cd020ec 100644
 --- a/worker/vmm/src/vm/pci.rs
@@ -70,6 +160,18 @@ index 577fc5a..cd020ec 100644
          };
          kept.then_some(label)
      }
+diff --git a/worker/vmm/src/vm/untouched_tests.rs b/worker/vmm/src/vm/untouched_tests.rs
+index fddb95c..37b0694 100644
+--- a/worker/vmm/src/vm/untouched_tests.rs
++++ b/worker/vmm/src/vm/untouched_tests.rs
+@@ -151,6 +151,7 @@ async fn a_vmm_built_ahead_writes_nothing_into_the_machine_s_memory() {
+         room: Room { cpus: 2, memory: 0 },
+         present: vec![true, true],
+         reporting: true,
++        quantum: false,
+         blocks: vec![("boot".into(), 1)],
+     };
+     let backing = Backing::File(file.clone());
 diff --git a/worker/vmm/src/vm/virtio/mod.rs b/worker/vmm/src/vm/virtio/mod.rs
 index 9c421f8..958971a 100644
 --- a/worker/vmm/src/vm/virtio/mod.rs
@@ -92,10 +194,10 @@ index 9c421f8..958971a 100644
              self.name.clone()
 diff --git a/worker/vmm/src/vm/virtio/quantum/device_tests.rs b/worker/vmm/src/vm/virtio/quantum/device_tests.rs
 new file mode 100644
-index 0000000..7683067
+index 0000000..fb452a7
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/quantum/device_tests.rs
-@@ -0,0 +1,274 @@
+@@ -0,0 +1,326 @@
 +//! A machine's request left open by a state is answered in every machine
 +//! started from it, each by its own answer.
 +
@@ -341,6 +443,8 @@ index 0000000..7683067
 +        (3, [0; 3]),
 +        (4, [0; 3]),
 +        (5, [2, 0, 0]),
++        (8, [0; 3]),
++        (9, [0; 3]),
 +    ] {
 +        assert_eq!(
 +            guest.call(what, numbers, "").0,
@@ -369,6 +473,56 @@ index 0000000..7683067
 +    device.restore_more(&state).unwrap();
 +    state.device_config.push(0);
 +    assert!(device.restore_more(&state).is_err());
++}
++
++#[test]
++#[ignore = "needs /dev/kvm"]
++fn a_group_s_messages_and_register_are_the_engine_s_also_after_a_copy() {
++    let folder = tempfile::tempdir().unwrap();
++    let socket = folder.path().join("engine.sock");
++    let told = engine(&socket, |question| match question["kind"].as_str() {
++        Some("receive") if question["machine"] == "mch_first" => None,
++        Some("receive") => Some("a word"),
++        _ => Some(""),
++    });
++    let asked = || told.recv_timeout(Duration::from_secs(5)).unwrap();
++    let mut guest = Guest::new();
++    let mut device = started(&guest, &socket, "mch_first");
++    for (what, numbers, step) in [
++        (1, [3, 1, 0], serde_json::json!(["reset", 3])),
++        (2, [0, 1, 0], serde_json::json!(["gate", "H", 1])),
++        (2, [6, 1, 2], serde_json::json!(["gate", "CX", 1, 2])),
++        (8, [2, 1, 0], serde_json::json!(["give", 2, 1])),
++        (3, [1, 0, 0], serde_json::json!(["measure", 1])),
++    ] {
++        assert_eq!(guest.call(what, numbers, "").0, 0);
++        assert_eq!(asked()["step"], step);
++    }
++    assert_eq!(guest.call(6, [1, 0, 0], "hello").0, 0);
++    let sent = asked();
++    assert_eq!(
++        (sent["to"].as_u64(), sent["text"].as_str()),
++        (Some(1), Some("hello"))
++    );
++
++    guest.give(7, [0; 3], "");
++    asked();
++    let positions = device.quiesce().unwrap();
++    let mut state = saved::Device::default();
++    device.save_more(&mut state);
++    let mut copy = guest.copy();
++    let mut fork = Quantum::new(Engine::at("mch_copy", socket.clone()));
++    fork.restore_more(&state).unwrap();
++    fork.activate(copy.activation(Activated::FromState, positions[0]))
++        .unwrap();
++    assert_eq!(copy.answer(), (0, "a word".to_owned()));
++    let again = asked();
++    assert_eq!(
++        (again["kind"].as_str(), again["seq"].as_u64()),
++        (Some("receive"), Some(6))
++    );
++    assert_eq!(copy.call(2, [1, 2, 0], "").0, 0);
++    assert_eq!(asked()["step"], serde_json::json!(["gate", "X", 2]));
 +}
 diff --git a/worker/vmm/src/vm/virtio/quantum/engine.rs b/worker/vmm/src/vm/virtio/quantum/engine.rs
 new file mode 100644
@@ -634,10 +788,10 @@ index 0000000..da99013
 +}
 diff --git a/worker/vmm/src/vm/virtio/quantum/mod.rs b/worker/vmm/src/vm/virtio/quantum/mod.rs
 new file mode 100644
-index 0000000..08eda70
+index 0000000..34c990b
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/quantum/mod.rs
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,408 @@
 +//! A simulated quantum device. Gates and measurements act on a small
 +//! register held here; which result a random request gives is decided by an
 +//! engine outside the machine ([`engine`]).
@@ -647,6 +801,9 @@ index 0000000..08eda70
 +//! taken. The state then holds the machine with its request open, and every
 +//! machine started from it asks again, under its own name, and may be given
 +//! another result. That is how one machine becomes several.
++//!
++//! Machines that the engine runs as a group also send each other messages
++//! through it, and can use one register that the engine holds for them all.
 +
 +pub mod engine;
 +mod register;
@@ -668,7 +825,7 @@ index 0000000..08eda70
 +/// Not one the virtio rules assign: this project's own.
 +const ID: u16 = 0x3f;
 +const QUEUE_SIZE: u16 = 8;
-+const MAGIC: &[u8; 4] = b"qpu1";
++const MAGIC: &[u8; 4] = b"qpu2";
 +
 +/// A request: what is asked, three numbers for it, and the length of the
 +/// text after it, each a little-endian u32.
@@ -687,6 +844,8 @@ index 0000000..08eda70
 +    register: Register,
 +    /// The number of questions the engine answered: the next one's number.
 +    asked: u64,
++    /// The machine uses its group's register, not the one here.
++    shared: bool,
 +}
 +
 +struct Request {
@@ -793,6 +952,7 @@ index 0000000..08eda70
 +        let core = held(&self.core);
 +        let mut bytes = MAGIC.to_vec();
 +        bytes.extend_from_slice(&core.asked.to_le_bytes());
++        bytes.push(u8::from(core.shared));
 +        core.register.save(&mut bytes);
 +        device.device_config = bytes;
 +    }
@@ -803,8 +963,13 @@ index 0000000..08eda70
 +            .strip_prefix(MAGIC)
 +            .and_then(|rest| rest.split_first_chunk::<8>())
 +            .context("it is not a state of a quantum device")?;
++        let (shared, register) = match register {
++            [shared @ (0 | 1), register @ ..] => (*shared == 1, register),
++            _ => anyhow::bail!("the state does not say which register it uses"),
++        };
 +        *held(&self.core) = Core {
 +            asked: u64::from_le_bytes(*asked),
++            shared,
 +            register: Register::restore(register).context("its register is damaged")?,
 +        };
 +        Ok(())
@@ -932,7 +1097,30 @@ index 0000000..08eda70
 +            None => End::Error(EINVAL),
 +        };
 +        match request.what {
-+            1 => done(Register::new(first).map(|register| core.register = register)),
++            1 if second == 1 => {
++                // No qubits: another machine of the group resets the register.
++                let end = match first {
++                    0 => End::Done(String::new()),
++                    qubits => self.on_shared(&mut core, serde_json::json!(["reset", qubits])),
++                };
++                core.shared |= matches!(end, End::Done(_));
++                end
++            }
++            1 => done(Register::new(first).map(|register| {
++                core.register = register;
++                core.shared = false;
++            })),
++            2 if core.shared => match Gate::of(first) {
++                Some(Gate::Cx) => {
++                    self.on_shared(&mut core, serde_json::json!(["gate", "CX", second, third]))
++                }
++                Some(gate) => {
++                    let name = format!("{gate:?}");
++                    self.on_shared(&mut core, serde_json::json!(["gate", name, second]))
++                }
++                None => End::Error(EINVAL),
++            },
++            3 if core.shared => self.on_shared(&mut core, serde_json::json!(["measure", first])),
 +            2 => done(Gate::of(first).and_then(|gate| core.register.apply(gate, second, third))),
 +            3 => self.measure(&mut core, first),
 +            4 if !request.text.is_empty() => self.ask(
@@ -946,8 +1134,20 @@ index 0000000..08eda70
 +                    serde_json::json!({"kind": "verdict", "result": result, "note": request.text}),
 +                )
 +            }
++            6 => self.ask(
++                &mut core,
++                serde_json::json!({"kind": "send", "to": first, "text": request.text}),
++            ),
++            7 => self.ask(&mut core, serde_json::json!({"kind": "receive"})),
++            8 if core.shared => {
++                self.on_shared(&mut core, serde_json::json!(["give", first, second]))
++            }
 +            _ => End::Error(EINVAL),
 +        }
++    }
++
++    fn on_shared(&self, core: &mut Core, step: serde_json::Value) -> End {
++        self.ask(core, serde_json::json!({"kind": "register", "step": step}))
 +    }
 +
 +    fn measure(&self, core: &mut Core, qubit: u32) -> End {
