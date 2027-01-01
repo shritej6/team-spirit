@@ -2,6 +2,7 @@
 import argparse
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from fractions import Fraction
 
@@ -39,6 +40,7 @@ def options():
                         help="repeat a group of machines: PROGRAM -- PROGRAM ..., machine 0 first")
     parser.add_argument("--only-failed", action="store_true", help="do not repeat passed worlds")
     parser.add_argument("--repeat", type=int, default=2, help="runs of each world (default 2)")
+    parser.add_argument("--parallel", type=int, default=1, help="worlds to repeat at one time (default 1)")
     parser.add_argument("--timeout", type=float, default=30, help="seconds for each run")
     parser.add_argument("--settle", type=float, default=0.25,
                         help="seconds in which another machine of a group may ask too")
@@ -64,8 +66,8 @@ def arguments(argv):
     command, commands = argv[cut + 1:], []
     parser = options()
     args = parser.parse_args(argv[:cut])
-    if args.repeat < 1 or not 0 < args.timeout < 10**6 or not 0 < args.settle < 10**6:
-        parser.error("--repeat, --timeout and --settle must be more than 0")
+    if min(args.repeat, args.parallel) < 1 or not 0 < args.timeout < 10**6 or not 0 < args.settle < 10**6:
+        parser.error("--repeat, --parallel, --timeout and --settle must be more than 0")
     if cut < len(argv):
         commands = split_commands(command) if args.group else [command]
         if not all(commands):
@@ -97,11 +99,11 @@ def repeat_worlds(worlds, commands, models, args):
                       args.repeat, args.settle)
     wanted = {"failed"} if args.only_failed else {"failed", "passed"}
     chosen = [w for w in worlds.values() if w.state in wanted]
-    problems = []
-    for world in chosen:
-        problem = run.world_problem(setup, ledger.path(worlds, world.name), world.state)
-        if problem:
-            problems.append(Problem(problem.kind, str(problem), world.name))
+    with ThreadPoolExecutor(args.parallel) as pool:
+        found = pool.map(lambda world: run.world_problem(
+            setup, ledger.path(worlds, world.name), world.state), chosen)
+        problems = [Problem(problem.kind, str(problem), world.name)
+                    for world, problem in zip(chosen, found) if problem]
     return len(chosen) - len(problems), problems
 
 
@@ -121,7 +123,8 @@ def refuse(problems, repeated, as_json):
     if as_json:
         print(json.dumps({
             "ok": False, "repeated": repeated,
-            "differs": [problem.world for problem in problems if problem.kind == "differs"],
+            **{kind: [problem.world for problem in problems if problem.kind == kind]
+               for kind in ("differs", "varies")},
             "problems": [asdict(problem) for problem in problems]}, indent=2))
     return 2 if all(problem.kind in UNCHECKED for problem in problems) else 1
 

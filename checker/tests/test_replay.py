@@ -114,7 +114,7 @@ class Replay(Checked):
                      options=["--timeout", "1"], code=2)
 
     def test_flaky_software(self):
-        self.problem("the repeated run", teleport_rows(), "--fault=flaky", options=["--repeat", "30"])
+        self.problem("30 repeated runs do", teleport_rows(), "--fault=flaky", options=["--repeat", "30"])
 
     def test_claim(self):
         good, bad = ["--claim", "1/2", "1/2", "0"], ["--claim", "1/4", "1/2", "1/4"]
