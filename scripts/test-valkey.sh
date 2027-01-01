@@ -34,4 +34,5 @@ explore ignore 20 # nothing is cut: a copy alone must not disturb the cluster
 jq -e '.failed == "0" and .worlds.passed == 20' "$OUT/ignore.json" >/dev/null ||
   { echo "FAIL: 20 copies with no link cut must all heal" >&2; cat "$OUT/ignore.guest" >&2; exit 1; }
 explore draw "$WORLDS"
+scripts/all-ended.sh "$OUT/draw.json" "$WORLDS" || { cat "$OUT/draw.guest" >&2; exit 1; }
 vx disk remove "$INSTALLED" >/dev/null

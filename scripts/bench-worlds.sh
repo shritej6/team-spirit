@@ -29,3 +29,4 @@ print(json.dumps({
     "host": {"cpus": os.cpu_count(), "kernel": platform.release(), "github_runner": "GITHUB_ACTIONS" in os.environ}}, indent=2))
 sys.exit(0 if low <= exact <= high else 1)
 P
+scripts/all-ended.sh "$WORK/vote.json" "$WORLDS"

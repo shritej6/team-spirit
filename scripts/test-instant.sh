@@ -58,7 +58,7 @@ explore() { # the words of demo/instant/program.sh, as one
   # 60 questions in one history: Virtax holds 64 layers of memory at most.
   timeout "${LIMIT:-1200}" scripts/explore.sh "$machine" "$OUT" "$NAME" --models "$OUT/$NAME.models" --parallel "${PARALLEL:-4}" \
     --depth 60 --worlds 5000 --world-seconds 90 || {
-    sudo pkill -f "engine explore" || true # the time was up
+    sudo pkill -f "engine explore --ledger $OUT/$NAME.db" || true # the time was up: this engine, and no other
     wait; tail -n 40 "$OUT/$NAME.log" >&2; cat "$OUT/$NAME.guest" >&2; exit 1; }
   jq -c --arg name "$NAME" --arg words "$1" --arg seconds "$(cat "$OUT/$NAME.seconds")" \
     '{name: $name, words: $words, seconds: $seconds} + .worlds' "$OUT/$NAME.json"
@@ -97,7 +97,8 @@ rival() { # how...: in a container, because nginx has to be the one of Ubuntu 24
   docker exec "$box" sh -ec 'cp -r /files/. /opt; sh /opt/upgrade/setup.sh
     apt-get install -y -qq git make gcc pkg-config libprotobuf-dev libprotobuf-c-dev protobuf-c-compiler \
       protobuf-compiler python3-protobuf libcap-dev libnl-3-dev libnet1-dev uuid-dev libaio-dev libbsd-dev iproute2 iptables
-    git clone -q --depth 1 --branch v4.2 https://github.com/checkpoint-restore/criu /criu
+    git init -q /criu && git -C /criu fetch -q --depth 1 https://github.com/checkpoint-restore/criu 3c7d4fa013297b431da48eff821db7f2e8b90c27 # v4.2
+    git -C /criu checkout -q FETCH_HEAD
     make -s -C /criu -j4 criu && ln -s /criu/criu/criu /usr/local/bin/criu' >"$OUT/$NAME.made" 2>&1 ||
     { tail -40 "$OUT/$NAME.made" >&2; exit 1; }
   docker exec "$box" sh -c 'criu --version; criu check 2>&1' | tee "$OUT/$NAME.criu" || true

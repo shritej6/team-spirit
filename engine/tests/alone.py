@@ -31,6 +31,9 @@ class NoVirtax:
     def machines(self) -> set[str]:
         return set()
 
+    def points(self) -> set[str]:
+        return set()
+
     def remove(self, machine: str) -> None:
         self.removed.append(machine)
 

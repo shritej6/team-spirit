@@ -34,11 +34,13 @@ jobs:
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
       - run: scripts/ci-cluster.sh built/virtax-vmm
       - name: Every image that is named by its digest
+        shell: bash # also stops when the first part of a pipe fails
         run: |
           . scripts/images.sh
           for image in "$BUSYBOX" "$PYTHON_SLIM" "$UBUNTU" "$VALKEY"; do
             disk=$(vx disk from-image "$image" --architecture x86-64 --json | jq -r .id)
-            vx disk wait "$disk" && vx disk remove "$disk"
+            vx disk wait "$disk"
+            vx disk remove "$disk"
           done
       - name: Scripts that fail or are stopped
         run: scripts/test-ends.sh built/qpu.ko
