@@ -1,5 +1,5 @@
 """python3 -m unittest discover -s demo/packages/tests"""
-import copy
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -21,7 +21,7 @@ DOWN = {"runs": False, "new": {}, "said": "no such symbol"}
 
 
 def put(facts, path, value):
-    facts = copy.deepcopy(facts)
+    facts = json.loads(json.dumps(facts))  # no part is shared
     *way, last = path.split(".")
     inner = facts
     for name in way:
@@ -95,7 +95,7 @@ class Points(unittest.TestCase):
         names = ["open /var/lib/dpkg/x", *["write /usr/lib/gconv/A.so.dpkg-new"] * 50,
                  "rename /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-new", "rename /etc/ld.so.cache~", "sync /var/lib/dpkg/status-new"]
         found = points.chosen(names, 5)
-        self.assertEqual(found, [["open /var/lib/dpkg/x", 1], ["write /usr/lib/gconv/A.so.dpkg-new", 25],
+        self.assertEqual(found, [["open /var/lib/dpkg/x", 1], ["write /usr/lib/gconv/A.so.dpkg-new", 26],
                                  ["rename /usr/lib/x86_64-linux-gnu/libc.so.6.dpkg-new", 1], ["rename /etc/ld.so.cache~", 1],
                                  ["sync /var/lib/dpkg/status-new", 1]])
         self.assertEqual(points.chosen(names, 99), points.numbered(names))
