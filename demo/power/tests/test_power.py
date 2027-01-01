@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import after  # noqa: E402
 import inside  # noqa: E402
 import rules  # noqa: E402
 import power  # noqa: E402
@@ -40,6 +41,13 @@ class Judge(unittest.TestCase):
     def test_a_copy_with_another_start_did_not_keep_its_memory(self):
         self.assertTrue(rules.kept_memory({"boot": "a", "boot_now": "a"}))
         self.assertFalse(rules.kept_memory({"boot": "a", "boot_now": "b"}))
+
+
+class OnDisk(unittest.TestCase):
+    def test_each_state_of_a_file_that_was_being_written(self):
+        for words, state in ((b"", "empty"), (bytes(4), "zeros"), (b"ab", "short"), (b"abxx", "wrong bytes"),
+                             (b"abcd", "whole")):
+            self.assertEqual(after.compared(words, b"abcd"), state)
 
 
 class Torn(unittest.TestCase):

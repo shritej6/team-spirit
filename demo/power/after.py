@@ -33,15 +33,16 @@ def nginx_by_itself():
     return None
 
 
-def compared(path, built):
-    """A file of an upgrade that was cut short: how much of it is there?"""
-    size, whole = path.stat().st_size, built.stat().st_size
-    if size == 0:
+def compared(words, whole):
+    """A file that was being written: how much of it is there? Linux can note
+    its length before its words are on the disk. It then reads as zeros."""
+    if words == whole:
+        return "whole"
+    if not words:
         return "empty"
-    if size < whole:
-        return "short"
-    same = hashlib.sha256(path.read_bytes()).digest() == hashlib.sha256(built.read_bytes()).digest()
-    return "whole" if same else "wrong bytes"
+    if not any(words):
+        return "zeros"
+    return "short" if whole.startswith(words) else "wrong bytes"
 
 
 def left_over(server):
@@ -56,18 +57,16 @@ def left_over(server):
                 one["is"] = "whole" if len(words) == 256 else "empty" if not words else "short"
                 one["says_upgraded"] = len(words) >= 8 and struct.unpack("II", words[:8])[1] == 1
             elif path.is_file() and path.suffix == ".so":
-                one["is"] = compared(path, mission.SHIELD / "build" / path.name)
+                one["is"] = compared(path.read_bytes(), (mission.SHIELD / "build" / path.name).read_bytes())
             found.append(one)
     return found
 
 
 def loose():
     """The file that was written at the save and never synced."""
-    try:
-        text = inside.LOOSE.read_text()
-    except FileNotFoundError:
+    if not inside.LOOSE.exists():
         return "absent"
-    return "whole" if text == inside.LOOSE_TEXT else "short" if text else "empty"
+    return compared(inside.LOOSE.read_bytes(), inside.LOOSE_TEXT.encode())
 
 
 def journal():
