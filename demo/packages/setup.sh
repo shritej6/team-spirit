@@ -46,6 +46,9 @@ for deb in /var/cache/apt/archives/*.deb; do
   # shellcheck disable=SC2016 # dpkg-deb fills these in
   dpkg-deb -W --showformat='${Package} ${Version}\n' "$deb"
 done >"$HERE/newest"
+(cd /var/cache/apt/archives && apt-get download -qq libnginx-mod-stream)
+# shellcheck disable=SC2016
+dpkg-deb -W --showformat='${Package} ${Version}\n' /var/cache/apt/archives/libnginx-mod-stream_*.deb >"$HERE/module"
 # The packages of before too: apt puts a half installed package back to its old version
 # first, and a server with a network would fetch that one.
 # shellcheck disable=SC2046,SC2086

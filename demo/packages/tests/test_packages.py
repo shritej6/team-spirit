@@ -129,7 +129,7 @@ class Points(unittest.TestCase):
 
 class Marked(unittest.TestCase):
     def test_only_a_package_that_dpkg_marks_is_reinstalled(self):
-        self.assertEqual(owner.to_reinstall({"versions": {"libc6": "2 iUR", "libc-bin": "1 it", "nginx": "1 iHR", "openssl": "1 ii"}}),
+        self.assertEqual(owner.to_reinstall({"broken": [], "versions": {"libc6": "2 iUR", "libc-bin": "1 it", "nginx": "1 iHR", "openssl": "1 ii"}}),
                          ["libc6", "nginx"])
 
 

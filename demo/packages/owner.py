@@ -2,7 +2,7 @@
 look at dpkg's own report, start nginx again, repair with the commands that dpkg
 and apt name, and run the update again. Facts only; judge.py gives the verdict.
 
-usage: owner.py HOW     in a machine that started from a disk alone
+usage: owner.py HOW     in a machine that started from a disk alone. HOW as in guest.py
 """
 import hashlib
 import json
@@ -19,7 +19,9 @@ from inside import mission  # noqa: E402
 
 NAMES = ("libc6", "libc-bin", "libssl3t64", "openssl", "nginx", "nginx-common", "nginx-light")
 KEEP = "Dpkg::Options::=--force-confold"  # the owner's settings of nginx stay
+MODULE = "libnginx-mod-stream"            # a part of nginx that the owner adds while it runs
 UPDATE = ("apt-get", "install", "-y", "--only-upgrade", "--no-download", "-o", KEEP, *NAMES)
+ADD = ("apt-get", "install", "-y", "--no-download", "-o", KEEP, MODULE)
 REINSTALL = ("apt-get", "install", "-y", "--reinstall", "--no-download", "-o", KEEP)
 CONFIGURE = ("dpkg", "--configure", "-a")
 FIX = ("apt-get", "-f", "install", "-y", "--no-download", "-o", KEEP)
@@ -29,6 +31,11 @@ PLACES = ("/usr", "/etc", "/var/lib", "/var/cache")
 KNOWN = Path("/opt/packages/known")       # the sum of each file, in the old and the new packages
 PAPERS = ("usr/share/doc/", "usr/share/man/", "usr/share/lintian/")
 LONG = 180
+
+
+def command(how):
+    """What the owner asks apt for."""
+    return ADD if how.startswith("module") else UPDATE
 
 
 def run(*words):
@@ -49,7 +56,8 @@ def damaged():
     """Files of the seven packages that are not as the packages say. The container
     image has no manual pages, and the settings of nginx are the owner's."""
     said = subprocess.run(["dpkg", "--verify", *NAMES], capture_output=True, text=True, errors="replace")
-    lines = [line for line in said.stdout.splitlines() if "/usr/share/" not in line and "/etc/nginx/nginx.conf" not in line]
+    module = subprocess.run(["dpkg", "--verify", MODULE], capture_output=True, text=True, errors="replace")
+    lines = [line for line in said.stdout.splitlines() + module.stdout.splitlines() if "/usr/share/" not in line and "/etc/nginx/nginx.conf" not in line]
     return lines[:20] + ([said.stderr.strip()[-200:]] if said.stderr.strip() else [])
 
 
@@ -85,10 +93,10 @@ def files():
 
 def packages():
     """What dpkg knows, and what is on the disk now."""
-    said = subprocess.run(["dpkg-query", "-W", "-f", "${Package} ${Version} ${db:Status-Abbrev}\n", *NAMES],
+    said = subprocess.run(["dpkg-query", "-W", "-f", "${Package} ${Version} ${db:Status-Abbrev}\n", *NAMES, MODULE],
                           capture_output=True, text=True).stdout
     return {"audit": run("dpkg", "--audit"), "damaged": damaged(), "broken": broken(), "files": files(),
-            "versions": dict(line.strip().split(" ", 1) for line in said.splitlines())}
+            "versions": dict(line.strip().split(" ", 1) for line in said.splitlines() if not line.strip().endswith(" un"))}
 
 
 def server():
@@ -147,45 +155,49 @@ def repair():
     return {"commands": done, **now, "start": start_again()}
 
 
-def again():
-    """The whole update once more, to its end."""
-    return {"command": run(*UPDATE), **packages(), "start": start_again()}
+def again(how):
+    """The same command once more, to its end."""
+    return {"command": run(*command(how)), **packages(), "start": start_again()}
 
 
 def to_reinstall(there):
-    """The packages that dpkg marks: they must be installed once more."""
-    return [name for name, told in there["versions"].items() if told.endswith("R")]
+    """The packages that must be installed once more: dpkg marks them, or a file of theirs is broken."""
+    found = [name for name, told in there["versions"].items() if told.endswith("R")]
+    for line in there["broken"]:
+        said = subprocess.run(["dpkg", "-S", line.partition(" ")[2]], capture_output=True, text=True, check=False).stdout
+        found.append(said.partition(":")[0])
+    return sorted({name for name in found if name})
 
 
-def reinstall(there, words=REINSTALL, update=UPDATE):
+def reinstall(there, how):
     """What dpkg advises when nothing else helped: each marked package by its name, then the update."""
     marked = to_reinstall(there)
-    return {"marked": marked, "command": run(*words, *marked), "update": run(*update), **packages(), "start": start_again()}
+    return {"marked": marked, "command": run(*REINSTALL, *marked), "update": run(*command(how)), **packages(), "start": start_again()}
 
 
-def all_commands():
+def all_commands(how):
     """All that the owner does, one after the other, until nothing is open."""
-    done = {"repaired": repair(), "again": again()}
-    if to_reinstall(done["again"]):
-        done["reinstalled"] = reinstall(done["again"])
+    done = {"repaired": repair(), "again": again(how)}
+    if to_reinstall(done["again"], how):
+        done["reinstalled"] = reinstall(done["again"], how)
     return done
 
 
 def use_setting(how):
-    """`unsafe`: dpkg with the setting that Ubuntu's container image has."""
-    if how == "unsafe":
+    """dpkg with the setting that Ubuntu's container image has."""
+    if how.endswith("unsafe"):
         SETTING.write_bytes(Path("/opt/packages/container-setting").read_bytes())
         os.sync()
 
 
-def after_start():
+def after_start(how):
     """Everything of a machine that came up from a disk alone."""
     first = running()
     return {"boot": inside.boot_id(), "uptime": inside.uptime(), "journal": after.journal(),
             "memory_notes": sorted(path.name for path in inside.NOTES.glob("*") if path.name != "nginx"),
             "start": {**first, "said": (inside.NOTES / "nginx").read_text()[-400:]},
-            "found": packages(), **all_commands()}
+            "found": packages(), **all_commands(how)}
 
 
 if __name__ == "__main__":
-    print(json.dumps(after_start()))
+    print(json.dumps(after_start(*sys.argv[1:])))

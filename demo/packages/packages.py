@@ -35,6 +35,8 @@ class Update:
     def __init__(self, cluster, base, how, ready):
         self.cluster, self.base, self.how = cluster, base, how
         self.boot, self.old, self.newest = ready["boot"], ready["before"]["versions"], ready["newest"]
+        if how.startswith("module"):
+            self.newest = {**self.old, **ready["module"]}
 
     def look(self, fate, facts):
         wrong = judge.wrong(fate, self.how, facts, self.boot, self.newest)
@@ -59,10 +61,9 @@ class Update:
         finally:
             self.cluster.remove(machine)
 
-    @staticmethod
-    def owner(machine):
+    def owner(self, machine):
         power.answers(machine)
-        return json.loads(power.inside(machine, "python3", "-B", "/opt/packages/owner.py", patience=LONG))
+        return json.loads(power.inside(machine, "python3", "-B", "/opt/packages/owner.py", self.how, patience=LONG))
 
     def fate(self, point, fate, world):
         return self.without(point, world) if fate == "power" else self.with_memory(point, fate, world)

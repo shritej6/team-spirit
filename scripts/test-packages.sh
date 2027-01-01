@@ -3,7 +3,7 @@
 # server, and its fates: apt is killed, the power goes, or the update goes on.
 # Leaves HOW-PART.jsonl in DIRECTORY, one line for each machine.
 # demo/packages/together.py judges all of them together.
-# usage: test-packages.sh DIRECTORY HOW:MOST[:PART/OF]... (apt, unsafe, config, page, status)
+# usage: test-packages.sh DIRECTORY HOW:MOST[:PART/OF]... (apt, unsafe, module, module-unsafe, config, page, status)
 # MOST is how many steps are held, over all parts. PARALLEL: machines at one time, 8 unless given.
 set -euo pipefail
 [ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }

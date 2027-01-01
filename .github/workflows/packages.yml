@@ -37,10 +37,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - what: "config:9 apt:108:1/4 unsafe:72:1/4"
-          - what: "page:9 apt:108:2/4 unsafe:72:2/4"
-          - what: "status:9 apt:108:3/4 unsafe:72:3/4"
-          - what: "apt:108:4/4 unsafe:72:4/4"
+          - what: "config:9 module-unsafe:28:1/4 module:28:1/4 apt:80:1/4 unsafe:56:1/4"
+          - what: "page:9 module-unsafe:28:2/4 module:28:2/4 apt:80:2/4 unsafe:56:2/4"
+          - what: "status:9 module-unsafe:28:3/4 module:28:3/4 apt:80:3/4 unsafe:56:3/4"
+          - what: "module-unsafe:28:4/4 module:28:4/4 apt:80:4/4 unsafe:56:4/4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

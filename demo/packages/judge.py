@@ -13,7 +13,7 @@ the two usual commands are not enough, so that the update must be run again.
 """
 GOOD, AGAIN = "good", "good, connected again"
 MEMORY, DISK = ("kill", "end"), ("power", "restart")
-REAL = ("apt", "unsafe")
+REAL = ("apt", "unsafe", "module", "module-unsafe")
 
 
 def served(counts):

@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 AGES, FATES = (0, 8), ("kill", "power", "end")
-REAL, PLANTED = ("apt", "unsafe"), ("config", "page", "status")
+REAL, PLANTED = ("apt", "unsafe", "module", "module-unsafe"), ("config", "page", "status")
 BECAME = {("passed", "passed"): "both pass", ("failed", "passed"): "only the kill fails",
           ("passed", "failed"): "only the power cut fails", ("failed", "failed"): "both fail"}
 

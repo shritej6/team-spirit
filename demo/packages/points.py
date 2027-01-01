@@ -1,7 +1,8 @@
 """At which steps is the update held? A fixed rule, written down before the runs.
 
 1. Every step on a file that nginx needs to start: the nginx program, libc, its
-   loader, OpenSSL's two libraries, the loader's list, and nginx's settings. But not
+   loader, OpenSSL's two libraries, the loader's list, nginx's settings, and the
+   module that is added to nginx. But not
    the steps that only set its owner, rights or time: the words in it stay the same.
 2. From all other steps, as many as there is time for, at equal distances, with
    the first and the last. So no part of the update is left out by taste.
@@ -9,7 +10,7 @@
 import re
 
 NEEDED = re.compile(r"/(libc\.so\.6|ld-linux-x86-64\.so\.2|libssl\.so\.3|libcrypto\.so\.3|sbin/nginx|"
-                    r"ld\.so\.cache|etc/nginx/(nginx\.conf|mime\.types))[~.\w?-]*$")
+                    r"ld\.so\.cache|ngx_stream_module\.so|[\w-]*mod-stream\.conf|etc/nginx/(nginx\.conf|mime\.types))[~.\w?-]*$")
 
 
 def numbered(names):

@@ -34,7 +34,7 @@ def main(step):
     for name, words in (("configure", owner.CONFIGURE), ("fix", with_network(owner.FIX)), ("again", with_network(owner.UPDATE))):
         said[name] = {"command": owner.run(*words), **state()}
     if marked := owner.to_reinstall(said["again"]):
-        said["reinstall"] = {"command": owner.run(*with_network(owner.REINSTALL), *marked),
+        said["reinstall"] = {"marked": marked, "command": owner.run(*with_network(owner.REINSTALL), *marked),
                              "update": owner.run(*with_network(owner.UPDATE)), **state()}
     print(json.dumps(said))
 

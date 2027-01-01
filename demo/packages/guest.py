@@ -6,8 +6,9 @@ notes are in /run/power, which is memory: the disk does not change for them.
 
 usage: guest.py wait
 ORDER is {"how": HOW, "number": N}: hold at the N-th step of the note `points`; or
-0: do not hold. HOW is apt; unsafe, with dpkg's setting of the container image; or
-a planted fault of planted.py. Held, it waits for the note `fate`: kill, or end.
+0: do not hold. HOW is apt, the update; module, a part of nginx that is added; the
+same with dpkg's setting of the container image: unsafe, module-unsafe; or a planted
+fault of planted.py. Held, it waits for the note `fate`: kill, or end.
 """
 import os
 import secrets
@@ -26,11 +27,16 @@ import states  # noqa: E402
 from inside import mission  # noqa: E402
 
 SAID = inside.NOTES / "said"
-NEWEST = Path("/opt/packages/newest")      # what apt downloaded, as the packages themselves say
+
+
+def told(name):
+    """The versions in the packages that apt downloaded, as the packages themselves say."""
+    lines = Path("/opt/packages", name).read_text().splitlines()
+    return {package: f"{version} ii" for package, version in map(str.split, lines)}
 
 
 def command(how):
-    return mission.python(HERE / "planted.py", how) if how in planted.TARGETS else list(owner.UPDATE)
+    return mission.python(HERE / "planted.py", how) if how in planted.TARGETS else list(owner.command(how))
 
 
 def hold():
@@ -72,7 +78,7 @@ def wait():
     download = states.Download()
     download.little()
     me = {"marker": secrets.token_hex(8), "boot": inside.boot_id(), "customers": len(customers.old), "before": owner.packages(),
-          "newest": {name: f"{version} ii" for name, version in map(str.split, NEWEST.read_text().splitlines())}}
+          "newest": told("newest"), "module": told("module")}
     inside.tell("ready", me)
     order = inside.wait_for("order")
     point = inside.json.loads((inside.NOTES / "points").read_text())[order["number"] - 1] if order["number"] else None
@@ -82,7 +88,7 @@ def wait():
     if order.get("only_steps"):
         return inside.tell("result", {**facts, "names": steps})
     facts |= {"customers": seen_by_customers(customers, download), "found": owner.packages(), "start": owner.start_again()}
-    facts |= {**owner.all_commands(), "boot_now": inside.boot_id()}
+    facts |= {**owner.all_commands(order["how"]), "boot_now": inside.boot_id()}
     return inside.tell("result", facts)
 
 
