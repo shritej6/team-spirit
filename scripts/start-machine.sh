@@ -4,9 +4,11 @@
 # usage: start-machine.sh NAME PATH_TO_QPU_KO PROGRAM [ARGUMENT]
 # BOOT_DISK is a disk to start from in place of a new one of BusyBox, and is
 # the machine's from then on. MEMORY is the machine's, 128M unless given.
+# If it fails or is stopped, what it made is removed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/made.sh
 NAME=${1:?name}; MODULE=${2:?driver}; PROGRAM=${3:?program}; ARGUMENT=${4:-}
 
 put() { # machine, file here, file there
@@ -22,7 +24,7 @@ put() { # machine, file here, file there
 DISK=${BOOT_DISK:-}
 if [ -z "$DISK" ]; then
   ARCH=$(vx node list --json | jq -r '[.. | .architecture? // empty] | map(select(. != "")) | first')
-  DISK=$(vx disk from-image docker.io/library/busybox:1.37 --architecture "$ARCH" --name "$NAME" --json | jq -r .id)
+  DISK=$(vx disk from-image docker.io/library/busybox:1.37 --architecture "$ARCH" --name "$NAME" "${MINE[@]}" --json | jq -r .id)
   vx disk wait "$DISK" >/dev/null
 fi
 # The disk is quiet before the program asks anything: what was written is on it,
@@ -30,7 +32,7 @@ fi
 # every copy writes the same again, and a machine that used its disk cannot be put
 # back to its start.
 # shellcheck disable=SC2016
-MACHINE=$(vx machine create "$DISK" --name "$NAME" --cpus 1 --memory "${MEMORY:-128M}" --wait --json -- \
+MACHINE=$(vx machine create "$DISK" --name "$NAME" "${MINE[@]}" --cpus 1 --memory "${MEMORY:-128M}" --wait --json -- \
   sh -c 'until [ -e /go ]; do sleep 0.05; done
     { mount -o remount,noatime,noinit_itable / || true; sync; sh /program "$1"; } 2>/log; sleep 3600' x "$ARGUMENT" | jq -r .id)
 echo "$MACHINE"

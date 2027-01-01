@@ -5,13 +5,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/made.sh
 MODULE=${1:?driver}; OUT=${2:?directory}; DEMO=${3:?demo}; ARGUMENT=${4-}; WORLDS=${5:?worlds}; PARALLEL=${6:?parallel}
 SECONDS_SILENT=30
+at_end() { [ "$1" = 0 ] || clear_runs "$OUT"; } # the records stay, and so do kept machines
 OPTIONS=(--worlds "$WORLDS" --parallel "$PARALLEL" --keep-failed 3)
 scripts/drop-kept.sh
 if [ -x "scripts/$DEMO-disk.sh" ]; then
   INSTALLED=$("scripts/$DEMO-disk.sh")
-  BOOT_DISK=$(vx disk copy "$INSTALLED" --name "app-$DEMO-$$" --json | jq -r .id)
+  BOOT_DISK=$(vx disk copy "$INSTALLED" --name "app-$DEMO-$$" "${MINE[@]}" --json | jq -r .id)
   vx disk wait "$BOOT_DISK" >/dev/null
   export BOOT_DISK MEMORY=256M
   [ "$DEMO" != upgrade ] || { MEMORY=512M; SECONDS_SILENT=90; }

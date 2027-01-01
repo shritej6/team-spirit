@@ -10,9 +10,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/made.sh
 MODULE=${1:?usage: test-split.sh PATH_TO_QPU_KO}
 [ "$(uname -m)" = x86_64 ] || { echo "refused: only on an x86-64 server" >&2; exit 2; }
-WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+at_end() { [ "$1" = 0 ] || clear_runs "$WORK"; rm -rf "$WORK"; }
+WORK=$(mktemp -d)
 
 explore() { # name, program, argument for each machine... -> its results in $WORK
   local name=$1 program=$2 machines="" argument; shift 2

@@ -6,10 +6,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/made.sh
 MODULE=${1:?usage: test-kills.sh PATH_TO_QPU_KO [KILLS]}; KILLS=${2:-10}
 [ "$(uname -m)" = x86_64 ] || { echo "refused: only on an x86-64 server" >&2; exit 2; }
 RANDOM=${SEED:-$$}; echo "seed ${SEED:-$$}"
-WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+at_end() { [ "$1" = 0 ] || clear_runs "$WORK"; rm -rf "$WORK"; }
+WORK=$(mktemp -d)
 fail() { echo "FAIL: $*" >&2; tail -40 "$WORK/log" >&2; exit 1; }
 
 engine() { # words before the engine, such as a time after which it is killed

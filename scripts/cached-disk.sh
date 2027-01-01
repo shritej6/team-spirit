@@ -10,7 +10,8 @@ CACHED=$NAME-$(printf '%s\n' "$IMAGE" "$COMMAND" "$SUMS" | sha256sum | cut -c1-1
 DISK=$(vx disk list --json | jq -r --arg name "$CACHED" '[.disks[] | select(.name == $name)][0].id // empty')
 if [ -z "$DISK" ]; then
   # It has its name only once all is installed: one that failed is not used.
-  DISK=$(scripts/make-disk.sh "$NAME-unfinished" "$IMAGE" "$FOLDER" "$COMMAND")
+  # It stays for other runs, so it does not belong to the one that asks for it.
+  DISK=$(MADE_BY="" scripts/make-disk.sh "$NAME-unfinished" "$IMAGE" "$FOLDER" "$COMMAND")
   vx disk update "$DISK" --name "$CACHED" >/dev/null
 fi
 echo "$DISK"
