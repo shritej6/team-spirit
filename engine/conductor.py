@@ -26,6 +26,7 @@ from typing import Protocol
 
 from .cluster import ClusterError, Late, NoRoom
 from .draws import Model, Table, answers_to
+from .health import Saves
 from .ledger import Ledger
 from .limits import MESSAGE_BYTES, MESSAGES, Limits, Stop
 from .records import Answer, Asked, Refused, Split, Totals, World
@@ -61,7 +62,7 @@ class Conductor:
         # Apart from the other pool, whose tasks wait for these.
         self._members = ThreadPoolExecutor(2 * self.limits.parallel + 2, "member")
         self._registers = Registers(self.ledger)
-        self._late = 0  # saves that did not end in time since the last one that did
+        self._saves = Saves(self.limits.parallel)
         self._kept = 0
         self._left: list[str] = []  # what was to be removed, and could not be
         self._full_since: float | None = None  # no start has found room since
@@ -126,20 +127,17 @@ class Conductor:
         return outcomes
 
     def _save_was_late(self, world: World, late: Late) -> None:
-        """Ends this world's try. With no room in the pool, or when as many saves as
-        worlds run at once were late in a row, no other save would end either:
-        then the whole run stops."""
+        """Ends this world's try, or the whole run when no other save would end either."""
         log.warning("%s was not saved: %s", world.name, late)
         with self._changed:
-            self._late += 1
-            if late.full or self._late > self.limits.parallel:
+            if self._saves.late(late.full):
                 self._error = self._error or late
             elif world.name not in self._ending:
                 self._ending.add(world.name)
                 self._pool.submit(self._guard, self._end_silent, world, str(late))
 
     def finish_saves(self) -> None:
-        """Waits for saves that still run, so that none comes after all is removed."""
+        """So that none comes after all is removed."""
         self._members.shutdown(wait=True)
 
     def _world_asking(self, machine: str) -> World | None:
@@ -293,7 +291,7 @@ class Conductor:
             if not whole:
                 self._listings[world.name] = outcomes
             self._since.pop(world.name, None)
-            self._late = 0
+            self._saves.ended()
             self._forget_settled(world.parent)  # this world starts from its own point now
             self._changed.notify_all()
         log.info("split %s at question %d", world.name, asked.seq)

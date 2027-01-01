@@ -15,6 +15,8 @@ import time
 from collections.abc import Collection
 from typing import Any
 
+from .health import room
+
 PATIENCE = 60
 STOPPING = 10  # a server that was lost never says that its machine stopped
 CLEARING = 15
@@ -22,7 +24,6 @@ REMOVING = 150  # Virtax lets a lost server's machines be removed once it is giv
 TRIES = 3
 SAVING = 120  # most seconds for one save, with its wait for room in the pool
 LOOK = 10  # seconds after which a save that is still waited for is asked about again
-GIB = 1 << 30
 KEPT = "kept-"  # the names of machines and disks that no run removes
 HELD = "has not let the disk go"  # Virtax, of a disk on a server it cannot reach
 USED = "a machine has the disk as a block"  # Virtax, of the disk of a machine that is still there
@@ -125,17 +126,13 @@ class Cluster:
                 time.sleep(0.2 * 2**tried)
 
     def _pool(self) -> tuple[bool, str]:
-        """Whether the pool has room only for what Virtax keeps it for, and that in words."""
+        """Whether the pool is full, and how full in words."""
         try:
             said = self._once("cluster", "pool", patience=LOOK)
-            points = len(self._all("point"))
+            points = len(self.points())
         except ClusterError as error:
             return False, f"how full the pool is was not said: {error}"
-        # Virtax writes some large numbers as text.
-        size, used = (sum(int(volume[what]) for volume in said["volumes"]) for what in ("size", "used"))
-        free, kept = size - used, int(said["reserve"])
-        return free <= kept, (f"the pool has {free / GIB:.1f} of {size / GIB:.1f} GiB free, {points} points"
-                              f" are kept, and Virtax holds the last {kept / GIB:.1f} GiB back from disks")
+        return room(said, points)
 
     def _waits(self, machine: str) -> str:
         """What Virtax says that `machine` waits for, if it says so."""
@@ -176,6 +173,10 @@ class Cluster:
         """Those of any run that still are there, but for the ones kept for a person."""
         return {machine["id"] for machine in self._all("machine")
                 if not (machine.get("name") or "").startswith(KEPT)}
+
+    def points(self) -> set[str]:
+        """Those of any run."""
+        return {point["id"] for point in self._all("point")}
 
     def remove(self, machine: str) -> None:
         """Ends `machine` and its disks; one already gone is no error, nor is

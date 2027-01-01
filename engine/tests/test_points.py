@@ -5,7 +5,6 @@ import json
 import subprocess
 import tempfile
 import unittest
-from fractions import Fraction
 from pathlib import Path
 
 from engine.conductor import Conductor
