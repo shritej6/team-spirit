@@ -3,6 +3,9 @@
 One local web page that shows a real run while it happens, and replays a recorded one. It exists to make the engine visible: each thing on it is a fact from the ledger or the cluster.
 
 ## Open it
+`./run demo` writes every recorded run into one file, `build/mission-control.html`, and opens it. That file needs only a browser, and asks no other computer for anything. The page always says "Live now" or "Recorded run" above its title.
+
+For the page with a server behind it:
 ```sh
 python3 -m app    # then open http://127.0.0.1:7500
 ```
@@ -12,7 +15,10 @@ python3 -m app --driver qpu.ko --second worker-1
 ```
 `--second` names the server whose power the page may cut. That restarts it at once. `scripts/rejoin-server.sh ADDRESS` brings it back, in about half a minute. The upgrade missions need the shield in `shield/build` and its older parts in `shield/build-before`, as `split.yml` makes them.
 
-The terminal runs any command, as root, but only in a failed copy that was kept. Such a machine has no network.
+The terminal runs any command, as root, but only in a failed copy that was kept. Such a machine has no network. Its answers to the questions of the mission are also recorded, so that they can be read when it is gone.
+
+## Before and after
+For two versions of one program, the button "Before and after" puts the same futures in the same places on both sides. Futures are the same when the same things happened in them. Where the work is killed, they are the same when it was killed before the same step, by what the step does and not by its number. A step that the fix took out is drawn as an empty ring, and never counted as passed. `python3 -m app.compare BEFORE AFTER` prints the same as JSON, and refuses runs that do not ask the same thing.
 
 ## What a viewer must understand
 | After | They know |
