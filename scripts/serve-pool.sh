@@ -26,7 +26,10 @@ if systemctl is-active -q spdk-pool; then
     { echo "refused: a pool is served already, and not on $ADDRESS alone; stop spdk-pool first" >&2; exit 1; }
   echo "$SUBSYSTEM is served already at $ADDRESS:4420"; exit 0
 fi
-sudo mkdir -p "$(dirname "$FILE")"
+# It holds the machines' disks and memory: root's alone, before anything is in it.
+sudo install -d -m 700 "$(dirname "$FILE")"
+sudo test -e "$FILE" || sudo install -m 600 /dev/null "$FILE"
+sudo chmod 600 "$FILE"
 sudo truncate -s "$SIZE" "$FILE"
 sudo systemd-run --quiet --unit spdk-pool --property LimitMEMLOCK=infinity \
   "$SPDK/build/bin/nvmf_tgt" --no-huge -s 2048 -m 0x1 --wait-for-rpc
