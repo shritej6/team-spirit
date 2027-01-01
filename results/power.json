@@ -1,0 +1,1312 @@
+{
+ "format": "power 1",
+ "run": "https://github.com/shritej6/team-spirit/actions/runs/53138431439",
+ "ok": true,
+ "checks": {
+  "every_step_has_both_fates": true,
+  "every_machine_has_a_verdict": true,
+  "clean_restart_passes": true,
+  "fixed_upgrade_passes": true,
+  "planted_kill_fault_found": true,
+  "planted_start_fault_found": true,
+  "planted_page_fault_found": true,
+  "planted_part_fault_found": true
+ },
+ "steps": {
+  "cut": 5,
+  "config": 3,
+  "before": 94,
+  "part": 3,
+  "undo": 52,
+  "page": 3,
+  "now": 52
+ },
+ "machines": {
+  "kill": 551,
+  "power": 551,
+  "restart": 1
+ },
+ "pairs": [
+  {
+   "how": "before",
+   "age": 0,
+   "both pass": 62,
+   "only the kill fails": 33
+  },
+  {
+   "how": "before",
+   "age": 8,
+   "both pass": 62,
+   "only the kill fails": 33
+  },
+  {
+   "how": "before",
+   "age": 50,
+   "both pass": 62,
+   "only the kill fails": 33
+  },
+  {
+   "how": "config",
+   "age": 0,
+   "both pass": 4
+  },
+  {
+   "how": "config",
+   "age": 8,
+   "both pass": 2,
+   "only the power cut fails": 2
+  },
+  {
+   "how": "config",
+   "age": 50,
+   "both pass": 2,
+   "only the power cut fails": 2
+  },
+  {
+   "how": "cut",
+   "age": 0,
+   "only the kill fails": 3,
+   "both pass": 3
+  },
+  {
+   "how": "cut",
+   "age": 8,
+   "only the kill fails": 3,
+   "both pass": 3
+  },
+  {
+   "how": "cut",
+   "age": 50,
+   "only the kill fails": 3,
+   "both pass": 3
+  },
+  {
+   "how": "now",
+   "age": 0,
+   "both pass": 53
+  },
+  {
+   "how": "now",
+   "age": 8,
+   "both pass": 53
+  },
+  {
+   "how": "now",
+   "age": 50,
+   "both pass": 53
+  },
+  {
+   "how": "page",
+   "age": 0,
+   "both pass": 2,
+   "only the kill fails": 2
+  },
+  {
+   "how": "page",
+   "age": 8,
+   "both pass": 2,
+   "both fail": 2
+  },
+  {
+   "how": "page",
+   "age": 50,
+   "both pass": 2,
+   "both fail": 2
+  },
+  {
+   "how": "part",
+   "age": 0,
+   "both pass": 2,
+   "only the kill fails": 2
+  },
+  {
+   "how": "part",
+   "age": 8,
+   "both pass": 2,
+   "both fail": 2
+  },
+  {
+   "how": "part",
+   "age": 50,
+   "both pass": 2,
+   "both fail": 2
+  },
+  {
+   "how": "undo",
+   "age": 0,
+   "both pass": 52,
+   "only the kill fails": 1
+  }
+ ],
+ "on_the_disk": {
+  "0": {
+   "unsynced_file": {
+    "absent": 219
+   },
+   "upgrade_files": {},
+   "journal_recovered": 219,
+   "switch_left_on": 0,
+   "folder_has_name_of_new_nginx": 0,
+   "machines": 219
+  },
+  "8": {
+   "unsynced_file": {
+    "empty": 166
+   },
+   "upgrade_files": {
+    "empty": 384
+   },
+   "journal_recovered": 166,
+   "switch_left_on": 0,
+   "folder_has_name_of_new_nginx": 0,
+   "machines": 166
+  },
+  "50": {
+   "unsynced_file": {
+    "whole": 166
+   },
+   "upgrade_files": {
+    "whole": 378,
+    "empty": 6
+   },
+   "journal_recovered": 166,
+   "switch_left_on": 6,
+   "folder_has_name_of_new_nginx": 0,
+   "machines": 166
+  }
+ },
+ "not_both_pass": [
+  {
+   "how": "before",
+   "number": 30,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "let run master",
+   "kill": "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 30,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "let run master",
+   "kill": "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 30,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "let run master",
+   "kill": "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 31,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "master runs our call",
+   "kill": "killed before step 31, master runs our call: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 31,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "master runs our call",
+   "kill": "killed before step 31, master runs our call: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 31,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "master runs our call",
+   "kill": "killed before step 31, master runs our call: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 32,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write the stack of master",
+   "kill": "killed before step 32, write the stack of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 32,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "write the stack of master",
+   "kill": "killed before step 32, write the stack of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 32,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "write the stack of master",
+   "kill": "killed before step 32, write the stack of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 33,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "set the registers of master",
+   "kill": "killed before step 33, set the registers of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 33,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "set the registers of master",
+   "kill": "killed before step 33, set the registers of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 33,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "set the registers of master",
+   "kill": "killed before step 33, set the registers of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 34,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "let run master",
+   "kill": "killed before step 34, let run master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 34,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "let run master",
+   "kill": "killed before step 34, let run master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 34,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "let run master",
+   "kill": "killed before step 34, let run master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 35,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "master runs our call",
+   "kill": "killed before step 35, master runs our call: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 35,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "master runs our call",
+   "kill": "killed before step 35, master runs our call: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 35,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "master runs our call",
+   "kill": "killed before step 35, master runs our call: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 36,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write the stack of master",
+   "kill": "killed before step 36, write the stack of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 36,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "write the stack of master",
+   "kill": "killed before step 36, write the stack of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 36,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "write the stack of master",
+   "kill": "killed before step 36, write the stack of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 37,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "set the registers of master",
+   "kill": "killed before step 37, set the registers of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 37,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "set the registers of master",
+   "kill": "killed before step 37, set the registers of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 37,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "set the registers of master",
+   "kill": "killed before step 37, set the registers of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 38,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "let run master",
+   "kill": "killed before step 38, let run master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 38,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "let run master",
+   "kill": "killed before step 38, let run master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 38,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "let run master",
+   "kill": "killed before step 38, let run master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 39,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "master runs our call",
+   "kill": "killed before step 39, master runs our call: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 39,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "master runs our call",
+   "kill": "killed before step 39, master runs our call: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 39,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "master runs our call",
+   "kill": "killed before step 39, master runs our call: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 40,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "set the registers of master",
+   "kill": "killed before step 40, set the registers of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 40,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "set the registers of master",
+   "kill": "killed before step 40, set the registers of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 40,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "set the registers of master",
+   "kill": "killed before step 40, set the registers of master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 54,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "let run worker 1",
+   "kill": "killed before step 54, let run worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 54,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "let run worker 1",
+   "kill": "killed before step 54, let run worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 54,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "let run worker 1",
+   "kill": "killed before step 54, let run worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 55,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "worker 1 runs our call",
+   "kill": "killed before step 55, worker 1 runs our call: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 55,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "worker 1 runs our call",
+   "kill": "killed before step 55, worker 1 runs our call: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 55,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "worker 1 runs our call",
+   "kill": "killed before step 55, worker 1 runs our call: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 56,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 1",
+   "kill": "killed before step 56, write the stack of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 56,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 1",
+   "kill": "killed before step 56, write the stack of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 56,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 1",
+   "kill": "killed before step 56, write the stack of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 57,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 1",
+   "kill": "killed before step 57, set the registers of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 57,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 1",
+   "kill": "killed before step 57, set the registers of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 57,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 1",
+   "kill": "killed before step 57, set the registers of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 58,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "let run worker 1",
+   "kill": "killed before step 58, let run worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 58,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "let run worker 1",
+   "kill": "killed before step 58, let run worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 58,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "let run worker 1",
+   "kill": "killed before step 58, let run worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 59,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "worker 1 runs our call",
+   "kill": "killed before step 59, worker 1 runs our call: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 59,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "worker 1 runs our call",
+   "kill": "killed before step 59, worker 1 runs our call: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 59,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "worker 1 runs our call",
+   "kill": "killed before step 59, worker 1 runs our call: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 60,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 1",
+   "kill": "killed before step 60, write the stack of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 60,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 1",
+   "kill": "killed before step 60, write the stack of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 60,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 1",
+   "kill": "killed before step 60, write the stack of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 61,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 1",
+   "kill": "killed before step 61, set the registers of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 61,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 1",
+   "kill": "killed before step 61, set the registers of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 61,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 1",
+   "kill": "killed before step 61, set the registers of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 62,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "let run worker 1",
+   "kill": "killed before step 62, let run worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 62,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "let run worker 1",
+   "kill": "killed before step 62, let run worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 62,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "let run worker 1",
+   "kill": "killed before step 62, let run worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 63,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "worker 1 runs our call",
+   "kill": "killed before step 63, worker 1 runs our call: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 63,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "worker 1 runs our call",
+   "kill": "killed before step 63, worker 1 runs our call: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 63,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "worker 1 runs our call",
+   "kill": "killed before step 63, worker 1 runs our call: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 64,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 1",
+   "kill": "killed before step 64, set the registers of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 64,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 1",
+   "kill": "killed before step 64, set the registers of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 64,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 1",
+   "kill": "killed before step 64, set the registers of worker 1: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 78,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "let run worker 2",
+   "kill": "killed before step 78, let run worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 78,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "let run worker 2",
+   "kill": "killed before step 78, let run worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 78,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "let run worker 2",
+   "kill": "killed before step 78, let run worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 79,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "worker 2 runs our call",
+   "kill": "killed before step 79, worker 2 runs our call: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 79,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "worker 2 runs our call",
+   "kill": "killed before step 79, worker 2 runs our call: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 79,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "worker 2 runs our call",
+   "kill": "killed before step 79, worker 2 runs our call: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 80,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 2",
+   "kill": "killed before step 80, write the stack of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 80,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 2",
+   "kill": "killed before step 80, write the stack of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 80,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 2",
+   "kill": "killed before step 80, write the stack of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 81,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 2",
+   "kill": "killed before step 81, set the registers of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 81,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 2",
+   "kill": "killed before step 81, set the registers of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 81,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 2",
+   "kill": "killed before step 81, set the registers of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 82,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "let run worker 2",
+   "kill": "killed before step 82, let run worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 82,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "let run worker 2",
+   "kill": "killed before step 82, let run worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 82,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "let run worker 2",
+   "kill": "killed before step 82, let run worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 83,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "worker 2 runs our call",
+   "kill": "killed before step 83, worker 2 runs our call: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 83,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "worker 2 runs our call",
+   "kill": "killed before step 83, worker 2 runs our call: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 83,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "worker 2 runs our call",
+   "kill": "killed before step 83, worker 2 runs our call: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 84,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 2",
+   "kill": "killed before step 84, write the stack of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 84,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 2",
+   "kill": "killed before step 84, write the stack of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 84,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "write the stack of worker 2",
+   "kill": "killed before step 84, write the stack of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 85,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 2",
+   "kill": "killed before step 85, set the registers of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 85,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 2",
+   "kill": "killed before step 85, set the registers of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 85,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 2",
+   "kill": "killed before step 85, set the registers of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 86,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "let run worker 2",
+   "kill": "killed before step 86, let run worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 86,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "let run worker 2",
+   "kill": "killed before step 86, let run worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 86,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "let run worker 2",
+   "kill": "killed before step 86, let run worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 87,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "worker 2 runs our call",
+   "kill": "killed before step 87, worker 2 runs our call: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 87,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "worker 2 runs our call",
+   "kill": "killed before step 87, worker 2 runs our call: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 87,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "worker 2 runs our call",
+   "kill": "killed before step 87, worker 2 runs our call: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 88,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 2",
+   "kill": "killed before step 88, set the registers of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 88,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 2",
+   "kill": "killed before step 88, set the registers of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "before",
+   "number": 88,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "set the registers of worker 2",
+   "kill": "killed before step 88, set the registers of worker 2: 4 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 16 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "config",
+   "number": 2,
+   "age": 8,
+   "became": "only the power cut fails",
+   "step": "write /etc/nginx/nginx.conf",
+   "kill": "killed before step 2, write /etc/nginx/nginx.conf: nobody cut off (old connections: 20 requests answered before the upgrade, 40 of 40 after; new customers: 16 of 16 served)",
+   "power": "nginx does not start: 2027/01/01 12:40:24 [emerg] 4#4: no \"events\" section in configuration"
+  },
+  {
+   "how": "config",
+   "number": 2,
+   "age": 50,
+   "became": "only the power cut fails",
+   "step": "write /etc/nginx/nginx.conf",
+   "kill": "killed before step 2, write /etc/nginx/nginx.conf: nobody cut off (old connections: 20 requests answered before the upgrade, 40 of 40 after; new customers: 16 of 16 served)",
+   "power": "nginx does not start: 2027/01/01 12:40:37 [emerg] 4#4: no \"events\" section in configuration"
+  },
+  {
+   "how": "config",
+   "number": 3,
+   "age": 8,
+   "became": "only the power cut fails",
+   "step": "write /etc/nginx/nginx.conf",
+   "kill": "killed before step 3, write /etc/nginx/nginx.conf: nobody cut off (old connections: 20 requests answered before the upgrade, 40 of 40 after; new customers: 16 of 16 served)",
+   "power": "nginx does not start: 2027/01/01 12:40:24 [emerg] 4#4: no \"events\" section in configuration"
+  },
+  {
+   "how": "config",
+   "number": 3,
+   "age": 50,
+   "became": "only the power cut fails",
+   "step": "write /etc/nginx/nginx.conf",
+   "kill": "killed before step 3, write /etc/nginx/nginx.conf: nobody cut off (old connections: 20 requests answered before the upgrade, 40 of 40 after; new customers: 16 of 16 served)",
+   "power": "nginx does not start: 2027/01/01 12:40:37 [emerg] 4#4: unexpected end of file, expecting \"}\" in /etc/nginx/nginx.conf:49"
+  },
+  {
+   "how": "cut",
+   "number": 0,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "after its last step",
+   "kill": "not killed: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "cut",
+   "number": 0,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "after its last step",
+   "kill": "not killed: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "cut",
+   "number": 0,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "after its last step",
+   "kill": "not killed: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "cut",
+   "number": 4,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "open /var/lib/upgrade-cut",
+   "kill": "killed before step 4, open /var/lib/upgrade-cut: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "cut",
+   "number": 4,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "open /var/lib/upgrade-cut",
+   "kill": "killed before step 4, open /var/lib/upgrade-cut: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "cut",
+   "number": 4,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "open /var/lib/upgrade-cut",
+   "kill": "killed before step 4, open /var/lib/upgrade-cut: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "cut",
+   "number": 5,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write /var/lib/upgrade-cut",
+   "kill": "killed before step 5, write /var/lib/upgrade-cut: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "cut",
+   "number": 5,
+   "age": 8,
+   "became": "only the kill fails",
+   "step": "write /var/lib/upgrade-cut",
+   "kill": "killed before step 5, write /var/lib/upgrade-cut: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "cut",
+   "number": 5,
+   "age": 50,
+   "became": "only the kill fails",
+   "step": "write /var/lib/upgrade-cut",
+   "kill": "killed before step 5, write /var/lib/upgrade-cut: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "page",
+   "number": 2,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write /var/www/html/index.html",
+   "kill": "killed before step 2, write /var/www/html/index.html: 20 of 20 old connections got a wrong page; 8 of 8 new customers got a wrong page (old connections: 20 requests answered before the upgrade, 0 of 20 after; new customers: 0 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "page",
+   "number": 2,
+   "age": 8,
+   "became": "both fail",
+   "step": "write /var/www/html/index.html",
+   "kill": "killed before step 2, write /var/www/html/index.html: 20 of 20 old connections got a wrong page; 8 of 8 new customers got a wrong page (old connections: 20 requests answered before the upgrade, 0 of 20 after; new customers: 0 of 8 served)",
+   "power": "a new customer: wrong page"
+  },
+  {
+   "how": "page",
+   "number": 2,
+   "age": 50,
+   "became": "both fail",
+   "step": "write /var/www/html/index.html",
+   "kill": "killed before step 2, write /var/www/html/index.html: 20 of 20 old connections got a wrong page; 8 of 8 new customers got a wrong page (old connections: 20 requests answered before the upgrade, 0 of 20 after; new customers: 0 of 8 served)",
+   "power": "a new customer: wrong page"
+  },
+  {
+   "how": "page",
+   "number": 3,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write /var/www/html/index.html",
+   "kill": "killed before step 3, write /var/www/html/index.html: 20 of 20 old connections got a wrong page; 8 of 8 new customers got a wrong page (old connections: 20 requests answered before the upgrade, 0 of 20 after; new customers: 0 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "page",
+   "number": 3,
+   "age": 8,
+   "became": "both fail",
+   "step": "write /var/www/html/index.html",
+   "kill": "killed before step 3, write /var/www/html/index.html: 20 of 20 old connections got a wrong page; 8 of 8 new customers got a wrong page (old connections: 20 requests answered before the upgrade, 0 of 20 after; new customers: 0 of 8 served)",
+   "power": "a new customer: wrong page"
+  },
+  {
+   "how": "page",
+   "number": 3,
+   "age": 50,
+   "became": "both fail",
+   "step": "write /var/www/html/index.html",
+   "kill": "killed before step 3, write /var/www/html/index.html: 20 of 20 old connections got a wrong page; 8 of 8 new customers got a wrong page (old connections: 20 requests answered before the upgrade, 0 of 20 after; new customers: 0 of 8 served)",
+   "power": "a new customer: wrong page"
+  },
+  {
+   "how": "part",
+   "number": 2,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write /opt/shield/build/agent.so",
+   "kill": "killed before step 2, write /opt/shield/build/agent.so: the upgrade cannot be run again: {\"error\": \"the agent did not load: /var/lib/qshield/7-46/1/agent.so: file too short\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "part",
+   "number": 2,
+   "age": 8,
+   "became": "both fail",
+   "step": "write /opt/shield/build/agent.so",
+   "kill": "killed before step 2, write /opt/shield/build/agent.so: the upgrade cannot be run again: {\"error\": \"the agent did not load: /var/lib/qshield/7-46/1/agent.so: file too short\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "the upgrade cannot be run again: {\"error\": \"the agent did not load: /var/lib/qshield/5-58/1/agent.so: file too short\"}"
+  },
+  {
+   "how": "part",
+   "number": 2,
+   "age": 50,
+   "became": "both fail",
+   "step": "write /opt/shield/build/agent.so",
+   "kill": "killed before step 2, write /opt/shield/build/agent.so: the upgrade cannot be run again: {\"error\": \"the agent did not load: /var/lib/qshield/7-46/1/agent.so: file too short\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "the upgrade cannot be run again: {\"error\": \"the agent did not load: /var/lib/qshield/5-67/1/agent.so: file too short\"}"
+  },
+  {
+   "how": "part",
+   "number": 3,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write /opt/shield/build/agent.so",
+   "kill": "killed before step 3, write /opt/shield/build/agent.so: the upgrade cannot be run again: {\"error\": \"the files crash when loaded\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "back in the old state, and the upgrade works again"
+  },
+  {
+   "how": "part",
+   "number": 3,
+   "age": 8,
+   "became": "both fail",
+   "step": "write /opt/shield/build/agent.so",
+   "kill": "killed before step 3, write /opt/shield/build/agent.so: the upgrade cannot be run again: {\"error\": \"the files crash when loaded\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "the upgrade cannot be run again: {\"error\": \"the agent did not load: /var/lib/qshield/7-65/1/agent.so: file too short\"}"
+  },
+  {
+   "how": "part",
+   "number": 3,
+   "age": 50,
+   "became": "both fail",
+   "step": "write /opt/shield/build/agent.so",
+   "kill": "killed before step 3, write /opt/shield/build/agent.so: the upgrade cannot be run again: {\"error\": \"the files crash when loaded\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)",
+   "power": "the upgrade cannot be run again: {\"error\": \"the files crash when loaded\"}"
+  },
+  {
+   "how": "undo",
+   "number": 16,
+   "age": 0,
+   "became": "only the kill fails",
+   "step": "write /var/lib/qshield/master-/1/control",
+   "kill": "killed before step 16, write /var/lib/qshield/master-/1/control: undo does not work: _mode\n    with open(self.control, \"r+b\") as f, mmap.mmap(f.fileno(), 256) as page:\n                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: mmap length is greater than file size (old connections: 20 requests answered before the upgrade, 40 of 40 after; new customers: 16 of 16 served)",
+   "power": "back in the old state, and the upgrade works again"
+  }
+ ],
+ "limits": [
+  "One state of the disk for each save, not every order of writes that a power cut could leave.",
+  "A copy of a disk holds every write that Linux had handed to it. A real disk can also lose writes that it had taken but not flushed. That is not tried.",
+  "After a power cut nginx is back at the old key exchange. That is safe, and it is not an upgrade that was kept.",
+  "nginx is started by the machine's start command. The machine has no systemd.",
+  "Nested: a GitHub runner, one Virtax server. It is one small nginx with its customers in the same machine."
+ ]
+}
