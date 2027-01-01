@@ -63,7 +63,7 @@ The checker reads an export with one such record on each line. It shares no code
 ## 4. Upgrade plan
 ```json
 {"target": {"process": "nginx", "library": "libssl.so.3", "version": "3.0.13"},
- "groups": ["X25519MLKEM768", "X25519"], "method": "twin-context"}
+ "groups": ["X25519MLKEM768", "X25519"], "method": "group-table"}
 ```
 Unknown fields, groups or methods are refused. A plan holds data only, never commands.
 

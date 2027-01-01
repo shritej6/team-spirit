@@ -9,6 +9,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [chip-recordings.json](chip-recordings.json) | 26 recordings of Google's chip through NVIDIA's decoding server, without Virtax | `python3 -m chip.compare` |
 | [chip-weights.jsonl](chip-weights.jsonl) | Which answer is likelier where it differs from Google's | `python3 -m chip.explain weights` |
 | [chip-old-pymatching.jsonl](chip-old-pymatching.jsonl) | The same shots with the decoder of 2022 | `python3 -m chip.explain old` |
+| [valkey-211.json](valkey-211.json), [copies](valkey-211-copies.jsonl), [restarts](valkey-211-restarts.jsonl) | A Valkey cluster whose links break during an election, by copies and by restarts | `split.yml` with `cases=211` |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
 | [planner-claude.json](planner-claude.json) | Six upgrade plans from real Claude, each equal to the plan from the fixed rules | `scripts/try-planner.sh` |
 | [shield-upgrades-3.jsonl](shield-upgrades-3.jsonl), and [first](shield-upgrades.jsonl) and [second](shield-upgrades-2.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
@@ -32,6 +33,24 @@ Nested x86-64, plain Linux, not in a Virtax machine. The number of answers depen
 | 1/100,000 | 0.003995% | 0.004078% | 0 of 1,000 worlds | 147 s | 898,000,000 |
 
 The time is for the program with the bug, on a GitHub runner with 4 CPUs, without installing. The checker repeated all 29 failed worlds of each row without Virtax and agrees.
+
+## A Valkey cluster whose links break, 211 cases
+Six unchanged Valkey 9 servers run in one machine. One primary is killed. Before the others elect a new one, some of the 20 directed links between them break: none, one or two, so 211 cases. Each link breaks with a chance of 1/100.
+
+The cluster does not heal in 74 of the 211 cases, and its failure rate is between 3.89% and 3.99%. Worked out by hand, four links matter and the rate is 3.94%. This is how an election must behave, not a fault in Valkey.
+
+Every case was also run by starting a new cluster. **Both ways gave the same answer in all 211 cases, in each of six runs.** Time and processor time of each, on GitHub runners with 4 CPUs:
+
+| Restarts at once | Copies, 16 at once | Restarts | |
+|---|---|---|---|
+| 24 | 113 s, 313 s | 304 s, 465 s | [run](https://github.com/shritej6/team-spirit/actions/runs/53057594588) |
+| 32 | 100 s, 218 s | 252 s, 749 s | [run](https://github.com/shritej6/team-spirit/actions/runs/53057600681) |
+| 48 | 107 s, 260 s | 194 s, 712 s | [run](https://github.com/shritej6/team-spirit/actions/runs/53057606607) |
+| 64 | 116 s, 322 s | 182 s, 666 s | [run](https://github.com/shritej6/team-spirit/actions/runs/53059406336) |
+| 96 | 103 s, 281 s | 134 s, 460 s | [run](https://github.com/shritej6/team-spirit/actions/runs/53059412584) |
+| 128 | 97 s, 202 s | 152 s, 540 s | [run](https://github.com/shritej6/team-spirit/actions/runs/53059418212) |
+
+Copies were about 1.3 times faster than the best setting of restarts (median 105 s against 134 s), with about 60% of its processor time. That is a small gain. The best setting of restarts was run once. The time of the copies does not count the one start of the cluster that they share. Each method ran on a runner of its own.
 
 ## When this method helps, and when not
 **Helps: rare failures.** Random tests must wait for a failure to happen. This engine runs the likeliest futures once each, and the smaller the chance of an error, the fewer futures matter. The files give a calculated number of random shots that would make a range as narrow. It comes from the usual 95% formula. We did not run those shots, and special methods for rare events need fewer.

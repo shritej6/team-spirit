@@ -32,7 +32,7 @@ repeat_failed() { # prints how many failed worlds the checker repeated and agree
 }
 
 for chance in "$@"; do
-  rm -f "$WORK"/*
+  rm -f "${WORK:?}"/*
   python3 demo/nvidia/two_shots.py --model "$chance" >"$WORK/models.json"
   explore clear_corrections
   explore reset_decoder
