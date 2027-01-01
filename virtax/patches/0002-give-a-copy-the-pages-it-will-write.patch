@@ -475,10 +475,10 @@ index 0000000..65bf132
 +mod tests;
 diff --git a/worker/vmm/src/vm/warm_tests.rs b/worker/vmm/src/vm/warm_tests.rs
 new file mode 100644
-index 0000000..f2cc6b9
+index 0000000..baf8896
 --- /dev/null
 +++ b/worker/vmm/src/vm/warm_tests.rs
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,155 @@
 +//! A machine started from a point has the pages brought in that one before it
 +//! wrote, its memory is the point's to the last byte, and a list that no
 +//! machine of ours can have left brings in nothing.
@@ -560,12 +560,8 @@ index 0000000..f2cc6b9
 +fn a_list_that_no_machine_of_this_memory_left_is_refused_whole_and_removed() {
 +    let folder = tempfile::tempdir().unwrap();
 +    let (memory, warm) = (started(), warm(folder.path()));
-+    let long = serde_json::to_string(
-+        &(0..=LONGEST as u64)
-+            .map(|at| (at, 1))
-+            .collect::<Vec<Run>>(),
-+    )
-+    .unwrap();
++    let long = serde_json::to_string(&(0..=LONGEST as u64).map(|at| (at, 1)).collect::<Vec<Run>>())
++        .unwrap();
 +    for (what, list) in [
 +        ("not JSON", "no list"),
 +        ("past the end", "[[0,1],[8384512,2]]"),
