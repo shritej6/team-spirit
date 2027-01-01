@@ -4,7 +4,8 @@ name: ibm
 # Every data set in results/ibm-physical and results/ibm-simulated is run.
 on:
   push:
-    branches: [shritej/quantum-hardware]
+    branches: [main, shritej/integration]
+    paths: [ibm/**, results/ibm-*/**, engine/**, checker/**, scripts/test-ibm.sh, .github/workflows/ibm.yml]
   workflow_dispatch:
 permissions:
   contents: read
