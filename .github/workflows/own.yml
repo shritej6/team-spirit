@@ -13,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m unittest discover -s demo/own/tests
+      - run: python3 -m unittest app.tests.test_reduce
       - run: scripts/check.sh --all
   monitor:
     runs-on: ubuntu-26.04
@@ -61,6 +62,10 @@ jobs:
       - run: scripts/ci-cluster.sh built/virtax-vmm
       - name: Every future in a Virtax machine, and again without Virtax
         run: scripts/test-own.sh built/qpu.ko own
+      - name: The same for the program that docs/OWN_PROGRAM.md tells to make
+        run: |
+          mkdir mine && python3 demo/own/tests/test_page.py write mine
+          scripts/test-own.sh built/qpu.ko own/mine mine over aside
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: own, path: own }

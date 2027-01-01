@@ -12,6 +12,7 @@ from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from app import reduce
+from app.cluster import ROOT
 from app.lineage import RECORDED, trace
 from demo.own.laptop import Ending
 
@@ -72,6 +73,13 @@ class Recorded(unittest.TestCase):
         self.assertEqual(len(found["tries"]), 8)  # the future itself, none, 3 of one, 3 of two
         self.assertEqual(found["machines"]["different"], [])
         self.assertGreater(found["machines"]["compared"], 1)
+
+
+    def test_the_job_queue_needs_one_event_and_its_machines_say_the_same(self):
+        found = reduce.reduce(ROOT / "demo/own/recorded/before", "root:none.0.none.0.0.none.0")
+        self.assertEqual((len(found["events"]), found["smallest"]), (4, [[(1, 1, "ack_lost")], [(2, 1, "killed")]]))
+        self.assertTrue(found["machines"]["holds_all"])
+        self.assertEqual(reduce.exit_code(found), 0)
 
 
 class Copied(unittest.TestCase):
@@ -150,7 +158,7 @@ class Copied(unittest.TestCase):
         self.assertEqual(found["not_reached"], [(1, 2, "killed")])
 
     def test_after_the_last_try_the_next_order_begins(self):
-        events = [(1, number, "request_lost") for number in (1, 2, 3)] + [(2, 1, "killed")]
+        events = [(1, number, "request_lost") for number in (1, 2, 3)] + [(3, 1, "killed")]
         self.assertEqual(reduce.attempt(reduce.MISSIONS["pay-usual"], events, shop(bool))["not_reached"], [])
 
     def test_only_our_own_missions(self):
