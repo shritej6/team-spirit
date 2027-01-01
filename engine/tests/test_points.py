@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from engine.conductor import Conductor
+from engine.health import GIB, Saves, room
 from engine.ledger import Ledger
 from engine.limits import Limits
 from engine.tests.test_explore import Run
@@ -47,6 +48,16 @@ class Full(unittest.TestCase):
         self.assertEqual(run.left(), NOTHING)
         self.assertEqual(run.report(), result)
         self.assertNotIn("run the same command to go on", said)
+
+    def test_one_late_save_ends_a_run_only_when_the_pool_is_full(self) -> None:
+        self.assertTrue(Saves(parallel=4).late(full=True))
+        self.assertFalse(Saves(parallel=4).late(full=False))
+
+    def test_a_pool_is_full_when_only_what_is_held_back_is_left(self) -> None:
+        for used, full in ((17, False), (18, True), (24, True)):
+            said = {"reserve": 6 * GIB, "volumes": [{"size": str(24 * GIB), "used": str(used * GIB)}]}
+            with self.subTest(used=used):
+                self.assertEqual(room(said, 3)[0], full)
 
     def test_a_run_whose_points_are_gone_ends_at_once_when_it_goes_on(self) -> None:
         run = self.begin("endless", FAKE_PIECES=20)

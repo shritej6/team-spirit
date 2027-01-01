@@ -10,6 +10,7 @@ import unittest.mock
 from contextlib import closing
 
 from engine.cluster import Cluster
+from engine.health import stopped_for_good
 from engine.tests.test_explore import VX, Run
 from engine.tests.test_points import HALF, NOTHING, PASS, conductor
 
@@ -66,6 +67,12 @@ class Dead(unittest.TestCase):
         one._look()
         one._pool.shutdown(wait=True)
         self.assertEqual(one.ledger.world("root:0").state, "passed")
+
+    def test_a_machine_that_is_only_being_made_is_not_dead(self) -> None:
+        for phase, wanted, dead in (("stopped", "running", False), ("running", "stopped", False),
+                                    ("stopped", "stopped", True)):
+            with self.subTest(phase=phase, wanted=wanted):
+                self.assertEqual(bool(stopped_for_good({"phase": phase, "wanted": wanted})), dead)
 
     def test_a_machine_that_is_not_listed_yet_is_left_alone(self) -> None:
         one = conductor(self)
