@@ -8,10 +8,10 @@
 # world as an ordinary process, without Virtax.
 # KEEP, a folder, gets each run with the bug in the form that the app shows.
 set -euo pipefail
+[ $# -ge 4 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 MODULE=${1:?driver}; WORLDS=${2:?worlds}; PARALLEL=${3:?parallel}; shift 3
-[ $# -gt 0 ] || { echo "usage: test-nvidia.sh PATH_TO_QPU_KO WORLDS PARALLEL CHANCE..." >&2; exit 2; }
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 export BOOT_DISK MEMORY=2G PYTHONPATH="$PWD/repro/cudaq-qec-1010"
 echo "installing cudaq-qec in a machine" >&2

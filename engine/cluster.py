@@ -12,6 +12,7 @@ import json
 import logging
 import subprocess
 import time
+from collections.abc import Collection
 from typing import Any
 
 PATIENCE = 60
@@ -113,7 +114,9 @@ class Cluster:
         return boot
 
     def machines(self) -> set[str]:
-        return {machine["id"] for machine in self._all("machine")}
+        """Those of any run that still are there, but for the ones kept for a person."""
+        return {machine["id"] for machine in self._all("machine")
+                if not (machine.get("name") or "").startswith(KEPT)}
 
     def remove(self, machine: str) -> None:
         """Ends `machine` and its disks; one already gone is no error, nor is
@@ -148,11 +151,13 @@ class Cluster:
         if any(found["id"] == point for found in self._all("point")):
             self._ask("point", "remove", point)
 
-    def clear(self) -> None:
-        """Removes whatever of this run is left. What a lost server still holds
-        stays, and is named: no result depends on it."""
+    def clear(self, known: Collection[str] = ()) -> None:
+        """Removes whatever of this run is left: what has its name, and the
+        machines `known` to its ledger, unless one is kept for a person. What a
+        lost server still holds stays, and is named: no result depends on it."""
         for machine in self._all("machine"):
-            if (machine.get("name") or "").startswith(self._prefix):
+            name = machine.get("name") or ""
+            if name.startswith(self._prefix) or machine["id"] in known and not name.startswith(KEPT):
                 self.remove(machine["id"])
         until = time.monotonic() + CLEARING
         for kind in ("point", "disk"):

@@ -1,0 +1,115 @@
+name: live
+# The upgrade is rehearsed on copies of a live server, in states that a restart
+# ends, and then applied to it. The parts are made as in split.yml, and share its caches.
+on:
+  pull_request:
+    paths: [demo/live/**, shield/**, scripts/test-live.sh, .github/workflows/live.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: # a newer push ends the older run
+  group: live-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  monitor:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/virtax-vmm
+          key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
+          mkdir -p out && cp "$VMM" out/virtax-vmm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
+  driver:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/qpu.ko
+          key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/install-build-tools.sh ~/zig
+          scripts/fetch-virtax.sh ~/virtax
+          scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
+          mkdir -p out && cp ~/driver/qpu.ko out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
+  shield:
+    runs-on: ubuntu-24.04 # the OpenSSL of the machine that it runs in
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: shield/build/*.so
+          key: shield-${{ hashFiles('shield/agent/*', 'scripts/build-shield.sh') }}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libssl-dev cmake ninja-build
+          scripts/build-shield.sh
+      - name: The shield as it was before the kill test found its fault
+        run: |
+          git fetch -q --depth 1 origin 40eee0fea57fef7587be5977616a89be2e02f76f
+          mkdir shield/build-before && cp shield/build/*.so shield/build-before/
+          git show FETCH_HEAD:shield/agent/inject.c >before.c
+          gcc -O2 -o shield/build-before/inject before.c
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shield-parts
+          if-no-files-found: error
+          path: |
+            shield/build*/*.so
+            shield/build*/inject
+  live:
+    needs: [monitor, driver, shield]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { name: planted, states: "just-started just-started:cut just-started:reload just-started:worker" }
+          - { name: packages, states: "openssl-updated libc-updated nginx-updated" }
+          - { name: in-use, states: "config-changed config-unfinished worker-draining long-use" }
+          - { name: older, states: "older-43 older-50 older-60 older-91 older-94" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: shield-parts, path: shield }
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/live/tests
+      - run: chmod +x shield/build*/inject && scripts/ci-cluster.sh built/virtax-vmm
+      - name: The states, each on a live machine and from a fresh start
+        # shellcheck disable=SC2086
+        run: scripts/test-live.sh built/qpu.ko live ${{ matrix.states }}
+      - name: The table
+        if: always()
+        run: |
+          python3 demo/live/summary.py join live live/all || true
+          python3 demo/live/summary.py table live/all.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: # not the ledger and the logs: they hold ids of machines
+          name: live-${{ matrix.name }}
+          path: |
+            live/**
+            !live/**/*.db*
+            !live/**/*.log
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100

@@ -1,0 +1,116 @@
+"""What one guest can do to its host: each limit is refused clearly, and ends only its own world."""
+
+import random
+import time
+import unittest
+
+from engine.conductor import Conductor, Refused
+from engine.limits import MESSAGE_BYTES, MESSAGES, STEPS
+from engine.register import Register
+from engine.tests.alone import HALF, Alone, on
+
+
+def word(text: str) -> dict:
+    return {"kind": "send", "to": 0, "text": text}
+
+
+class Messages(Alone):
+    def refused(self, one: Conductor, seq: int, text: str) -> None:
+        with self.assertRaisesRegex(Refused, "messages wait|bytes of messages"):
+            one.answer("m0", seq, word(text))
+        world = one.ledger.world("root")
+        self.assertEqual(world.state, "silent")
+        self.assertIn("messages", one.ledger._db.execute("SELECT note FROM worlds").fetchone()[0])
+
+    def test_too_many_that_wait_are_refused(self) -> None:
+        one = self.conductor("m0", "m1")
+        for seq in range(MESSAGES):
+            one.answer("m0", seq, word("x") | {"to": seq % 2})  # of the whole group, not of each
+        self.refused(one, MESSAGES, "x")
+
+    def test_too_many_bytes_that_wait_are_refused(self) -> None:
+        one, text = self.conductor(), "é" * 2048  # 4,096 bytes, the longest that a device takes
+        for seq in range(MESSAGE_BYTES // 4096):
+            one.answer("m0", seq, word(text))
+        self.refused(one, MESSAGE_BYTES // 4096, "x")
+
+    def test_those_that_were_received_count_no_more(self) -> None:
+        one = self.conductor()
+        for turn in range(MESSAGES + 5):
+            one.answer("m0", 2 * turn, word("x"))
+            self.assertEqual(one.answer("m0", 2 * turn + 1, {"kind": "receive"}), "x")
+
+    def test_other_worlds_have_their_own_count(self) -> None:
+        one = self.conductor()
+        for seq in range(MESSAGES - 1):
+            one.answer("m0", seq, word("x"))
+        one.answer("m0", MESSAGES - 1, HALF)
+        (copy,) = self.start(one, "root:1")
+        for machine in ("m0", copy):
+            self.assertEqual(one.answer(machine, MESSAGES, word("x")), "")
+
+
+class Steps(Alone):
+    def test_too_many_on_one_register_are_refused(self) -> None:
+        one = self.conductor()
+        one.answer("m0", 0, on("reset", 1))
+        one._registers.of(one.ledger.world("root")).steps = STEPS - 1
+        one.answer("m0", 1, on("gate", "H", 0))
+        with self.assertRaisesRegex(Refused, f"over {STEPS} steps"):
+            one.answer("m0", 2, on("gate", "H", 0))
+
+    def test_gates_do_not_get_slower_and_slower(self) -> None:
+        one = self.conductor()
+        one.answer("m0", 0, on("reset", 10))
+        took = []
+        for seq in range(1, 241):
+            began = time.perf_counter()
+            one.answer("m0", seq, on("gate", "H", seq % 10))
+            took.append(time.perf_counter() - began)
+        self.assertLess(sorted(took[-40:])[20], 3 * sorted(took[:40])[20])  # the medians
+
+    def test_the_register_in_memory_is_the_one_that_the_ledger_makes(self) -> None:
+        """Exactly, to the last bit: through gates, measurements, copies and a new engine."""
+        chance = random.Random(5)
+        one = self.conductor()
+        one.answer("m0", 0, on("reset", 4))
+        machines = ["m0"]
+        for seq in range(1, 60):
+            gate = chance.choice("HXYZST")
+            question = (on("gate", gate, chance.randrange(4)) if seq % 12 else
+                        on("measure", chance.randrange(4)) if seq % 24 else HALF)
+            if seq % 5 == 0:
+                question = on("gate", "CX", *chance.sample(range(4), 2))
+            for machine in machines:
+                one.answer(machine, seq, question)
+            if seq in (12, 24, 36):
+                for world in [world.name for world in one.ledger._worlds("state = 'planned'")]:
+                    machines += self.start(one, world)
+                    one.answer(machines[-1], seq, question)
+                    self.same(one)
+        self.same(one)
+        self.assertGreater(len(machines), 2)
+        again = self.conductor()
+        for world in one.ledger.running():
+            self.assertEqual(again._registers.of(world)._state, one._registers.of(world)._state)
+
+    def same(self, one: Conductor) -> None:
+        for world in one.ledger.running():
+            self.assertIn(world.machines[0], one._registers._used, "it was made again")
+            made = Register(one.ledger.steps(world.machines[0]))
+            had = one._registers.of(world)
+            self.assertEqual((had._state, had._holder, had.steps), (made._state, made._holder, made.steps))
+
+    def test_what_has_ended_is_not_kept_in_memory(self) -> None:
+        one = self.conductor()
+        for seq, question in enumerate((on("reset", 1), on("gate", "H", 0), on("measure", 0))):
+            one.answer("m0", seq, question)
+        (copy,) = self.start(one, "root:1")
+        self.assertEqual((len(one._registers._used), len(one._registers._saved)), (2, 1))
+        for machine in ("m0", copy):
+            one.answer(machine, 3, {"kind": "verdict", "result": "pass"})
+        self.assertEqual((one._registers._used, one._registers._saved), ({}, {}))
+
+
+if __name__ == "__main__":
+    unittest.main()

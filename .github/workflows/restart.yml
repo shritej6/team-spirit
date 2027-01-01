@@ -1,0 +1,103 @@
+name: restart
+# A machine that restarts itself between two random questions, on real
+# machines: with the monitor and the engine from before the fault was found
+# (BEFORE), and with those of this commit.
+on:
+  pull_request:
+    paths: [virtax/patches/*, engine/*.py, engine/tests/restart*, .github/workflows/restart.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  BEFORE: 359d36e
+jobs:
+  monitor:
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [before, now]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - if: matrix.which == 'before'
+        run: git checkout -q "$BEFORE"
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/virtax-vmm
+          key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
+          mkdir -p out && cp "$VMM" out/virtax-vmm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "monitor-${{ matrix.which }}", path: out/virtax-vmm, if-no-files-found: error }
+  monitor-tests:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          git -C ~/virtax apply "$PWD"/virtax/patches/*.patch
+          (cd ~/virtax && cargo fmt --check -p virtax-vmm) 
+          scripts/test-vmm.sh ~/virtax
+  driver:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/qpu.ko
+          key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/install-build-tools.sh ~/zig
+          scripts/fetch-virtax.sh ~/virtax
+          scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
+          mkdir -p out && cp ~/driver/qpu.ko out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
+  restart:
+    needs: [monitor, driver]
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [before, now]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: "monitor-${{ matrix.which }}", path: built }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: driver, path: built }
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - name: With the engine of this commit
+        run: mkdir now && engine/tests/restart-machines.sh built/qpu.ko now | tee now/said.jsonl
+        shell: bash
+      - name: With the engine from before
+        if: matrix.which == 'before'
+        run: |
+          mkdir before && git worktree add -q ../before "$BEFORE"
+          HERE=$PWD; cd ../before && "$HERE/engine/tests/restart-machines.sh" "$HERE/built/qpu.ko" "$HERE/before" | tee "$HERE/before/said.jsonl"
+        shell: bash
+      - name: The exact results
+        if: matrix.which == 'now'
+        run: |
+          jq -se 'map(select(.program) | [.program, .failed, .passed, .unknown]) ==
+            [["draw", "1/1000", "999/1000", "0"], ["coin", "1/2", "1/2", "0"]]' now/said.jsonl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "restart-${{ matrix.which }}", path: "[nb][oe]*/*[!b]" }
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 200

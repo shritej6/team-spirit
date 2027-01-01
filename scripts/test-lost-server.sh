@@ -5,6 +5,7 @@
 # usage: test-lost-server.sh PATH_TO_QPU_KO SECOND_ADDRESS WORLDS PARALLEL DIRECTORY
 # The second server is down after it: start it again, and install again.
 set -euo pipefail
+[ $# -ge 5 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 MODULE=${1:?driver}; SECOND=${2:?second address}; WORLDS=${3:?worlds}; PARALLEL=${4:?parallel}; OUT=${5:?directory}
 mkdir -p "$OUT/calm" "$OUT/cut"; OUT=$(cd "$OUT" && pwd)

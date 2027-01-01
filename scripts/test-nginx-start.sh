@@ -12,7 +12,9 @@
 # or cut, as in test-upgrade.sh. Appends its lines to DIRECTORY/lines.jsonl.
 # MODULE is the path of qpu.ko, for copies. RUN names this host in the lines.
 set -euo pipefail
+[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
+. scripts/images.sh
 WAY=${1:?way}; mkdir -p "${2:?directory}"; FOLDER=$(cd "$2" && pwd); HOW=${3:-}; AT_ONCE=${4:-0}
 HERE=demo/nginx-start; ROOT=$FOLDER/root; POOL=/var/lib/virtax/pool.img
 ROOTLY=(sudo "--preserve-env=VIRTAX_API,VIRTAX_API_KEY")
@@ -31,7 +33,7 @@ files() { # FOLDER: what both the plain root and the boot disk get in /opt
 
 make_root() { # an Ubuntu 24.04 with nginx, as a folder
   local box
-  box=$(docker run -d --privileged -v "$FILES:/files:ro" docker.io/library/ubuntu:24.04 \
+  box=$(docker run -d --privileged -v "$FILES:/files:ro" "$UBUNTU" \
     sh -ec 'cp -r /files/. /opt; sh /opt/upgrade/setup.sh')
   [ "$(docker wait "$box")" = 0 ] || { docker logs "$box" >&2; exit 1; }
   mkdir "$ROOT"
@@ -41,7 +43,7 @@ make_root() { # an Ubuntu 24.04 with nginx, as a folder
 
 make_disk() { # the same as a boot disk, whose steps must be the same
   local machine how
-  scripts/cached-disk.sh nginx-start docker.io/library/ubuntu:24.04 "$FILES" 'sh /opt/upgrade/setup.sh' >"$FOLDER/disk"
+  scripts/cached-disk.sh nginx-start "$UBUNTU" "$FILES" 'sh /opt/upgrade/setup.sh' >"$FOLDER/disk"
   machine=$(vx machine create "$(vx disk copy "$(cat "$FOLDER/disk")" --name look --json | jq -r .id)" --name look --wait --json -- sleep 600 | jq -r .id)
   for how in now before cut; do
     vx machine exec "$machine" -- cat "/opt/upgrade/steps-$how" >"$FOLDER/$how.steps"

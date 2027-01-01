@@ -3,6 +3,7 @@
 # time this whole server spent meanwhile, as JSON to FILE.
 # usage: cpu-seconds.sh FILE COMMAND...
 set -euo pipefail
+[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 OUT=${1:?file}; shift
 busy() { awk -v hz="$(getconf CLK_TCK)" '/^cpu /{ print ($2 + $3 + $4 + $7 + $8 + $9) / hz }' /proc/stat; }
 CPU=$(busy); START=$(date +%s%N)

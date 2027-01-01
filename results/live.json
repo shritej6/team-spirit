@@ -1,0 +1,3645 @@
+[
+ {
+  "format": "live 1",
+  "state": "just-started",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 28,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 72.2
+   },
+   "look": {
+    "kernel": "12c26f3889745c39",
+    "processes": [
+     {
+      "process": 9,
+      "started": "78",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "78",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "78",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "c83f69c778e5eece",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 50.8,
+    "save_call_seconds": 0.34
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [
+     78477,
+     21131,
+     62123
+    ],
+    "took_ms": 344.7
+   },
+   "end": {
+    "kernel": "12c26f3889745c39",
+    "processes": [
+     {
+      "process": 9,
+      "started": "78",
+      "draining": false,
+      "files": "afc581605c7c7111"
+     },
+     {
+      "process": 10,
+      "started": "78",
+      "draining": false,
+      "files": "afc581605c7c7111"
+     },
+     {
+      "process": 11,
+      "started": "78",
+      "draining": false,
+      "files": "afc581605c7c7111"
+     }
+    ],
+    "disk": "c83f69c778e5eece",
+    "old_files": [],
+    "shield_files": [
+     "9-78",
+     "9-78/1",
+     "9-78/1/agent.so",
+     "9-78/1/control",
+     "9-78/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 542,
+    "connections": 20,
+    "old": {
+     "good": 10840
+    },
+    "new": {
+     "good": 542
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 10692
+      },
+      "longest_ms": 10.4,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 2003
+      },
+      "longest_ms": 167.4,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 69919
+      },
+      "longest_ms": 89.9,
+      "slow": 37
+     },
+     "after the copies": {
+      "answers": {
+       "good": 2456
+      },
+      "longest_ms": 8.3,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 1587
+      },
+      "longest_ms": 64.8,
+      "slow": 3
+     },
+     "at the end": {
+      "answers": {
+       "good": 7336
+      },
+      "longest_ms": 8.6,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "dd1353067bf79eaa",
+    "processes": [
+     {
+      "process": 7,
+      "started": "92",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 8,
+      "started": "92",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 9,
+      "started": "92",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "c83f69c778e5eece",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 54.6,
+    "save_call_seconds": 0.31
+   }
+  },
+  "same": true
+ },
+ {
+  "format": "live 1",
+  "state": "just-started",
+  "how": "now",
+  "planted": "reload",
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 28,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 73.9
+   },
+   "look": {
+    "kernel": "d848872adf164283",
+    "processes": [
+     {
+      "process": 9,
+      "started": "81",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "81",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "81",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "c83f69c778e5eece",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 52.0,
+    "save_call_seconds": 0.29
+   },
+   "why_not": [
+    "the live machine is not as it was when it was copied: processes"
+   ],
+   "applied": null,
+   "end": {
+    "kernel": "d848872adf164283",
+    "processes": [
+     {
+      "process": 9,
+      "started": "81",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 4026,
+      "started": "6267",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 4027,
+      "started": "6267",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "c83f69c778e5eece",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "customers": {
+    "rounds": 582,
+    "connections": 20,
+    "old": {
+     "good": 10020,
+     "cut off": 1620
+    },
+    "new": {
+     "good": 582
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 10541
+      },
+      "longest_ms": 6.7,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 1909
+      },
+      "longest_ms": 185.3,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 71200
+      },
+      "longest_ms": 91.0,
+      "slow": 72
+     },
+     "after the copies": {
+      "answers": {
+       "good": 1334,
+       "cut off": 8
+      },
+      "longest_ms": 17.7,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [
+    "old connections: 1620 times cut off",
+    "customers outside, after the copies: 8 times cut off"
+   ],
+   "upgraded": false,
+   "processes_kept": false,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed"
+  }
+ },
+ {
+  "format": "live 1",
+  "state": "just-started",
+  "how": "now",
+  "planted": "worker",
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 28,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 70.8
+   },
+   "look": {
+    "kernel": "2950daab7d67756e",
+    "processes": [
+     {
+      "process": 9,
+      "started": "86",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "86",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "86",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "c83f69c778e5eece",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 51.9,
+    "save_call_seconds": 0.28
+   },
+   "why_not": [
+    "the live machine is not as it was when it was copied: processes"
+   ],
+   "applied": null,
+   "end": {
+    "kernel": "2950daab7d67756e",
+    "processes": [
+     {
+      "process": 9,
+      "started": "86",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "86",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 3890,
+      "started": "6233",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "c83f69c778e5eece",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "customers": {
+    "rounds": 553,
+    "connections": 20,
+    "old": {
+     "good": 9924,
+     "cut off": 1136
+    },
+    "new": {
+     "good": 553
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 10676
+      },
+      "longest_ms": 8.0,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 1866
+      },
+      "longest_ms": 159.9,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 70059
+      },
+      "longest_ms": 142.7,
+      "slow": 121
+     },
+     "after the copies": {
+      "answers": {
+       "good": 3125,
+       "cut off": 4
+      },
+      "longest_ms": 21.9,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 3802
+      },
+      "longest_ms": 5.6,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [
+    "old connections: 1136 times cut off",
+    "customers outside, after the copies: 4 times cut off"
+   ],
+   "upgraded": false,
+   "processes_kept": false,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed"
+  }
+ },
+ {
+  "format": "live 1",
+  "state": "just-started",
+  "how": "cut",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 28,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 75.2
+   },
+   "look": {
+    "kernel": "f9bccdc9e692790a",
+    "processes": [
+     {
+      "process": 9,
+      "started": "77",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "77",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "77",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "c83f69c778e5eece",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 5,
+    "futures": 6,
+    "passed": 3,
+    "failed": [
+     {
+      "future": 0,
+      "why": "customers cut off",
+      "words": "not killed: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 4,
+      "why": "customers cut off",
+      "words": "killed before step 4, open /var/lib/upgrade-cut: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 5,
+      "why": "customers cut off",
+      "words": "killed before step 5, write /var/lib/upgrade-cut: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)"
+     }
+    ],
+    "reasons": {
+     "customers cut off": 3
+    },
+    "why_not": [
+     "3 of 6 copies failed, the first is 'not killed: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)'"
+    ],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": [
+      "16 of 20 old connections cut off"
+     ]
+    },
+    "seconds": 6.0,
+    "save_call_seconds": 0.28
+   },
+   "why_not": [
+    "3 of 6 copies failed, the first is 'not killed: 16 of 20 old connections cut off (old connections: 20 requests answered before the upgrade, 4 of 20 after; new customers: 8 of 8 served)'"
+   ],
+   "applied": null,
+   "end": {
+    "kernel": "f9bccdc9e692790a",
+    "processes": [
+     {
+      "process": 9,
+      "started": "77",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "77",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "77",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "c83f69c778e5eece",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "customers": {
+    "rounds": 210,
+    "connections": 20,
+    "old": {
+     "good": 4200
+    },
+    "new": {
+     "good": 210
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 10670
+      },
+      "longest_ms": 7.3,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 1958
+      },
+      "longest_ms": 152.9,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 15983
+      },
+      "longest_ms": 72.5,
+      "slow": 11
+     },
+     "after the copies": {
+      "answers": {
+       "good": 2612
+      },
+      "longest_ms": 7.6,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 7156
+      },
+      "longest_ms": 7.4,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": false,
+   "processes_kept": true,
+   "untouched": true
+  },
+  "outcomes": {
+   "copy of the live machine": "customers cut off"
+  }
+ },
+ {
+  "format": "live 1",
+  "state": "openssl-updated",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "error": "nginx does not use a shared OpenSSL 3"
+   },
+   "look": {
+    "kernel": "6a4e99c988a87413",
+    "processes": [
+     {
+      "process": 7,
+      "started": "75",
+      "draining": false,
+      "files": "c82f2097f238d7be"
+     },
+     {
+      "process": 8,
+      "started": "75",
+      "draining": false,
+      "files": "c82f2097f238d7be"
+     },
+     {
+      "process": 9,
+      "started": "75",
+      "draining": false,
+      "files": "c82f2097f238d7be"
+     }
+    ],
+    "disk": "6b9f6baf8a07c5df",
+    "old_files": [
+     "libcrypto.so.3",
+     "libssl.so.3"
+    ],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 44.5,
+    "save_call_seconds": 1.35
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [
+     99133,
+     28982,
+     50287
+    ],
+    "took_ms": 345.2
+   },
+   "end": {
+    "kernel": "6a4e99c988a87413",
+    "processes": [
+     {
+      "process": 7,
+      "started": "75",
+      "draining": false,
+      "files": "6fabeee06ff7be59"
+     },
+     {
+      "process": 8,
+      "started": "75",
+      "draining": false,
+      "files": "6fabeee06ff7be59"
+     },
+     {
+      "process": 9,
+      "started": "75",
+      "draining": false,
+      "files": "6fabeee06ff7be59"
+     }
+    ],
+    "disk": "6b9f6baf8a07c5df",
+    "old_files": [
+     "libcrypto.so.3",
+     "libssl.so.3"
+    ],
+    "shield_files": [
+     "7-75",
+     "7-75/1",
+     "7-75/1/agent.so",
+     "7-75/1/control",
+     "7-75/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 551,
+    "connections": 20,
+    "old": {
+     "good": 11020
+    },
+    "new": {
+     "good": 551
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 11020
+      },
+      "longest_ms": 7.7,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 4819
+      },
+      "longest_ms": 165.5,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 63806
+      },
+      "longest_ms": 80.1,
+      "slow": 18
+     },
+     "after the copies": {
+      "answers": {
+       "good": 2569
+      },
+      "longest_ms": 8.4,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 1650
+      },
+      "longest_ms": 53.4,
+      "slow": 3
+     },
+     "at the end": {
+      "answers": {
+       "good": 7627
+      },
+      "longest_ms": 7.2,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "c786e3e6793a7a6c",
+    "processes": [
+     {
+      "process": 9,
+      "started": "73",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "73",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "73",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "6b9f6baf8a07c5df",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 45.9,
+    "save_call_seconds": 1.07
+   }
+  },
+  "same": true
+ },
+ {
+  "format": "live 1",
+  "state": "libc-updated",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 29,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 63.6
+   },
+   "look": {
+    "kernel": "5318ecd893a83492",
+    "processes": [
+     {
+      "process": 7,
+      "started": "83",
+      "draining": false,
+      "files": "2ad7cb22b23a0932"
+     },
+     {
+      "process": 8,
+      "started": "83",
+      "draining": false,
+      "files": "2ad7cb22b23a0932"
+     },
+     {
+      "process": 9,
+      "started": "83",
+      "draining": false,
+      "files": "2ad7cb22b23a0932"
+     }
+    ],
+    "disk": "df99aea094bbabe4",
+    "old_files": [
+     "ld-linux-x86-64.so.2",
+     "libc.so.6"
+    ],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 26,
+    "futures": 27,
+    "passed": 0,
+    "failed": [
+     {
+      "future": 0,
+      "why": "upgrade refused",
+      "words": "not killed: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 1,
+      "why": "upgrade refused",
+      "words": "killed before step 1, check connections: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 2,
+      "why": "upgrade refused",
+      "words": "killed before step 2, make folder /var/lib/qshield/master-/1: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 3,
+      "why": "upgrade refused",
+      "words": "killed before step 3, make folder /var/lib/qshield/master-/: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 4,
+      "why": "upgrade refused",
+      "words": "killed before step 4, make folder /var/lib/qshield/master-/1: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 5,
+      "why": "upgrade refused",
+      "words": "killed before step 5, open /var/lib/qshield/master-/1/agent.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 6,
+      "why": "upgrade refused",
+      "words": "killed before step 6, write /var/lib/qshield/master-/1/agent.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 7,
+      "why": "upgrade refused",
+      "words": "killed before step 7, write /var/lib/qshield/master-/1/agent.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 8,
+      "why": "upgrade refused",
+      "words": "killed before step 8, set rights of /var/lib/qshield/master-/1/agent.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 9,
+      "why": "upgrade refused",
+      "words": "killed before step 9, set rights of /var/lib/qshield/master-/1/agent.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 10,
+      "why": "upgrade refused",
+      "words": "killed before step 10, open /var/lib/qshield/master-/1/oqsprovider.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 11,
+      "why": "upgrade refused",
+      "words": "killed before step 11, write /var/lib/qshield/master-/1/oqsprovider.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 12,
+      "why": "upgrade refused",
+      "words": "killed before step 12, write /var/lib/qshield/master-/1/oqsprovider.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 13,
+      "why": "upgrade refused",
+      "words": "killed before step 13, set rights of /var/lib/qshield/master-/1/oqsprovider.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 14,
+      "why": "upgrade refused",
+      "words": "killed before step 14, set rights of /var/lib/qshield/master-/1/oqsprovider.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 15,
+      "why": "upgrade refused",
+      "words": "killed before step 15, open /var/lib/qshield/master-/1/control: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 16,
+      "why": "upgrade refused",
+      "words": "killed before step 16, write /var/lib/qshield/master-/1/control: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 17,
+      "why": "upgrade refused",
+      "words": "killed before step 17, set rights of /var/lib/qshield/master-/1/control: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 18,
+      "why": "upgrade refused",
+      "words": "killed before step 18, start a program: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 19,
+      "why": "upgrade refused",
+      "words": "killed before step 19, start a program: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 20,
+      "why": "upgrade refused",
+      "words": "killed before step 20, open /var/lib/qshield/master-/1/control: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 21,
+      "why": "upgrade refused",
+      "words": "killed before step 21, map the switch: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 22,
+      "why": "upgrade refused",
+      "words": "killed before step 22, the switch is set: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 23,
+      "why": "upgrade refused",
+      "words": "killed before step 23, remove control: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 24,
+      "why": "upgrade refused",
+      "words": "killed before step 24, remove oqsprovider.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 25,
+      "why": "upgrade refused",
+      "words": "killed before step 25, remove agent.so: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     },
+     {
+      "future": 26,
+      "why": "upgrade refused",
+      "words": "killed before step 26, remove folder /var/lib/qshield/master-/1: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)"
+     }
+    ],
+    "reasons": {
+     "upgrade refused": 27
+    },
+    "why_not": [
+     "27 of 27 copies failed, the first is 'not killed: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)'",
+     "the upgrade does not finish on a copy: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"}"
+    ],
+    "counted": {
+     "code": 1,
+     "reply": [
+      "the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"}"
+     ],
+     "wrong": []
+    },
+    "seconds": 17.5,
+    "save_call_seconds": 1.12
+   },
+   "why_not": [
+    "27 of 27 copies failed, the first is 'not killed: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"} (old connections: 20 requests answered before the upgrade, 20 of 20 after; new customers: 8 of 8 served)'",
+    "the upgrade does not finish on a copy: the upgrade cannot be run again: {\"error\": \"process 7: refused: libc differs\"}"
+   ],
+   "applied": null,
+   "end": {
+    "kernel": "5318ecd893a83492",
+    "processes": [
+     {
+      "process": 7,
+      "started": "83",
+      "draining": false,
+      "files": "2ad7cb22b23a0932"
+     },
+     {
+      "process": 8,
+      "started": "83",
+      "draining": false,
+      "files": "2ad7cb22b23a0932"
+     },
+     {
+      "process": 9,
+      "started": "83",
+      "draining": false,
+      "files": "2ad7cb22b23a0932"
+     }
+    ],
+    "disk": "df99aea094bbabe4",
+    "old_files": [
+     "ld-linux-x86-64.so.2",
+     "libc.so.6"
+    ],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "customers": {
+    "rounds": 336,
+    "connections": 20,
+    "old": {
+     "good": 6720
+    },
+    "new": {
+     "good": 336
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 11013
+      },
+      "longest_ms": 6.4,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 4179
+      },
+      "longest_ms": 195.0,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 28072
+      },
+      "longest_ms": 68.2,
+      "slow": 17
+     },
+     "after the copies": {
+      "answers": {
+       "good": 2409
+      },
+      "longest_ms": 8.5,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 7552
+      },
+      "longest_ms": 5.6,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": false,
+   "processes_kept": true,
+   "untouched": true
+  },
+  "outcomes": {
+   "copy of the live machine": "upgrade refused",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "ac04e142c54d28ac",
+    "processes": [
+     {
+      "process": 7,
+      "started": "70",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 8,
+      "started": "70",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 9,
+      "started": "70",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "df99aea094bbabe4",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 45.6,
+    "save_call_seconds": 0.96
+   }
+  },
+  "same": false
+ },
+ {
+  "format": "live 1",
+  "state": "nginx-updated",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 29,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 55.0
+   },
+   "look": {
+    "kernel": "6b6dec46a0d16513",
+    "processes": [
+     {
+      "process": 7,
+      "started": "69",
+      "draining": false,
+      "files": "d94db03b8fcd897c"
+     },
+     {
+      "process": 8,
+      "started": "69",
+      "draining": false,
+      "files": "d94db03b8fcd897c"
+     },
+     {
+      "process": 9,
+      "started": "69",
+      "draining": false,
+      "files": "d94db03b8fcd897c"
+     }
+    ],
+    "disk": "7403505d26e71675",
+    "old_files": [
+     "nginx"
+    ],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 44.7,
+    "save_call_seconds": 0.96
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [
+     79726,
+     23482,
+     49735
+    ],
+    "took_ms": 321.2
+   },
+   "end": {
+    "kernel": "6b6dec46a0d16513",
+    "processes": [
+     {
+      "process": 7,
+      "started": "69",
+      "draining": false,
+      "files": "36db4c177b936fa4"
+     },
+     {
+      "process": 8,
+      "started": "69",
+      "draining": false,
+      "files": "36db4c177b936fa4"
+     },
+     {
+      "process": 9,
+      "started": "69",
+      "draining": false,
+      "files": "36db4c177b936fa4"
+     }
+    ],
+    "disk": "7403505d26e71675",
+    "old_files": [
+     "nginx"
+    ],
+    "shield_files": [
+     "7-69",
+     "7-69/1",
+     "7-69/1/agent.so",
+     "7-69/1/control",
+     "7-69/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 554,
+    "connections": 20,
+    "old": {
+     "good": 11080
+    },
+    "new": {
+     "good": 554
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 10990
+      },
+      "longest_ms": 8.4,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 3903
+      },
+      "longest_ms": 167.5,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 63833
+      },
+      "longest_ms": 97.7,
+      "slow": 25
+     },
+     "after the copies": {
+      "answers": {
+       "good": 2571
+      },
+      "longest_ms": 9.2,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 1556
+      },
+      "longest_ms": 54.6,
+      "slow": 3
+     },
+     "at the end": {
+      "answers": {
+       "good": 6918
+      },
+      "longest_ms": 9.2,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "429d0c681a0065ad",
+    "processes": [
+     {
+      "process": 9,
+      "started": "78",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "78",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "78",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "7403505d26e71675",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 45.9,
+    "save_call_seconds": 0.96
+   }
+  },
+  "same": true
+ },
+ {
+  "format": "live 1",
+  "state": "config-changed",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 28,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 30.0
+   },
+   "look": {
+    "kernel": "dfb129317d311f15",
+    "processes": [
+     {
+      "process": 7,
+      "started": "77",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 8,
+      "started": "77",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 9,
+      "started": "77",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "648d99a74ec8847a",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 28.0,
+    "save_call_seconds": 1.0
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [
+     30067,
+     12724,
+     28917
+    ],
+    "took_ms": 172.7
+   },
+   "end": {
+    "kernel": "dfb129317d311f15",
+    "processes": [
+     {
+      "process": 7,
+      "started": "77",
+      "draining": false,
+      "files": "d6bdef837913df1c"
+     },
+     {
+      "process": 8,
+      "started": "77",
+      "draining": false,
+      "files": "d6bdef837913df1c"
+     },
+     {
+      "process": 9,
+      "started": "77",
+      "draining": false,
+      "files": "d6bdef837913df1c"
+     }
+    ],
+    "disk": "648d99a74ec8847a",
+    "old_files": [],
+    "shield_files": [
+     "7-77",
+     "7-77/1",
+     "7-77/1/agent.so",
+     "7-77/1/control",
+     "7-77/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 620,
+    "connections": 20,
+    "old": {
+     "good": 12400
+    },
+    "new": {
+     "good": 620
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 11094
+      },
+      "longest_ms": 4.7,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 4876
+      },
+      "longest_ms": 104.8,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 49562
+      },
+      "longest_ms": 48.0,
+      "slow": 0
+     },
+     "after the copies": {
+      "answers": {
+       "good": 1791
+      },
+      "longest_ms": 4.8,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 1351
+      },
+      "longest_ms": 27.5,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 8296
+      },
+      "longest_ms": 5.3,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "47616e3085cb5c8a",
+    "processes": [
+     {
+      "process": 9,
+      "started": "55",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "55",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "55",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "648d99a74ec8847a",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 30.3,
+    "save_call_seconds": 0.99
+   }
+  },
+  "same": true
+ },
+ {
+  "format": "live 1",
+  "state": "config-unfinished",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 28,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 29.3
+   },
+   "look": {
+    "kernel": "14e22a7ebc1e5b25",
+    "processes": [
+     {
+      "process": 7,
+      "started": "51",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 8,
+      "started": "51",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "52",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "4e2124c15b3c2b6b",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 28.4,
+    "save_call_seconds": 0.8
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [
+     53205,
+     7533,
+     30000
+    ],
+    "took_ms": 189.1
+   },
+   "end": {
+    "kernel": "14e22a7ebc1e5b25",
+    "processes": [
+     {
+      "process": 7,
+      "started": "51",
+      "draining": false,
+      "files": "f77f1f0c84d7a12d"
+     },
+     {
+      "process": 8,
+      "started": "51",
+      "draining": false,
+      "files": "f77f1f0c84d7a12d"
+     },
+     {
+      "process": 10,
+      "started": "52",
+      "draining": false,
+      "files": "f77f1f0c84d7a12d"
+     }
+    ],
+    "disk": "4e2124c15b3c2b6b",
+    "old_files": [],
+    "shield_files": [
+     "7-51",
+     "7-51/1",
+     "7-51/1/agent.so",
+     "7-51/1/control",
+     "7-51/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 634,
+    "connections": 20,
+    "old": {
+     "good": 12680
+    },
+    "new": {
+     "good": 634
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 10840
+      },
+      "longest_ms": 7.2,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 4116
+      },
+      "longest_ms": 130.7,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 48961
+      },
+      "longest_ms": 45.4,
+      "slow": 0
+     },
+     "after the copies": {
+      "answers": {
+       "good": 1779
+      },
+      "longest_ms": 8.1,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 1287
+      },
+      "longest_ms": 14.6,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 8289
+      },
+      "longest_ms": 6.5,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "nginx does not start"
+  },
+  "fresh": {
+   "starts": false,
+   "log": "2027/01/01 11:49:59 [emerg] 6#6: unexpected end of file, expecting \";\" or \"}\" in /etc/nginx/conf.d/demo.conf:10"
+  },
+  "same": false
+ },
+ {
+  "format": "live 1",
+  "state": "worker-draining",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 29,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 35.1
+   },
+   "look": {
+    "kernel": "87241fef8e1ab38e",
+    "processes": [
+     {
+      "process": 7,
+      "started": "52",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 8,
+      "started": "52",
+      "draining": true,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 12,
+      "started": "62",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 13,
+      "started": "63",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "a92f2fd451a63cb3",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 62,
+    "futures": 63,
+    "passed": 63,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 50.6,
+    "save_call_seconds": 0.85
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [
+     48341,
+     22758,
+     6793,
+     22301
+    ],
+    "took_ms": 200.6
+   },
+   "end": {
+    "kernel": "87241fef8e1ab38e",
+    "processes": [
+     {
+      "process": 7,
+      "started": "52",
+      "draining": false,
+      "files": "6ef05fe78d406c0d"
+     },
+     {
+      "process": 8,
+      "started": "52",
+      "draining": true,
+      "files": "6ef05fe78d406c0d"
+     },
+     {
+      "process": 12,
+      "started": "62",
+      "draining": false,
+      "files": "6ef05fe78d406c0d"
+     },
+     {
+      "process": 13,
+      "started": "63",
+      "draining": false,
+      "files": "6ef05fe78d406c0d"
+     }
+    ],
+    "disk": "a92f2fd451a63cb3",
+    "old_files": [],
+    "shield_files": [
+     "7-52",
+     "7-52/1",
+     "7-52/1/agent.so",
+     "7-52/1/control",
+     "7-52/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 918,
+    "connections": 20,
+    "old": {
+     "good": 18360
+    },
+    "new": {
+     "good": 918
+    },
+    "downloaded": [
+     67108864
+    ],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 11117
+      },
+      "longest_ms": 5.5,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 4184
+      },
+      "longest_ms": 119.2,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 82530
+      },
+      "longest_ms": 45.5,
+      "slow": 0
+     },
+     "after the copies": {
+      "answers": {
+       "good": 1774
+      },
+      "longest_ms": 5.7,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 1319
+      },
+      "longest_ms": 7.7,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 10088
+      },
+      "longest_ms": 6.6,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "c90b588baf66dae6",
+    "processes": [
+     {
+      "process": 7,
+      "started": "49",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 8,
+      "started": "49",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 9,
+      "started": "49",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "a92f2fd451a63cb3",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 29.6,
+    "save_call_seconds": 0.76
+   }
+  },
+  "same": true
+ },
+ {
+  "format": "live 1",
+  "state": "long-use",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 27,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 34.6
+   },
+   "look": {
+    "kernel": "8d84db4e54921c78",
+    "processes": [
+     {
+      "process": 7,
+      "started": "51",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 197,
+      "started": "681",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 198,
+      "started": "681",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "a92f2fd451a63cb3",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 28.8,
+    "save_call_seconds": 0.76
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [
+     68147,
+     9480,
+     23813
+    ],
+    "took_ms": 207.9
+   },
+   "end": {
+    "kernel": "8d84db4e54921c78",
+    "processes": [
+     {
+      "process": 7,
+      "started": "51",
+      "draining": false,
+      "files": "f77f1f0c84d7a12d"
+     },
+     {
+      "process": 197,
+      "started": "681",
+      "draining": false,
+      "files": "f77f1f0c84d7a12d"
+     },
+     {
+      "process": 198,
+      "started": "681",
+      "draining": false,
+      "files": "f77f1f0c84d7a12d"
+     }
+    ],
+    "disk": "a92f2fd451a63cb3",
+    "old_files": [],
+    "shield_files": [
+     "7-51",
+     "7-51/1",
+     "7-51/1/agent.so",
+     "7-51/1/control",
+     "7-51/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 623,
+    "connections": 19,
+    "old": {
+     "good": 11837
+    },
+    "new": {
+     "good": 623
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 11143
+      },
+      "longest_ms": 7.1,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 4139
+      },
+      "longest_ms": 122.8,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 51335
+      },
+      "longest_ms": 44.3,
+      "slow": 0
+     },
+     "after the copies": {
+      "answers": {
+       "good": 1911
+      },
+      "longest_ms": 6.4,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 1360
+      },
+      "longest_ms": 25.4,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 7696
+      },
+      "longest_ms": 5.0,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "aaf72e5fa8f77f53",
+    "processes": [
+     {
+      "process": 7,
+      "started": "49",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 8,
+      "started": "49",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "50",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "a92f2fd451a63cb3",
+    "old_files": [],
+    "shield_files": [],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 52,
+    "futures": 53,
+    "passed": 53,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 29.7,
+    "save_call_seconds": 0.75
+   }
+  },
+  "same": true
+ },
+ {
+  "format": "live 1",
+  "state": "older-43",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 20,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 40.3
+   },
+   "look": {
+    "kernel": "f9a8eb1d3c1800a0",
+    "processes": [
+     {
+      "process": 7,
+      "started": "73",
+      "draining": false,
+      "files": "7d419f234b6966ee"
+     },
+     {
+      "process": 8,
+      "started": "73",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 9,
+      "started": "73",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-73",
+     "7-73/1",
+     "7-73/1/agent.so",
+     "7-73/1/control",
+     "7-73/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 25,
+    "futures": 26,
+    "passed": 26,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 17.0,
+    "save_call_seconds": 1.1
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [
+     32440,
+     27426
+    ],
+    "took_ms": 137.3
+   },
+   "end": {
+    "kernel": "f9a8eb1d3c1800a0",
+    "processes": [
+     {
+      "process": 7,
+      "started": "73",
+      "draining": false,
+      "files": "7d419f234b6966ee"
+     },
+     {
+      "process": 8,
+      "started": "73",
+      "draining": false,
+      "files": "7d419f234b6966ee"
+     },
+     {
+      "process": 9,
+      "started": "73",
+      "draining": false,
+      "files": "7d419f234b6966ee"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-73",
+     "7-73/1",
+     "7-73/1/agent.so",
+     "7-73/1/control",
+     "7-73/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 408,
+    "connections": 12,
+    "old": {
+     "good": 4896
+    },
+    "new": {
+     "good": 408
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 10513
+      },
+      "longest_ms": 6.6,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 4626
+      },
+      "longest_ms": 128.4,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 31789
+      },
+      "longest_ms": 36.6,
+      "slow": 0
+     },
+     "after the copies": {
+      "answers": {
+       "good": 2361
+      },
+      "longest_ms": 7.0,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 1126
+      },
+      "longest_ms": 36.8,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 7766
+      },
+      "longest_ms": 5.1,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "8a26811dcabc3db0",
+    "processes": [
+     {
+      "process": 9,
+      "started": "63",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "63",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "63",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-73",
+     "7-73/1",
+     "7-73/1/agent.so",
+     "7-73/1/control",
+     "7-73/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 57,
+    "futures": 58,
+    "passed": 58,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 41.0,
+    "save_call_seconds": 1.05
+   }
+  },
+  "same": true
+ },
+ {
+  "format": "live 1",
+  "state": "older-50",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 20,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 42.0
+   },
+   "look": {
+    "kernel": "61b5f6ba1968f1fc",
+    "processes": [
+     {
+      "process": 7,
+      "started": "65",
+      "draining": false,
+      "files": "d608834c6ea0e529"
+     },
+     {
+      "process": 8,
+      "started": "65",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "66",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-65",
+     "7-65/1",
+     "7-65/1/agent.so",
+     "7-65/1/control",
+     "7-65/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 25,
+    "futures": 26,
+    "passed": 26,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 17.4,
+    "save_call_seconds": 0.85
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [
+     25026,
+     41987
+    ],
+    "took_ms": 159.7
+   },
+   "end": {
+    "kernel": "61b5f6ba1968f1fc",
+    "processes": [
+     {
+      "process": 7,
+      "started": "65",
+      "draining": false,
+      "files": "d608834c6ea0e529"
+     },
+     {
+      "process": 8,
+      "started": "65",
+      "draining": false,
+      "files": "d608834c6ea0e529"
+     },
+     {
+      "process": 10,
+      "started": "66",
+      "draining": false,
+      "files": "d608834c6ea0e529"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-65",
+     "7-65/1",
+     "7-65/1/agent.so",
+     "7-65/1/control",
+     "7-65/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 394,
+    "connections": 12,
+    "old": {
+     "good": 4728
+    },
+    "new": {
+     "good": 394
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 10200
+      },
+      "longest_ms": 6.1,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 3839
+      },
+      "longest_ms": 135.6,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 30478
+      },
+      "longest_ms": 53.3,
+      "slow": 3
+     },
+     "after the copies": {
+      "answers": {
+       "good": 2330
+      },
+      "longest_ms": 8.3,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 1118
+      },
+      "longest_ms": 48.8,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 7808
+      },
+      "longest_ms": 6.5,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "14946ff2377388b5",
+    "processes": [
+     {
+      "process": 8,
+      "started": "68",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 9,
+      "started": "68",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "68",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-65",
+     "7-65/1",
+     "7-65/1/agent.so",
+     "7-65/1/control",
+     "7-65/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 57,
+    "futures": 58,
+    "passed": 58,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 41.3,
+    "save_call_seconds": 0.83
+   }
+  },
+  "same": true
+ },
+ {
+  "format": "live 1",
+  "state": "older-60",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 36,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 50.0
+   },
+   "look": {
+    "kernel": "5e17f524e55db0ae",
+    "processes": [
+     {
+      "process": 7,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     },
+     {
+      "process": 9,
+      "started": "64",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 15,
+      "started": "85",
+      "draining": false,
+      "files": "090e71312515c19c"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-64",
+     "7-64/1",
+     "7-64/1/agent.so",
+     "7-64/1/control",
+     "7-64/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 15,
+    "futures": 16,
+    "passed": 16,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 11.3,
+    "save_call_seconds": 0.87
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [
+     47015
+    ],
+    "took_ms": 140.9
+   },
+   "end": {
+    "kernel": "5e17f524e55db0ae",
+    "processes": [
+     {
+      "process": 7,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     },
+     {
+      "process": 9,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     },
+     {
+      "process": 15,
+      "started": "85",
+      "draining": false,
+      "files": "090e71312515c19c"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-64",
+     "7-64/1",
+     "7-64/1/agent.so",
+     "7-64/1/control",
+     "7-64/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 322,
+    "connections": 28,
+    "old": {
+     "good": 9016
+    },
+    "new": {
+     "good": 322
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 10489
+      },
+      "longest_ms": 5.9,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 3824
+      },
+      "longest_ms": 140.3,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 22729
+      },
+      "longest_ms": 35.8,
+      "slow": 0
+     },
+     "after the copies": {
+      "answers": {
+       "good": 2285
+      },
+      "longest_ms": 5.3,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 1176
+      },
+      "longest_ms": 47.3,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 7792
+      },
+      "longest_ms": 8.2,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "81adea34ae195f80",
+    "processes": [
+     {
+      "process": 9,
+      "started": "64",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "64",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "64",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-64",
+     "7-64/1",
+     "7-64/1/agent.so",
+     "7-64/1/control",
+     "7-64/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 57,
+    "futures": 58,
+    "passed": 58,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 42.3,
+    "save_call_seconds": 0.81
+   }
+  },
+  "same": true
+ },
+ {
+  "format": "live 1",
+  "state": "older-91",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "old",
+    "openssl": "3.0.13",
+    "connections": 20,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 46.4
+   },
+   "look": {
+    "kernel": "2b8f8165a393225a",
+    "processes": [
+     {
+      "process": 7,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     },
+     {
+      "process": 8,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     },
+     {
+      "process": 9,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-64",
+     "7-64/1",
+     "7-64/1/agent.so",
+     "7-64/1/control",
+     "7-64/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 5,
+    "futures": 6,
+    "passed": 6,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 4.8,
+    "save_call_seconds": 0.8
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [],
+    "took_ms": 123.2
+   },
+   "end": {
+    "kernel": "2b8f8165a393225a",
+    "processes": [
+     {
+      "process": 7,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     },
+     {
+      "process": 8,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     },
+     {
+      "process": 9,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-64",
+     "7-64/1",
+     "7-64/1/agent.so",
+     "7-64/1/control",
+     "7-64/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 276,
+    "connections": 12,
+    "old": {
+     "good": 3312
+    },
+    "new": {
+     "good": 276
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 10585
+      },
+      "longest_ms": 9.1,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 3775
+      },
+      "longest_ms": 147.9,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 14293
+      },
+      "longest_ms": 20.1,
+      "slow": 0
+     },
+     "after the copies": {
+      "answers": {
+       "good": 2262
+      },
+      "longest_ms": 7.0,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 1090
+      },
+      "longest_ms": 32.3,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 7810
+      },
+      "longest_ms": 5.5,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": false
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "d482adbbb54f76a4",
+    "processes": [
+     {
+      "process": 9,
+      "started": "65",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "65",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 11,
+      "started": "65",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-64",
+     "7-64/1",
+     "7-64/1/agent.so",
+     "7-64/1/control",
+     "7-64/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 57,
+    "futures": 58,
+    "passed": 58,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 41.8,
+    "save_call_seconds": 0.79
+   }
+  },
+  "same": true
+ },
+ {
+  "format": "live 1",
+  "state": "older-94",
+  "how": "now",
+  "planted": null,
+  "where": "nested: a GitHub runner",
+  "live": {
+   "status": {
+    "state": "new",
+    "openssl": "3.0.13",
+    "connections": 20,
+    "ports": [
+     443
+    ],
+    "ports_without_tls13": [],
+    "took_ms": 38.0
+   },
+   "look": {
+    "kernel": "588b3d02c96eba81",
+    "processes": [
+     {
+      "process": 7,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     },
+     {
+      "process": 8,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     },
+     {
+      "process": 9,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-64",
+     "7-64/1",
+     "7-64/1/agent.so",
+     "7-64/1/control",
+     "7-64/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "test": {
+    "steps": 1,
+    "futures": 2,
+    "passed": 2,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 2.7,
+    "save_call_seconds": 0.83
+   },
+   "why_not": [],
+   "applied": {
+    "state": "new",
+    "groups": [
+     "X25519MLKEM768",
+     "X25519",
+     "P-256",
+     "X448",
+     "P-521",
+     "P-384",
+     "ffdhe2048",
+     "ffdhe3072",
+     "ffdhe4096",
+     "ffdhe6144",
+     "ffdhe8192"
+    ],
+    "paused_us": [],
+    "took_ms": 43.0
+   },
+   "end": {
+    "kernel": "588b3d02c96eba81",
+    "processes": [
+     {
+      "process": 7,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     },
+     {
+      "process": 8,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     },
+     {
+      "process": 9,
+      "started": "64",
+      "draining": false,
+      "files": "090e71312515c19c"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-64",
+     "7-64/1",
+     "7-64/1/agent.so",
+     "7-64/1/control",
+     "7-64/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519MLKEM768"
+   },
+   "customers": {
+    "rounds": 256,
+    "connections": 12,
+    "old": {
+     "good": 3072
+    },
+    "new": {
+     "good": 256
+    },
+    "downloaded": [],
+    "finished": true,
+    "downloads_wrong": []
+   },
+   "outside": {
+    "connections": 8,
+    "now": "at the end",
+    "seen": {
+     "before": {
+      "answers": {
+       "good": 10495
+      },
+      "longest_ms": 6.9,
+      "slow": 0
+     },
+     "saved": {
+      "answers": {
+       "good": 3894
+      },
+      "longest_ms": 135.4,
+      "slow": 8
+     },
+     "copies run": {
+      "answers": {
+       "good": 11918
+      },
+      "longest_ms": 11.8,
+      "slow": 0
+     },
+     "after the copies": {
+      "answers": {
+       "good": 2338
+      },
+      "longest_ms": 8.0,
+      "slow": 0
+     },
+     "upgraded": {
+      "answers": {
+       "good": 935
+      },
+      "longest_ms": 7.1,
+      "slow": 0
+     },
+     "at the end": {
+      "answers": {
+       "good": 7793
+      },
+      "longest_ms": 7.5,
+      "slow": 0
+     }
+    }
+   },
+   "customers_wrong": [],
+   "upgraded": true,
+   "processes_kept": true,
+   "untouched": true
+  },
+  "outcomes": {
+   "copy of the live machine": "passed",
+   "fresh start from its disk": "passed"
+  },
+  "fresh": {
+   "starts": true,
+   "look": {
+    "kernel": "668796dd106ec375",
+    "processes": [
+     {
+      "process": 8,
+      "started": "64",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 9,
+      "started": "64",
+      "draining": false,
+      "files": "113dd12550372b04"
+     },
+     {
+      "process": 10,
+      "started": "64",
+      "draining": false,
+      "files": "113dd12550372b04"
+     }
+    ],
+    "disk": "b9a0840931db3d7a",
+    "old_files": [],
+    "shield_files": [
+     "7-64",
+     "7-64/1",
+     "7-64/1/agent.so",
+     "7-64/1/control",
+     "7-64/1/oqsprovider.so"
+    ],
+    "key_exchange": "X25519"
+   },
+   "test": {
+    "steps": 57,
+    "futures": 58,
+    "passed": 58,
+    "failed": [],
+    "reasons": {},
+    "why_not": [],
+    "counted": {
+     "code": 0,
+     "reply": [],
+     "wrong": []
+    },
+    "seconds": 41.0,
+    "save_call_seconds": 0.84
+   }
+  },
+  "same": true
+ }
+]

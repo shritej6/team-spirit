@@ -205,10 +205,9 @@ class Copies(unittest.TestCase):
         run.environment["FAKE_ROOM"] = "3"
         self.all_right(run, 3, "--world-seconds", "8", "--parallel", "1")
 
-    @unittest.expectedFailure
     def test_two_groups_that_start_at_once_do_not_keep_each_other_from_starting(self):
-        """A fault of the engine: each group keeps the machines that did start, and
-        waits for room that the other has. Both end as unknown, never as passed."""
+        """Once each group kept the machines that did start, and waited for room
+        that the other had. Both ended as unknown."""
         run = self.begin(cuts=1)
         run.environment["FAKE_ROOM"] = "3"
         self.all_right(run, 3, "--world-seconds", "8")

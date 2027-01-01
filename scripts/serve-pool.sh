@@ -7,7 +7,8 @@
 # nothing and the traffic is not encrypted, so ADDRESS has to be on a link that
 # sees to both: only an address of a WireGuard link is taken.
 set -euo pipefail
-SPDK=$(cd "${1:?usage: serve-pool.sh PATH_TO_SPDK ADDRESS SIZE HOST_NAME...}" && pwd)
+[ $# -ge 4 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
+SPDK=$(cd "$1" && pwd)
 ADDRESS=${2:?address}; SIZE=${3:?size}; shift 3
 SUBSYSTEM=nqn.2026-12.team-spirit:pool
 NGUID=7465616d2d7370697269742d706f6f6c

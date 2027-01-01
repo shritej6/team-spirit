@@ -12,10 +12,12 @@ from fractions import Fraction as F
 from pathlib import Path
 
 from engine.convergence import convergence
-from engine.ledger import Ledger, Split
+from engine.ledger import Ledger
+from engine.records import Asked, Split
 from engine.tests.test_explore import ROOT, Run
 
 QUESTION = {"kind": "draw", "model": "x"}
+PASS = {"kind": "verdict", "result": "pass"}
 
 
 class Convergence(unittest.TestCase):
@@ -44,9 +46,9 @@ class Convergence(unittest.TestCase):
 
     def test_each_verdict_moves_its_exact_chance(self) -> None:
         ledger = self.split_in_three()
-        ledger.verdict(ledger.world("root:a"), "first", 1, True, "", 1)
+        ledger.verdict(ledger.world("root:a"), Asked("first", 1, PASS), True, "", 1)
         self.start(ledger, "root:b", "second")
-        ledger.verdict(ledger.world("root:b"), "second", 1, False, "", 1)
+        ledger.verdict(ledger.world("root:b"), Asked("second", 1, PASS), False, "", 1)
         found = convergence(self.path)
         moved = list(dict.fromkeys(self.shares()))
         self.assertEqual(moved, [(F(0), F(0), F(1)), (F(0), F(1, 2), F(1, 2)),
@@ -59,9 +61,9 @@ class Convergence(unittest.TestCase):
         ledger = self.split_in_three()
         ledger.again(ledger.world("root:a"), "said nothing", 0)
         self.start(ledger, "root:b", "second")
-        ledger.verdict(ledger.world("root:b"), "second", 1, True, "", 2)  # must come again
+        ledger.verdict(ledger.world("root:b"), Asked("second", 1, PASS), True, "", 2)  # must come again
         self.start(ledger, "root:b", "third")
-        ledger.verdict(ledger.world("root:b"), "third", 1, False, "", 2)  # and did not
+        ledger.verdict(ledger.world("root:b"), Asked("third", 1, PASS), False, "", 2)  # and did not
         self.assertEqual(ledger.world("root:b").state, "unstable")
         self.assertEqual(set(self.shares()), {(F(0), F(0), F(1))})
         last = convergence(self.path)["points"][-1]
@@ -69,14 +71,14 @@ class Convergence(unittest.TestCase):
 
     def test_outcomes_that_are_not_listed_stay_unknown(self) -> None:
         ledger = self.split_in_three(("a", F(1, 2)), ("b", F(1, 3)))  # 1/6 has no record
-        ledger.verdict(ledger.world("root:a"), "first", 1, True, "", 1)
+        ledger.verdict(ledger.world("root:a"), Asked("first", 1, PASS), True, "", 1)
         self.start(ledger, "root:b", "second")
-        ledger.verdict(ledger.world("root:b"), "second", 1, True, "", 1)
+        ledger.verdict(ledger.world("root:b"), Asked("second", 1, PASS), True, "", 1)
         self.assertEqual(self.shares()[-1], (F(0), F(5, 6), F(1, 6)))
 
     def test_times_are_those_of_the_changes(self) -> None:
         ledger = self.split_in_three()
-        ledger.verdict(ledger.world("root:a"), "first", 1, True, "", 1)
+        ledger.verdict(ledger.world("root:a"), Asked("first", 1, PASS), True, "", 1)
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE moves SET at = 1000 + 0.25 * n")
         found = convergence(self.path)
@@ -87,10 +89,10 @@ class Convergence(unittest.TestCase):
     def test_a_change_that_is_undone_leaves_no_time(self) -> None:
         ledger = self.split_in_three()
         before = convergence(self.path)
-        ledger.verdict(ledger.world("root:a"), "first", 1, True, "", 1)
+        ledger.verdict(ledger.world("root:a"), Asked("first", 1, PASS), True, "", 1)
         with self.assertRaises(sqlite3.IntegrityError):  # the same answer twice
             self.start(ledger, "root:b", "second")
-            ledger.verdict(ledger.world("root:b"), "first", 1, True, "", 1)
+            ledger.verdict(ledger.world("root:b"), Asked("first", 1, PASS), True, "", 1)
         self.assertEqual(self.shares()[-1], (F(0), F(1, 2), F(1, 2)))
         self.assertGreater(len(self.shares()), len(before["points"]))
 

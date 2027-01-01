@@ -194,10 +194,10 @@ index 9c421f8..958971a 100644
              self.name.clone()
 diff --git a/worker/vmm/src/vm/virtio/quantum/device_tests.rs b/worker/vmm/src/vm/virtio/quantum/device_tests.rs
 new file mode 100644
-index 0000000..fb452a7
+index 0000000..cd80042
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/quantum/device_tests.rs
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,345 @@
 +//! A machine's request left open by a state is answered in every machine
 +//! started from it, each by its own answer.
 +
@@ -422,6 +422,25 @@ index 0000000..fb452a7
 +
 +#[test]
 +#[ignore = "needs /dev/kvm"]
++fn a_new_device_of_a_machine_that_restarted_asks_under_new_numbers() {
++    let folder = tempfile::tempdir().unwrap();
++    let socket = folder.path().join("engine.sock");
++    let told = engine(&socket, |_| Some("none"));
++    let link = Engine::at("mch_first", socket);
++    for number in 0..2 {
++        let mut guest = Guest::new();
++        let mut device = Quantum::new(link.clone());
++        device
++            .activate(guest.activation(Activated::ByDriver, None))
++            .unwrap();
++        assert_eq!(guest.call(4, [0; 3], "noise"), (0, "none".to_owned()));
++        let question = told.recv_timeout(Duration::from_secs(5)).unwrap();
++        assert_eq!(question["seq"].as_u64(), Some(number));
++    }
++}
++
++#[test]
++#[ignore = "needs /dev/kvm"]
 +fn wrong_requests_are_answered_with_an_error_and_the_device_goes_on() {
 +    let folder = tempfile::tempdir().unwrap();
 +    let socket = folder.path().join("engine.sock");
@@ -526,10 +545,10 @@ index 0000000..fb452a7
 +}
 diff --git a/worker/vmm/src/vm/virtio/quantum/engine.rs b/worker/vmm/src/vm/virtio/quantum/engine.rs
 new file mode 100644
-index 0000000..04564cf
+index 0000000..4393f7c
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/quantum/engine.rs
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,180 @@
 +//! The quantum device's link to the engine that decides each random result.
 +//!
 +//! Each question is asked on a connection of its own: a 4-byte little-endian
@@ -542,6 +561,8 @@ index 0000000..04564cf
 +use std::os::fd::AsRawFd;
 +use std::os::unix::net::UnixStream;
 +use std::path::PathBuf;
++use std::sync::atomic::{AtomicU64, Ordering};
++use std::sync::{Arc, Mutex, PoisonError};
 +use std::time::Duration;
 +
 +use anyhow::Context;
@@ -556,6 +577,11 @@ index 0000000..04564cf
 +const AGAIN: Duration = Duration::from_millis(200);
 +const SENT_WITHIN: Duration = Duration::from_secs(5);
 +
++/// The machine this monitor runs, and how many of its questions were
++/// answered. Kept apart from the device: a guest that restarts itself is
++/// given a new one, and a number used again would bring it an old answer.
++static LAST: Mutex<Option<(String, Arc<AtomicU64>)>> = Mutex::new(None);
++
 +#[derive(Debug, PartialEq, Eq)]
 +pub enum Answer {
 +    Value(String),
@@ -567,6 +593,8 @@ index 0000000..04564cf
 +pub struct Engine {
 +    machine: String,
 +    socket: PathBuf,
++    /// How many questions were answered: the next one's number.
++    answered: Arc<AtomicU64>,
 +}
 +
 +/// Whether machines on this host are given a quantum device.
@@ -575,15 +603,31 @@ index 0000000..04564cf
 +}
 +
 +impl Engine {
++    /// The link of `machine`, which counts on when it had one here before.
 +    pub fn new(machine: &str) -> Self {
-+        Self::at(machine, PathBuf::from(FOLDER).join(SOCKET))
++        let mut engine = Self::at(machine, PathBuf::from(FOLDER).join(SOCKET));
++        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
++        match &*last {
++            Some((name, answered)) if name == machine => engine.answered = answered.clone(),
++            _ => *last = Some((machine.to_owned(), engine.answered.clone())),
++        }
++        engine
 +    }
 +
 +    pub fn at(machine: &str, socket: PathBuf) -> Self {
 +        Self {
 +            machine: machine.to_owned(),
 +            socket,
++            answered: Arc::default(),
 +        }
++    }
++
++    pub fn answered(&self) -> u64 {
++        self.answered.load(Ordering::Relaxed)
++    }
++
++    pub fn set_answered(&self, questions: u64) {
++        self.answered.store(questions, Ordering::Relaxed);
 +    }
 +
 +    /// Asks question `number`, what it is about in `question`. `None` when
@@ -687,10 +731,10 @@ index 0000000..04564cf
 +mod tests;
 diff --git a/worker/vmm/src/vm/virtio/quantum/engine_tests.rs b/worker/vmm/src/vm/virtio/quantum/engine_tests.rs
 new file mode 100644
-index 0000000..da99013
+index 0000000..f794cc9
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/quantum/engine_tests.rs
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,103 @@
 +use std::os::unix::net::UnixListener;
 +
 +use super::*;
@@ -737,6 +781,14 @@ index 0000000..da99013
 +        question,
 +        serde_json::json!({"kind": "draw", "machine": "mch_a", "seq": 7})
 +    );
++}
++
++/// A guest that restarts itself is given a new device by the same monitor.
++#[test]
++fn a_machine_that_is_given_another_device_counts_on() {
++    Engine::new("mch_restarts").set_answered(2);
++    assert_eq!(Engine::new("mch_restarts").answered(), 2);
++    assert_eq!(Engine::new("mch_other").answered(), 0);
 +}
 +
 +/// A dropped connection, an answer to another question and one with nothing
@@ -788,10 +840,10 @@ index 0000000..da99013
 +}
 diff --git a/worker/vmm/src/vm/virtio/quantum/mod.rs b/worker/vmm/src/vm/virtio/quantum/mod.rs
 new file mode 100644
-index 0000000..34c990b
+index 0000000..8738710
 --- /dev/null
 +++ b/worker/vmm/src/vm/virtio/quantum/mod.rs
-@@ -0,0 +1,408 @@
+@@ -0,0 +1,395 @@
 +//! A simulated quantum device. Gates and measurements act on a small
 +//! register held here; which result a random request gives is decided by an
 +//! engine outside the machine ([`engine`]).
@@ -842,8 +894,6 @@ index 0000000..34c990b
 +#[derive(Default)]
 +struct Core {
 +    register: Register,
-+    /// The number of questions the engine answered: the next one's number.
-+    asked: u64,
 +    /// The machine uses its group's register, not the one here.
 +    shared: bool,
 +}
@@ -951,7 +1001,7 @@ index 0000000..34c990b
 +    fn save_more(&self, device: &mut saved::Device) {
 +        let core = held(&self.core);
 +        let mut bytes = MAGIC.to_vec();
-+        bytes.extend_from_slice(&core.asked.to_le_bytes());
++        bytes.extend_from_slice(&self.engine.answered().to_le_bytes());
 +        bytes.push(u8::from(core.shared));
 +        core.register.save(&mut bytes);
 +        device.device_config = bytes;
@@ -968,10 +1018,10 @@ index 0000000..34c990b
 +            _ => anyhow::bail!("the state does not say which register it uses"),
 +        };
 +        *held(&self.core) = Core {
-+            asked: u64::from_le_bytes(*asked),
 +            shared,
 +            register: Register::restore(register).context("its register is damaged")?,
 +        };
++        self.engine.set_answered(u64::from_le_bytes(*asked));
 +        Ok(())
 +    }
 +}
@@ -1101,7 +1151,7 @@ index 0000000..34c990b
 +                // No qubits: another machine of the group resets the register.
 +                let end = match first {
 +                    0 => End::Done(String::new()),
-+                    qubits => self.on_shared(&mut core, serde_json::json!(["reset", qubits])),
++                    qubits => self.on_shared(serde_json::json!(["reset", qubits])),
 +                };
 +                core.shared |= matches!(end, End::Done(_));
 +                end
@@ -1111,43 +1161,34 @@ index 0000000..34c990b
 +                core.shared = false;
 +            })),
 +            2 if core.shared => match Gate::of(first) {
-+                Some(Gate::Cx) => {
-+                    self.on_shared(&mut core, serde_json::json!(["gate", "CX", second, third]))
-+                }
++                Some(Gate::Cx) => self.on_shared(serde_json::json!(["gate", "CX", second, third])),
 +                Some(gate) => {
 +                    let name = format!("{gate:?}");
-+                    self.on_shared(&mut core, serde_json::json!(["gate", name, second]))
++                    self.on_shared(serde_json::json!(["gate", name, second]))
 +                }
 +                None => End::Error(EINVAL),
 +            },
-+            3 if core.shared => self.on_shared(&mut core, serde_json::json!(["measure", first])),
++            3 if core.shared => self.on_shared(serde_json::json!(["measure", first])),
 +            2 => done(Gate::of(first).and_then(|gate| core.register.apply(gate, second, third))),
 +            3 => self.measure(&mut core, first),
-+            4 if !request.text.is_empty() => self.ask(
-+                &mut core,
-+                serde_json::json!({"kind": "draw", "model": request.text}),
-+            ),
++            4 if !request.text.is_empty() => {
++                self.ask(serde_json::json!({"kind": "draw", "model": request.text}))
++            }
 +            5 if first <= 1 => {
 +                let result = if first == 1 { "pass" } else { "fail" };
 +                self.ask(
-+                    &mut core,
 +                    serde_json::json!({"kind": "verdict", "result": result, "note": request.text}),
 +                )
 +            }
-+            6 => self.ask(
-+                &mut core,
-+                serde_json::json!({"kind": "send", "to": first, "text": request.text}),
-+            ),
-+            7 => self.ask(&mut core, serde_json::json!({"kind": "receive"})),
-+            8 if core.shared => {
-+                self.on_shared(&mut core, serde_json::json!(["give", first, second]))
-+            }
++            6 => self.ask(serde_json::json!({"kind": "send", "to": first, "text": request.text})),
++            7 => self.ask(serde_json::json!({"kind": "receive"})),
++            8 if core.shared => self.on_shared(serde_json::json!(["give", first, second])),
 +            _ => End::Error(EINVAL),
 +        }
 +    }
 +
-+    fn on_shared(&self, core: &mut Core, step: serde_json::Value) -> End {
-+        self.ask(core, serde_json::json!({"kind": "register", "step": step}))
++    fn on_shared(&self, step: serde_json::Value) -> End {
++        self.ask(serde_json::json!({"kind": "register", "step": step}))
 +    }
 +
 +    fn measure(&self, core: &mut Core, qubit: u32) -> End {
@@ -1159,10 +1200,7 @@ index 0000000..34c990b
 +        let end = match one {
 +            0 => End::Done("0".to_owned()),
 +            PARTS => End::Done("1".to_owned()),
-+            one => self.ask(
-+                core,
-+                serde_json::json!({"kind": "measure", "one": one, "of": PARTS}),
-+            ),
++            one => self.ask(serde_json::json!({"kind": "measure", "one": one, "of": PARTS})),
 +        };
 +        let one = match &end {
 +            End::Done(value) if value == "0" => false,
@@ -1182,11 +1220,12 @@ index 0000000..34c990b
 +        }
 +    }
 +
-+    fn ask(&self, core: &mut Core, question: serde_json::Value) -> End {
-+        match self.engine.ask(&self.stop, core.asked, question) {
++    fn ask(&self, question: serde_json::Value) -> End {
++        let number = self.engine.answered();
++        match self.engine.ask(&self.stop, number, question) {
 +            None => End::Open,
 +            Some(Answer::Value(value)) => {
-+                core.asked += 1;
++                self.engine.set_answered(number + 1);
 +                End::Done(value)
 +            }
 +            Some(Answer::Refused(error)) => {

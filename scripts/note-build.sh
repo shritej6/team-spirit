@@ -4,6 +4,7 @@
 # it cannot see whether the build is an older one.
 # usage: note-build.sh shield/build|shield/build-before COMMIT
 set -euo pipefail
+[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 BUILD=${1:?build}; COMMIT=$(git rev-parse --verify "${2:?commit}^{commit}")
 [ -f "$BUILD/agent.so" ] || { echo "there is no build in $BUILD" >&2; exit 1; }

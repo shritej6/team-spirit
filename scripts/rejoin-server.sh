@@ -3,10 +3,11 @@
 # private link, Docker's rule, its Virtax services, and the way to our engine.
 # usage: rejoin-server.sh ADDRESS
 set -euo pipefail
+[ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/host.sh
-SECOND=${1:?usage: rejoin-server.sh ADDRESS}
+SECOND=$1
 there() { ssh -o BatchMode=yes -o ConnectTimeout=3 "$USER@$SECOND" bash -s; }
 for ((i = 0; ; i++)); do
   ! there <<<true 2>/dev/null || break

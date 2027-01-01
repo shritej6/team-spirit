@@ -9,6 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
+. scripts/images.sh
 FORK_TEST=yes; [ "${1:-}" != "--no-fork" ] || FORK_TEST=no
 ARCH=$(vx node list --json | jq -r '[.. | .architecture? // empty] | map(select(. != "")) | first')
 if [ "$FORK_TEST" = yes ] && [ "$ARCH" = arm64 ] && [ "${ALLOW_ARM64_FORK:-no}" != yes ]; then
@@ -33,7 +34,7 @@ PROGRAM='t=$(cat /proc/sys/kernel/random/uuid); n=0; while :; do n=$((n+1)); ech
 state() { vx machine exec "$1" -- cat /state; }
 id() { jq -r .id; }
 fresh() { # name -> sets M
-  local d; d=$(vx disk from-image docker.io/library/busybox:1.37 --architecture "$ARCH" --name "$P-$1-boot" --json | id)
+  local d; d=$(vx disk from-image "$BUSYBOX" --architecture "$ARCH" --name "$P-$1-boot" --json | id)
   vx disk wait "$d" >/dev/null
   M=$(vx machine create "$d" --name "$P-$1" --cpus 1 --memory 256M --net "eth0=$NET" --egress eth0=none --wait --json -- sh -c "$PROGRAM" | id)
   MACHINES+=("$M")

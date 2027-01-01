@@ -70,12 +70,15 @@ def page(runs: Runs) -> str:
 
 def main(path: str, *more: str) -> None:
     file = Path(path).resolve()
-    file.parent.mkdir(parents=True, exist_ok=True)
     try:
         whole = page(Runs(RECORDED, None))
     except (sqlite3.Error, ValueError, KeyError, OSError) as error:
         sys.exit(f"A recorded run is damaged, so no page was made: {error}\n./run verify says which one. Git has it whole: git checkout -- results/app")
-    file.write_text(whole, encoding="utf-8")
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(whole, encoding="utf-8")
+    except OSError as error:
+        sys.exit(f"The page cannot be written: {error}")
     print(f"Wrote {file} ({file.stat().st_size // 1024} KB). It needs only a browser.")
     if "--open" in more and not webbrowser.open(file.as_uri()):
         print("No browser was found here: open the file yourself.")

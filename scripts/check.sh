@@ -11,18 +11,15 @@ shell_scripts() {
   local f
   for f in scripts/*.sh; do
     bash -n "$f" || fail "$f does not parse"
-    [ -x "$f" ] || [ "$f" = scripts/env.sh ] || fail "$f is not executable"
+    [ -x "$f" ] || [[ "$(head -1 "$f")" == "# Source this file"* ]] || fail "$f is not executable"
   done
   if command -v shellcheck >/dev/null; then shellcheck -x scripts/*.sh demo/*/*.sh engine/tests/*.sh || fail "shellcheck"
   elif [ "$ALL" = yes ]; then fail "shellcheck is not installed"
   else echo "skipped: shellcheck is not installed"; fi
 }
 
-file_sizes() {
-  local f n
-  while IFS= read -r f; do
-    n=$(wc -l <"$f"); [ "$n" -le 500 ] || fail "$f has $n lines, more than 500"
-  done < <(git ls-files '*.rs' '*.py' '*.c' '*.h' '*.sh' '*.md')
+code_limits() { # lengths, unused imports, and actions and images that are not pinned
+  python3 scripts/check-code.py || fail "scripts/check-code.py"
 }
 
 private_files() {
@@ -42,6 +39,6 @@ doc_links() {
   done < <(git ls-files '*.md')
 }
 
-shell_scripts; file_sizes; private_files; doc_links
+shell_scripts; code_limits; private_files; doc_links
 [ "$FAILED" = 0 ] || exit 1
 echo "checks passed"

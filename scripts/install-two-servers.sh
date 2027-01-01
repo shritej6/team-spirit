@@ -4,7 +4,8 @@
 # usage: install-two-servers.sh SECOND_ADDRESS PATH_TO_SPDK PATH_TO_VMM
 # Needs SSH with a key, and sudo without a password, to both hosts.
 set -euo pipefail
-SECOND=${1:?usage: install-two-servers.sh SECOND_ADDRESS PATH_TO_SPDK PATH_TO_VMM}
+[ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
+SECOND=$1
 SPDK=$(realpath "${2:?path to SPDK}"); VMM=$(realpath "${3:?path to the monitor}")
 VERSION=0.1.29; DIR=${CLUSTER_DIR:-$HOME/virtax-two}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

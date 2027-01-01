@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: git fetch -q --depth 1 origin 40eee0fea57fef7587be5977616a89be2e02f76f # the older shield, for its decision
       - run: python3 -m unittest discover -t . -s app/tests
       - run: python3 -m unittest discover -s demo/pay/tests
@@ -19,5 +19,5 @@ jobs:
       - run: ./run doctor
       - run: ./run verify
       - run: python3 -m app.export build/mission-control.html
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: mission-control, path: build/mission-control.html }
