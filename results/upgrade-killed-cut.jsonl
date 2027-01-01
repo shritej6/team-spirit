@@ -1,0 +1,7 @@
+{"world": "root", "parent": null, "answer": null, "p": "1", "state": "running", "note": ""}
+{"world": "root:0", "parent": "root", "answer": "0", "p": "1/6", "state": "failed", "note": "not killed: 16 of 20 old connections cut off"}
+{"world": "root:1", "parent": "root", "answer": "1", "p": "1/6", "state": "passed", "note": "killed before step 1, open /var/lib/upgrade-cut: nobody cut off"}
+{"world": "root:2", "parent": "root", "answer": "2", "p": "1/6", "state": "passed", "note": "killed before step 2, write /var/lib/upgrade-cut: nobody cut off"}
+{"world": "root:3", "parent": "root", "answer": "3", "p": "1/6", "state": "passed", "note": "killed before step 3, signal 9 to worker 1: nobody cut off"}
+{"world": "root:4", "parent": "root", "answer": "4", "p": "1/6", "state": "failed", "note": "killed before step 4, open /var/lib/upgrade-cut: 16 of 20 old connections cut off"}
+{"world": "root:5", "parent": "root", "answer": "5", "p": "1/6", "state": "failed", "note": "killed before step 5, write /var/lib/upgrade-cut: 16 of 20 old connections cut off"}

@@ -1,0 +1,39 @@
+{
+ "run": "https://github.com/shritej6/team-spirit/actions/runs/53070070526",
+ "where": "nested, GitHub runner, copies of one Virtax machine, 4 at a time",
+ "cut": {
+  "steps": 5,
+  "failed": "1/2",
+  "passed": "1/2",
+  "unknown": "0",
+  "worlds": {
+   "failed": 3,
+   "passed": 3,
+   "split": 1
+  },
+  "seconds": 3.1
+ },
+ "before": {
+  "steps": 94,
+  "failed": "33/95",
+  "passed": "62/95",
+  "unknown": "0",
+  "worlds": {
+   "failed": 33,
+   "passed": 62,
+   "split": 1
+  },
+  "seconds": 32.4
+ },
+ "now": {
+  "steps": 52,
+  "failed": "0",
+  "passed": "1",
+  "unknown": "0",
+  "worlds": {
+   "passed": 53,
+   "split": 1
+  },
+  "seconds": 20.6
+ }
+}

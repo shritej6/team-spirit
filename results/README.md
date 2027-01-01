@@ -12,18 +12,33 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [valkey-211.json](valkey-211.json), [copies](valkey-211-copies.jsonl), [restarts](valkey-211-restarts.jsonl) | A Valkey cluster whose links break during an election, by copies and by restarts | `split.yml` with `cases=211` |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
 | [planner-claude.json](planner-claude.json) | Six upgrade plans from real Claude, each equal to the plan from the fixed rules | `scripts/try-planner.sh` |
-| [shield-upgrades-3.jsonl](shield-upgrades-3.jsonl), and [first](shield-upgrades.jsonl) and [second](shield-upgrades-2.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
+| [upgrade-killed.json](upgrade-killed.json), [older shield](upgrade-killed-before.jsonl), [fixed shield](upgrade-killed-now.jsonl), [planted fault](upgrade-killed-cut.jsonl) | The upgrade killed at each of its steps, each in its own copy of a machine | `scripts/test-upgrade.sh` |
+| [shield-upgrades-4.jsonl](shield-upgrades-4.jsonl), and [first](shield-upgrades.jsonl), [second](shield-upgrades-2.jsonl) and [third](shield-upgrades-3.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
 
 ## 1,000 live upgrades
 Each upgrade is a fresh nginx with 20 open connections and new ones arriving all the time. It is switched to the new key exchange and back.
 
 | Version of the shield | Upgrades failed | Connections lost | Answers on open connections, all correct | nginx process paused: median, longest |
 |---|---|---|---|---|
-| 3, now | 0 of 1,000 | 0 of 20,000 | 1,809,211 | 2.4 ms, 20 ms |
+| 4, now | 0 of 1,000 | 0 of 20,000 | 2,638,600 | 1.6 ms, 14 ms |
+| 3 | 0 of 1,000 | 0 of 20,000 | 1,809,211 | 2.4 ms, 20 ms |
 | 2 | 0 of 1,000 | 0 of 20,000 | 3,224,530 | 2.6 ms, 21 ms |
 | 1 | 0 of 1,000 | 0 of 20,000 | 2,013,110 | 2.3 ms, 23 ms |
 
-Nested x86-64, plain Linux, not in a Virtax machine. The number of answers depends on how busy the computer was: it is not a speed test. The `code` in a summary is Git's id of the folder that was tested: `git rev-parse COMMIT:shield`. Version 3 is the first commit of [pull request 15](https://github.com/shritej6/team-spirit/pull/15/commits), `a975384`; only one test has changed since. Version 1 names its commit instead, `b0155aa`, which has the same files as `44e1312` here.
+Nested x86-64, plain Linux, not in a Virtax machine. The number of answers depends on how busy the computer was: it is not a speed test. The `code` in a summary is Git's id of the folder that was tested: `git rev-parse COMMIT:shield`. Version 4 is the first after the fault below was fixed, and has the files of [pull request 21](https://github.com/shritej6/team-spirit/pull/21). Version 3 is the first commit of [pull request 15](https://github.com/shritej6/team-spirit/pull/15/commits), `a975384`; only one test has changed since. Version 1 names its commit instead, `b0155aa`, which has the same files as `44e1312` here.
+
+## The upgrade killed at each of its steps
+nginx runs in one machine with 20 customers connected. The machine is copied once for each step of the upgrade, and the upgrade is killed just before that step. Then every old connection must answer, 8 new customers must be served, and a second upgrade must finish the work.
+
+| Upgrade | Futures | Failed | Time |
+|---|---|---|---|
+| Shield before the fix | 95 | 33 | 32.4 s |
+| Shield now | 53 | 0 | 20.6 s |
+| Planted fault: ends one worker process of nginx | 6 | 3, as it must | 3.1 s |
+
+[Run](https://github.com/shritej6/team-spirit/actions/runs/53070070526), on a GitHub runner with 4 CPUs (nested). Every future gave a verdict. In 22 of the 33, customers with an open connection were cut off. In the other 11, nginx's main process had died, so the upgrade could not be run again. The older shield called into nginx step by step, and nginx crashed when the shield was killed in between. Now nginx loads the agent alone, which also takes fewer steps. Without Virtax the same counts came out.
+
+Every future has the same share, so 33 of 95 counts steps. It is not the chance of a failure in real life: those steps last only a few milliseconds.
 
 ## NVIDIA cudaq-qec #1010, 1,000 worlds for each row
 | Chance of each error | Second shot wrong, at least | At most | Control | Time | Random shots for a range as narrow, calculated |
