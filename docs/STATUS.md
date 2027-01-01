@@ -82,17 +82,33 @@ Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.m
 |---|---|---|---|---|---|---|
 | N1 | Machines that cannot stop when 32 run at a time on two servers | Shritej + Claude | Three runs of 1,000 worlds at 32 at a time, no error | | 10:00 | done: three of three. A server under load took 78 s to let go of a disk, and the engine gave up after 60 |
 | N2 | Lose a server in mid-run | Shritej + Claude | The same verdict in every world with server B cut off (`scripts/test-lost-server.sh`) | N1 | 12:00 | done, [results](../results/README.md#two-servers-and-one-that-loses-its-power). Three power cuts passed, two of them from the page with the engine after #14 |
-| N3 | Mission 1: the upgrade is killed at each of its steps | Venkata + Codex, with Claude for the engine | Each step has a world in which it is killed. Each world checks an old and a new connection. Planted fault: an upgrade that drops a connection must fail | | 16:00 | approved, #21. 53 futures, 0 failed. It found a fault in the shield, now fixed. Needed no change in the engine. The same counts on two servers |
-| N4 | Mission Control | Shritej + Claude | The points of [SCREEN.md](SCREEN.md) hold on a real run | | 16:00 | review. Runs live: three missions, the power cut and the terminal. Still open: a look by a person who has not seen the project, and 60 frames a second measured in a real window |
-| N5 | Step inside a failed machine | Shritej + Claude | A failed machine is kept, and a terminal in it opens from the screen | N4 | 18:00 | review, with N4. The first three failed machines are kept until the next run |
-| N6 | Missions 2 and 4: disk and network failures, before and after a fix | Shritej + Claude | Finds a planted double charge. The fixed version has none in the same worlds | | 20:00 | open |
-| N7 | Mission 3 on the screen | Venkata + Codex | A run of the NVIDIA fault and one of Google's data open in Mission Control | N4, #19 | 20:00 | open |
+| N3 | Mission 1: the upgrade is killed at each of its steps | Venkata + Codex, with Claude for the engine | Each step has a world in which it is killed. Each world checks an old and a new connection. Planted fault: an upgrade that drops a connection must fail | | 16:00 | done, #21. 53 futures, 0 failed. It found a fault in the shield, now fixed. Needed no change in the engine. The same counts on two servers |
+| N4 | Mission Control | Shritej + Claude | The points of [SCREEN.md](SCREEN.md) hold on a real run | | 16:00 | done, #23. Runs live: six missions, the power cut and the terminal. Still open: a look by a person who has not seen the project, and 60 frames a second measured in a real window |
+| N5 | Step inside a failed machine | Shritej + Claude | A failed machine is kept, and a terminal in it opens from the screen | N4 | 18:00 | done, #23. The first three failed machines are kept until the next run |
+| N6 | Missions 2 and 4: disk and network failures, before and after a fix | Shritej + Claude | Finds a planted double charge. The fixed version has none in the same worlds | | 20:00 | review. [Three versions](../results/README.md#a-payment-whose-messages-get-lost) of a payment. Lost messages and a killed service. A disk that fails is not in it |
+| N7 | Mission 3 on the screen | Venkata + Codex | A run of the NVIDIA fault and one of Google's data open in Mission Control | N4, #19 | 20:00 | review, #24 |
 | N8 | Replay page with recorded real runs | Shritej + Claude | Opens in a browser with nothing to install, and says that it is recorded | N4 | 20:00 | open |
 | N9 | README and script of the video | Claude drafts, both review | Every number comes from a file in `results/` | | 21:00 | open |
 | N10 | Video of 3 minutes or less | Shritej | The five scenes below, filmed on real runs | N2, N3, N4 | 1 Jan, night | open |
 | N11 | Hand-in, which is J2 | Shritej, Venkata checks it | The form is sent, and the link opens without signing in | N9, N10 | 2 Jan, 13:00 | open |
+| N12 | `./run demo`, `./run verify`, `./run doctor`: one command, no server needed | Shritej + Claude | On a fresh copy of the repository, a recorded run opens, the checker checks a real run, and `doctor` says in plain words what is missing | N8 | 12:00 | open |
+| N13 | Compare two runs: what the fix removed, and what it added | Shritej + Claude | The payment and the upgrade before and after. Steps are matched by what they do, not by their number. What cannot be matched is shown as that | N6 | 16:00 | open |
+| N14 | Evidence package: one folder for each run that anyone can check | Venkata + Codex | Says which checks were done and which not. A missing, double or changed record is found. Holds no key, address or machine memory | | 14:00 | open |
+| N15 | Release decision: PASS, BLOCK or REVIEW | Venkata + Codex | The older shield gives BLOCK, the fixed one PASS, half a run REVIEW. A changed or missing result never gives PASS. The exit code can stop a release in CI | N14 | 18:00 | open |
+| N16 | How slow must a start be before copies beat restarts? | Shritej + Claude | The same program with starts of several lengths, both ways, three runs of each. Also published if restarts win | | 18:00 | open |
+| N17 | Test as a judge: a fresh copy, the README, every number | Venkata + Codex | A list of what does not work or is not true, then fixed by the owner of the file | N9, N12 | 22:00 | open |
 
-Venkata can start N3 now, and #19 goes on into N7. Shritej starts N1, then N2 and N4. If time runs short, N8 goes first, then N7, N6 and N5: N1 to N4 tell the whole story.
+**Who may change what, so that both can work at once:**
+
+| | Shritej + Claude | Venkata + Codex |
+|---|---|---|
+| Tasks, in this order | N8, N12, N13, N16, N9 | N7, N14, N15, N17 |
+| Folders | `app/`, `engine/`, `demo/pay/`, `run`, `compare/`, `README.md` | `checker/`, `shield/`, `chip/`, `repro/`, `evidence/`, `release/` |
+| Needs a server | N16, N10 | nothing: recorded runs in `results/` are enough |
+
+The two halves meet in one place: the evidence package. Venkata writes its format into [INTERFACES.md](INTERFACES.md) first, by 10:00, and both approve it. `app/` then shows the decision, and `./run verify` uses the checker as it is today until the package is there. In `results/README.md` and this file, each changes only the rows and sections of their own tasks.
+
+If time runs short, N16 goes first, then N13. N15 needs N14. Nothing new is merged after 2 Jan 09:00.
 
 Only when time is left, in this order: a fair race against normal repeated tests, R3, a flight through the futures in 3D, moving a machine while it splits. The hunt for an unknown bug uses free machine time; a person decides on any report.
 

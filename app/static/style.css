@@ -54,6 +54,7 @@ aside { padding: 1rem 2.5rem 1rem 1.5rem; overflow: auto; }
 h2 { font-size: 1.125rem; font-weight: 600; }
 #range { font-size: 3rem; line-height: 1.15; white-space: nowrap; font-weight: 600; letter-spacing: -.02em; margin: .25rem 0 1rem; }
 #range.settled { font-size: 4.5rem; }
+#range.long { font-size: 2.6rem; }
 #range small { font-size: 1.5rem; font-weight: 500; letter-spacing: 0; color: var(--quiet); }
 #closing { display: block; width: 100%; height: 12rem; overflow: visible; }
 #closing text { font-size: .875rem; fill: var(--quiet); }

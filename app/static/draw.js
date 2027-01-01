@@ -21,8 +21,8 @@ function families(worlds) {
  *  one does not move while others arrive. `most` is how many the run may have. */
 export function layout(worlds, size, seats) {
   const children = families(worlds);
-  const widest = Math.max(0, ...[...children.values()].map((some) => some.length));
-  return widest > MANY ? { field: true, places: field(worlds, size, seats) }
+  const leaves = worlds.filter((world) => !children.has(world.name)).length;
+  return leaves > MANY ? { field: true, places: field(worlds, size, seats) }
     : { field: false, places: tree(worlds, children, size) };
 }
 
@@ -59,6 +59,11 @@ function seat(leaves, servers, seats) {
   for (const world of leaves) {
     const on = servers.indexOf(world.server), had = seats.get(world.name);
     if (had && (on < 0 || had.side === on % 2)) continue;
+    // A future that splits again leaves its seat to the first copy on its side.
+    const left = seats.get(world.parent);
+    if (!had && left && (on < 0 || left.side === on % 2)) {
+      seats.delete(world.parent); seats.set(world.name, left); continue;
+    }
     const side = on < 0 ? Number(taken[1] < taken[0]) : on % 2;
     seats.set(world.name, { side, number: taken[side]++ });
   }
@@ -113,7 +118,7 @@ export class Picture {
     const from = picture.places.get("root");
     for (const world of worlds) {
       const to = picture.places.get(world.name);
-      if (!this.now.has(world.name)) this.now.set(world.name, { ...(from ?? to) });
+      if (!this.now.has(world.name)) this.now.set(world.name, { ...(this.now.get(world.parent) ?? from ?? to) });
     }
     if (this.frame === null) { this.last = performance.now(); this.frame = requestAnimationFrame((at) => this.step(at)); }
   }

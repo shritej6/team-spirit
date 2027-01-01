@@ -57,6 +57,7 @@ function renderHead() {
   $("about").textContent = about?.question ?? "See every future of a running machine, and how likely each failure is.";
 }
 
+const rare = (value) => (value > 0 && value < 0.01 ? `, 1 in ${count(Number((1 / value).toPrecision(2)))}` : "");
 const some = (number, thing) => `${count(number)} ${thing}${number === 1 ? "" : "s"}`;
 
 /** The power cut of this run, once it has happened at this moment of it. */
@@ -114,12 +115,12 @@ function renderRate(worlds, rem) {
   if (state.replay === null) { low = state.run.failed; high = low + state.run.unknown; }
   const settled = state.replay === null ? exact.unknown === "0" : high - low < 1e-12;
   const [least, most] = ends(low, high);
-  $("range").className = settled ? "settled" : "";
+  $("range").className = settled ? "settled" : least.length + most.length > 12 ? "long" : "";
   const words = settled ? [document.createTextNode(percent(low)), node("small", " exactly")]
     : [document.createTextNode(least), node("small", " to "), document.createTextNode(most)];
   $("range").replaceChildren(...words);
   drawClosing($("closing"), steps, about.exact ? valueOf(about.exact) : 0, rem);
-  $("exact").textContent = about.exact ? `The right answer, known from theory: ${percent(valueOf(about.exact))}` : "";
+  $("exact").textContent = about.exact ? `The right answer, known from theory: ${percent(valueOf(about.exact))}${rare(valueOf(about.exact))}` : "";
   $("meaning").textContent = settled ? "Every future has a result, so this is exact, not an estimate."
     : "The true chance is always inside this range. Each new result makes it narrower.";
 }
@@ -159,13 +160,15 @@ function renderFuture() {
   const steps = [];
   for (let at = world; at?.parent != null; at = byName.get(at.parent)) steps.unshift(at);
   const list = node("ol", "");
-  for (const step of steps) {
-    const item = node("li", `${question(byName.get(step.parent)?.asked)} ${answer(step.answer)}`);
+  const { events, because } = run.about, happened = steps.filter((step) => !eventOf(step, byName) || step.answer !== "none");
+  if (steps.length && !happened.length) list.append(node("li", "Nothing went wrong on the way."));
+  for (const step of happened) {
+    const item = node("li", events[eventOf(step, byName)] ?? `${question(byName.get(step.parent)?.asked)} ${answer(step.answer)}`);
     item.append(node("br"), node("span", `A chance of ${odds(step.p)}`)); list.append(item);
   }
   if (run.about.steps && world.note) return renderStep(world);
-  const why = world.state === "failed" && run.about.because;
-  if (world.note) list.append(node("li", `The program reported: ${world.note}`));
+  const why = world.state === "failed" && (because || sentence(world.note));
+  if (world.note && why !== sentence(world.note)) list.append(node("li", `The program reported: ${world.note}`));
   box.replaceChildren(node("h2", WORDS[world.state] ?? world.state, world.state === "failed" ? "failed" : ""), ...(why ? [node("p", why, "why")] : []), list,
     node("p", `Chance of this whole future: ${percent(world.chance)}`),
     ...(world.machine ? [node("p", `Machine ${world.machine}${world.server ? ` on ${serverName(world.server)}` : ""}`)] : []),
@@ -182,6 +185,12 @@ function renderStep(world) {
     node("p", plain ?? sentence(came), "why"), node("p", `The upgrade was ${when}.`),
     ...(world.machine ? [node("p", `Machine ${world.machine}${world.server ? ` on ${serverName(world.server)}` : ""}`)] : []),
     ...(world.tries > 1 ? [node("p", `Started ${world.tries} times`)] : []));
+}
+
+/** The one error that this step asked about, if the mission has a name for it. */
+function eventOf(step, byName) {
+  const { model } = JSON.parse(byName.get(step.parent)?.asked ?? "{}");
+  return state.run.about.events[model] && model;
 }
 
 function question(asked) {
@@ -228,8 +237,8 @@ async function list(choose) {
   $("runs").replaceChildren(...runs.map((run) => new Option(`${run.title}, ${new Date(run.began * 1000).toLocaleTimeString("en", { timeStyle: "short" })}`, run.name)));
   const select = $("start").elements.program;
   if (!select.options.length) select.append(...Object.entries(programs).map(([id, program]) => new Option(program.title, id)));
-  select.onchange = () => { $("futures").hidden = programs[select.value].steps; };
-  select.onchange();
+  select.onchange = () => { $("futures").hidden = programs[select.value].steps; $("start").elements.worlds.value = programs[select.value].futures; };
+  if (!select.dataset.set) { select.dataset.set = "yes"; select.onchange(); }
   const name = choose ?? state.run?.name ?? active ?? runs[0]?.name;
   if (name) { $("runs").value = name; await open(name); } else render();
 }
