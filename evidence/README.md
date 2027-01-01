@@ -1,16 +1,21 @@
 # Evidence package
 
-One folder for each run. It lets a person who does not trust us check the result with Python 3.11 alone: no Virtax, no server, nothing to install. The [format](../docs/INTERFACES.md#6-evidence-package) is agreed.
+One folder for each run. It lets a person who does not trust us check the result with Python 3.11 alone: no Virtax, no server, nothing to install. The [format](../docs/INTERFACES.md#6-evidence-package) is in INTERFACES.
 
 ```bash
 python3 -m evidence check results/evidence/upgrade-now          # does every check again
 python3 -m evidence check FOLDER --id ID                        # also: is it the package we published?
 python3 -m evidence check FOLDER -- PROGRAM ARGS                # also runs every future again, without Virtax
-python3 -m evidence pack results/app/RUN FOLDER --where "two servers"   # makes one from a run of the app
+python3 -m evidence pack results/app/RUN FOLDER --where "two servers" \
+  --kind live --limit "Two servers, one kind of machine"        # makes one from a run of the app
 python3 -m evidence pack OUT/NAME FOLDER --where "..." --program upgrade --title "..." \
-  --commit COMMIT --code shield/agent                           # from a run of scripts/explore.sh
+  --commit COMMIT --code shield/agent --kind live --limit "..." # from a run of scripts/explore.sh
+python3 -m evidence pack PACKAGE FOLDER --commit COMMIT --kind live --limit "..."   # packs an older package anew
 python3 -m unittest discover -t . -s evidence/tests
 ```
+
+## Where a run comes from
+Format 2 says which machines ran (`--kind`), at which commit, with which Virtax (`--virtax`), on what (`--cpus`, `--memory-gib`, `--nested`), how many at a time (`--at-once`), and what the run does not show (`--limit`). `--kind` and `--limit` must be given. What you leave out is written as "not noted", so leave out what you do not know. Nobody checks these words: they are the maker's.
 
 ## What is checked
 | Check | Finds | Not done when |
@@ -22,7 +27,9 @@ python3 -m unittest discover -t . -s evidence/tests
 | `chances` | A future with another chance than the run's model gives it | The run kept no model, or asked several questions |
 | `steps` | A step of the upgrade at which it was never killed | It is another kind of run |
 | `private` | What looks like a key, an address, an id of a machine, or memory | |
-| `repeated` | A future that ends otherwise when it runs again without Virtax | No PROGRAM was given |
+| `repeated` | A future that ends otherwise when it runs again without Virtax. One that does so only sometimes `varies` | No PROGRAM was given, or it could not run |
+
+Together they give a [level](../docs/INTERFACES.md#6-evidence-package): `structure`, `arithmetic` or `application replayed`. It is the level that *you* reached, not the one that the maker claims.
 
 A check that was not done says so and why. It is never shown as passed.
 

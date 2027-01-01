@@ -9,7 +9,7 @@ import sqlite3
 import unittest
 from fractions import Fraction
 
-from evidence.pack import from_app, pack
+from evidence.pack import from_app, origin, pack
 from evidence.tests.plant import PACKAGES, ROOT, RUNS, Planted, changed
 from release.__main__ import main
 from release.decide import BLOCK, PASS, REVIEW, decide, read_policy
@@ -71,7 +71,8 @@ class Release(Planted):
         db.commit()
         db.close()
         shutil.rmtree(self.folder)
-        return pack(from_app(source), self.folder, {"where": "here", "link": None, "program": "upgrade"}, self.code)[0]
+        return pack(from_app(source), self.folder, {"where": "here", "program": "upgrade"}, self.code,
+                    origin("live", "HEAD"), ["half a run"])[0]
 
     def test_half_a_run_that_failed_already_is_blocked(self):
         number = self.half_run("upgrade-before", keep=40)

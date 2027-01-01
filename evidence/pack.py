@@ -2,7 +2,8 @@
 
 A run of the app is a folder with `run.db` and `about.json`. A run of
 `scripts/explore.sh` is a set of files NAME.worlds, NAME.json, NAME.checked and,
-when kept, NAME.models and NAME.steps. Only what the format names is taken: the
+when kept, NAME.models and NAME.steps. A package can be a source too: its records
+are packed anew, with more about where they come from. Only what the format names is taken: the
 ledger itself and the logs hold ids of machines, and stay where they are.
 """
 from __future__ import annotations
@@ -10,13 +11,13 @@ from __future__ import annotations
 import json
 import sqlite3
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
 
-from . import package
-from .checks import ROOT, Case, stated
-from .package import MODELS, RECORDS, STEPS, TOTALS, need
+from . import level, package
+from .checks import ROOT, STATED, Case, check, one, stated
+from .package import MANIFEST, MODELS, RECORDS, STEPS, TOTALS, need
 
 # What the engine tells apart and a record does not (INTERFACES.md, section 3).
 NO_VERDICT = {"split": "running", "silent": "running"}
@@ -29,8 +30,9 @@ class Left:
     files: dict[str, bytes]
     totals: dict[str, str]
     ended_well: bool
-    program: str = ""
-    title: str = ""
+    run: dict[str, object] = field(default_factory=dict)        # what it says about itself
+    at_once: int | None = None
+    code: dict[str, str] | None = None
 
 
 def _optional(**paths: Path) -> dict[str, bytes]:
@@ -57,7 +59,8 @@ def from_app(folder: Path) -> Left:
     files = {RECORDS: "".join(lines).encode()} | _optional(
         models=folder / MODELS, steps=folder / STEPS)
     return Left(files, {name: str(sums[name]) for name in TOTALS},
-                about.get("failed_to_run") is False, about["program"], about["title"])
+                about.get("failed_to_run") is False,
+                {name: about[name] for name in ("program", "title")}, about.get("parallel"))
 
 
 def from_script(prefix: Path) -> Left:
@@ -73,26 +76,58 @@ def from_script(prefix: Path) -> Left:
     return Left(files, {name: totals[name] for name in TOTALS}, agreed)
 
 
+def from_package(folder: Path) -> Left:
+    """A sound package, of any format. It keeps its id, because it is only read."""
+    report = check(folder)
+    need(report.sound, f"{folder} is not a sound package")
+    manifest, origin = report.manifest, report.manifest.get("origin", {})
+    return Left(package.read_files(folder, manifest), manifest["totals"], manifest["run"]["ended_well"],
+                {name: value for name, value in manifest["run"].items() if name != "ended_well"},
+                origin.get("at_once"), manifest["code"])
+
+
 def read(source: Path) -> Left:
+    if (source / MANIFEST).exists():
+        return from_package(source)
     return from_app(source) if source.is_dir() else from_script(source)
+
+
+def origin(kind: str, commit: str | None = None, root: Path = ROOT, **noted: object) -> dict[str, object]:
+    """Where a run comes from. What was not noted is null, so that nobody takes a guess for a fact."""
+    hardware = {name: noted.pop(name, None) for name in package.HARDWARE}
+    full = commit and git_id(f"{commit}^{{commit}}", root)
+    return {"kind": kind, "commit": full, "engine": full and git_id(f"{full}:engine", root),
+            "virtax": None, "at_once": None} | noted | {"hardware": hardware}
+
+
+def git_id(name: str, root: Path = ROOT) -> str:
+    done = subprocess.run(["git", "rev-parse", "--verify", "--end-of-options", name],
+                          cwd=root, capture_output=True, text=True)
+    need(done.returncode == 0, f"Git does not know {name!r} here")
+    return done.stdout.strip()
 
 
 def code_ids(commit: str, paths: list[str], root: Path = ROOT) -> dict[str, str]:
     """Git's id of each path in a commit."""
-    ids = {}
-    for path in paths:
-        done = subprocess.run(["git", "rev-parse", "--verify", "--end-of-options", f"{commit}:{path}"],
-                              cwd=root, capture_output=True, text=True)
-        need(done.returncode == 0, f"commit {commit!r} has no {path!r} here")
-        ids[path] = done.stdout.strip()
-    return ids
+    return {path: git_id(f"{commit}:{path}", root) for path in paths}
 
 
 def pack(left: Left, folder: Path, about: dict[str, object], code: dict[str, str] | None,
+         source: dict[str, object] | None = None, limits: list[str] | None = None,
          program: list[str] | None = None) -> tuple[str, dict]:
-    """Writes the package, unless it would hold a secret. Returns its id and its checks."""
-    run = {"program": left.program, "title": left.title, "ended_well": left.ended_well} | about
-    manifest = {"format": package.FORMAT, "run": run, "code": code, "totals": left.totals, "checks": {}}
-    checks = stated(Case(manifest, left.files, program or []))
+    """Writes the package, unless it would hold a secret. Returns its id and its checks.
+    Without `source` and `limits` it is one of format 1, which does not say where it comes from."""
+    need(bool(source) == bool(limits), "an origin needs limits, and limits an origin")
+    need(left.code in (None, code), "this is not the commit that the source tested")
+    run = {"program": "", "title": "", "ended_well": left.ended_well} | left.run | about
+    run.setdefault("link", None)
+    more = {"origin": source, "limits": limits} if source else {}
+    manifest = {"format": package.FORMAT if source else package.OLD, "run": run, **more, "code": code,
+                "totals": left.totals, "checks": {}}
+    case = Case(manifest, left.files, program or [])
+    manifest["checks"] = checks = stated(case)
+    checks["private"] = one(STATED["private"], case)        # now with what the other checks say
     need(checks["private"]["state"] == "passed", f"nothing was written: {checks['private']['why']}")
-    return package.write(folder, manifest | {"checks": checks}, left.files), checks
+    if source:
+        manifest["level"] = level.claimed(checks)
+    return package.write(folder, manifest, left.files), checks

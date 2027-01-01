@@ -8,21 +8,33 @@ from pathlib import Path
 
 from checker.ledger import fraction, no_repeated_keys
 
-FORMAT = "evidence 1"
+from .level import INCONSISTENT, LADDER
+
+OLD, FORMAT = "evidence 1", "evidence 2"     # the second also says where it comes from
 MANIFEST, RECORDS, MODELS, STEPS = "manifest.json", "records.jsonl", "models.json", "steps.json"
 KNOWN = {RECORDS, MODELS, STEPS}
 MOST_BYTES = 64 * 2**20
-FIELDS = {"format", "run", "code", "totals", "files", "checks"}
+FIELDS = {OLD: {"format", "run", "code", "totals", "files", "checks"}}
+FIELDS[FORMAT] = FIELDS[OLD] | {"origin", "level", "limits"}
+ORIGIN = {"kind", "commit", "engine", "virtax", "hardware", "at_once"}
+KINDS = ("live", "recorded", "simulated")
+HARDWARE = {"cpus": int, "memory_gib": int, "nested": bool}
 RUN = {"program": str, "title": str, "where": str, "link": (str, type(None)), "ended_well": bool}
 TOTALS = ("failed", "passed", "unknown")
 LINK = re.compile(r"https://github\.com/[\w./-]+")
 GIT_ID = re.compile(r"[0-9a-f]{40}")
+VERSION = re.compile(r"\d+\.\d+\.\d+")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 STATES = {"passed", "failed", "not done"}
+VARIES = "varies"           # only a repeat can find this, and only format 2 can say it
 
 
 class Unsound(ValueError):
     """The package is not what it says, or not a package."""
+
+
+class NotSupported(Unsound):
+    """A format that this program does not know. It may be a good package."""
 
 
 def need(condition: object, problem: str) -> None:
@@ -50,9 +62,11 @@ def read_file(folder: Path, name: str) -> bytes:
 
 def check_manifest(manifest: object) -> None:
     """The fields and their kinds, and nothing that is not in the format."""
-    need(isinstance(manifest, dict) and set(manifest) == FIELDS,
-         f"the manifest needs exactly these fields: {', '.join(sorted(FIELDS))}")
-    need(manifest["format"] == FORMAT, f"the format is not {FORMAT!r}")
+    need(isinstance(manifest, dict) and isinstance(manifest.get("format"), str), "the manifest names no format")
+    fields = FIELDS.get(manifest["format"])
+    if fields is None:
+        raise NotSupported(f"the format {manifest['format'][:40]!r} is not one of: {', '.join(FIELDS)}")
+    need(set(manifest) == fields, f"the manifest needs exactly these fields: {', '.join(sorted(fields))}")
     run = manifest["run"]
     need(isinstance(run, dict) and set(run) == set(RUN), f"run needs: {', '.join(RUN)}")
     for name, kind in RUN.items():
@@ -63,6 +77,35 @@ def check_manifest(manifest: object) -> None:
     need(isinstance(totals, dict) and set(totals) == set(TOTALS), f"totals needs: {', '.join(TOTALS)}")
     for value in totals.values():
         fraction(value)
+    if manifest["format"] == FORMAT:
+        _check_origin(manifest)
+        _check_said(manifest)
+
+
+def _check_origin(manifest: dict) -> None:
+    """Where it comes from. What the run did not note is null, and never left out."""
+    origin = manifest["origin"]
+    need(isinstance(origin, dict) and set(origin) == ORIGIN, f"origin needs: {', '.join(sorted(ORIGIN))}")
+    need(origin["kind"] in KINDS, f"origin.kind is not one of: {', '.join(KINDS)}")
+    for name, form in (("commit", GIT_ID), ("engine", GIT_ID), ("virtax", VERSION)):
+        need(origin[name] is None or isinstance(origin[name], str) and form.fullmatch(origin[name]),
+             f"origin.{name} is not a version")
+    need(manifest["code"] is None or origin["commit"], "code without origin.commit")
+    hardware = origin["hardware"]
+    need(isinstance(hardware, dict) and set(hardware) == set(HARDWARE), f"origin.hardware needs: {', '.join(HARDWARE)}")
+    for name, kind in HARDWARE.items():
+        need(hardware[name] is None or type(hardware[name]) is kind and (kind is bool or hardware[name] > 0),
+             f"origin.hardware.{name} has the wrong kind of value")
+    at_once = origin["at_once"]
+    need(at_once is None or type(at_once) is int and at_once > 0, "origin.at_once is not a number above 0")
+
+
+def _check_said(manifest: dict) -> None:
+    limits = manifest["limits"]
+    need(isinstance(limits, list) and limits and all(isinstance(one, str) and one.strip() for one in limits),
+         "limits needs at least one sentence")
+    levels = (*LADDER, INCONSISTENT)        # the last when its own maker found a difference
+    need(manifest["level"] in levels, f"the level is not one of: {', '.join(levels)}")
 
 
 def _check_named(manifest: dict) -> None:
@@ -77,8 +120,10 @@ def _check_named(manifest: dict) -> None:
              and isinstance(file["sha256"], str) and SHA256.fullmatch(file["sha256"]),
              f"{name} needs its size in bytes and its SHA-256")
     need(isinstance(checks, dict) and all(
-        isinstance(check, dict) and set(check) == {"state", "why"} and check["state"] in STATES
-        and isinstance(check["why"], str) for check in checks.values()), "checks is not a list of checks")
+        isinstance(check, dict) and set(check) == {"state", "why"} and isinstance(check["why"], str)
+        and (check["state"] in STATES or check["state"] == VARIES and name == "repeated"
+             and manifest["format"] == FORMAT)
+        for name, check in checks.items()), "checks is not a list of checks")
 
 
 def read_manifest(folder: Path) -> tuple[dict, str]:

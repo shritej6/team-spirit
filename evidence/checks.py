@@ -10,16 +10,21 @@ from pathlib import Path
 
 from checker import ledger, replay
 
-from . import package, private
-from .package import MODELS, RECORDS, STEPS, Unsound, need
+from . import level, package, private
+from .package import MODELS, RECORDS, STEPS, VARIES, Unsound, need
 
 ROOT = Path(__file__).resolve().parent.parent
 MOST_TEXT = 4096            # the longest text that the device takes
 NOT_REPEATED = "give the program to run every future again without Virtax"
+NO_ANSWER = {"input", "model", "stopped", "time", "output"}    # what stopped the checker, in its own words
 
 
 class NotDone(Exception):
     """This check cannot be done on this package."""
+
+
+class Varies(Exception):
+    """A future ends otherwise from time to time, so its result is neither right nor wrong."""
 
 
 @dataclass
@@ -89,10 +94,11 @@ def steps(case: Case) -> str:
 
 
 def no_secrets(case: Case) -> str:
-    """Names the place, never the thing that was found."""
+    """Names the place, never the thing that was found. Git ids have a field of their own, so they stay out."""
     run = {name: value for name, value in case.manifest["run"].items() if name != "link"}
     why = [check["why"] for check in case.manifest["checks"].values()]
-    texts = {"manifest.json": json.dumps([run, sorted(case.manifest["code"] or {}), why], ensure_ascii=False)}
+    words = [run, sorted(case.manifest["code"] or {}), why, case.manifest.get("limits")]
+    texts = {"manifest.json": json.dumps(words, ensure_ascii=False)}
     for name, data in case.files.items():
         for number, line in enumerate(data.decode("utf-8").split("\n"), 1):
             texts[f"{name}, line {number}"] = line
@@ -132,8 +138,27 @@ def repeated(case: Case) -> str:
         done = subprocess.run(
             [sys.executable, "-m", "checker", *models, f"{folder}/{RECORDS}", "--", *case.program],
             cwd=ROOT, capture_output=True, text=True)
-    need(done.returncode == 0, done.stderr.strip()[-500:])
-    return f"{json.loads(done.stdout)['repeated']} futures run again without Virtax, twice each, and the same"
+    return _repeat_found(done, sum(world.state in ("passed", "failed") for world in case.worlds.values()))
+
+
+def _repeat_found(done: subprocess.CompletedProcess[str], wanted: int) -> str:
+    """What the checker's answer means. Only a clear answer is taken as one."""
+    try:
+        said = json.loads(done.stdout)
+        said = said if isinstance(said, dict) else {}
+    except ValueError:
+        said = {}
+    if done.returncode == 1 and "PROBLEM: " in done.stderr:
+        if {one["kind"] for one in said.get("problems", [])} - NO_ANSWER == {VARIES}:
+            raise Varies(f"end otherwise from time to time: {', '.join(said['varies'])}")
+        raise Unsound(done.stderr.strip()[-500:])
+    count = said.get("repeated")
+    if done.returncode or type(count) is not int:
+        raise NotDone(f"could not be run again: {(done.stderr.strip().splitlines() or ['no answer'])[-1][:300]}")
+    if not wanted:
+        raise NotDone("no future has a result to compare")
+    need(count == wanted, f"only {count} of {wanted} futures were run again")
+    return f"{count} futures run again without Virtax, twice each, and the same"
 
 
 def _need_records(case: Case) -> None:
@@ -152,6 +177,8 @@ def one(do, *given) -> dict[str, str]:
         return {"state": "passed", "why": do(*given)}
     except NotDone as why:
         return {"state": "not done", "why": str(why)}
+    except Varies as why:
+        return {"state": VARIES, "why": str(why)[:500]}
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OSError, replay.Mismatch) as error:
         return {"state": "failed", "why": str(error)[:500] or type(error).__name__}
 
@@ -168,10 +195,20 @@ class Report:
     manifest: dict | None = None
     worlds: dict[str, ledger.World] = field(default_factory=dict)
     result: ledger.Totals | None = None
+    supported: bool = True
 
     @property
     def sound(self) -> bool:
         return all(check["state"] != "failed" for check in self.checks.values())
+
+    @property
+    def level(self) -> str:
+        """What we found, whatever the package says about itself."""
+        return level.reached(self.checks) if self.supported else level.NOT_SUPPORTED
+
+    @property
+    def level_said(self) -> str | None:
+        return (self.manifest or {}).get("level")
 
 
 def check(folder: Path, expected: str | None = None, program: list[str] | None = None) -> Report:
@@ -188,19 +225,31 @@ def check(folder: Path, expected: str | None = None, program: list[str] | None =
     except (ValueError, OSError) as error:
         where = "files" if checks["manifest"]["state"] == "passed" else "manifest"
         checks[where] = {"state": "failed", "why": str(error)}
-        return Report(checks, number, manifest)
+        return Report(checks, number, manifest, supported=not isinstance(error, package.NotSupported))
     case = Case(manifest, files, program or [])
     checks |= stated(case)
-    _compare(manifest["checks"], checks)
+    _compare(manifest, checks)
     return Report(checks, number, manifest, case.worlds, case.result)
 
 
-def _compare(said: dict, checks: dict) -> None:
+def _compare(manifest: dict, checks: dict) -> None:
     """A manifest that states another result than ours is not sound."""
+    said = manifest["checks"]
     wrong = [name for name in STATED if name != "repeated"
              and said.get(name, {}).get("state") != checks[name]["state"]]
     if wrong or set(said) != set(STATED):
         checks["manifest"] = {"state": "failed", "why": "it states other checks or results than were found: "
                               + (", ".join(wrong) or "the list is not the agreed one")}
-    elif said["repeated"]["state"] == "passed" and checks["repeated"]["state"] == "not done":
-        checks["repeated"]["why"] = "not repeated here. Its maker says: " + said["repeated"]["why"]
+        return
+    if manifest["format"] != package.OLD and manifest["level"] != level.claimed(said):
+        checks["manifest"] = {"state": "failed", "why": f"it states the level {manifest['level']!r}, "
+                              f"and its own checks reach {level.claimed(said)!r}"}
+    _hear_maker(said["repeated"], checks["repeated"])
+
+
+def _hear_maker(said: dict[str, str], ours: dict[str, str]) -> None:
+    """The maker's good word is only passed on. A difference that the maker saw counts."""
+    if said["state"] == "failed" or said["state"] == VARIES and ours["state"] != "failed":
+        ours |= {"state": said["state"], "why": "its maker says: " + said["why"]}
+    elif ours["state"] == "not done" and said["why"] != ours["why"]:
+        ours["why"] = f"not repeated here ({ours['why']}). Its maker says: {said['why']}"
