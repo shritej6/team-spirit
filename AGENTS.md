@@ -1,6 +1,6 @@
 # Working agreement for coding agents
 
-Claude Code and Codex work on this repository at the same time. Both follow this file.
+Each member works with their own Claude Code, and both work on this repository at the same time. Both follow this file.
 
 ## Goal
 Entry for the Virtax Holiday Hackathon. Final hand-in target: 2 January 2027, 15:30 CST (rules deadline 16:59 CST).
@@ -8,11 +8,11 @@ The project is the quantum-ready cloud: a futures engine and a quantum-safe shie
 
 ## Before any work
 1. `git fetch`, then read `docs/STATUS.md`.
-2. Claim one task there with your name (`claude` or `codex`), branch and files.
+2. Claim one task there with the name of your member (Shritej or Venkata), branch and files.
 3. Do not edit files that the other agent has claimed.
 
 ## Two agents, one repository
-- Each agent uses its own branch (`claude/<topic>` or `codex/<topic>`) in its own git worktree, never the same checkout.
+- Each agent uses its own branch (`claude/<topic>` for Shritej, `venky-<topic>` for Venkata) in its own git worktree, never the same checkout.
 - Never force push, and never rewrite the other agent's commits.
 - Changes reach `main` through a pull request. The other half reviews it and a person merges, with one exception: Shritej allowed Claude (31 December) to merge its own pull requests without a review when every check passes and the work did what it planned. A failure or a change to `docs/INTERFACES.md` still needs a person.
 - Finish by updating `docs/STATUS.md`: what is done, how it was checked, what is next.

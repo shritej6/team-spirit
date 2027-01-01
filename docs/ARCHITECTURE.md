@@ -26,9 +26,9 @@ Two halves share one Virtax cluster. Each calls Virtax's own `vx` program throug
 | Quantum device | Virtax machine monitor | Rust | Shritej + Claude |
 | Driver | Guest Linux | C | Shritej + Claude |
 | Engine: ledger and planner | Host | Python | Shritej + Claude |
-| Checker | Anywhere | Python | Venkata + Codex |
-| Shield controller | Host | Python | Venkata + Codex |
-| Shield agent | Inside the TLS server's process | C | Venkata + Codex |
+| Checker | Anywhere | Python | Venkata + Claude |
+| Shield controller | Host | Python | Venkata + Claude |
+| Shield agent | Inside the TLS server's process | C | Venkata + Claude |
 
 The checker belongs to the other half on purpose: the person who wrote the engine must not also write its judge.
 
