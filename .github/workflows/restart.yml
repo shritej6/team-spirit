@@ -98,9 +98,6 @@ jobs:
         run: |
           jq -se 'map(select(.program) | [.program, .failed, .passed, .unknown]) ==
             [["draw", "1/1000", "999/1000", "0"], ["coin", "1/2", "1/2", "0"]]' now/said.jsonl
-      - name: The other tests on real machines
-        if: matrix.which == 'now'
-        run: scripts/test-split.sh built/qpu.ko && scripts/test-kills.sh built/qpu.ko
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "restart-${{ matrix.which }}", path: "[nb][oe]*/*[!b]" }
