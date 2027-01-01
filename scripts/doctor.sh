@@ -3,7 +3,7 @@
 # Changes nothing. Exit code 0 when `./run demo` and `./run verify` work.
 # usage: doctor.sh
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 DEMO=yes VERIFY=yes LIVE=yes
 
 good() { printf 'ok       %s\n' "$1"; }
