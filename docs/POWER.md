@@ -22,7 +22,7 @@ Each step of the upgrade was held and saved after about 0, 8 and 50 seconds. 1,1
 - **The planted settings fault passes every kill**, because nginx has its settings in memory. After a power cut nginx does not start. A test that only kills programs does not see it.
 - **The time of the save matters.** At 0 s that fault passes the power cut too: the damage is not on the disk yet.
 - **What was on the disk:** a file that was written at the save and never synced was absent in 219 of 219 machines at 0 s, empty in 166 of 166 at 8 s, and whole in 166 of 166 at 50 s.
-- **A fault in the shield, still open:** if the upgrade is killed after it makes its control file and before it fills it (step 16), `undo` ends with a Python error. Nobody is cut off, and `apply` works. 1 of 53 steps. `KnownFault` in `demo/power/tests/test_power.py` repeats it.
+- **A fault in the shield, found here and now fixed:** if the upgrade was killed after it made its control file and before it filled it (step 16), `undo` ended with a Python error. Nobody was cut off, and `apply` worked. 1 of 53 steps. The numbers on this page are from before the fix. `Undo` in `demo/power/tests/test_power.py` and `shield/tests/test_control.py` repeat the case.
 
 ## Hibernated in the middle
 At each step of the fixed upgrade the machine was hibernated for 1, 10 or 60 seconds and woken. Then the upgrade went on. To compare, only the upgrade was paused for the same time. 14 busy customers kept asking, and 20 more held a connection ([numbers](../results/power-sleep.json), [each machine](../results/power-sleep-machines.jsonl.gz), same run).

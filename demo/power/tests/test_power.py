@@ -79,10 +79,7 @@ class Note(unittest.TestCase):
                 power.note("m", "held")
 
 
-class KnownFault(unittest.TestCase):
-    """A fault in shield/, for its owner. Remove `expectedFailure` with the fix."""
-
-    @unittest.expectedFailure
+class Undo(unittest.TestCase):
     def test_undo_works_when_the_upgrade_was_killed_before_it_filled_its_control_file(self):
         with tempfile.TemporaryDirectory() as folder:
             server = inside.mission.Server.__new__(inside.mission.Server)

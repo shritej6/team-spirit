@@ -3,9 +3,8 @@ name: library
 # nginx runs: first on plain Linux, then on copies of a live machine. And the
 # killed upgrade recorded anew, because the evidence names the shield's code.
 on:
-  push:
-    branches: [quality/old-library]
-    paths: [shield/**, demo/live/**, scripts/*-upgrade.sh, .github/workflows/library.yml]
+  pull_request:
+    paths: [shield/agent/**, shield/nginx.py, scripts/*-upgrade.sh, .github/workflows/library.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,8 +16,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with: { go-version: "1.25", cache: false }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light libssl-dev cmake ninja-build
       - run: sudo systemctl stop nginx
@@ -41,9 +40,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: out/virtax-vmm
           key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
@@ -53,15 +52,15 @@ jobs:
           scripts/fetch-virtax.sh ~/virtax
           VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
           mkdir -p out && cp "$VMM" out/virtax-vmm
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
   driver:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: out/qpu.ko
           key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
@@ -71,15 +70,15 @@ jobs:
           scripts/fetch-virtax.sh ~/virtax
           scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
           mkdir -p out && cp ~/driver/qpu.ko out/
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
   shield:
     runs-on: ubuntu-24.04 # the OpenSSL of the machine that it runs in
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: shield/build/*.so
           key: shield-${{ hashFiles('shield/agent/*', 'scripts/build-shield.sh') }}
@@ -92,7 +91,7 @@ jobs:
           mkdir shield/build-before && cp shield/build/*.so shield/build-before/
           git show FETCH_HEAD:shield/agent/inject.c >before.c
           gcc -O2 -o shield/build-before/inject before.c
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shield-parts
           if-no-files-found: error
@@ -104,10 +103,10 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: shield-parts, path: shield }
       - run: chmod +x shield/build*/inject && scripts/ci-cluster.sh built/virtax-vmm
       - run: scripts/test-upgrade.sh built/qpu.ko upgrade
@@ -119,7 +118,7 @@ jobs:
             --where "GitHub runner with $(nproc) CPUs, nested, 4 copies at a time" --commit "$GITHUB_SHA" "${paths[@]}" \
             --kind live --virtax 0.1.29 --cpus "$(nproc)" --nested yes --at-once 4 \
             --limit "One nginx server with two worker processes was tried"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: recorded
@@ -134,8 +133,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: recorded, path: new }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx-light libssl-dev cmake ninja-build
       - run: sudo systemctl stop nginx
@@ -143,7 +142,7 @@ jobs:
       - run: rm -r results/evidence/upgrade-now && cp -r new/recorded/upgrade-now results/evidence/
       - run: sudo env "PATH=$PATH" scripts/repeat-upgrade.sh repeated
       - run: sudo env "PATH=$PATH" scripts/pack-upgrade.sh repeated
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: repeated, path: repeated }
   first: # the states that the change is about, one that it is not, and a planted fault
@@ -155,10 +154,10 @@ jobs:
         include:
           - { name: first, states: "libc-updated openssl-updated just-started just-started:cut" }
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: shield-parts, path: shield }
       - run: scripts/check.sh --all && python3 -m unittest discover -s demo/live/tests
       - run: chmod +x shield/build*/inject && scripts/ci-cluster.sh built/virtax-vmm
@@ -170,7 +169,7 @@ jobs:
         run: |
           python3 demo/live/summary.py join live live/all || true
           python3 demo/live/summary.py table live/all.json | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: # not the ledger and the logs: they hold ids of machines
           name: live-${{ matrix.name }}
@@ -195,10 +194,10 @@ jobs:
           - { name: in-use, states: "config-changed config-unfinished worker-draining long-use" }
           - { name: older, states: "older-43 older-50 older-60 older-91 older-94" }
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: shield-parts, path: shield }
       - run: scripts/check.sh --all && python3 -m unittest discover -s demo/live/tests
       - run: chmod +x shield/build*/inject && scripts/ci-cluster.sh built/virtax-vmm
@@ -210,7 +209,7 @@ jobs:
         run: |
           python3 demo/live/summary.py join live live/all || true
           python3 demo/live/summary.py table live/all.json | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: # not the ledger and the logs: they hold ids of machines
           name: live-${{ matrix.name }}
