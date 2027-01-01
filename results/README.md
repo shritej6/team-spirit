@@ -25,6 +25,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [ibm-physical](ibm-physical), [worlds](ibm-physical-virtax), [comparison](ibm-comparison.json) | Three small circuits on IBM's **real** quantum computer `ibm_fez`, each different outcome in a machine of its own | `python3 -m ibm.collect --send`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
 | [ibm-simulated](ibm-simulated), [worlds](ibm-simulated-virtax), [comparison](ibm-comparison.json) | Three small circuits, **simulated**, each different outcome in a machine of its own | `python3 -m ibm.collect --simulate`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
 | [group.json](group.json), [each save](group-copies.jsonl), [both logs of each world](group-logs.jsonl.gz), [with a network](group-network.worlds) | Three machines that send each other messages, copied together: what is lost, doubled, reordered or impossible | `scripts/test-group.sh`, `group.yml` |
+| [live.json](live.json), [every future](live.jsonl.gz), [first run](live-first.json), [its futures](live-first.jsonl.gz), [packages](live-packages.txt) | The killed upgrade on copies of a live server in 13 states, and on a fresh start from the same disk | `scripts/test-live.sh`, `live.yml` |
 | [measures.json](measures.json), [each measurement](measures.jsonl), [each future](measures-futures.jsonl.gz), [one future 2,400 times](measures-again.jsonl.gz) | The nginx upgrade run as copies, as plain processes and in fresh machines: time, processor, memory, disk | `scripts/test-nginx-start.sh`, `measures.yml` |
 | [order.json](order.json), [played times](order-played.jsonl) | Six orders of work, compared in a simulation of recorded futures | `scripts/compare-order.py results` |
 | [shield-upgrades-4.jsonl](shield-upgrades-4.jsonl), and [first](shield-upgrades.jsonl), [second](shield-upgrades-2.jsonl) and [third](shield-upgrades-3.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
@@ -73,7 +74,7 @@ nginx runs in one Virtax machine, and one connection to it stays open during the
 
 The open connection still answered after the refused plans, and after the upgrade of the live machine ([run](https://github.com/shritej6/team-spirit/actions/runs/53100224418), on a GitHub runner, nested). During that upgrade its three nginx processes were paused for 20.6, 6.8 and 11.2 ms. [The file](rehearsal.txt) has the lines of the script about the plans, without the times that GitHub puts in front.
 
-This test does not kill the upgrade. That is the test above, in copies of another machine.
+This test does not kill the upgrade. [Another one does, on copies of the live machine](#does-a-copy-of-the-live-server-say-something-else-than-a-fresh-start-in-2-of-13-states).
 
 ## NVIDIA cudaq-qec #1010, 1,000 worlds for each row
 | Chance of each error | Second shot wrong, at least | At most | Control | Time | Random shots for a range as narrow, calculated |
@@ -193,6 +194,19 @@ With 4 CPUs, more than 4 at once gains almost nothing and costs memory: 16 copie
 - Everything ran nested, on runners whose neighbours we cannot see. On a server of our own the machines may be faster. Three runs are few.
 - Memory and disk were read four times a second for the whole host, so a shorter peak is missed. Memory is the total less what Linux calls available. We cannot split it between futures.
 - Other ways to copy processes without a virtual machine, such as CRIU, were not tried.
+
+## Does a copy of the live server say something else than a fresh start? In 2 of 13 states
+A fresh nginx is faster to test, but it is not the server that runs now. So we brought a live nginx into 13 states that a restart ends, and ran the kill test both ways: on copies of the live machine, and on an nginx started from the same disk. The states were written down before the first run.
+
+| State | Copies of the live server | Fresh start from its disk |
+|---|---|---|
+| libc updated on the disk, nginx still uses the older file | refused, 27 of 27 | passed, 53 of 53 |
+| A change of the configuration is not finished | passed, 53 of 53 | nginx does not start |
+| The 11 others | all passed | all passed |
+
+In the first, the shield refuses without harm, and it would have done so on the live server too. In no state did a copy find customers cut off that a fresh start missed. Both differences can also be found by simpler checks: a look at the files that nginx uses, and `nginx -t`.
+
+The live machine was saved once for each test. Each customer in another machine then waited once, for 105 to 195 ms. It was upgraded only after every copy had passed, and the same connections still answered. Two runs gave the same verdicts ([second](https://github.com/shritej6/team-spirit/actions/runs/53133817221), [first](https://github.com/shritej6/team-spirit/actions/runs/53132437141)), nested. The first is marked as failed because of a fault in our own check. [All states, planted faults and limits](../docs/LIVE.md).
 
 ## Machines that are copied together
 Two machines send each other numbered messages, and a third has the group copied in the middle of that. **This is not one atomic snapshot:** Virtax saves one machine at a time. In the normal runs the saves of a group were done within 78 to 97 ms (medians of two runs), 988 ms at most. The engine answers no machine of the group until all are saved.

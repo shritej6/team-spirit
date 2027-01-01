@@ -2,9 +2,8 @@ name: live
 # The upgrade is rehearsed on copies of a live server, in states that a restart
 # ends, and then applied to it. The parts are made as in split.yml, and share its caches.
 on:
-  push:
-    branches: [quality/live]
-    paths: [demo/live/**, scripts/test-live.sh, .github/workflows/live.yml]
+  pull_request:
+    paths: [demo/live/**, shield/**, scripts/test-live.sh, .github/workflows/live.yml]
   workflow_dispatch:
 permissions:
   contents: read
