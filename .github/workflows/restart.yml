@@ -5,7 +5,7 @@ name: restart
 on:
   push:
     branches: [quality/engine-faults]
-    paths: &paths [virtax/patches/*, engine/tests/restart*, .github/workflows/restart.yml]
+    paths: &paths [virtax/patches/*, engine/*.py, engine/tests/restart*, .github/workflows/restart.yml]
   pull_request:
     paths: *paths
   workflow_dispatch:
