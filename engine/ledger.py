@@ -119,11 +119,14 @@ class Ledger:
     def running(self) -> list[World]:
         return list(self._worlds("state = 'running'"))
 
-    def likeliest(self, begun: bool) -> World | None:
+    def likeliest(self, begun: bool, newest: bool = False) -> World | None:
         """The next world to run; with `begun`, only one that is to be repeated.
-        One that was lost goes first: under a limit, no other takes its place."""
+        One that was lost goes first: under a limit, no other takes its place.
+        With `newest` the last one planned goes first instead: a tree that is
+        finished from its end keeps far fewer points, and every chance stays."""
         which = "state = 'planned' AND runs > 0" if begun else "state = 'planned'"
-        return next(self._worlds(f"{which} ORDER BY tries > 0 DESC, chance DESC, name LIMIT 1"), None)
+        order = "rowid DESC, " if newest else ""
+        return next(self._worlds(f"{which} ORDER BY tries > 0 DESC, {order}chance DESC, name LIMIT 1"), None)
 
     def begun(self) -> int:
         """How many worlds have run, or run now, that were not split."""

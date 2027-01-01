@@ -16,7 +16,7 @@ import time
 from collections.abc import Collection
 from typing import Any
 
-from .health import room, stopped_for_good
+from .health import is_short, room, stopped_for_good
 
 PATIENCE = 60
 STOPPING = 10  # a server that was lost never says that its machine stopped
@@ -146,6 +146,14 @@ class Cluster:
         except ClusterError as error:
             return False, f"how full the pool is was not said: {error}"
         return room(said, points)
+
+    def short(self) -> bool:
+        """Whether room in the pool is so short that points must go soon."""
+        try:
+            return is_short(self._once("cluster", "pool", patience=LOOK))
+        except ClusterError as error:
+            log.info("how full the pool is was not said: %s", error)
+            return False
 
     def _waits(self, machine: str) -> str:
         """What Virtax says that `machine` waits for, if it says so."""

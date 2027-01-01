@@ -23,17 +23,18 @@ jobs:
       max-parallel: 4
       matrix:
         include:
+          - { shape: deep, pool: 48, engine: here }
           - { shape: one, pool: 12, engine: here }
           - { shape: one, pool: 24, engine: here }
           - { shape: one, pool: 48, engine: here }
           - { shape: deep, pool: 24, engine: main }
           - { shape: quiet, pool: 24, engine: here }
           - { shape: deep, pool: 24, engine: here }
-          - { shape: deep, pool: 48, engine: here }
+          - { shape: quiet, pool: 48, engine: here }
           - { shape: wide, pool: 24, engine: here }
           - { shape: wide, pool: 24, engine: main }
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       POOL_SIZE: ${{ matrix.pool }}GiB
     steps:
@@ -51,9 +52,10 @@ jobs:
           jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" --arg pool "$POOL_SIZE" --arg engine '${{ matrix.engine }}' \
             '{cpu: $cpu, kernel: $kernel, pool: $pool, engine: $engine}' | tee out/runner.json
       - name: Many points
-        timeout-minutes: 17
+        timeout-minutes: 22
         env:
           SHAPE: ${{ matrix.shape }}
+          LIMIT: 900
         run: |
           [ "$SHAPE" != quiet ] || export QUIET=1
           scripts/test-points.sh out built/qpu.ko "${SHAPE/quiet/one}"

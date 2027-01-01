@@ -365,7 +365,7 @@ class Conductor:
         enough = self._enough()
         if not enough:
             self._list_more()
-        world = self.ledger.likeliest(begun=enough)
+        world = self.ledger.likeliest(begun=enough, newest=self._looks.short)
         if world is None:
             return False
         self.ledger.starting(world)
@@ -460,7 +460,7 @@ class Conductor:
     def _look(self) -> None:
         """Ends worlds whose machine Virtax gave up, with its words for that."""
         try:
-            stopped = self._looks.take(self.virtax.stopped)
+            stopped = self._looks.take(self.virtax)
         except ClusterError as error:
             log.info("the machines were not listed: %s", error)
             return

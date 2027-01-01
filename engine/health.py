@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any
 
 from .records import World
+from .virtax import Virtax
 
 GIB = 1 << 30
 LOOK = 2.0  # seconds between two looks for machines that Virtax gave up
@@ -53,19 +54,22 @@ class Members(ThreadPoolExecutor):
 
 
 class Looks:
-    """One look at all machines each LOOK seconds, and never two at a time."""
+    """One look at Virtax each LOOK seconds, and never two at a time."""
 
     def __init__(self) -> None:
         self._one = threading.Lock()
         self._next = 0.0
+        self.short = False  # of room in the pool, at the last look
 
     def due(self) -> bool:
         return time.monotonic() >= self._next and not self._one.locked()
 
-    def take(self, look: Callable[[], dict[str, str]]) -> dict[str, str]:
+    def take(self, virtax: Virtax) -> dict[str, str]:
+        """The machines that will never run again, and why."""
         with self._one:
             self._next = time.monotonic() + LOOK
-            return look()
+            self.short = virtax.short()
+            return virtax.stopped()
 
 
 class Saves:
@@ -85,11 +89,22 @@ class Saves:
         return full or self._late > self._parallel
 
 
+def is_short(said: dict[str, Any]) -> bool:
+    """Whether an eighth of what disks can have is in use. So early, because worlds that
+    run by then may still be saved many times each before one of them ends."""
+    size, used = sums(said)
+    return used >= (size - int(said["reserve"])) / 8
+
+
+def sums(said: dict[str, Any]) -> tuple[int, int]:
+    """The size of the pool and what is in use. Virtax writes some large numbers as text."""
+    return tuple(sum(int(volume[what]) for volume in said["volumes"]) for what in ("size", "used"))
+
+
 def room(said: dict[str, Any], points: int) -> tuple[bool, str]:
     """From the answer of `vx cluster pool`: whether the pool is full but for what
     Virtax keeps back from disks, and that in words."""
-    # Virtax writes some large numbers as text.
-    size, used = (sum(int(volume[what]) for volume in said["volumes"]) for what in ("size", "used"))
+    size, used = sums(said)
     free, kept = size - used, int(said["reserve"])
     return free <= kept, (f"the pool has {free / GIB:.1f} of {size / GIB:.1f} GiB free, {points} points"
                           f" are kept, and Virtax holds the last {kept / GIB:.1f} GiB back from disks")

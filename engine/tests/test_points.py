@@ -8,14 +8,17 @@ import unittest
 from pathlib import Path
 
 from engine.conductor import Conductor
-from engine.health import GIB, Saves, room
-from engine.ledger import Ledger
+from engine.health import GIB, Saves, is_short, room
+from engine.ledger import Ledger, Totals
 from engine.limits import Limits
+from engine.records import World
 from engine.tests.test_explore import Run
 
 NOTHING = {"machine": [], "point": [], "disk": []}
 HALF = {"kind": "measure", "one": 1, "of": 2}
 PASS = {"kind": "verdict", "result": "pass"}
+FAIL = {"kind": "verdict", "result": "fail"}
+RARE = {"kind": "measure", "one": 1, "of": 50}
 QUICK = ("--save-seconds", "2", "--world-seconds", "30")
 
 
@@ -100,9 +103,13 @@ class Saved:
     def __init__(self) -> None:
         self.points: set[str] = set()
         self.gone: dict[str, str] = {}
+        self.few = False
 
     def stopped(self) -> dict[str, str]:
         return self.gone
+
+    def short(self) -> bool:
+        return self.few
 
     def capture(self, machine: str, world: str) -> str:
         self.points.add(world)
@@ -152,6 +159,47 @@ class Needed(unittest.TestCase):
         self.assertEqual(one.virtax.points, {"root"})  # root:0 would start from it again
         one.answer("first", 1, HALF)
         self.assertEqual(self.kept(one), {"root:0"})
+
+    def history(self, ledger: Ledger, world: World) -> list[str]:
+        """What a world was answered, from its last answer back to its first."""
+        answers = []
+        while world.parent is not None:
+            answers.append(world.answer)
+            world = ledger.world(world.parent)
+        return answers
+
+    def deep(self, few: bool) -> tuple[Totals, int]:
+        """A tree with 9 questions, where the second "1" ends a world, run one world
+        at a time. Its totals, and the most points that were kept at once."""
+        one, most = conductor(self), 0
+        one.virtax.few = few
+        one._look()
+        world = one.ledger.world("root")
+        while world:
+            answers = self.history(one.ledger, world)
+            (machine,) = world.machines
+            if answers.count("1") < 2 and len(answers) < 9:
+                one.answer(machine, len(answers), RARE)
+                kept = [split for split in one.ledger.splits() if not one.ledger.settled(split.world)]
+                most = max(most, len(kept))
+            else:
+                one.answer(machine, len(answers), PASS if answers.count("1") < 2 else FAIL)
+                if one.ledger.likeliest(begun=False):
+                    self.copy(one)
+            world = next(iter(one.ledger.running()), None)
+        return one.ledger.totals(), most
+
+    def test_with_little_room_fewer_points_are_kept_for_the_same_result(self) -> None:
+        (roomy, many), (short, few) = self.deep(few=False), self.deep(few=True)
+        self.assertEqual(roomy, short)
+        self.assertEqual(short.unknown, 0)
+        self.assertLess(few, many / 2)
+
+    def test_room_is_short_long_before_the_pool_is_full(self) -> None:
+        for used, short in ((2, False), (3, True), (24, True)):
+            said = {"reserve": 6 * GIB, "volumes": [{"size": 24 * GIB, "used": used * GIB}]}
+            with self.subTest(used=used):
+                self.assertEqual(is_short(said), short)
 
 
 if __name__ == "__main__":
