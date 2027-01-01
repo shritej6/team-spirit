@@ -46,8 +46,8 @@ class Groups(unittest.TestCase):
     def coins(self, rows, fault="", settle="0.05"):
         return self.check(rows, f"fair {fault}", f"tilted {fault}", settle=settle)
 
-    def problem(self, why, result):
-        self.assertEqual(result[:2], (1, {}))
+    def problem(self, why, result, code=1):
+        self.assertEqual(result[:2], (code, {}))
         self.assertIn(why, result[2])
 
     def test_teleportation_between_two_machines(self):
@@ -71,7 +71,7 @@ class Groups(unittest.TestCase):
         self.problem("no machine 2", self.check([row("root", "1")], "lost", "idle"))
 
     def test_machines_that_all_wait_for_a_message(self):
-        self.problem("without a verdict", self.check([row("root", "1")], "idle", "idle"))
+        self.problem("without a verdict", self.check([row("root", "1")], "idle", "idle"), 2)
 
     def test_either_machine_may_have_asked_first(self):
         expected = str(F(ONE, 2**41))
@@ -104,7 +104,7 @@ class Groups(unittest.TestCase):
 
     def test_no_machine_gives_a_verdict(self):
         self.problem("stopped without a verdict",
-                     self.coins(coin_rows("fair", "tilted"), "mute"))
+                     self.coins(coin_rows("fair", "tilted"), "mute"), 2)
 
     def test_a_group_needs_two_programs(self):
         for words in (["x"], ["x", "--", "true"], ["x", "--", "true", "--"]):

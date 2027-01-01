@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -10,7 +13,7 @@ from contextlib import closing
 from pathlib import Path
 
 from app.cluster import ROOT
-from app.compare import NotComparable, compare
+from app.compare import NotComparable, compare, main
 from app.runs import NotAllowed, Runs
 
 
@@ -32,6 +35,7 @@ class Comparing(unittest.TestCase):
             db.execute("INSERT INTO worlds VALUES ('root', NULL, '', '1', 1, '1', 'split', '')")
             db.executemany("INSERT INTO worlds VALUES (?, 'root', ?, '1/9', 0.1, '1/9', ?, '')",
                            [(f"root:{n}", str(n), full[state]) for n, state in enumerate(states)])
+            db.execute("""INSERT INTO splits VALUES ('root', '{"kind": "draw", "model": "kill"}')""")
         (run / "steps.json").write_text(json.dumps(steps))
         (run / "about.json").write_text(json.dumps({"program": program, "title": name, "began": 1, "failed_to_run": not well}))
         return run
@@ -64,6 +68,107 @@ class Comparing(unittest.TestCase):
         for name in ("old", "none", "../old"):
             with self.assertRaises(NotAllowed):
                 runs.compare(name)
+
+
+class Refused(unittest.TestCase):
+    """One wrong record in a copy of a real run. None may change a count in silence."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+
+    def copy(self, program: str) -> Path:
+        [run] = (ROOT / "results/app").glob(f"{program}-[0-9]*")
+        return Path(shutil.copytree(run, self.folder / program))
+
+    def refused(self, why: str, before: str, after: str, *statements: str, steps: object = None) -> None:
+        """Changes the first run with these statements. Each way round must be refused."""
+        runs = [self.copy(before), self.copy(after)]
+        with closing(sqlite3.connect(runs[0] / "run.db")) as db, db:
+            # As a ledger of an app that does not guard its tables as the engine does.
+            db.execute("CREATE TABLE free AS SELECT * FROM worlds")
+            db.execute("DROP TABLE worlds")
+            db.execute("ALTER TABLE free RENAME TO worlds")
+            for statement in statements:
+                self.assertGreater(db.execute(statement).rowcount, 0, statement)
+        if steps is not None:
+            (runs[0] / "steps.json").write_text(json.dumps(steps))
+        for pair in (runs, runs[::-1]):
+            with self.assertRaisesRegex(NotComparable, why):
+                compare(*pair)
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(main(*map(str, runs)), 2)
+        self.assertRegex(said.getvalue(), why)
+        for run in runs:
+            shutil.rmtree(run)
+
+    def upgrade(self, why: str, *statements: str, steps: object = None) -> None:
+        self.refused(why, "upgrade-before", "upgrade-now", *statements, steps=steps)
+
+    def payment(self, why: str, *statements: str) -> None:
+        self.refused(why, "pay-before", "pay-now", *statements)
+
+    def again(self, where: str, **other: str) -> str:
+        """Writes a record a second time, with something else in it."""
+        columns = ["name", "parent", "answer", "p", "weight", "chance", "state", "note"]
+        return (f"INSERT INTO worlds ({', '.join(columns)}) SELECT {', '.join(other.get(c, c) for c in columns)}"
+                f" FROM worlds WHERE {where} LIMIT 1")
+
+    def test_one_future_twice(self) -> None:
+        self.upgrade("two records for root:7", self.again("name = 'root:7'"))
+        self.payment("two records for root:", self.again("state = 'passed'"))
+
+    def test_two_verdicts(self) -> None:
+        self.upgrade("two verdicts for", self.again("state = 'failed'", state="'passed'"))
+        self.upgrade("two verdicts for more", self.again("state = 'failed'", state="'passed'", name="'more'"))
+        self.payment("two verdicts for", self.again("state = 'failed'", state="'passed'"))
+
+    def test_a_number_that_no_step_has(self) -> None:
+        self.upgrade("cannot be, in root:-1", self.again("name = 'root:7'", name="'root:-1'", answer="'-1'"))
+        self.upgrade("cannot be, in root:07", self.again("name = 'root:7'", name="'root:07'", answer="'07'"))
+        self.upgrade("no step 95, only 0 to 94", self.again("name = 'root:7'", name="'root:95'", answer="'95'"))
+        self.upgrade("no step none", self.again("name = 'root:7'", name="'root:none'", answer="'none'"))
+
+    def test_an_answer_that_cannot_be(self) -> None:
+        self.payment("cannot be, in root:-1", self.again("name = 'root:0'", name="'root:-1'", answer="'-1'", state="'passed'"))
+
+    def test_a_step_without_a_record(self) -> None:
+        self.upgrade("no record for: check connections", "DELETE FROM worlds WHERE name = 'root:1'")
+
+    def test_two_steps_with_one_name(self) -> None:
+        steps = json.loads(next((ROOT / "results/app").glob("upgrade-before-*/steps.json")).read_text())
+        twice = next(step for step in steps[1:] if steps[1:].count(step) > 1)
+        self.upgrade("two steps with one name", steps=[f"{twice}, time 2", *steps[1:]])
+        self.upgrade("two steps with one name: not killed", steps=["not killed", *steps[1:]])
+        self.upgrade("not a list of steps", steps={"a": 1})
+
+    def test_a_wrong_parent(self) -> None:
+        self.upgrade("wrong parent for root:7", "UPDATE worlds SET parent = 'root:6' WHERE name = 'root:7'")
+        self.upgrade("wrong parent for root:7.0", "UPDATE worlds SET state = 'split' WHERE name = 'root:7'",
+                     self.again("name = 'root:8'", name="'root:7.0'", parent="'root:7'", answer="'0'"))
+        last = "name = (SELECT name FROM worlds WHERE state = 'failed' LIMIT 1)"
+        self.payment("wrong parent for", f"UPDATE worlds SET parent = 'root:5' WHERE {last}")
+        self.payment("wrong parent for", f"UPDATE worlds SET parent = name WHERE {last}")
+        self.payment("did not split", "UPDATE worlds SET state = 'passed' WHERE name = 'root:0'")
+
+    def test_two_beginnings(self) -> None:
+        self.payment("not one beginning", self.again("name = 'root'", name="'other'", answer="'x'"))
+
+    def test_other_models(self) -> None:
+        self.payment("asks about: .*disk_full", "UPDATE splits SET question = replace(question, 'killed', 'disk_full')")
+        self.upgrade("asks about: kill, other", "UPDATE splits SET question = replace(question, '\"kill\"', '\"other\"')")
+        self.payment("does not say what was asked", "UPDATE splits SET question = '{}' WHERE world = 'root'")
+        self.payment("another chance", "UPDATE worlds SET chance = chance / 2 WHERE state = 'failed'")
+
+    def test_a_run_that_cannot_be_read_gives_2_and_not_1(self) -> None:
+        old, new = self.copy("upgrade-before"), self.copy("upgrade-now")
+        (old / "steps.json").unlink()
+        with self.assertRaisesRegex(NotComparable, "what its steps are"):
+            compare(old, new)
+        (new / "run.db").write_bytes(b"not a database" * 99)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(str(new), str(new)), 2)
 
 
 class Recorded(unittest.TestCase):
