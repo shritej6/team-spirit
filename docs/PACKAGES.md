@@ -8,7 +8,7 @@ The update is held just before one of its steps. Virtax saves the machine's memo
 - **Power cut:** from a copy of the disk alone. What Linux had not yet written is lost.
 - **Goes on:** with its memory. The update runs to its end.
 
-Each step is saved twice: as soon as it is reached, and after it was held for 8 seconds.
+Each step is saved twice: as soon as it is reached, and after it was held for 8 seconds. By then Linux has put a part of the writes on the disk. From the second save, only the kill and the power cut are tried.
 
 ## What was tried
 - **The server:** Ubuntu 24.04 with the versions that it came out with, updated to the packages of the day of the run ([versions](../results/packages.txt)). One file system, ext4.

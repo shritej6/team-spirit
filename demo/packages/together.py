@@ -10,7 +10,8 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-AGES, FATES = (0, 8), ("kill", "power", "end")
+AGES = (0, 8)
+FATES = {0: ("kill", "power", "end"), 8: ("kill", "power")}
 REAL, PLANTED = ("apt", "unsafe", "module", "module-unsafe"), ("config", "page", "status")
 BECAME = {("passed", "passed"): "both pass", ("failed", "passed"): "only the kill fails",
           ("passed", "failed"): "only the power cut fails", ("failed", "failed"): "both fail"}
@@ -35,7 +36,7 @@ def instants(rows):
     """{(how, number, age): {fate: row}}"""
     found = defaultdict(dict)
     for row in rows:
-        if row["fate"] in FATES:
+        if row["fate"] in FATES[0]:
             there = found[row["how"], row["number"], row["age"]]
             if row["fate"] in there:
                 raise SystemExit(f"two records for {row['how']} {row['number']} {row['age']} {row['fate']}")
@@ -52,7 +53,8 @@ def table(together):
     counts = defaultdict(Counter)
     for (how, _, age), there in together.items():
         counts[how, age][became(there)] += 1
-        counts[how, age][f"went on: {there['end']['state'] if 'end' in there else 'missing'}"] += 1
+        if "end" in FATES[age]:
+            counts[how, age][f"went on: {there['end']['state'] if 'end' in there else 'missing'}"] += 1
     return [{"how": how, "age": age, "instants": sum(count[name] for name in (*BECAME.values(), "unknown")), **count}
             for (how, age), count in sorted(counts.items())]
 
@@ -96,7 +98,7 @@ def checks(rows, together, planned):
     return {
         "all_kinds_were_tried": set(planned) == {*REAL, *PLANTED},
         "every_part_chose_the_same_steps": all(part["chosen"] == parts[0]["chosen"] for parts in planned.values() for part in parts),
-        "every_step_has_every_fate": set(together) == wanted and all(set(there) == set(FATES) for there in together.values()),
+        "every_step_has_every_fate": set(together) == wanted and all(set(there) == set(FATES[age]) for (_, _, age), there in together.items()),
         "every_machine_has_a_verdict": bool(rows) and all(row["state"] in ("passed", "failed") for row in rows),
         "clean_restart_passes": control == dict.fromkeys(REAL, "passed"),
         "planted_settings_found": any(row["facts"] and row["facts"]["looks_healthy_and_will_not_start"]

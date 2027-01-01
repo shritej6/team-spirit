@@ -5,7 +5,8 @@ a step, and the machine is saved there, memory and disk of one instant. From it:
   kill    with its memory: apt and all that it started are killed
   power   from a copy of the point's disk alone: only what was on the disk is there
   end     with its memory: the update goes on to its end
-This is done as soon as the step is reached, and again after it was held for 8 s.
+This is done as soon as the step is reached. The first two are done again after it was
+held for 8 s: by then Linux has put a part of the writes on the disk.
 
 usage: packages.py FOLDER BASE HOW MOST [PART OF] [PARALLEL]
 BASE is a machine in which `guest.py wait` is ready. MOST is how many steps of HOW are
@@ -25,7 +26,7 @@ import points  # noqa: E402
 import power  # noqa: E402
 
 AGES = (0, 8)                             # seconds that the step is held before a save
-FATES = ("kill", "power", "end")
+FATES = {0: ("kill", "power", "end"), 8: ("kill", "power")}
 SOON, LONG = 240, 400                     # seconds for one answer, and for all that the owner does
 
 
@@ -109,12 +110,12 @@ def one_step(update, number, step, pool):
             troubles.append(str(error)[-600:])
     else:
         return [{**row, "age": age, "fate": fate, "state": "unknown", "words": troubles[-1], "troubles": troubles}
-                for age in AGES for fate in FATES]
+                for age in AGES for fate in FATES[age]]
     rows = []
     for save in saves:
         point, place = save.pop("point"), f"{name} at {save['age']}"
         said = [(fate, pool.submit(power.verdict, f"{place}, {fate}", lambda world, fate=fate: update.fate(point, fate, world)))
-                for fate in FATES]
+                for fate in FATES[save["age"]]]
         rows += [{**row, **save, "fate": fate, "held_again": troubles, **one.result()} for fate, one in said]
         update.cluster.forget(point)
     return rows

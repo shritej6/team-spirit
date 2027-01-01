@@ -17,7 +17,7 @@ class Together(unittest.TestCase):
         for how in (*together.REAL, *together.PLANTED):
             (self.folder / f"{how}-1.steps").write_text('{"all": ["a"], "chosen": [["a", 1]]}')
             for age in together.AGES:
-                for fate in together.FATES:
+                for fate in together.FATES[age]:
                     self.row(how, 1, age, fate)
         for how in together.REAL:
             self.row(how, 0, 0, "restart")
@@ -68,7 +68,7 @@ class Together(unittest.TestCase):
             with self.subTest(how):
                 self.setUp()
                 for age in together.AGES:
-                    for fate in together.FATES:
+                    for fate in together.FATES[age]:
                         self.row(how, 1, age, fate)
                 self.assertEqual(self.broken(), [name])
 
