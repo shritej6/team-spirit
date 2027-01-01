@@ -95,6 +95,7 @@ class Slept(unittest.TestCase):
         for change, check in (
                 (lambda: self.rows.pop(0), "every_step_was_tried"),
                 (lambda: self.rows.append(self.rows[0]), "every_step_was_tried"),  # one of them twice
+                (lambda: self.rows.__setitem__(1, self.rows[0]), "every_step_was_tried"),  # in the place of another
                 (lambda: self.rows[0].update(state="unknown", facts=None), "every_machine_has_a_verdict"),
                 (lambda: self.rows[0]["facts"].update(phase_then="running"), "the_machines_did_hibernate"),
                 (lambda: self.rows[0].update(state="failed"), "fixed_upgrade_passes_hibernated"),

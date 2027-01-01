@@ -4,10 +4,13 @@ a file, and nothing runs in a machine. In the folder FAKE_VX:
 fail   "WORDS N": call N of these words is refused, such as "machine exec 2"
 hang   the same, but the thing is made, and then the call never answers
 calls  every call
+device what /dev/qpu0 is in a machine that took the driver, as a path here. Then the
+       words that load the driver are run here, with the tools of the stage.
 """
 import fcntl
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -53,6 +56,17 @@ def remove(things, kind, words):
         things[:] = [thing for thing in things if thing["id"] != found["disk"]]
 
 
+def load_driver(words):
+    """What the machine's shell says to the words that load the driver."""
+    device = FOLDER / "device"
+    script = next((word for word in words if "insmod" in word), None)
+    if script and device.exists():
+        path = device.read_text()
+        done = subprocess.run(["sh", "-ec", script.replace("/dev/qpu0", path)], capture_output=True, text=True)
+        if done.returncode:
+            refuse(done.stderr.strip().replace(path, "/dev/qpu0"))
+
+
 def act(things, words):
     kind, verb = words[:2]
     if kind == "node":
@@ -70,6 +84,8 @@ def act(things, words):
     there = {one["id"]: one for one in things}.get(words[3] if verb == "fs" else words[2])
     if there is None:
         refuse(f"no such {kind}")
+    if verb == "exec":
+        load_driver(words)
     if verb == "stop":
         there["phase"] = "stopped"
     return None
