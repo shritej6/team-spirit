@@ -1,5 +1,6 @@
 """python3 -m unittest discover -s demo/busy/tests"""
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -46,8 +47,9 @@ class Closer(unittest.TestCase):
         self.assertIsNone(closer.even_preparation(TRUE, PREPARED, "open", 2))
 
     def test_every_next_point_is_new(self):
-        self.assertFalse(set(closer.NEXT) & first()["compared"].keys())
-        self.assertEqual(closer.expected(first()).keys(), set(closer.NEXT))
+        measured = json.loads((Path(__file__).resolve().parents[3] / "results" / "busy.json").read_text())
+        self.assertFalse(set(closer.NEXT) & measured["compared"].keys())
+        self.assertEqual(closer.expected(measured).keys(), set(closer.NEXT))
 
 
 if __name__ == "__main__":
