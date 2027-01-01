@@ -7,7 +7,7 @@
 #        test-instant.sh DIRECTORY rival NAME HOW...
 # explore: one machine and all its futures, for NAME.worlds and NAME.seconds.
 # MODULE is the path of qpu.ko. CPUS (1), PARALLEL (4), PLACES and COPIES (1)
-# change it. plain: futures "STEP" or "STEP,STEP" as plain processes, without
+# and LIMIT (1200 seconds) change it. plain: futures "STEP" or "STEP,STEP" as plain processes, without
 # Virtax, for NAME.plain. DIRECTORY/root is made by test-nginx-start.sh.
 # reporter: the host's crash reporter, for plain: its own, none, or a slow one.
 # rival: CRIU is asked to save nginx at each step, for NAME.rival.
@@ -54,10 +54,10 @@ explore() { # the words of demo/instant/program.sh, as one
   python3 demo/instant/models.py "${PLACES:-1}" "${COPIES:-1}" >"$OUT/$NAME.models"
   (sleep 12; vx machine exec "$machine" -- cat /log >"$OUT/$NAME.guest" 2>&1 || true) &
   # 60 questions in one history: Virtax holds 64 layers of memory at most.
-  timeout 1200 scripts/explore.sh "$machine" "$OUT" "$NAME" --models "$OUT/$NAME.models" --parallel "${PARALLEL:-4}" \
+  timeout "${LIMIT:-1200}" scripts/explore.sh "$machine" "$OUT" "$NAME" --models "$OUT/$NAME.models" --parallel "${PARALLEL:-4}" \
     --depth 60 --worlds 5000 --world-seconds 90 || {
-    sudo pkill -f "engine explore" || true # it can wait for ever for a machine that is gone
-    wait; tail -40 "$OUT/$NAME.log" "$OUT/$NAME.guest" >&2; exit 1; }
+    sudo pkill -f "engine explore" || true # the time was up
+    wait; tail -n 40 "$OUT/$NAME.log" >&2; cat "$OUT/$NAME.guest" >&2; exit 1; }
   jq -c --arg name "$NAME" --arg words "$1" --arg seconds "$(cat "$OUT/$NAME.seconds")" \
     '{name: $name, words: $words, seconds: $seconds} + .worlds' "$OUT/$NAME.json"
 }

@@ -280,6 +280,46 @@ jobs:
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 100
+  deep:
+    needs: [monitor, driver, shield]
+    if: contains(inputs.what || github.event.head_commit.message, '[deep]')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    env:
+      MODULE: built/qpu.ko
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield }
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/instant/tests
+      - run: |
+          chmod +x shield/build*/inject
+          mkdir out
+          jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" \
+            --arg reporter "$(cat /proc/sys/kernel/core_pattern)" '{cpu: $cpu, kernel: $kernel, crash_reporter: $reporter}' | tee out/host.json
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - name: Too many saves in a row
+        run: |
+          ! LIMIT=300 scripts/test-instant.sh out explore deep "walk before 1 60"
+          grep -c "split root" out/deep.log
+          grep -v " split root" out/deep.log | cut -c1-700 | head -20
+      - if: always() # not for everyone to read, so it would stop the upload
+        run: sudo rm -rf out/root out/root-instant
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: # not the ledger and the logs: they hold ids of machines
+          name: reporter
+          path: |
+            out/*
+            !out/*.db*
+            !out/*.log
+            !out/disk
+            !out/space
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100
   pairs-sample:
     needs: [monitor, driver, shield]
     if: contains(inputs.what || github.event.head_commit.message, '[sample]')
@@ -360,11 +400,9 @@ jobs:
           FIRST: ${{ matrix.first }}
         run: |
           last=$((FIRST + 12)); [ "$FIRST" != 27 ] || last=52
-          for ((from = FIRST; from <= last; from += 5)); do
-            to=$((from + 4 < last ? from + 4 : last))
-            scripts/test-instant.sh out explore "pairs-$from-$to" "pairs now $from $to"
-          done
-          python3 demo/instant/summary.py pairs out/pairs-*.worlds | tee "out/pairs-$FIRST.summary"
+          # One tree for each: the second upgrade alone has up to 53 saves in a row.
+          for first in $(seq "$FIRST" "$last"); do scripts/test-instant.sh out explore "pairs-$first" "pairs now $first $first"; done
+          python3 demo/instant/summary.py pairs out/pairs-*.worlds | tee "out/from-$FIRST.summary"
       - if: always() # not for everyone to read, so it would stop the upload
         run: sudo rm -rf out/root out/root-instant
       - uses: actions/upload-artifact@v7
