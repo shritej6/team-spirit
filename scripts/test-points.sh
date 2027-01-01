@@ -32,6 +32,7 @@ at_end() {
 }
 
 virtax_said() { # with no id of a machine or point, and no address
+  # shellcheck disable=SC2024 # the results are to be this user's files
   sudo journalctl -u 'virtax*' --since "$SINCE" --no-pager -o short-iso-precise 2>/dev/null >"$WORK/journal" || true
   { grep -E 'room|segment|short|reports pile up|cannot be frozen| WARN| ERROR' "$WORK/journal" || true; } | clean | cut -c1-400 |
     awk '{ key = $0; sub(/^[^ ]+ /, "", key); gsub(/[0-9]+/, "N", key); if (seen[key]++ < 5) print }' | head -n 400 >"$OUT/$SHAPE.virtax"
@@ -144,6 +145,7 @@ tree() { # questions, chance of a no, chance of a yes, number of yes that ends i
   sample
   clean <"$WORK/run.log" | cut -c1-400 | grep -v ' INFO split ' | head -n 200 >"$OUT/$SHAPE.engine" || true
   cp "$WORK/run.worlds" "$OUT/$SHAPE.worlds" 2>/dev/null || true
+  # shellcheck disable=SC2024 # the results are to be this user's files
   sudo timeout 30 python3 -m engine report --ledger "$WORK/run.db" >"$WORK/report"
   jq -c --arg shape "$SHAPE" --argjson code "$code" --argjson seconds "$((SECONDS - began))" --argjson left "$(left)" \
     --argjson splits "$(grep -c ' INFO split ' "$WORK/run.log")" --argjson most "$(jq -s 'map(.points) | max' "$OUT/$SHAPE.host")" \
