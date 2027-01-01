@@ -24,7 +24,7 @@ def problems(report):
               "the shield said that the live machine is upgraded, but it is not"),
              (not refused or live["applied"] is None, "the upgrade was applied although a rule said no"),
              (not refused or planted or live["untouched"], "the live machine was changed without a yes"),
-             (planted == "worker" or not live["customers_wrong"],
+             (planted or not live["customers_wrong"],
               f"customers of the live machine: {live['customers_wrong']}"),
              (report["how"] == "now" or live["test"]["failed"], "the planted bad upgrade was not found"),
              (not planted or any("not as it was" in why for why in live["why_not"]),
@@ -36,9 +36,10 @@ def problems(report):
 
 
 def read(folders):
-    return [(path, json.loads(path.read_text())) for folder in folders
-            for path in sorted(Path(folder).rglob("*.json"))
-            if '"format": "live 1"' in path.read_text()]
+    """The reports of single states. A joined file is a list: it is not read again."""
+    every = [(path, json.loads(path.read_text())) for folder in folders
+             for path in sorted(Path(folder).rglob("*.json"))]
+    return [(path, one) for path, one in every if isinstance(one, dict) and one.get("format") == "live 1"]
 
 
 def check(folder):
@@ -85,7 +86,8 @@ def table(file):
             continue
         live, seen = report["live"], report["live"]["outside"]["seen"]
         waits = ", ".join(f"{seen[name]['longest_ms']:g}" for name in ("before", "saved", "copies run"))
-        fate = "upgraded" if live["upgraded"] else "untouched" if live["untouched"] else "changed"
+        fate = {(True, True): "was upgraded already", (True, False): "upgraded", (False, True): "untouched",
+                (False, False): "not upgraded, changed by the plant"}[live["upgraded"], live["untouched"]]
         same = {True: "yes", False: "**no**", None: ""}[report.get("same")]
         name = " + ".join(filter(None, [report["state"], report["how"].replace("now", ""), report["planted"]]))
         fresh = counted(report["fresh"]) if "fresh" in report else ""

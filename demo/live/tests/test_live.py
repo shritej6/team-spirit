@@ -4,6 +4,7 @@ Each rule gets a planted fault, and must name it."""
 import copy
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -116,6 +117,16 @@ class Summary(unittest.TestCase):
         self.assertEqual(self.wrong(look=LOOK), ["the fresh start was a copy of the live machine"])
         self.assertEqual(self.wrong(look={**LOOK, "kernel": "ee"}), [])
         self.assertEqual(summary.problems({"error": "no machine"}), ["no machine"])
+
+
+class Joined(unittest.TestCase):
+    def test_a_joined_file_is_not_read_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = {"format": "live 1", "state": "just-started", "how": "now", "planted": None, "error": "x"}
+            (Path(folder) / "just-started.json").write_text(json.dumps(report))
+            for _ in range(2):
+                summary.join(folder, f"{folder}/all")
+                self.assertEqual([one for _, one in summary.read([folder])], [report])
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ from nginx import Refused  # noqa: E402
 
 DOOR = 7000
 PROGRAM = ("sh", "/opt/live/program.sh")
-APPLY = 'python3 -B /opt/shield/shield.py apply --pid "$(cat /run/nginx.pid)"'
+SHIELD = 'python3 -B /opt/shield/shield.py {} --pid "$(cat /run/nginx.pid)"'
 # What can happen to a live machine between its copy and its upgrade, planted here.
 THEN = {"reload": "nginx -s reload; sleep 1",
         "worker": 'pkill -9 -o -P "$(cat /run/nginx.pid)"; sleep 1'}
@@ -77,10 +77,9 @@ def start_customers(outside, server):
         raise Failed(f"no customers outside: {outside.log()}")
 
 
-def upgrade_live(live, now):
+def shield(live, command):
     """The same command that a person uses."""
-    now("upgraded")
-    done = live.run("sh", "-c", APPLY)
+    done = live.run("sh", "-c", SHIELD.format(command))
     try:
         return json.loads(done.stdout)
     except ValueError:
@@ -99,6 +98,7 @@ def live_side(lab, options, folder):
     start_customers(outside, live)
     if live.ask("door") is not True:
         raise Failed("the live machine does not reach the one outside: the test of a copy means nothing")
+    status = shield(live, "status")       # what a person would ask first
     time.sleep(3)
 
     def now(name):
@@ -110,10 +110,14 @@ def live_side(lab, options, folder):
     if options.then:
         live.must("sh", "-c", THEN[options.then])
     why_not = test["why_not"] + rules.unchanged(look, live.ask("look"))
-    reply = None if why_not else upgrade_live(live, now)
+    reply = None
+    if not why_not:
+        now("upgraded")
+        reply = shield(live, "apply")
     now("at the end")
     time.sleep(2)
-    return finish(live, outside, {"look": look, "test": test, "why_not": why_not, "applied": reply}), point, door
+    return finish(live, outside, {"status": status, "look": look, "test": test,
+                                   "why_not": why_not, "applied": reply}), point, door
 
 
 def finish(live, outside, report):
