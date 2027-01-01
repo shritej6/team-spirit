@@ -10,7 +10,15 @@ const WORDS = { passed: "This future passed", failed: "This future failed", runn
 const LEGEND = { split: "The running machine", passed: "A future that passed", failed: "A future that failed", running: "Running now", planned: "Not known yet" };
 const state = { run: null, chosen: null, replay: null, canStart: false, second: null, health: new Map(), view: null, seats: new Map() };
 
+/** A page in one file holds its runs: what the app would have answered, by path. */
+async function unpack(packed) {
+  const bytes = Uint8Array.from(atob(packed), (letter) => letter.charCodeAt(0));
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+const recorded = $("recorded") && await unpack($("recorded").textContent);
+
 const get = async (path, options) => {
+  if (recorded) return recorded[path];
   const reply = await fetch(path, options);
   const value = await reply.json();
   if (!reply.ok) throw new Error(value.error);
@@ -52,7 +60,9 @@ function emptyWords() {
 }
 
 function renderHead() {
-  const about = state.run?.about;
+  const about = state.run?.about, live = state.run?.active;
+  $("mode").textContent = !state.run ? "" : live ? "Live now" : "Recorded run";
+  $("mode").className = live ? "live" : "";
   $("title").textContent = about?.title ?? "Mission Control";
   $("about").textContent = about?.question ?? "See every future of a running machine, and how likely each failure is.";
 }
@@ -152,8 +162,9 @@ function renderFacts(worlds) {
 function renderFuture() {
   const { run, chosen } = state, box = $("future");
   const world = run?.worlds?.find((some) => some.name === chosen);
-  $("enter").hidden = !world?.kept;
-  $("gone").hidden = world?.state !== "failed" || world.kept || !run.worlds.some((some) => some.kept);
+  $("enter").hidden = !world?.kept && !world?.seen;
+  $("enter").textContent = world?.kept ? "Step inside this failed machine" : "See inside this failed machine";
+  $("gone").hidden = world?.state !== "failed" || world.kept || world.seen || !run.worlds.some((some) => some.kept);
   if (run?.output) return box.replaceChildren(node("h2", "The run did not finish", "failed"), node("pre", run.output));
   if (!world) return box.replaceChildren(...(run?.worlds ? [node("p", "Click a dot to see what happened in that future.")] : []));
   const byName = new Map(run.worlds.map((some) => [some.name, some]));
@@ -214,7 +225,7 @@ function renderLegend() {
 }
 
 const likeliestFailure = (worlds = []) => worlds.filter((world) => world.state === "failed")
-  .sort((a, b) => b.kept - a.kept || b.chance - a.chance)[0]?.name ?? null;
+  .sort((a, b) => b.kept - a.kept || Boolean(b.seen) - Boolean(a.seen) || b.chance - a.chance)[0]?.name ?? null;
 
 async function open(name) {
   const run = await get(`/api/runs/${encodeURIComponent(name)}`);
@@ -238,7 +249,7 @@ async function list(choose) {
   const select = $("start").elements.program;
   if (!select.options.length) select.append(...Object.entries(programs).map(([id, program]) => new Option(program.title, id)));
   select.onchange = () => { $("futures").hidden = programs[select.value].steps; $("start").elements.worlds.value = programs[select.value].futures; };
-  if (!select.dataset.set) { select.dataset.set = "yes"; select.onchange(); }
+  if (can_start && !select.dataset.set) { select.dataset.set = "yes"; select.onchange(); }
   const name = choose ?? state.run?.name ?? active ?? runs[0]?.name;
   if (name) { $("runs").value = name; await open(name); } else render();
 }
@@ -294,7 +305,7 @@ $("cut").addEventListener("click", async () => {
 });
 $("enter").addEventListener("click", () => {
   const world = state.run.worlds.find((one) => one.name === state.chosen);
-  terminal.open(state.run.name, world.name, serverName(world.server), state.run.about.look);
+  terminal.open(state.run.name, world.name, serverName(world.server), state.run.about.look, world.kept ? null : world.seen);
 });
 $("start").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -305,6 +316,7 @@ $("start").addEventListener("submit", async (event) => {
     await list(name);
   } catch (error) { $("said").textContent = error.message; }
 });
-new ResizeObserver(() => { renderLegend(); render(); }).observe(canvas);
+new ResizeObserver(() => requestAnimationFrame(() => { renderLegend(); render(); })).observe(canvas);
 await list();
+if (recorded && !matchMedia("(prefers-reduced-motion: reduce)").matches) replay();
 follow(); health();

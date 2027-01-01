@@ -14,3 +14,8 @@ jobs:
       - run: python3 -m unittest discover -t . -s app/tests
       - run: python3 -m unittest discover -s demo/pay/tests
       - run: node --test app/tests/closing.test.mjs
+      - run: ./run doctor
+      - run: ./run verify
+      - run: python3 -m app.export build/mission-control.html
+      - uses: actions/upload-artifact@v7
+        with: { name: mission-control, path: build/mission-control.html }

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import gzip
 import hashlib
 import json
 import os
@@ -17,9 +19,11 @@ from pathlib import Path
 
 from app.__main__ import App
 from app.cluster import ROOT
+from app.export import page
 from app.keep import keep
 from app.programs import PROGRAMS
 from app.runs import NotAllowed, Runs
+from app.verify import change_one, totals
 
 WORLDS = [("root", None, "", "1", 1.0, "1", "split", ""),
           ("root:0", "root", "0", "3/4", 0.75, "3/4", "passed", "fine"),
@@ -133,6 +137,56 @@ class Published(unittest.TestCase):
         shown = self.show("chip")
         self.assertEqual((shown["exact"]["failed"], shown["exact"]["unknown"], shown["counts"]),
                          (known["wrong_by_published_answers"], "0", known["worlds"]))
+
+
+class OneFile(Case):
+    """The page that needs no server."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        about = self.run_folder / "about.json"
+        about.write_text(json.dumps(json.loads(about.read_text()) | {"program": "vote"}))
+
+    def recorded(self) -> dict:
+        html = page(Runs(self.folder, None))
+        self.assertNotIn('src="/', html)
+        self.assertNotIn('href="/', html)
+        packed = html.partition('id="recorded">')[2].partition("<")[0]
+        return json.loads(gzip.decompress(base64.b64decode(packed)))
+
+    def test_it_holds_what_the_app_would_answer(self) -> None:
+        found = self.recorded()
+        self.assertFalse(found["/api/runs"]["can_start"])
+        self.assertEqual(found["/api/runs/one"]["exact"], {"failed": "1/8", "passed": "3/4", "unknown": "1/8"})
+
+    def test_what_a_failed_machine_said_is_shown_when_it_is_gone(self) -> None:
+        (self.run_folder / "inside.json").write_text(json.dumps({"root:1": {"Log?": "wrong"}}))
+        worlds = {world["name"]: world for world in self.recorded()["/api/runs/one"]["worlds"]}
+        self.assertEqual((worlds["root:1"]["seen"], worlds["root:1"]["kept"]), ({"Log?": "wrong"}, False))
+        self.assertNotIn("seen", worlds["root:0"])
+
+
+class Verifying(Case):
+    """./run verify, on records made here."""
+
+    def test_a_ledger_that_does_not_add_up_is_refused(self) -> None:
+        records = self.folder / "records"
+        good = [{"world": "root", "parent": None, "answer": None, "p": "1", "state": "running", "note": ""},
+                {"world": "root:0", "parent": "root", "answer": "0", "p": "3/4", "state": "passed", "note": ""},
+                {"world": "root:1", "parent": "root", "answer": "1", "p": "1/8", "state": "failed", "note": ""}]
+        records.write_text("\n".join(map(json.dumps, good)))
+        self.assertIsNone(totals(records, self.run_folder))
+        records.write_text("\n".join(map(json.dumps, good[:2])))
+        self.assertIn("other numbers", totals(records, self.run_folder))
+        good[1]["p"] = "1"
+        records.write_text("\n".join(map(json.dumps, good)))
+        self.assertTrue(totals(records, self.run_folder))
+
+    def test_only_one_failed_result_is_changed(self) -> None:
+        records = self.folder / "records"
+        records.write_text('{"state": "passed"}\n{"state": "failed"}\n{"state": "failed"}\n')
+        changed = [json.loads(line)["state"] for line in change_one(records, self.folder).read_text().splitlines()]
+        self.assertEqual(changed, ["passed", "passed", "failed"])
 
 
 class Served(Case):

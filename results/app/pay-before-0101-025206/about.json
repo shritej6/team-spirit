@@ -1,1 +1,0 @@
-{"program": "pay-before", "title": "Online payment, no fix", "question": "Three customers pay. Messages get lost, and the service can be killed. Is anyone charged twice?", "exact": "0.032608954824", "worlds": 150, "parallel": 16, "began": 1798771926.8363378, "ended": 1798772013.100745, "failed_to_run": false}
