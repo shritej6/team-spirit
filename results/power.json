@@ -13,13 +13,13 @@
   "planted_part_fault_found": true
  },
  "steps": {
-  "cut": 5,
-  "config": 3,
   "before": 94,
-  "part": 3,
+  "now": 52,
   "undo": 52,
+  "part": 3,
   "page": 3,
-  "now": 52
+  "cut": 5,
+  "config": 3
  },
  "machines": {
   "kill": 551,

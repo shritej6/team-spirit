@@ -25,7 +25,21 @@ Each step of the upgrade was held and saved after about 0, 8 and 50 seconds. 1,1
 - **A fault in the shield, still open:** if the upgrade is killed after it makes its control file and before it fills it (step 16), `undo` ends with a Python error. Nobody is cut off, and `apply` works. 1 of 53 steps. `KnownFault` in `demo/power/tests/test_power.py` repeats it.
 
 ## Hibernated in the middle
-Not finished: the second run is under way.
+At each step of the fixed upgrade the machine was hibernated for 1, 10 or 60 seconds and woken. Then the upgrade went on. To compare, only the upgrade was paused for the same time. 14 busy customers kept asking, and 20 more held a connection ([numbers](../results/power-sleep.json), [each machine](../results/power-sleep-machines.jsonl.gz), same run).
+
+| | 1 s | 10 s | 60 s |
+|---|---|---|---|
+| **Hibernated:** steps at which nobody was cut off | 53 of 53 | 53 of 53 | 53 of 53 |
+| of these, the upgrade was finished | 53 | 53 | 53 |
+| **Only the upgrade paused:** steps at which nobody was cut off | 53 of 53 | 39 of 53 | 39 of 53 |
+| of all 53, the upgrade was finished / undid itself | 53 / 0 | 47 / 6 | 47 / 6 |
+
+- **Why the pause fails at 14 steps:** there the upgrade holds a worker process of nginx still. Its customers get no answer, and ours give up after 5 seconds. At 6 other steps the upgrade runs out of its own time, refuses, and leaves nginx in the old state. It then works when it is run again.
+- **Why hibernation does not:** the clock that programs use for waiting stops with the machine. After 60 s away it had gone on by 0.24 s (median). The time of day was right again after the wake.
+- The comparison is not between equals: a hibernated machine serves nobody while it sleeps. It shows that a machine can be put away in the middle of this change, not that customers outside notice nothing.
+- To hibernate took 0.17 to 0.26 s and to wake 0.05 to 0.12 s (medians for each length of time).
+- **The simulated quantum device** kept its qubits, and a question that waited for its answer, through 10 s: teleportation was right in all 4 worlds, both times. Planted: with the qubits set back to 0 after the wake, it failed in exactly half ([worlds](../results/power-device.worlds)).
+- The planted fault that ends a worker was found in all 36 machines.
 
 ## Limits
 - One state of the disk for each save, not every order of writes that a power cut could leave.
@@ -42,5 +56,10 @@ Not finished: the second run is under way.
 | Both shields pass each power cut | yes |
 | The unsynced file is absent at 0 s, empty at 8 s, whole at 40 s | not at 40 s: in the [first run](../results/power-machines-first.jsonl.gz) it was whole in 42 of 166 machines. The last save moved to 50 s. No verdict changed |
 | Each planted fault is found where it should be | yes |
+| Hibernated, the upgrade ends well at each step and nobody is cut off | yes |
+| Paused for 10 s or more, customers of a held process give up | yes, at 14 steps. We did not expect the 6 that undo themselves |
+| The quantum device comes through | yes |
 
-Repeat it: `scripts/test-power.sh DIRECTORY now before cut config page part undo clean`, then `python3 demo/power/summary.py DIRECTORY`. `.github/workflows/power.yml` does both.
+In the [first run](../results/power-sleep-machines-first.jsonl.gz) every pause of 60 s failed. That was a fault of our test: the busy customers reached nginx's normal limit of 1,000 requests on one connection. They now ask less often.
+
+Repeat it: `scripts/test-power.sh DIRECTORY now before cut config page part undo clean`, then `python3 demo/power/summary.py DIRECTORY`. For the second part: `scripts/test-power.sh DIRECTORY sleep-now sleep-cut`, `python3 demo/power/slept.py DIRECTORY`, and `demo/power/device.sh PATH_TO_QPU_KO DIRECTORY`. `.github/workflows/power.yml` runs all of it.
