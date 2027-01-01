@@ -22,8 +22,9 @@ class Failed(Exception):
     """A part of the experiment did not work. That is no result."""
 
 
-def made(*words):
-    return json.loads(vx(*words, "--json"))["id"]
+def made(kind, verb, *words):
+    # The mark comes first: after "--" it would be a word of the machine's command.
+    return json.loads(vx(kind, verb, "--json", *words))["id"]
 
 
 def address_of(machine):
