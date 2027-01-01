@@ -31,7 +31,7 @@ class Machine:
 
     def __init__(self, world, name, state):
         self.world, self.name, self.state, self.files = world, name, state, {}
-        self.served = iter([{"finished": False}, {"finished": True}])
+        self.looks = 0
 
     def wait_for(self, name):
         if name == "counted":
@@ -52,7 +52,8 @@ class Machine:
     def read(self, name):
         if name == "outside":
             return {"seen": {"saved": {"answers": {"good": 5}}}}
-        return {"old": self.world.old, "new": {"good": 1}, **next(self.served)}
+        self.looks += 1                   # its customers end a moment after they are told to
+        return {"old": self.world.old, "new": {"good": 1}, "finished": "finish" in self.files and self.looks > 1}
 
     def run(self, *words):
         """The shield, as a person calls it."""
@@ -150,6 +151,14 @@ class Whole(unittest.TestCase):
         self.assertEqual(said["outcomes"], {"copy of the live machine": "passed", "fresh start from its disk": "passed"})
         self.assertTrue(said["same"])
         self.assertEqual(self.world.shares, ["1/3"] * 3)  # a kill before each step, and none
+        (outside,) = [one for one in self.world.machines if one.name == "outside"]
+        self.assertEqual(outside.files["now"][-3:], ["after the copies", "upgraded", "at the end"])
+
+    def test_customers_that_never_finish_give_no_result(self):
+        with mock.patch.object(Machine, "read", lambda *_: {"finished": False}):
+            code, said = self.run_it()
+        self.assertEqual(code, 1)
+        self.assertIn("the customers did not finish: its log", said["error"])
 
     def test_it_is_upgraded_only_when_the_shield_says_so_and_customers_get_it(self):
         for change in ({"exchange": "X25519"}, {"reply": '{"state": "half"}'}):

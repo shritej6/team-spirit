@@ -95,6 +95,8 @@ class Small(unittest.TestCase):
             self.assertEqual(main(str(self.run_folder)), 0)
             self.assertEqual(json.loads(out.getvalue())["run"], "one")
             self.assertEqual(main("no-such-run"), 2)
+            self.change("UPDATE worlds SET weight = '1/2' WHERE name = 'root:1'")
+            self.assertEqual(main(str(self.run_folder)), 1)
         self.assertIn("no-such-run", err.getvalue())
 
 

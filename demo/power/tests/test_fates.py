@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
@@ -60,6 +61,18 @@ class Fates(Stage):
         rows = self.step(ANEW)
         self.assertEqual(self.states(rows), {"kill": {"unknown"}, "power": {"passed"}})
         self.assertIn("did not keep its memory", rows[0, "kill"]["words"])
+
+    def test_a_step_that_is_never_held_is_unknown_after_all_its_tries(self):
+        point, tried = self.begin(), []
+
+        def held(*words):
+            tried.append(words[-1])
+            raise power.Broken("no answer")
+        with mock.patch.object(power, "held", held):
+            rows = power.one_step(self.cluster, point, "now", 1, "a step")
+        self.assertEqual(tried, [f"now 1, try {number}" for number in range(1, power.TRIES + 1)])
+        self.assertEqual({(row["age"], row["fate"]): (row["state"], row["words"]) for row in rows},
+                         {(age, fate): ("unknown", "no answer") for age in power.AGES for fate in ("kill", "power")})
 
 
 class CleanUp(Stage):

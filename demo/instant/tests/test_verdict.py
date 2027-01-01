@@ -89,6 +89,16 @@ class Device:
         return self.answers.pop(0)
 
 
+class Commands(unittest.TestCase):
+    def test_each_kind_of_upgrade_has_its_command(self):
+        twice = instant.command("twice", 7)
+        self.assertEqual(twice[-3:], ["apply", "--pid", "7"])
+        self.assertTrue(twice[-4].endswith("/twice.py"))
+        # `slip` is the good upgrade with a process that moves: only the look is to notice it.
+        self.assertEqual(instant.command("slip", 7), instant.mission.command("now", 7))
+        self.assertEqual(instant.command("before", 7), instant.mission.command("before", 7))
+
+
 class Verdict(unittest.TestCase):
     def setUp(self):
         state = {"nginx": [], "upgrade": [], "agent_in": [True], "on": True, "files": {}}

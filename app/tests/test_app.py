@@ -24,7 +24,7 @@ from contextlib import closing
 from pathlib import Path
 
 from app.__main__ import App
-from app import released
+from app import published, released
 from app.cluster import ROOT
 from app.export import answers, main as export, page
 from app.keep import keep
@@ -221,6 +221,9 @@ class Verifying(Case):
         good[1]["p"] = "1"
         records.write_text("\n".join(map(json.dumps, good)))
         self.assertTrue(totals(records, self.run_folder))
+
+    def test_a_run_that_was_never_published_says_so(self) -> None:
+        self.assertEqual(published.changed(self.run_folder), ["one is not in app.sha256"])
 
     def test_only_one_failed_result_is_changed(self) -> None:
         records = self.folder / "records"
