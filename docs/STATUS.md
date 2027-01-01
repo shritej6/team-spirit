@@ -123,8 +123,8 @@ Only when time is left, in this order: a fair race against normal repeated tests
 
 If mission 1 has no failure, scenes 4 and 5 show mission 2. No failure is staged as real.
 
-## Fourth round: 1 January, collected on `shritej/integration`
-Not on `main` until a person says so.
+## Fourth round: 1 January
+Collected on `shritej/integration` and joined to `main` on 1 January, as Shritej asked.
 
 | Task | State |
 |---|---|
