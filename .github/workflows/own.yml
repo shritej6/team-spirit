@@ -2,7 +2,8 @@ name: own program
 # A program of your own, demo/own, in real Virtax machines and without them.
 on:
   push:
-    branches: [shritej/own-program]
+    branches: [main, shritej/integration]
+    paths: [demo/own/**, demo/qpu.py, demo/played/**, docs/OWN_PROGRAM.md, engine/**, checker/**, scripts/test-own.sh, .github/workflows/own.yml]
   workflow_dispatch:
 permissions:
   contents: read

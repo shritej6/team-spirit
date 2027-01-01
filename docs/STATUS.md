@@ -135,7 +135,9 @@ Not on `main` until a person says so.
 | E7, A2: when the range closed, and why a run stopped (`python3 -m engine convergence`) | Tested on simulated machines. The recorded runs hold no times, so they give no curve |
 | A1: orders of work compared on recorded runs | Done, in a simulation: the likeliest first stays. [Result](../results/order.json) |
 | B3: review of #40 by the other half | Sound. Tested on simulated machines. It led to one older fault, now fixed: a finished run could leave its last saved point behind |
-| Still in work | Measurements of nginx, a program of your own |
+| A4: a program of your own under test ([one page](OWN_PROGRAM.md)) | Tested on a laptop and in Virtax machines, nested: the same verdict in all 49 futures of each version. The program must ask the simulated device at its uncertain points |
+| A3: the smallest set of events that still fails (`python3 -m app.reduce`) | Tested, for the payment and `demo/own` only. Any failure counts, also one with another note |
+| Still in work | Measurements of nginx |
 
 ## People only
 - Both members are in #virtax-hackathon on Discord.
