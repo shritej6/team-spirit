@@ -5,7 +5,7 @@
 > Run software that depends on quantum results, check its possible futures, and protect its connections against quantum attacks, on [Virtax](https://github.com/boxd-sh/virtax).
 
 ## Try it in a minute
-Needs Python 3.11 and a browser. No server, no installing.
+Needs Python 3.11 and a browser. `demo` also works with 3.9, which Macs have. No server, no installing.
 ```sh
 git clone https://github.com/shritej6/team-spirit && cd team-spirit
 ./run demo      # opens real recorded runs: press Replay, or click a red dot
