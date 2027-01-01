@@ -10,7 +10,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-AGES, FATES = (0, 8, 40), ("kill", "power")
+AGES, FATES = (0, 8, 50), ("kill", "power")
 PAIRS = {("passed", "passed"): "both pass", ("failed", "passed"): "only the kill fails",
          ("passed", "failed"): "only the power cut fails", ("failed", "failed"): "both fail"}
 REAL, PLANTED = ("now", "before"), ("cut", "config", "page", "part")

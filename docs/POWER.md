@@ -14,6 +14,8 @@ Virtax's documents say of such a disk: "A copy of a disk that a running machine 
 4. A file that was written just before the save and never synced is absent when the step was held for 0 s, empty after 8 s (Linux has written the name but not the words) and whole after 40 s.
 5. **Planted:** `cut` (ends a worker) fails only with the kill. `config` (writes nginx's settings in place, no fsync, no rename) fails only with the power cut, and only when the save is some seconds old. `page` and `part` fail with both.
 
+**Changed after the first run:** point 4 was wrong for 40 s. In 88 of 95 machines of the older shield the file was still empty then. Linux writes the words after 30 to 35 s and notes the new size up to 5 s later. The last save is now at 50 s. The verdicts did not depend on it.
+
 ## Hibernated in the middle: what we expect (written before the first run)
 At each step of the fixed upgrade the machine is hibernated, left for 1, 10 or 60 seconds, and woken. Then the upgrade goes on.
 1. **Hibernated:** the upgrade ends well at each step and after each time, and every connection still answers. The customers sleep with the machine, so they do not notice the time.

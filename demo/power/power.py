@@ -24,7 +24,7 @@ sys.path[:0] = [str(HERE), str(HERE.parents[1])]
 import rules  # noqa: E402
 from engine.cluster import Cluster, ClusterError  # noqa: E402
 
-AGES = (0, 8, 40)                         # seconds that the step is held before a save
+AGES = (0, 8, 50)                         # seconds that the step is held before a save
 ONCE = ("undo",)                          # saved at the first age only
 SOON, TRIES = 120, 3
 NOTES = "/run/power"
