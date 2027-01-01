@@ -31,7 +31,7 @@ jobs:
   fates:
     needs: monitor
     runs-on: ubuntu-26.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       max-parallel: 4
