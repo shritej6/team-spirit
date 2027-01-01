@@ -59,6 +59,7 @@ copies() { # with the start of the machine, which the copies share
   echo "$machine" >"$WORK/machine"
   scripts/explore.sh "$machine" "$WORK" copies --models "$FOLDER/$HOW.models" --parallel "$AT_ONCE" --world-seconds 90 --vx "$WORK/vx"
 }
+# shellcheck disable=SC2024 # the results are to be this user's files
 plain() { sudo python3 "$HERE/race.py" plain "$HOW" "$FUTURES" "$AT_ONCE" "$ROOT" "$WORK/space" >"$WORK/futures"; }
 fresh() { python3 "$HERE/race.py" fresh "$HOW" "$FUTURES" "$AT_ONCE" "$(cat "$FOLDER/disk")" >"$WORK/futures"; }
 
