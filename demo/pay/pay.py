@@ -1,7 +1,7 @@
 """Three customers pay in a shop whose network loses messages and whose payment
 service can be killed. Is money taken twice, or taken and then denied?
 
-usage: pay.py before|usual|now
+usage: pay.py before|usual|now [FOLDER]   with FOLDER, on any free port
 before: every request takes money. usual: the common fix, a receipt number, so
 that a second request takes nothing. now: also, a customer who got no answer is
 told "not known yet", and never "failed".
@@ -82,13 +82,21 @@ def buy(shop, how):
     return [found for found in wrong if found]
 
 
-def main(how):
+def free_port():
+    with socket.create_server(("127.0.0.1", 0)) as found:
+        return found.getsockname()[1]
+
+
+def main(how, folder=None):
     from qpu import Qpu
     device = Qpu()
-    shop = Shop(tempfile.mkdtemp(prefix="shop-", dir="/var"), how)
-    wrong = buy(shop, how)
-    device.verdict(not wrong, "; ".join(wrong) or "every customer paid once, or knows what is open")
+    shop = Shop(tempfile.mkdtemp(prefix="shop-", dir=folder or "/var"), how, free_port() if folder else PORT)
+    try:
+        wrong = buy(shop, how)
+        device.verdict(not wrong, "; ".join(wrong) or "every customer paid once, or knows what is open")
+    finally:
+        shop.close()
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])
