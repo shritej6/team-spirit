@@ -54,8 +54,10 @@ explore() { # the words of demo/instant/program.sh, as one
   python3 demo/instant/models.py "${PLACES:-1}" "${COPIES:-1}" >"$OUT/$NAME.models"
   (sleep 12; vx machine exec "$machine" -- cat /log >"$OUT/$NAME.guest" 2>&1 || true) &
   # 60 questions in one history: Virtax holds 64 layers of memory at most.
-  scripts/explore.sh "$machine" "$OUT" "$NAME" --models "$OUT/$NAME.models" --parallel "${PARALLEL:-4}" \
-    --depth 60 --worlds 5000 --world-seconds 90 || { wait; cat "$OUT/$NAME.guest" >&2; exit 1; }
+  timeout 1200 scripts/explore.sh "$machine" "$OUT" "$NAME" --models "$OUT/$NAME.models" --parallel "${PARALLEL:-4}" \
+    --depth 60 --worlds 5000 --world-seconds 90 || {
+    sudo pkill -f "engine explore" || true # it can wait for ever for a machine that is gone
+    wait; tail -40 "$OUT/$NAME.log" "$OUT/$NAME.guest" >&2; exit 1; }
   jq -c --arg name "$NAME" --arg words "$1" --arg seconds "$(cat "$OUT/$NAME.seconds")" \
     '{name: $name, words: $words, seconds: $seconds} + .worlds' "$OUT/$NAME.json"
 }

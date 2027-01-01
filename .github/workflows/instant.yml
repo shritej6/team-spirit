@@ -3,8 +3,8 @@ name: instant
 # The parts are made as in split.yml, and share its caches.
 # On a push, the words [instants], [many], [sample] and [pairs] in the commit
 # message choose what runs, and by hand the same words, also [survivors] and
-# [reporter]. Four machines at once at most: [survivors] and [many] have
-# three, [pairs] two, and the others one.
+# [reporter]. Four machines at once at most: [survivors], [many]
+# and [pairs] have three, and the others one.
 on:
   push:
     branches: [quality/instant]
@@ -336,8 +336,8 @@ jobs:
     if: contains(inputs.what || github.event.head_commit.message, '[pairs]')
     strategy:
       fail-fast: false
-      max-parallel: 2
-      matrix: { first: [1, 26] }
+      max-parallel: 3
+      matrix: { first: [1, 14, 27] }
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -359,7 +359,7 @@ jobs:
         env:
           FIRST: ${{ matrix.first }}
         run: |
-          last=$((FIRST + 24)); [ "$FIRST" = 1 ] || last=52
+          last=$((FIRST + 12)); [ "$FIRST" != 27 ] || last=52
           for ((from = FIRST; from <= last; from += 5)); do
             to=$((from + 4 < last ? from + 4 : last))
             scripts/test-instant.sh out explore "pairs-$from-$to" "pairs now $from $to"
