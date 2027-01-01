@@ -432,6 +432,14 @@ class Reporting(Served):
         with self.assertRaises(NotAllowed):
             runs.report("../" + name, "root:30")
 
+    def test_the_page_gets_the_report_of_the_future_that_it_names(self) -> None:
+        self.app.runs = Runs(RECORDED, None)
+        name = next(RECORDED.glob("upgrade-before-0*")).name
+        for world in ("root:30", "root:31"):
+            status, said = self.ask(f"/api/report/{name}/{world.replace(':', '%3A')}")
+            self.assertEqual((status, json.loads(said)["future"]), (200, world))
+        self.assertEqual(self.ask(f"/api/report/{name}/root:0")[0], 400)
+
 
 if __name__ == "__main__":
     unittest.main()
