@@ -79,7 +79,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 demo/copy-speed/marks.py
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq build-essential clang protobuf-compiler pkg-config libssl-dev
+          sudo apt-get update -qq && sudo apt-get install -y -qq build-essential clang protobuf-compiler pkg-config libssl-dev \
+            flex bison bc libelf-dev erofs-utils "linux-headers-$(uname -r)"
+          curl -fsSL --retry 3 -o ~/zig.tar.xz https://ziglang.org/download/0.17.1/zig-aarch64-linux-0.17.1.tar.xz
+          echo "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795  $HOME/zig.tar.xz" | sha256sum -c -
+          mkdir ~/zig && tar -xJf ~/zig.tar.xz -C ~/zig --strip-components 1 && PATH="$HOME/zig:$PATH"
           scripts/fetch-virtax.sh ~/virtax
           git -C ~/virtax apply "$PWD"/virtax/patches/*.patch
           cd ~/virtax && cargo test --locked -p virtax-vmm --lib vm::warm::tests::on_this_kernel -- --nocapture
