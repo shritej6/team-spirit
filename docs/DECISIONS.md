@@ -4,7 +4,7 @@ Newest last. A changed decision gets a new entry that names the old one.
 
 | # | Decision | Why | Cost |
 |---|---|---|---|
-| 1 | The quantum device is a simulation, and we say so first | No quantum hardware exists for us. The engineering is in the splitting | No claim of quantum speed |
+| 1 | The quantum device is a simulation, and we say so first | A machine cannot have quantum hardware of its own. One recorded experiment did run on a quantum computer of IBM ([results](../results/ibm-physical)). The engineering is in the splitting | No claim of quantum speed |
 | 2 | The device lives in Virtax's machine monitor | The open request must be saved with the machine, at one instant | We keep a patch to Virtax |
 | 3 | Changes to Virtax are patch files on v0.1.29 (`9b72aa87`) | A reader sees exactly what we changed | Patches must be rebuilt to move version |
 | 4 | One `DRAW` picks a whole error pattern | Virtax allows 64 memory layers | The error model must be stated before the draw |

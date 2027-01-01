@@ -96,6 +96,9 @@ class Walk(Case):
         def no_kill(futures):
             del futures[0]
 
+        def another_point(futures):
+            futures[0][3]["here"]["marker"] = "of another save"
+
         def another_end(futures):
             futures[1][3]["ending"] = {**END, "on": False}
 
@@ -107,6 +110,7 @@ class Walk(Case):
         self.trips("half_done", nobody_held)
         self.trips("half_done", another_step)
         self.trips("both_ways", no_kill)
+        self.trips("both_ways", another_point)
         self.trips("ends_like_undisturbed", another_end)
         self.trips("ends_like_undisturbed", another_way)
         self.trips("undisturbed", quiet=False)

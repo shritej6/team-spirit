@@ -96,4 +96,4 @@ jobs:
         with: { name: "measures-${{ matrix.run }}", path: out }
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 100
+        run: scripts/virtax-log.sh journal

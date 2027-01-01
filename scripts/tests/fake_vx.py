@@ -93,17 +93,18 @@ def act(things, words):
 
 def main():
     words = sys.argv[1:]
-    with open(FOLDER / "things", "a+") as file:
-        fcntl.flock(file, fcntl.LOCK_EX)
+    path = FOLDER / "things"
+    with open(FOLDER / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
         with open(FOLDER / "calls", "a") as calls:
             calls.write(" ".join(words).replace("\n", " ") + "\n")
         if planned("fail", words):
             refuse("planned")
-        file.seek(0)
-        things = json.loads(file.read() or "[]")
+        things = json.loads(path.read_text()) if path.exists() else []
         answer = act(things, words)
-        file.truncate(0)
-        file.write(json.dumps(things))
+        # Whole or not at all: Ctrl-C can come at any moment.
+        (FOLDER / "things.part").write_text(json.dumps(things))
+        os.replace(FOLDER / "things.part", path)
     if planned("hang", words):
         (FOLDER / "hangs").touch()
         time.sleep(30)

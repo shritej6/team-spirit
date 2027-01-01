@@ -26,4 +26,4 @@ jobs:
           scripts/smoke-fork.sh
       - name: Logs when it fails
         if: failure()
-        run: sudo journalctl -u 'virtax*' --no-pager -n 150
+        run: scripts/virtax-log.sh journal

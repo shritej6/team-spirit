@@ -36,7 +36,7 @@ cut_off() { # after a third of the undisturbed time, with no goodbye and nothing
 run calm
 cut_off & CUT=$!
 run cut; wait "$CUT"
-grep -cE 'said nothing in|did not start' "$OUT/cut/vote.log" | sed 's/$/ worlds had to start again/' || true
+grep -cE 'gave no verdict in|did not start' "$OUT/cut/vote.log" | sed 's/$/ worlds had to start again/' || true
 verdicts calm; verdicts cut
 diff "$OUT/calm.verdicts" "$OUT/cut.verdicts" >"$OUT/cut.diff" || { echo "FAIL: not the same worlds and verdicts" >&2; head "$OUT/cut.diff" >&2; exit 1; }
 vx node list

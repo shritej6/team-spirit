@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -66,6 +66,7 @@ class Conductor:
         self._members = ThreadPoolExecutor(2 * self.limits.parallel + 2, "member")
         self._registers = Registers(self.ledger)
         self._kept = 0
+        self._left: list[str] = []  # what was to be removed, and could not be
         self._full_since: float | None = None  # no start has found room since
         self._full_until = 0.0
         self._error: BaseException | None = None
@@ -208,7 +209,27 @@ class Conductor:
 
     def _remove(self, world: World, how: Callable[[str], None] | None = None) -> None:
         for machine in world.machines:
-            self._pool.submit(self._guard, how or self.virtax.remove, machine)
+            self._pool.submit(self._guard, self._clean, how or self.virtax.remove, machine)
+
+    def _clean(self, do: Callable[[str], None], thing: str) -> bool:
+        """Ends what no world needs any more; whether it did. What stays changes no
+        result, so the run goes on and names it. But it takes the room of others:
+        more of them than worlds run at once stop the run."""
+        try:
+            do(thing)
+        except ClusterError as error:
+            log.warning("%s could not be removed: %s", thing, error)
+            with self._changed:
+                self._left += [thing] if thing not in self._left else []
+                if len(self._left) > self.limits.parallel:
+                    raise
+            return False
+        return True
+
+    def _freed(self, machines: Collection[str]) -> bool:
+        """Removes them; whether all are gone. While one stays, its world cannot start
+        again: the next machines of it have these names."""
+        return all([self._clean(self.virtax.remove, machine) for machine in machines])
 
     def _give_up(self, world: World, why: str) -> None:
         """Ends a world that would only ask the same again: it stays unknown."""
@@ -225,7 +246,7 @@ class Conductor:
         if world.parent is not None and self.ledger.settled(world.parent):
             self._registers.settled(world.parent)
             for point in self.ledger.split_of(world.parent).points:
-                self._pool.submit(self._guard, self.virtax.forget, point)
+                self._pool.submit(self._guard, self._clean, self.virtax.forget, point)
         self._changed.notify_all()
 
     def _outcomes(self, question: dict[str, object]) -> Iterator[tuple[str, Fraction]]:
@@ -316,7 +337,8 @@ class Conductor:
         with self._changed:
             unknown = self.ledger.totals().unknown
             left = f"{float(unknown):.3g} of the chance is unknown" if unknown else "nothing is unknown"
-            self.ledger.stopped(reason, f"{left}; {more}" if more else left)
+            stays = f"not removed: {', '.join(self._left)}" if self._left else ""
+            self.ledger.stopped(reason, "; ".join(part for part in (left, more, stays) if part))
 
     def _take_up(self) -> None:
         """Goes on from what an engine before this one left."""
@@ -324,15 +346,14 @@ class Conductor:
         with self._changed:  # inside a split, a machine is in no world for a moment
             ended = there & self.ledger.ended()
         for machine in ended:
-            self.virtax.remove(machine)
+            self._clean(self.virtax.remove, machine)
         with self._changed:
             for world in self.ledger.running():
                 if not world.machines:
                     self.ledger.postpone(world, "its start was interrupted")
                 elif not there.issuperset(world.machines):
-                    for machine in world.machines:
-                        self.virtax.remove(machine)
-                    self.ledger.again(world, "a machine of it is gone", self.limits.tries)
+                    tries = self.limits.tries if self._freed(world.machines) else 0
+                    self.ledger.again(world, "a machine of it is gone", tries)
             for split in self.ledger.splits("NOT whole"):
                 outcomes = self._outcomes(split.question)
                 self._listings[split.world] = islice(outcomes, split.listed, None)
@@ -390,17 +411,18 @@ class Conductor:
             names = _names(world.run, len(split.points))
             machines = self._each(fork, split.points, names, [world.tries > 1] * len(names))
         except ClusterError as error:
-            if isinstance(error, NoRoom):  # part of a group would hold the room that others need
-                for machine in began:
-                    self.virtax.remove(machine)
+            # Part of a group stays for the next try, which then starts only the rest. But
+            # it would hold the room that others need, and after the last try nobody needs it.
+            last = world.tries - world.excused >= self.limits.tries
+            gone = self._freed(began) if last or isinstance(error, NoRoom) else True
             with self._changed:
                 log.warning("%s did not start: %s", world.name, error)
                 why = f"it did not start: {error}"
                 # Room comes as others end. That is no fault of this world.
-                if isinstance(error, NoRoom) and self._room_may_come():
+                if gone and isinstance(error, NoRoom) and self._room_may_come():
                     self.ledger.postpone(world, why)
                 else:
-                    self.ledger.again(world, why, self.limits.tries)
+                    self.ledger.again(world, why, self.limits.tries if gone else 0)
                 self._ended(world)
             return
         with self._changed:
@@ -424,25 +446,23 @@ class Conductor:
             not world.machines for world in self.ledger.running())
 
     def _watch(self) -> None:
-        """Ends worlds that have said nothing for too long."""
+        """Ends worlds that have been without a split or a verdict for too long."""
         now = time.monotonic()
         for world in self.ledger.running():
             if not world.machines or world.name in self._saving | self._ending:
                 continue
             if now - self._since.setdefault(world.name, now) < self.limits.world_seconds:
                 continue
-            log.warning("%s said nothing in %g s", world.name, self.limits.world_seconds)
+            log.warning("%s gave no verdict in %g s", world.name, self.limits.world_seconds)
             self._ending.add(world.name)
             self._pool.submit(self._guard, self._end_silent, world)
 
     def _end_silent(self, world: World) -> None:
         """Without the lock: on a lost server it takes long, and others go on."""
-        # Before the world can start again: its next machines have these names.
-        for machine in world.machines:
-            self.virtax.remove(machine)
+        gone = self._freed(world.machines)
         with self._changed:
             self._ending.discard(world.name)
-            self.ledger.again(world, "it gave no verdict in time", self.limits.tries)
+            self.ledger.again(world, "it gave no verdict in time", self.limits.tries if gone else 0)
             self._ended(world)
 
     def _guard(self, do, *words) -> None:
