@@ -1,12 +1,21 @@
 """A Virtax machine: run a command in it, and make a sealed copy of it."""
 import json
 import os
+import secrets
+import signal
 import subprocess
 import sys
 import time
 from contextlib import contextmanager
 
 from nginx import Refused
+
+PATIENCE = 300  # seconds that one call of `vx` may take
+STOPPING = 30
+CLEARING = 120  # seconds in which all of a rehearsal must be gone
+PAUSE = 2
+LABEL = "team-spirit-rehearsal"
+KINDS = ("machine", "disk", "network", "point")  # what is used by another comes after it
 
 
 def _run(*words, timeout):
@@ -19,15 +28,75 @@ def _run(*words, timeout):
         raise Refused(f"vx {' '.join(words[:2])} gave no answer in {timeout} s") from None
 
 
-def vx(*words, timeout=300):
-    done = _run(*words, timeout=timeout)
+def vx(*words, timeout=None):
+    done = _run(*words, timeout=timeout or PATIENCE)
     if done.returncode:
         raise Refused(f"vx {' '.join(words[:2])}: {done.stderr.strip()}")
     return done.stdout
 
 
-def _id(*words):
-    return json.loads(vx(*words, "--json"))["id"]
+def _answer(*words):
+    try:
+        return json.loads(vx(*words, "--json"))
+    except ValueError:
+        raise Refused(f"vx {' '.join(words[:2])} gave no answer that can be read") from None
+
+
+def _marked(mark):
+    """([(kind, id)] of what carries the label, the kinds for which that is not known)."""
+    name, _, value = mark.partition("=")
+    found, unknown = [], []
+    for kind in KINDS:
+        try:
+            # Looked at again here: what does not carry the label is never removed.
+            found += [(kind, one["id"]) for one in _answer(kind, "list", "--label", mark)[f"{kind}s"]
+                      if (one.get("labels") or {}).get(name) == value]
+        except (Refused, KeyError) as error:
+            unknown.append(f"it is not known whether a {kind} is left ({error}), "
+                           f"see: vx {kind} list --label {mark}")
+    return found, unknown
+
+
+def _clear(mark, looks):
+    """Removes all that carries the label, until `looks` looks in a row find nothing.
+    Returns what is left, in words.
+
+    Virtax makes a thing first and waits for it afterwards, so a call that failed or
+    gave no answer can have made one, and it can even appear a little later.
+    """
+    until, clean, why = time.monotonic() + CLEARING, 0, {}
+    while True:
+        found, unknown = _marked(mark)
+        clean = 0 if found or unknown else clean + 1
+        if clean == looks:
+            return []
+        if time.monotonic() > until:
+            return [f"still there: {kind} {name} ({why.get(name, 'found too late')})" for kind, name in found] + unknown
+        for kind, name in found:
+            try:
+                if kind == "machine":
+                    _run(kind, "stop", name, "--force", "--wait", timeout=STOPPING)
+            except Refused:
+                pass  # the removal says whether it stopped
+            try:
+                vx(kind, "remove", name, timeout=STOPPING)
+            except Refused as error:
+                why[name] = error
+        if clean or unknown or why:
+            time.sleep(PAUSE)
+
+
+@contextmanager
+def _not_stopped():
+    """A Ctrl-C now leaves nothing half removed. Gives the signals that came, for afterwards."""
+    came = []
+    before = {name: signal.signal(name, lambda number, _: came.append(number))
+              for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    try:
+        yield came
+    finally:
+        for name, handler in before.items():
+            signal.signal(name, handler)
 
 
 class Machine:
@@ -49,32 +118,38 @@ class Machine:
         """A copy made from memory, alone on its own network and with no way out.
 
         It holds the same keys and the same random state as the real machine,
-        so it must never meet a real client. It is removed in every case.
+        so it must never meet a real client. All that is made for it carries a label
+        of this rehearsal alone. In every case, what carries that label is removed at
+        the end. If something stays, that is a refusal which names it.
         """
-        prefix = f"{os.environ.get('AGENT', 'claude')}-rehearsal-{os.getpid()}"
-        undo = []
+        mark, looks, first = f"{LABEL}={secrets.token_hex(12)}", 3, ""
+        print(f"what this rehearsal makes has the label {mark}", file=sys.stderr)
         try:
-            point = _id("machine", "capture", self.name, "--name", prefix)
-            undo.append(("point", "remove", point))
-            vx("point", "wait", point)
-            disks = json.loads(vx("point", "get", point, "--json"))["disks"]
-            if [d["name"] for d in disks] != ["boot"]:
-                raise Refused("only machines with one disk can be rehearsed")
-            net = _id("network", "create", "--name", prefix)
-            undo.append(("network", "remove", net))
-            disk = _id("disk", "copy", disks[0]["disk"], "--name", prefix)
-            undo.append(("disk", "remove", disk))
-            vx("disk", "wait", disk)
-            machine = _id("machine", "create", disk, "--point", point, "--name", prefix,
-                          "--net", f"eth0={net}", "--egress", "eth0=none", "--wait")
-            undo += [("machine", "remove", machine),
-                     ("machine", "stop", machine, "--force", "--wait")]
-            copy = Machine(machine)
-            copy._wait()
-            yield copy
+            yield self._copied(mark)
+            looks = 1  # every call has answered, so nothing can appear later
+        except Refused as error:
+            first = f"{error}; "
+            raise
         finally:
-            for words in reversed(undo):
-                try:
-                    vx(*words)
-                except Refused as error:
-                    print(f"left over: {error}", file=sys.stderr)
+            with _not_stopped() as stopped:
+                left = _clear(mark, looks)
+            if left:
+                raise Refused(first + "the copy holds the keys of the server, and not all of it is removed. "
+                              + "; ".join(left))
+            if stopped:
+                raise SystemExit(128 + stopped[0])
+
+    def _copied(self, mark):
+        more = ("--label", mark, "--name", f"{os.environ.get('AGENT', 'claude')}-rehearsal-{os.getpid()}")
+        point = _answer("machine", "capture", self.name, *more)["id"]
+        vx("point", "wait", point)
+        disks = _answer("point", "get", point)["disks"]
+        if [d["name"] for d in disks] != ["boot"]:
+            raise Refused("only machines with one disk can be rehearsed")
+        net = _answer("network", "create", *more)["id"]
+        disk = _answer("disk", "copy", disks[0]["disk"], *more)["id"]
+        vx("disk", "wait", disk)
+        copy = Machine(_answer("machine", "create", disk, "--point", point, *more,
+                               "--net", f"eth0={net}", "--egress", "eth0=none", "--wait")["id"])
+        copy._wait()
+        return copy

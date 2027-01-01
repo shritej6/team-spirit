@@ -10,6 +10,7 @@ import tempfile
 import threading
 import unittest
 
+import linux
 from bench import SHIELD, Nginx, wait_for
 
 sys.path.insert(0, str(SHIELD.parent / "demo/upgrade"))
@@ -81,6 +82,7 @@ class OurClient(unittest.TestCase):
         self.assertEqual(self.server.accepted, 2)
 
 
+@linux.only
 class OnNginx(unittest.TestCase):
     def setUp(self):
         self.nginx = Nginx()
