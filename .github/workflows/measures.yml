@@ -9,11 +9,11 @@ on:
 permissions:
   contents: read
 env:
-  RUNS: '["1"]'
-  HOWS: cut
-  PLAIN: 1 4
-  COPIES: 1 4
-  FRESH: 4
+  RUNS: '["1", "2", "3"]'
+  HOWS: cut now before
+  PLAIN: 1 2 4 8 16 32
+  COPIES: 1 2 4 8 16
+  FRESH: 2 4 8 16
 jobs:
   plan:
     runs-on: ubuntu-26.04
