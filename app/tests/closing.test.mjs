@@ -1,7 +1,7 @@
 // node --test app/tests/closing.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closing, ends } from "../static/closing.js";
+import { checkerSays, closing, ends } from "../static/closing.js";
 import { layout } from "../static/draw.js";
 
 const number = (text) => Number(text.replace(/[%,]/g, "")) / 100;
@@ -30,4 +30,10 @@ test("a copy keeps its place, and crosses over when its server is lost", () => {
   assert.deepEqual(after.get("root:3"), before.get("root:3"));
   const all = [...after.values()].map(({ x, y }) => `${x.toFixed(3)} ${y.toFixed(3)}`);
   assert.equal(new Set(all).size, all.length);
+});
+
+test("a run that just ended is not called wrong before the checker has answered", () => {
+  const says = (active, failed_to_run) => checkerSays({ active, checked: failed_to_run === false, about: { failed_to_run } });
+  assert.deepEqual([says(true), says(false), says(false, false), says(false, true)],
+    ["after the run", "no answer yet", "agrees", "did not agree or run"]);
 });

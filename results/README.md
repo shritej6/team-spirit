@@ -12,7 +12,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [chip-old-pymatching.jsonl](chip-old-pymatching.jsonl) | The same shots with the decoder of 2022 | `python3 -m chip.explain old` |
 | [valkey-211.json](valkey-211.json), [copies](valkey-211-copies.jsonl), [restarts](valkey-211-restarts.jsonl) | A Valkey cluster whose links break during an election, by copies and by restarts | `split.yml` with `cases=211` |
 | [start.json](start.json), [each run](start.jsonl) | From how slow a start copies beat restarts | `split.yml`, started by hand |
-| [app](app) | Six recorded runs on two servers, for the page: the upgrade before and after its fix, a power cut, and the three versions of the payment | `python3 -m app` shows them |
+| [app](app) | Eight recorded runs, for the page. On two servers: the upgrade before and after its fix, a power cut, and the three versions of the payment. On a GitHub runner: NVIDIA's fault and the data of Google's chip | `python3 -m app` shows them |
 | [NVIDIA](app/nvidia-0101-022610), [Google](app/chip-0101-021852) | Two recorded runs on a GitHub runner (nested), for the page: NVIDIA's fault at an error chance of 1/10,000, and Google's recorded chip data ([run](https://github.com/shritej6/team-spirit/actions/runs/53074419789)) | `KEEP=FOLDER` with `scripts/test-nvidia.sh` and `scripts/test-chip.sh` |
 | [two-servers.json](two-servers.json) | Speed on two servers, and three power cuts | `scripts/test-lost-server.sh`, and the page |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
