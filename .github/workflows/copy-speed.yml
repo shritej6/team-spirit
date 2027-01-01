@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
     inputs:
       what: { description: "[tests] of the monitor, [parts] of the patch, or [compare] before and after", default: "[compare]" }
-# A push runs the tests of the monitor; its message can name the others. Each
-# choice is at most four jobs at once.
+# The tests of the monitor run unless it is a comparison; the message of a push can
+# name the others. Each choice is at most four jobs at once.
 permissions:
   contents: read
 jobs:
@@ -72,7 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: trial, path: out/virtax-vmm, if-no-files-found: error }
   monitor-tests:
-    if: ${{ !contains(inputs.what || github.event.head_commit.message, '[parts]') && !contains(inputs.what || github.event.head_commit.message, '[compare]') }}
+    if: ${{ !contains(inputs.what || github.event.head_commit.message, '[compare]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
