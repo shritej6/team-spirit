@@ -1,31 +1,42 @@
 # Saved in the middle of a step
 
-The test of the killed upgrade (`demo/upgrade`) chooses the step before the upgrade starts, so every copy runs the upgrade again up to its step. Here the upgrade is held just before a step, and the machine is saved there. The saved machine holds the half-done change: nginx stopped by the shield, its registers already changed, some files written, some not.
+In the test of the killed upgrade (`demo/upgrade`), the step is chosen before the upgrade starts, so every copy runs the upgrade again up to its step. Here the upgrade is held just before a step, and the whole machine is saved there, with the half-done change in it. GitHub runners, nested. The quantum device is simulated. All numbers: [instant.json](../results/instant.json).
 
-Everything runs on GitHub runners (nested). The quantum device is simulated.
+## 1. Does a copy hold the half-done state?
+**Yes, at all 52 steps of the fixed upgrade and all 94 of the older one.** We compared before the save and in every copy: who is held and by whom, the system call, stack pointer and place in the code of each process, the files, and a random marker in memory. At 24 of the 52 steps nginx itself was held, with the shield's changes in its registers or memory.
 
-## Questions, and the rules we set before the runs
+From each point one copy was killed and one went on. Each one that went on took the same steps and left the same files as an upgrade that nobody saved. The killed ones gave the known results: 0 of 52 failed, and 33 of 94, at the same steps as before. One chain of saves did all 52 steps, so no step ran twice before its save. A planted change between the look and the save is found.
 
-**1. Does a copy really hold the half-done state?** At every step, before the save and again in every copy: which process is held and by whom, the system call, stack pointer and place in the code of each, the files, and a random marker in memory. The look waits until nothing moves: only one process is held, and a program that it just started goes on for a moment. All must be equal. From each point one copy is killed there and one goes on. The one that goes on must take the same steps and leave the same files as an upgrade that nobody saved.
+**CRIU** saves processes on ordinary Linux. On the same runner it saved nginx at all 28 steps of the fixed upgrade at which nobody held nginx, and put it back with every customer still connected. At the 24 steps at which the shield held nginx, it refused, as its documents say: "tasks under gdb or strace cannot be dumped". This is no fault of CRIU. It also saves nginx alone, and not the upgrade that holds it.
 
-**2. When is chance decided?** The older shield killed at step 30 nearly always ends nginx's main process, but nginx survived in 25 of 2,400 plain restarts, 24 of them on one runner. We take many copies from each of many points at that step.
+## 2. When is the chance of step 30 decided?
+We set the rules before the run: 150 points, each from an nginx started anew, and 20 copies of each. Both results in one point: chance acts after the save. Each point with one result: before. Fewer than 10 of the rarer result: too few to say. Points that differ more than chance allows (p < 0.01, verdicts dealt out again inside each runner): both.
 
-- A point with both results: chance acts **after** that instant.
-- Only points with one result each, and both kinds of points: it was decided **before**.
-- Both results in a point, and points that differ more than chance allows (the verdicts dealt out again at random inside each runner, 10,000 times, p < 0.01): **both**.
-- Fewer than 10 futures of the rarer result: **too few to say**.
-- Size: 3 runners, 50 points each, 20 copies of each point: 3,000 futures. Each point comes from an nginx that was started anew, with its own random numbers. At a rate of 1% that gives about 30 survivors if chance acts after the save, and one or two whole points if before. No run is added because of what the result is.
-- **A doubt, written down before the run.** A first small try gave no survivor in 60 copies. nginx is called with no way back, so it must crash. Perhaps it did not survive in those 25 either: while Linux hands the memory of a crashed process to a crash reporter, the process still looks alive, and our check may be quicker. So each future also notes whether its main process was being written down (`CoreDumping` in `/proc`). On each runner we repeat step 30 as plain processes, 300 times with the runner's own crash reporter, 300 times with none, and 50 times with a slow one of ours. If the doubt is right, every "survivor" was crashing, none is left without a reporter, and nearly all "survive" with the slow one.
-- **First run, 06:05 CST.** Three runners: 0 of 3,000 copies survived, and 0 of 1,800 plain processes; all 50 per runner "survived" with the slow reporter. The raw lines of these were lost, because the upload stopped at a folder that it may not read. So the 3,000 copies run again, whatever the first showed.
-- **Two more tries, decided after that.** *Survivors:* plain processes on four more runners, 600 times each with the runner's own reporter, and the time of each crash is noted. *Reporter:* machines with a crash reporter of ours that takes 0.2, 0.4, 0.6, 0.8, 1.0 or 1.4 seconds, 6 points and 20 copies for each. Where that is near the time of our check, one point should give both results.
-- The same rules judge a **planted race**, run before the save in one try and after it in another.
+- **No copy survived, 0 of 3,000.** So these points cannot answer the question. A first run also gave 0 of 3,000, but its raw lines were lost in the upload.
+- **The method works on a planted race** of our own. Run before the save: 24 points, each with one result. Run after it: both results in every point.
+- **We now doubt that nginx ever survived.** While Linux hands the memory of a crashed process to a crash reporter, the process still looks alive, and our check can be quicker. Plain processes on four runners, by the reporter in use:
 
-**3. Does killing the repair break anything?** The fixed shield is killed at step *i*. The second upgrade should repair that, and is killed at its step *j*. A third one must finish. Each kill is made in a copy from that very instant, so the points form a tree.
+| Crash reporter | nginx "survived" | Looked alive after the kill, middle and longest |
+|---|---|---|
+| The runner's own | 0 of 2,400 | 0.095 s, 0.27 s |
+| None | 0 of 800 | 0.006 s, 0.019 s |
+| A slow one of ours, 2 s | 200 of 200, all false | 2.0 s |
 
-- First a sample: *i* = 2, 7, 12 and so on, every fifth step, with every *j*. Then every *i*.
-- A planted fault must fail: a repair that stops a worker process while it works. Each single kill of it passes.
+- In Virtax machines with our slow reporter, 120 copies each: 0 passed when it took 0.2 to 1.0 s. At 1.4 s, close to the time of the check, 63 passed, and all 6 points had both results. So that chance acts **after** the save, in a race between the reporter and our check, and not in the shield.
+- The old lines fit this. 25 of the 26 unusual failures, where nginx went away during the check, were on the runner that had 24 of the 25 survivors. On a new runner with the same processor model, nginx passed every other check in 7 of 600 tries and was gone only at the very last look.
+- We did not catch a natural survivor in the act. So this is a strong doubt, not a proof.
 
-**CRIU** saves processes on ordinary Linux. It is asked to save nginx at each of the same steps, and before and after as a control.
+## 3. Does killing the repair break anything?
+**No pair failed.** Every fifth first step is done, the rest still runs.
 
-## Results
-To come.
+A planted repair that stops a worker process fails in 3 pairs, and passes every single kill. The fixed rule for the first sample was every fifth step *i*, with every *j*.
+
+**Plain restarts can do this too, and faster.** The 338 pairs of the sample took 168 s as plain processes, four at once, and 234 s in copies, without the start of the machines. All 338 ended the same both ways.
+
+## What it does not show
+- Before each save we wait until nothing else moves. A kill a moment sooner is not tried.
+- One nginx, one processor in most machines, and only our upgrade. Shares in the records are for the engine: we count futures.
+- One run of pairs stopped when its machine was gone after some seconds. The engine waited for an hour. It ran again on other runners.
+- A planned run that gave too few survivors stays in the results. The two tries with reporters were decided after it.
+
+Run it: `scripts/test-instant.sh`, `.github/workflows/instant.yml`. Rules before the runs: [first version of this page](https://github.com/shritej6/team-spirit/commits/quality/instant/docs/INSTANT.md).

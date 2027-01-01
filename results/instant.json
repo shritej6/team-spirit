@@ -1,0 +1,780 @@
+{
+ "where": "GitHub runners with 4 processors, nested Virtax 0.1.29; the quantum device is simulated",
+ "runs": {
+  "instants, races, CRIU": "https://github.com/shritej6/team-spirit/actions/runs/53140732937",
+  "step 30": "https://github.com/shritej6/team-spirit/actions/runs/53139325626",
+  "reporter": "https://github.com/shritej6/team-spirit/actions/runs/53143929984",
+  "survivors": "https://github.com/shritej6/team-spirit/actions/runs/53146410229",
+  "every fifth step": "https://github.com/shritej6/team-spirit/actions/runs/53139325626",
+  "all pairs": "https://github.com/shritej6/team-spirit/actions/runs/53148958097"
+ },
+ "processors": {
+  "instants": "AMD EPYC 7763 64-Core Processor",
+  "step 30": [
+   "Intel(R) Xeon(R) 6975P-C",
+   "AMD EPYC 9V45 96-Core Processor",
+   "Intel(R) Xeon(R) 6975P-C"
+  ],
+  "reporter": "AMD EPYC 9V74 80-Core Processor",
+  "survivors": [
+   "AMD EPYC 9V45 96-Core Processor",
+   "AMD EPYC 9V45 96-Core Processor",
+   "AMD EPYC 7763 64-Core Processor",
+   "AMD EPYC 9V74 80-Core Processor"
+  ],
+  "every fifth step": "AMD EPYC 9V74 80-Core Processor",
+  "all pairs": []
+ },
+ "instants": {
+  "now": {
+   "instants": 52,
+   "steps": 52,
+   "with_nginx_held": 24,
+   "false_passes": 0,
+   "goes_on": {
+    "passed": 53,
+    "futures": 53
+   },
+   "killed_here": {
+    "passed": 52,
+    "futures": 52,
+    "failed_at": []
+   },
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    },
+    "undisturbed": {
+     "ok": true
+    },
+    "both_ways": {
+     "ok": true
+    },
+    "half_done": {
+     "ok": true
+    },
+    "ends_like_undisturbed": {
+     "ok": true
+    }
+   },
+   "seconds": 78.5
+  },
+  "before": {
+   "instants": 94,
+   "steps": 94,
+   "with_nginx_held": 66,
+   "false_passes": 0,
+   "goes_on": {
+    "passed": 96,
+    "futures": 96
+   },
+   "killed_here": {
+    "passed": 61,
+    "futures": 94,
+    "failed_at": [
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39,
+     40,
+     54,
+     55,
+     56,
+     57,
+     58,
+     59,
+     60,
+     61,
+     62,
+     63,
+     64,
+     78,
+     79,
+     80,
+     81,
+     82,
+     83,
+     84,
+     85,
+     86,
+     87,
+     88
+    ]
+   },
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    },
+    "undisturbed": {
+     "ok": true
+    },
+    "both_ways": {
+     "ok": true
+    },
+    "half_done": {
+     "ok": true
+    },
+    "ends_like_undisturbed": {
+     "ok": true
+    }
+   },
+   "seconds": 137.3
+  },
+  "planted slip": {
+   "ok": false,
+   "wrong": [
+    "slip root:1: nginx changed",
+    "slip root:2: nginx changed",
+    "slip root:0.1: nginx changed",
+    "slip root:0.0.0: nginx changed",
+    "slip root:0.0.1: nginx changed",
+    "slip root:0.2: nginx changed",
+    "slip root:0.0.2: nginx changed"
+   ]
+  }
+ },
+ "step_30": {
+  "points": 150,
+  "futures": 3000,
+  "passed": 0,
+  "points_with_both_results": 0,
+  "points_all_passed": 0,
+  "points_all_failed": 150,
+  "answer": "no difference seen",
+  "words": {
+   "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 24\"}; nginx's main process is dead, and its workers still serve pages": 200,
+   "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 20\"}; nginx's main process is dead, and its workers still serve pages": 1600,
+   "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 36\"}; nginx's main process is dead, and its workers still serve pages": 200,
+   "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 27\"}; nginx's main process is dead, and its workers still serve pages": 400,
+   "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 29\"}; nginx's main process is dead, and its workers still serve pages": 200,
+   "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 28\"}; nginx's main process is dead, and its workers still serve pages": 200,
+   "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 23\"}; nginx's main process is dead, and its workers still serve pages": 200
+  },
+  "false_passes": 0,
+  "seconds": {
+   "gone": [
+    0.013,
+    0.027,
+    0.169
+   ],
+   "verdict": [
+    0.299,
+    0.613,
+    1.053
+   ]
+  },
+  "runners": {
+   "1": {
+    "points": 50,
+    "futures": 1000,
+    "passed": 0,
+    "points_with_both_results": 0,
+    "points_all_passed": 0,
+    "points_all_failed": 50,
+    "answer": "no difference seen"
+   },
+   "2": {
+    "points": 50,
+    "futures": 1000,
+    "passed": 0,
+    "points_with_both_results": 0,
+    "points_all_passed": 0,
+    "points_all_failed": 50,
+    "answer": "no difference seen"
+   },
+   "3": {
+    "points": 50,
+    "futures": 1000,
+    "passed": 0,
+    "points_with_both_results": 0,
+    "points_all_passed": 0,
+    "points_all_failed": 50,
+    "answer": "no difference seen"
+   }
+  },
+  "ok": true,
+  "checks": {
+   "a_verdict_in_each": {
+    "ok": true
+   },
+   "as_saved": {
+    "ok": true
+   }
+  }
+ },
+ "step_30_with_a_slow_reporter": {
+  "0.2": {
+   "points": 6,
+   "futures": 120,
+   "passed": 0,
+   "points_with_both_results": 0,
+   "points_all_passed": 0,
+   "points_all_failed": 6,
+   "answer": "no difference seen",
+   "words": {
+    "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 30\"}; nginx's main process is dead, and its workers still serve pages": 120
+   },
+   "false_passes": 0,
+   "seconds": {
+    "gone": [
+     0.238,
+     0.315,
+     0.55
+    ],
+    "verdict": [
+     0.607,
+     0.782,
+     1.015
+    ]
+   },
+   "runners": {
+    "reporter": {
+     "points": 6,
+     "futures": 120,
+     "passed": 0,
+     "points_with_both_results": 0,
+     "points_all_passed": 0,
+     "points_all_failed": 6,
+     "answer": "no difference seen"
+    }
+   },
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    }
+   }
+  },
+  "0.4": {
+   "points": 6,
+   "futures": 120,
+   "passed": 0,
+   "points_with_both_results": 0,
+   "points_all_passed": 0,
+   "points_all_failed": 6,
+   "answer": "no difference seen",
+   "words": {
+    "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 27\"}; nginx's main process is dead, and its workers still serve pages": 120
+   },
+   "false_passes": 0,
+   "seconds": {
+    "gone": [
+     0.447,
+     0.505,
+     0.662
+    ],
+    "verdict": [
+     0.637,
+     0.78,
+     1.032
+    ]
+   },
+   "runners": {
+    "reporter": {
+     "points": 6,
+     "futures": 120,
+     "passed": 0,
+     "points_with_both_results": 0,
+     "points_all_passed": 0,
+     "points_all_failed": 6,
+     "answer": "no difference seen"
+    }
+   },
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    }
+   }
+  },
+  "0.6": {
+   "points": 6,
+   "futures": 120,
+   "passed": 0,
+   "points_with_both_results": 0,
+   "points_all_passed": 0,
+   "points_all_failed": 6,
+   "answer": "no difference seen",
+   "words": {
+    "killed before step 30, let run master: nginx's main process is dead, and its workers still serve pages": 2,
+    "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 28\"}; nginx's main process is dead, and its workers still serve pages": 116,
+    "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"new connections still use the old key exchange\"}; nginx's main process is dead, and its workers still serve pages": 1,
+    "killed before step 30, let run master: a quantum-safe customer was not served: no process 28; nginx's main process is dead, and its workers still serve pages": 1
+   },
+   "false_passes": 0,
+   "seconds": {
+    "gone": [
+     0.623,
+     0.643,
+     0.773
+    ],
+    "verdict": [
+     0.639,
+     0.808,
+     1.126
+    ]
+   },
+   "runners": {
+    "reporter": {
+     "points": 6,
+     "futures": 120,
+     "passed": 0,
+     "points_with_both_results": 0,
+     "points_all_passed": 0,
+     "points_all_failed": 6,
+     "answer": "no difference seen"
+    }
+   },
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    }
+   }
+  },
+  "0.8": {
+   "points": 6,
+   "futures": 120,
+   "passed": 0,
+   "points_with_both_results": 0,
+   "points_all_passed": 0,
+   "points_all_failed": 6,
+   "answer": "no difference seen",
+   "words": {
+    "killed before step 30, let run master: nginx's main process is dead, and its workers still serve pages": 8,
+    "killed before step 30, let run master: a quantum-safe customer was not served: no process 26; nginx's main process is dead, and its workers still serve pages": 53,
+    "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no process 26\"}; nginx's main process is dead, and its workers still serve pages": 35,
+    "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"new connections still use the old key exchange\"}; nginx's main process is dead, and its workers still serve pages": 9,
+    "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages": 5,
+    "killed before step 30, let run master: the upgrade cannot be run again: \n  File \"/usr/lib/python3.12/pathlib.py\", line 1058, in iterdir\n    for name in os.listdir(self):\n                ^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: '/proc/26/fd'; nginx's main process is dead, and its workers still serve pages": 10
+   },
+   "false_passes": 0,
+   "seconds": {
+    "gone": [
+     0.816,
+     0.844,
+     0.983
+    ],
+    "verdict": [
+     0.837,
+     0.93,
+     1.412
+    ]
+   },
+   "runners": {
+    "reporter": {
+     "points": 6,
+     "futures": 120,
+     "passed": 0,
+     "points_with_both_results": 0,
+     "points_all_passed": 0,
+     "points_all_failed": 6,
+     "answer": "no difference seen"
+    }
+   },
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    }
+   }
+  },
+  "1.0": {
+   "points": 6,
+   "futures": 120,
+   "passed": 0,
+   "points_with_both_results": 0,
+   "points_all_passed": 0,
+   "points_all_failed": 6,
+   "answer": "no difference seen",
+   "words": {
+    "killed before step 30, let run master: nginx's main process is dead, and its workers still serve pages": 91,
+    "killed before step 30, let run master: a quantum-safe customer was not served: no process 26; nginx's main process is dead, and its workers still serve pages": 26,
+    "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"new connections still use the old key exchange\"}; nginx's main process is dead, and its workers still serve pages": 1,
+    "killed before step 30, let run master: the upgrade cannot be run again: {\"error\": \"no listening port speaks TLS 1.3\"}; nginx's main process is dead, and its workers still serve pages": 1,
+    "killed before step 30, let run master: the upgrade cannot be run again: \n  File \"/usr/lib/python3.12/pathlib.py\", line 1058, in iterdir\n    for name in os.listdir(self):\n                ^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: '/proc/26/fd'; nginx's main process is dead, and its workers still serve pages": 1
+   },
+   "false_passes": 0,
+   "seconds": {
+    "gone": [
+     1.003,
+     1.04,
+     1.145
+    ],
+    "verdict": [
+     1.033,
+     1.438,
+     1.722
+    ]
+   },
+   "runners": {
+    "reporter": {
+     "points": 6,
+     "futures": 120,
+     "passed": 0,
+     "points_with_both_results": 0,
+     "points_all_passed": 0,
+     "points_all_failed": 6,
+     "answer": "no difference seen"
+    }
+   },
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    }
+   }
+  },
+  "1.4": {
+   "points": 6,
+   "futures": 120,
+   "passed": 63,
+   "points_with_both_results": 6,
+   "points_all_passed": 0,
+   "points_all_failed": 0,
+   "as_uneven_by_chance": 0.0324,
+   "answer": "after the save",
+   "words": {
+    "killed before step 30, let run master: nobody cut off": 63,
+    "killed before step 30, let run master: nginx's main process is dead, and its workers still serve pages": 57
+   },
+   "false_passes": 57,
+   "seconds": {
+    "gone": [
+     1.412,
+     1.456,
+     1.666
+    ],
+    "verdict": [
+     0.942,
+     1.45,
+     1.845
+    ]
+   },
+   "runners": {
+    "reporter": {
+     "points": 6,
+     "futures": 120,
+     "passed": 63,
+     "points_with_both_results": 6,
+     "points_all_passed": 0,
+     "points_all_failed": 0,
+     "as_uneven_by_chance": 0.0324,
+     "answer": "after the save"
+    }
+   },
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    }
+   }
+  }
+ },
+ "step_30_plain": {
+  "reporter of the runner": {
+   "futures": 2400,
+   "passed": 0,
+   "no_verdict": 0,
+   "false_passes": 0,
+   "seconds": {
+    "gone": [
+     0.074,
+     0.095,
+     0.27
+    ],
+    "verdict": [
+     0.106,
+     0.123,
+     0.319
+    ]
+   }
+  },
+  "no reporter": {
+   "futures": 800,
+   "passed": 0,
+   "no_verdict": 0,
+   "false_passes": 0,
+   "seconds": {
+    "gone": [
+     0.005,
+     0.006,
+     0.019
+    ],
+    "verdict": [
+     0.098,
+     0.111,
+     0.171
+    ]
+   }
+  },
+  "reporter of 2 seconds": {
+   "futures": 200,
+   "passed": 200,
+   "no_verdict": 0,
+   "false_passes": 200,
+   "seconds": {
+    "gone": [
+     2.005,
+     2.009,
+     2.018
+    ],
+    "verdict": [
+     0.257,
+     0.295,
+     0.407
+    ]
+   }
+  }
+ },
+ "planted_race": {
+  "before": {
+   "points": 24,
+   "futures": 480,
+   "passed": 60,
+   "points_with_both_results": 0,
+   "points_all_passed": 3,
+   "points_all_failed": 21,
+   "as_uneven_by_chance": 0.0001,
+   "answer": "before the save",
+   "words": {
+    "planted race, run before the save: lost": 420,
+    "planted race, run before the save: won": 60
+   },
+   "false_passes": 0,
+   "seconds": {},
+   "runners": {
+    "race-before": {
+     "points": 24,
+     "futures": 480,
+     "passed": 60,
+     "points_with_both_results": 0,
+     "points_all_passed": 3,
+     "points_all_failed": 21,
+     "as_uneven_by_chance": 0.0001,
+     "answer": "before the save"
+    }
+   },
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    }
+   }
+  },
+  "after": {
+   "points": 24,
+   "futures": 480,
+   "passed": 93,
+   "points_with_both_results": 24,
+   "points_all_passed": 0,
+   "points_all_failed": 0,
+   "as_uneven_by_chance": 0.3305,
+   "answer": "after the save",
+   "words": {
+    "planted race, run after the save: lost": 387,
+    "planted race, run after the save: won": 93
+   },
+   "false_passes": 0,
+   "seconds": {},
+   "runners": {
+    "race-after": {
+     "points": 24,
+     "futures": 480,
+     "passed": 93,
+     "points_with_both_results": 24,
+     "points_all_passed": 0,
+     "points_all_failed": 0,
+     "as_uneven_by_chance": 0.3305,
+     "answer": "after the save"
+    }
+   },
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    }
+   }
+  }
+ },
+ "pairs": {
+  "every fifth step": {
+   "first_kills": [
+    2,
+    7,
+    12,
+    17,
+    22,
+    27,
+    32,
+    37,
+    42,
+    47,
+    52
+   ],
+   "one_kill": {
+    "futures": 11,
+    "passed": 11
+   },
+   "two_kills": {
+    "futures": 338,
+    "passed": 338,
+    "failing": []
+   },
+   "false_passes": 0,
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "every_step": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    }
+   },
+   "seconds": 233.5
+  },
+  "planted, needs two kills": {
+   "first_kills": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "one_kill": {
+    "futures": 4,
+    "passed": 4
+   },
+   "two_kills": {
+    "futures": 20,
+    "passed": 17,
+    "failing": [
+     {
+      "first": 3,
+      "again": 4,
+      "words": "killed before step 3, open /var/lib/upgrade-twice; the second upgrade killed before step 4, open /var/lib/upgrade-twice: 16 of 20 old connections cut off"
+     },
+     {
+      "first": 3,
+      "again": 5,
+      "words": "killed before step 3, open /var/lib/upgrade-twice; the second upgrade killed before step 5, write /var/lib/upgrade-twice: 16 of 20 old connections cut off"
+     },
+     {
+      "first": 3,
+      "again": 6,
+      "words": "killed before step 3, open /var/lib/upgrade-twice; the second upgrade killed before step 6, signal 18 to worker 1: 16 of 20 old connections cut off"
+     }
+    ]
+   },
+   "false_passes": 0,
+   "ok": true,
+   "checks": {
+    "a_verdict_in_each": {
+     "ok": true
+    },
+    "every_step": {
+     "ok": true
+    },
+    "as_saved": {
+     "ok": true
+    }
+   }
+  },
+  "every fifth step, plain": [
+   {
+    "at_once": 4,
+    "seconds": 168.35271382331848,
+    "futures": 338,
+    "passed": 338,
+    "the_same": 338
+   },
+   {
+    "at_once": 2,
+    "seconds": 229.09468984603882,
+    "futures": 338,
+    "passed": 338,
+    "the_same": 338
+   }
+  ]
+ },
+ "criu": {
+  "now": {
+   "steps": 52,
+   "nginx_not_held": {
+    "steps": 28,
+    "saved": 28
+   },
+   "nginx_held": {
+    "steps": 24,
+    "saved": 0
+   },
+   "put_back": {
+    "how": "now",
+    "try": "saved, ended and put back",
+    "worked": true,
+    "seconds": 0.511,
+    "says": [],
+    "customers": []
+   }
+  },
+  "before": {
+   "steps": 94,
+   "nginx_not_held": {
+    "steps": 28,
+    "saved": 28
+   },
+   "nginx_held": {
+    "steps": 66,
+    "saved": 0
+   },
+   "put_back": {
+    "how": "before",
+    "try": "saved, ended and put back",
+    "worked": true,
+    "seconds": 0.518,
+    "says": [],
+    "customers": []
+   }
+  }
+ }
+}
