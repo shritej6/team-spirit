@@ -5,6 +5,7 @@ Switches a **running** nginx to the key exchange `X25519MLKEM768`, and back. No 
 **Why:** someone can record encrypted traffic today and open it later with a large quantum computer. The new key exchange combines today's X25519 with ML-KEM-768 (FIPS 203), which is designed to resist that. nginx on Ubuntu 24.04 uses OpenSSL 3.0, which does not know it.
 
 ## Use
+To build it: Ubuntu 24.04 on x86-64, with `gcc`, `cmake`, `ninja-build` and `libssl-dev`. The tests also need `nginx-light` and Go.
 ```
 scripts/build-shield.sh
 sudo python3 shield/shield.py status --pid "$(cat /run/nginx.pid)"
@@ -55,6 +56,6 @@ The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
 
 The rehearsal tests there use a second nginx in place of a copy. `scripts/test-rehearsal.sh` uses real copies on a Virtax cluster. `python3 shield/tests/thousand.py 1000 FILE 3` repeats the 1,000 upgrades.
 
-**Killed in the middle:** the tests kill the upgrade just before each of its 52 steps, each time on a fresh nginx. Every old connection must answer, new customers must be served, and a second upgrade must finish the work. They also kill it at ten moments while nginx runs our routine, under load. This found a real fault: the older shield called into nginx step by step, and nginx crashed when the shield died in between. `scripts/test-upgrade.sh` does the same in copies of one Virtax machine, for the older shield too.
+**Killed in the middle:** the tests kill the upgrade just before each of its 52 steps, each time on a fresh nginx. Every old connection must answer, new customers must be served, and a second upgrade must finish the work. They also kill it at 20 moments while nginx runs our routine, under load: ten in the main process and ten in a worker. This found a real fault: the older shield called into nginx step by step, and nginx crashed when the shield died in between. `scripts/test-upgrade.sh` does the same in copies of one Virtax machine, for the older shield too.
 
 [The results](../results/README.md#1000-live-upgrades) list each run of 1,000 and the code it tested.
