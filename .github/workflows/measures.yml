@@ -21,6 +21,8 @@ jobs:
     outputs:
       runs: ${{ steps.runs.outputs.runs }}
     steps:
+      - uses: actions/checkout@v7
+      - run: scripts/check.sh --all
       - id: runs
         run: echo "runs=$RUNS" >>"$GITHUB_OUTPUT"
   monitor:
@@ -135,7 +137,7 @@ jobs:
         if: always()
         run: |
           vx --json cluster pool | head -c 3000 || true
-          vx --json node list | head -c 3000 || true
+          vx --json node list | jq -c '[.. | objects | with_entries(select(.key | test("memory|pool|disk|overcommit"; "i"))) | select(. != {})]' || true
           sudo ls -ls /var/lib/virtax; df -B1 /
       - if: always()
         run: sudo rm -rf out/root
