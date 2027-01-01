@@ -60,6 +60,7 @@ plain() { # how, at once, future...
     sudo cp demo/instant/plain.py "$root/opt/nginx-start/timed.py"
   fi
   mkdir -p "$OUT/space"
+  # shellcheck disable=SC2024 # the results are to be this user's files
   sudo python3 demo/instant/plain.py race "$root" "$OUT/space" "$@" >"$OUT/$NAME.plain"
 }
 
