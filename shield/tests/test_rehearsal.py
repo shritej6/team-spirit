@@ -5,7 +5,6 @@ import subprocess
 import sys
 import unittest
 from contextlib import contextmanager
-from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock

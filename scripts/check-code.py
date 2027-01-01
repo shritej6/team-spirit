@@ -19,8 +19,7 @@ LONGER = {
     ("engine/conductor.py", "Conductor.answer"): 44,
     ("engine/tests/fake_vx.py", "act"): 54,
 }
-# Imports that are not used, in files of the other half of the team.
-UNUSED = {("shield/tests/test_customers.py", "Path"), ("shield/tests/test_rehearsal.py", "deepcopy")}
+UNUSED = set()  # imports that are known to be not used: (path, name)
 CODE = {".py", ".sh", ".rs", ".c", ".h", ".js", ".mjs", ".css", ".html", ".md"}
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)(.*)$", re.MULTILINE)
 PINNED = re.compile(r"[\w./-]+@[0-9a-f]{40}")
