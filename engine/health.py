@@ -6,6 +6,7 @@ an error. So the engine sets the end itself, and says what the pool had then.
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -15,6 +16,7 @@ from typing import Any
 from .records import World
 from .virtax import Virtax
 
+log = logging.getLogger("engine")
 GIB = 1 << 30
 LOOK = 2.0  # seconds between two looks for machines that Virtax gave up
 NO_MEMORY = ("the host has too little memory", "the host has no room for its memory")
@@ -68,7 +70,10 @@ class Looks:
         """The machines that will never run again, and why."""
         with self._one:
             self._next = time.monotonic() + LOOK
-            self.short = virtax.short()
+            before, self.short = self.short, virtax.short()
+            if before != self.short:
+                log.info("the pool %s: the %s world starts next", *(
+                    ("fills up", "newest") if self.short else ("has room again", "likeliest")))
             return virtax.stopped()
 
 

@@ -27,7 +27,7 @@ The engine that stood still left 139 and 166 machines, points and disks. The new
 
 ## Cause
 - The pool is given out in pieces of 64 MiB. By its source a point takes at least two. We measured 133 to 259 MiB for each.
-- Virtax keeps a quarter of the pool for new disks, points and memory. **A machine that writes to its disk waits once only that quarter is free**, and a machine with a write that waits is not saved. All runs with a new file each time stopped there, at 75 to 77% of the pool. Quiet machines with 24 GiB went on to 100%.
+- Virtax keeps a quarter of the pool for new disks, points and memory. **A machine that writes to its disk waits once only that quarter is free**, and a machine with a write that waits is not saved. All runs with a new file each time stopped there, at 75 to 77% of the pool. Quiet machines with 24 GiB went on to 100%. The quiet one with 48 GiB stopped at 79% for the same reason as the others: also a quiet machine writes now and then. Virtax said that 10.1 GiB were free, under the 12 GiB that it keeps. After ten points were removed 10.8 GiB were free, which is still under it.
 - It is the room and not the number: twice the pool gave twice the points, and after ten points were removed the save that waited ended, in 6 of 6 tries with a new file each time. Of 3 quiet tries it ended in none: more than ten must go there. After all were removed, room came back.
 
 Virtax does what its source says, and `vx machine get` names the reason. It is no fault in Virtax. What we would ask for: an error or a limit in `vx point wait` when the pool is full.
