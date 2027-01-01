@@ -160,6 +160,18 @@ class MainProcessDied(unittest.TestCase):
         self.assertEqual(Counter(one["fixed_version"]["match"] for one in self.gone), {"fixed": 2, "gone": 9})
 
 
+class CountedRequests(Small):
+    def test_the_counts_of_a_newer_run_stand_apart_and_hide_nothing(self) -> None:
+        """Every newer note holds the words "new customers", also when none was turned away."""
+        counts = " (old connections: 20 requests answered before the upgrade, 40 of 40 after; new customers: 16 of 16 served)"
+        older = report(self.upgrade("older-0101-000001", "upgrade-before", STEPS, {2: NO_PROCESS}), "root:2")
+        newer = report(self.upgrade("newer-0101-000002", "upgrade-before", STEPS, {2: NO_PROCESS + counts}), "root:2")
+        said = [one["text"] for one in newer["observed"]]
+        self.assertEqual(said[:-1], [one["text"] for one in older["observed"]])
+        self.assertIn("40 of 40 after", said[-1])
+        self.assertEqual(newer["first_disagreement"], older["first_disagreement"])
+
+
 class Recorded(unittest.TestCase):
     """Every failed future of every recorded run."""
 

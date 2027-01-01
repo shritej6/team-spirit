@@ -191,12 +191,12 @@ def _upgrade(case: Case) -> dict[str, object]:
     start = f"killed before step {number}, {(steps[number - 1:] or ['not listed'])[0]}: " if number else "not killed: "
     if not note.startswith(start):
         raise NoReport(f"the note does not fit the list of steps: {note}")
-    problem = note.removeprefix(start)
+    problem, _, counted = note.removeprefix(start).partition(" (old connections: ")  # older runs did not count
     gone = re.search(r'the upgrade cannot be run again: .*"no process (\d+)"', problem)
-    return {"observed": [say(OBSERVED, f"The mission noted: {problem}.", "run.db"), *_served(problem)],
+    return {"observed": [say(OBSERVED, f"The mission noted: {problem}.", "run.db"), *_served(problem),
+                         *([say(OBSERVED, f"Counted: old connections: {counted.removesuffix(')')}.", "run.db")] if counted else [])],
             "last_step_done": _last(number, steps),
-            "killed_before": say(OBSERVED, f"Step {number} of {len(steps)}: {steps[number - 1]}." if number else "The upgrade was not killed.",
-                                 "run.db and steps.json"),
+            "killed_before": say(OBSERVED, f"Step {number} of {len(steps)}: {steps[number - 1]}." if number else "The upgrade was not killed.", "run.db and steps.json"),
             "first_disagreement": say(OBSERVED, problem.partition("; ")[0] + ".", "run.db"),
             "process_state": _main_process(case, gone[1]) if gone else [],
             "second_try": _second_upgrade(problem), "cause": _why_upgrade(case, number, bool(gone)),
