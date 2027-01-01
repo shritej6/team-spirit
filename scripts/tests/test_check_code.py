@@ -1,6 +1,7 @@
 """Every rule of scripts/check-code.py must find the fault that is planted for it."""
 import importlib.util
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,12 +25,9 @@ class Rules(unittest.TestCase):
         self.assertIn("C.g has 41 lines", self.faults("a.py", "class C:\n" + function(41, "g", "    "))[0])
 
     def test_an_exception_may_not_grow(self):
-        (path, name), lines = next(iter(check.LONGER.items()))
-        inside, _, method = name.rpartition(".")
-        head = f"class {inside}:\n" if inside else ""
-        for more, count in ((0, 0), (1, 1)):
-            text = head + function(lines + more, method, "    " if inside else "")
-            self.assertEqual(len(self.faults(path, text)), count)
+        with unittest.mock.patch.dict(check.LONGER, {("a.py", "C.g"): 44}):
+            for lines, count in ((44, 0), (45, 1)):
+                self.assertEqual(len(self.faults("a.py", "class C:\n" + function(lines, "g", "    "))), count)
 
     def test_each_exception_is_still_needed(self):
         for path, name in check.LONGER:
