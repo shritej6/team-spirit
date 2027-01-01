@@ -137,7 +137,9 @@ Not on `main` until a person says so.
 | B3: review of #40 by the other half | Sound. Tested on simulated machines. It led to one older fault, now fixed: a finished run could leave its last saved point behind |
 | A4: a program of your own under test ([one page](OWN_PROGRAM.md)) | Tested on a laptop and in Virtax machines, nested: the same verdict in all 49 futures of each version. The program must ask the simulated device at its uncertain points |
 | A3: the smallest set of events that still fails (`python3 -m app.reduce`) | Tested, for the payment and `demo/own` only. Any failure counts, also one with another note |
-| Still in work | Measurements of nginx |
+| T6, A6, T3, T4: what copies cost for the nginx upgrade | Measured on three GitHub runners. **Plain restarts are faster here**: 20 s against 32 s. Copies are faster than fresh machines ([all of it](../results/README.md#is-a-copy-cheaper-than-a-new-start-for-nginx-no)) |
+| One future of the older shield, step 30 | It fails nearly always, and not always: nginx survived 25 of 2,400 times. So 33 of 95 is the count of most runs. The fixed shield passed all 53 in all 48 measurements |
+| Still in work | The final check of everything |
 
 ### Venkata's half: nothing says "fine" when it does not know
 Shritej's list for Venkata's half. Pull requests go to `shritej/integration`. Each half adds its own rows.
