@@ -16,6 +16,7 @@ jobs:
       - run: python3 -m unittest discover -s demo/pay/tests
       - run: python3 -m unittest discover -s demo/own/tests
       - run: python3 -m unittest discover -s demo/upgrade/tests
+      - run: python3 -m unittest discover -s demo/busy/tests
       - run: node --test app/tests/*.test.mjs
       - run: ./run doctor
       - run: ./run verify
