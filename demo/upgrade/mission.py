@@ -6,6 +6,10 @@ killed just before one of its steps, or not at all. Then every old connection
 must still answer, new customers must be served, and running the upgrade again
 must finish it, still with nobody cut off.
 
+"Answers" means the page from before the upgrade, over the same connection: a
+client that connected again, a wrong page and no answer are told apart. nginx's
+main process is looked at too, because its workers can go on without it.
+
 usage: mission.py count PID_FILE FILE [HOW]   upgrade once, write the steps to FILE
        mission.py draw PID_FILE FILE [HOW]    ask /dev/qpu0 at which step to kill
        mission.py given PID_FILE FILE NUMBER [HOW [SECONDS]]   this step, so late
@@ -17,6 +21,7 @@ import os
 import signal
 import subprocess
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPException
 from pathlib import Path
@@ -33,6 +38,7 @@ from trial import Client, as_new_client  # noqa: E402
 EACH, MOST = 4, 400                       # old connections to hold on each worker
 NEW_CUSTOMERS = 8
 LOST = (OSError, HTTPException, NoAnswer, Refused)
+GOOD, WRONG_PAGE, AGAIN, CUT = "good", "wrong page", "connected again", "cut off"
 
 
 def python(script, *words):
@@ -40,15 +46,39 @@ def python(script, *words):
     return [sys.executable, "-B", str(script), *map(str, words)]
 
 
-def tries(call, things):
-    """How many of the calls gave True. A lost connection gives an error."""
-    def one(thing):
-        try:
-            return call(thing)
-        except LOST:
-            return False
+def ask(client, page, port=None):
+    """One request, and what the customer sees. `port` is the client's own, from
+    when it connected: another one now means another connection."""
+    try:
+        came = client.fetch()
+    except LOST:
+        return CUT
+    if port not in (None, client.socket.getsockname()[1]):
+        return AGAIN
+    return GOOD if came == page else WRONG_PAGE
+
+
+def ask_new(address, page):
+    try:
+        client = Client(address)
+    except LOST:
+        return CUT
+    with client.socket:
+        return ask(client, page)
+
+
+def together(call, things):
+    """How often each result came, for calls made at the same time."""
     with ThreadPoolExecutor(8) as pool:
-        return sum(pool.map(one, things))
+        return Counter(pool.map(call, things))
+
+
+def alive(pid):
+    """False once it has ended, even if nobody has collected it yet."""
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] not in "ZX"
+    except (FileNotFoundError, ProcessLookupError):
+        return False
 
 
 def sockets(pid):
@@ -62,30 +92,54 @@ def sockets(pid):
 
 
 class Customers:
-    """Connections from before the upgrade, some on every worker process."""
+    """Connections from before the upgrade, some on every worker process. Each
+    has had an answer before the upgrade begins."""
 
-    def __init__(self, server):
-        self.address = shield.tls_ports(server)[0][0]
+    def __init__(self, server, connect=Client):
+        self.address, self.master = shield.tls_ports(server)[0][0], server.master
         self.page, self.old = Client(self.address).fetch(), []
         held = {worker: 0 for worker in server.processes()[1:]}
         while min(held.values()) < EACH:
             if len(self.old) == MOST:
                 raise SystemExit(f"nginx does not share its connections out: {held}")
             before = {worker: sockets(worker) for worker in held}
-            self.old.append(Client(self.address))
+            client = connect(self.address)
+            self.old.append((client, client.socket.getsockname()[1]))
             for worker in held:
                 held[worker] += bool(sockets(worker) - before[worker])
+        self.before, self.after, self.newly = self._ask_old(), Counter(), Counter()
+        self.served = 0                   # pages in the last look
+        if self.before[GOOD] != len(self.old):
+            raise SystemExit(f"nginx did not answer before the upgrade: {dict(self.before)}")
+
+    def _ask_old(self):
+        return together(lambda one: ask(one[0], self.page, one[1]), self.old)
 
     def cut_off(self):
         """What is wrong for customers, in words. Empty when nothing is."""
-        good = tries(lambda client: client.fetch() == self.page, self.old)
-        came = tries(lambda _: Client(self.address).fetch() == self.page, range(NEW_CUSTOMERS))
-        wrong = []
-        if good < len(self.old):
-            wrong.append(f"{len(self.old) - good} of {len(self.old)} old connections cut off")
-        if came < NEW_CUSTOMERS:
-            wrong.append(f"{NEW_CUSTOMERS - came} of {NEW_CUSTOMERS} new customers not served")
-        return wrong
+        old, every = self._ask_old(), len(self.old)
+        new = together(lambda _: ask_new(self.address, self.page), range(NEW_CUSTOMERS))
+        self.after, self.newly = self.after + old, self.newly + new
+        self.served = old[GOOD] + new[GOOD]
+        found = [(old[CUT], every, "old connections cut off"),
+                 (old[AGAIN], every, "old customers had to connect again"),
+                 (old[WRONG_PAGE], every, "old connections got a wrong page"),
+                 (new[CUT], NEW_CUSTOMERS, "new customers not served"),
+                 (new[WRONG_PAGE], NEW_CUSTOMERS, "new customers got a wrong page")]
+        return [f"{count} of {all_} {what}" for count, all_, what in found if count]
+
+    def main_process(self):
+        """A page can still come when nginx's main process is dead: its workers go
+        on. Nobody starts a new one when they end, so this is a failure too."""
+        if alive(self.master):
+            return []
+        return ["nginx's main process is dead" + (", and its workers still serve pages" if self.served else "")]
+
+    def counts(self):
+        """The requests behind the verdict."""
+        return (f"old connections: {self.before[GOOD]} requests answered before the upgrade, "
+                f"{self.after[GOOD]} of {self.after.total()} after; "
+                f"new customers: {self.newly[GOOD]} of {self.newly.total()} served")
 
 
 def command(how, master):
@@ -127,7 +181,8 @@ def future(customers, master, known, number, how, late=0):
     if done != known[:number or None] or code != (-signal.SIGKILL if number else 0):
         raise SystemExit(f"{what}: the upgrade took other steps, or ended with {code}: {done}")
     wrong = customers.cut_off() or again(customers, master, how)
-    return not wrong, f"{what}: {'; '.join(wrong) or 'nobody cut off'}"
+    wrong += customers.main_process()
+    return not wrong, f"{what}: {'; '.join(wrong) or 'nobody cut off'} ({customers.counts()})"
 
 
 def main(what, *words):
