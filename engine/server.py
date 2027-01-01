@@ -8,6 +8,7 @@ import socket
 import socketserver
 import struct
 import threading
+import traceback
 from pathlib import Path
 
 from .cluster import ClusterError
@@ -57,15 +58,12 @@ class _Handler(socketserver.BaseRequestHandler):
     def handle(self) -> None:
         conductor: Conductor = self.server.conductor  # type: ignore[attr-defined]
         try:
-            machine, seq, question = _question(self.request)
             try:
-                value = conductor.answer(machine, seq, question)
-            except Refused as refused:
-                self.server.complain(machine, f"refused {machine}'s question {seq}", refused)
-                send(self.request, {"seq": seq, "error": str(refused)})
+                asked = _question(self.request)
+            except ValueError as error:
+                self.server.complain("", "a question is not one", str(error))
                 return
-            if value is not None:
-                send(self.request, {"seq": seq, "value": value})
+            self._answer(conductor, *asked)
         except (ConnectionError, TimeoutError):
             # The usual end while a machine is saved: its device hangs up and
             # asks again once the machine goes on.
@@ -74,8 +72,23 @@ class _Handler(socketserver.BaseRequestHandler):
             # No answer, so the device asks again. A world that gets no further
             # runs out of time.
             log.warning("a machine was not saved, its device asks again: %s", error)
-        except ValueError as error:
-            self.server.complain("", "a question is not one", error)
+
+    def _answer(self, conductor: Conductor, machine: str, seq: int, question: dict[str, object]) -> None:
+        try:
+            value = conductor.answer(machine, seq, question)
+        except Refused as refused:
+            self.server.complain(machine, f"refused {machine}'s question {seq}", str(refused))
+            send(self.request, {"seq": seq, "error": str(refused)})
+            return
+        except ClusterError:
+            raise
+        except Exception as error:  # noqa: BLE001 - said in the log; the world stays unknown
+            where = "".join(traceback.format_tb(error.__traceback__))
+            self.server.complain(f"engine for {machine}", f"{where}the engine failed at {machine}'s"
+                                 f" question {seq}", f"{type(error).__name__}: {error}", logging.ERROR)
+            return
+        if value is not None:
+            send(self.request, {"seq": seq, "value": value})
 
 
 def remove_stale(path: Path) -> None:
@@ -102,13 +115,13 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         self._path = path
         self._complained: set[str] = set()
 
-    def complain(self, machine: str, what: str, why: Exception) -> None:
+    def complain(self, machine: str, what: str, why: str, level: int = logging.WARNING) -> None:
         """Logs the first fault of a machine only, short and in one line: a
         broken guest may ask wrongly for ever, and the words are its own."""
         first = machine not in self._complained
         self._complained.add(machine)
-        log.log(logging.WARNING if first else logging.DEBUG,
-                "%s: %s", what, ascii(str(why))[1:-1][:LONGEST])
+        log.log(level if first else logging.DEBUG,
+                "%s: %s", what, ascii(why)[1:-1][:LONGEST])
 
     def __enter__(self) -> "Server":
         threading.Thread(target=self.serve_forever, daemon=True).start()

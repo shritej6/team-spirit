@@ -310,7 +310,9 @@ class Conductor:
     def _take_up(self) -> None:
         """Goes on from what an engine before this one left."""
         there = self.virtax.machines()
-        for machine in there & self.ledger.ended():
+        with self._changed:  # inside a split, a machine is in no world for a moment
+            ended = there & self.ledger.ended()
+        for machine in ended:
             self.virtax.remove(machine)
         with self._changed:
             for world in self.ledger.running():

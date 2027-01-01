@@ -16,6 +16,13 @@ class Refusing:
         raise Refused(f"no such question: {question['kind']}")
 
 
+class Broken:
+    """Stands for an engine with a fault of its own."""
+
+    def answer(self, machine: str, seq: int, question: dict) -> str:
+        raise ValueError("a number is too long")
+
+
 class Log(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory(prefix="qf")
@@ -31,8 +38,8 @@ class Log(unittest.TestCase):
             except ConnectionError:
                 return None
 
-    def warnings(self, *questions: dict) -> list[str]:
-        with self.assertLogs("engine", "WARNING") as said, Server(self.path, Refusing()):
+    def warnings(self, *questions: dict, engine: type = Refusing) -> list[str]:
+        with self.assertLogs("engine", "WARNING") as said, Server(self.path, engine()):
             self.answers = [self.ask(**question) for question in questions]
         return said.output
 
@@ -52,6 +59,14 @@ class Log(unittest.TestCase):
 
     def test_messages_that_are_no_question_get_one_line_too(self) -> None:
         self.assertEqual(len(self.warnings(*[{"kind": "x"}] * 20)), 1)
+
+    def test_a_fault_of_the_engine_is_not_called_a_bad_question(self) -> None:
+        question = {"machine": "a", "seq": 7, "kind": "draw"}
+        (line,) = self.warnings(question, question, engine=Broken)
+        self.assertTrue(line.startswith("ERROR"), line)
+        self.assertIn("in answer", line)  # where it failed
+        self.assertIn("the engine failed at a's question 7: ValueError", line)
+        self.assertEqual(self.answers, [None, None])  # no answer: the device asks again
 
 
 if __name__ == "__main__":

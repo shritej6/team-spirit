@@ -324,11 +324,12 @@ class Ledger:
         """A world that ended with no verdict is planned once more, or given up."""
         first = world.parent is None
         state = "silent" if first or world.tries >= most else "planned"
-        self._db.execute(
-            "UPDATE worlds SET state = ?, note = ?, machines = '[]' WHERE name = ?",
-            (state, note, world.name),
-        )
-        self._db.execute("DELETE FROM freezes WHERE world = ?", (world.name,))
+        with self._whole():  # a world left frozen would never be answered again
+            self._db.execute(
+                "UPDATE worlds SET state = ?, note = ?, machines = '[]' WHERE name = ?",
+                (state, note, world.name),
+            )
+            self._db.execute("DELETE FROM freezes WHERE world = ?", (world.name,))
 
     def exploring(self) -> None:
         self._db.execute("INSERT INTO explorations (began) VALUES (?)", (time.time(),))
