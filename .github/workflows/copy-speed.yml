@@ -27,18 +27,36 @@ jobs:
           mkdir -p out && cp "$VMM" out/virtax-vmm
       - uses: actions/upload-artifact@v7
         with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
-  touch-trial:
+  trial-monitor: # the same, with switches for each part and a planted leak
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Virtax's own trial of what a first touch costs on this host
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/virtax-vmm
+          key: trial-${{ hashFiles('virtax/patches/*', 'demo/copy-speed/trial.patch', 'scripts/build-vmm.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
         run: |
           PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
           scripts/fetch-virtax.sh ~/virtax
-          cd ~/virtax && cargo build --locked --release -p virtax-vmm-try-prefault
-          grep -m1 'model name' /proc/cpuinfo
-          sudo target/release/virtax-vmm-try-prefault 1
+          VMM=$(scripts/build-vmm.sh ~/virtax demo/copy-speed/trial.patch | tail -1)
+          mkdir -p out && cp "$VMM" out/virtax-vmm
+      - uses: actions/upload-artifact@v7
+        with: { name: trial, path: out/virtax-vmm, if-no-files-found: error }
+  monitor-tests:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          git -C ~/virtax apply "$PWD"/virtax/patches/*.patch
+          (cd ~/virtax && cargo fmt -p virtax-vmm -- --check) || echo "::warning::not formatted"
+          (cd ~/virtax && cargo clippy --locked -p virtax-vmm --lib 2>&1 | grep -A12 warm) || true
+          scripts/test-vmm.sh ~/virtax
   driver:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -83,8 +101,8 @@ jobs:
           path: |
             shield/build*/*.so
             shield/build*/inject
-  cause:
-    needs: [monitor, driver, shield]
+  parts:
+    needs: [trial-monitor, driver, shield]
     strategy:
       fail-fast: false
       matrix:
@@ -97,7 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+        with: { path: built, pattern: "{trial,driver}", merge-multiple: true }
       - uses: actions/download-artifact@v8
         with: { name: shield-parts, path: shield }
       - run: |
@@ -108,15 +126,20 @@ jobs:
           scripts/test-nginx-start.sh root out
           scripts/ci-cluster.sh built/virtax-vmm
       - run: scripts/test-nginx-start.sh disk out
-      - run: scripts/test-copy-speed.sh cause out
-      - run: for memory in 256M 1G 2G; do scripts/test-copy-speed.sh size out "$memory"; done
+      - run: scripts/test-copy-speed.sh memory out
+      - run: |
+          echo leak | sudo tee /run/virtax-warm-trial; sudo rm -rf /run/virtax-warm
+          scripts/test-copy-speed.sh memory out leak
+          sudo rm /run/virtax-warm-trial
+      - run: scripts/test-copy-speed.sh parts out
+      - run: echo off | sudo tee /run/virtax-warm-trial; for memory in 256M 1G 2G; do scripts/test-copy-speed.sh size out "$memory"; done
       - if: always()
         run: |
           sudo mkdir -p out/vmm && sudo find /run /var/lib/virtax /var/log -name '*.log' -size -2M -exec cp {} out/vmm/ \; || true
           sudo rm -rf out/root; sudo chown -R "$USER" out
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: "cause-${{ matrix.run }}", path: out }
+        with: { name: "parts-${{ matrix.run }}", path: out }
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 100

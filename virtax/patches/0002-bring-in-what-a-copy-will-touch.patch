@@ -1,0 +1,434 @@
+diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
+index 3f3c3be..10c9552 100644
+--- a/worker/vmm/src/vm/mod.rs
++++ b/worker/vmm/src/vm/mod.rs
+@@ -10,9 +10,10 @@ pub mod refill;
+ pub mod serial;
+ pub mod vcpu;
+ pub mod virtio;
++pub mod warm;
+ 
+ use std::fs::OpenOptions;
+-use std::sync::{Arc, Mutex};
++use std::sync::{Arc, Mutex, OnceLock};
+ 
+ use anyhow::Context;
+ use kvm_ioctls::{Kvm, VmFd};
+@@ -1067,6 +1068,9 @@ struct Built {
+     irqchip: arch::Irqchip,
+     room: Room,
+     giver: Arc<memory::Giver>,
++    /// The list of what machines from this one's point touch: set once it has
++    /// the point's state, and left by the quantum device at a verdict.
++    warm: Arc<OnceLock<warm::Warm>>,
+     steps: Steps,
+     /// Whether the processors the machine is given are in its comeback page:
+     /// not yet in a build deferred until its state comes.
+@@ -1343,15 +1347,19 @@ impl Built {
+             )?;
+         }
+         let quantum = shape.quantum;
++        let warm = Arc::new(OnceLock::new());
+         if quantum {
+             maker.add(
+                 Label {
+                     kind: saved::Kind::Quantum,
+                     name: "quantum".to_owned(),
+                 },
+-                Box::new(virtio::quantum::Quantum::new(
+-                    virtio::quantum::engine::Engine::new(machine.id.as_str()),
+-                )),
++                Box::new(
++                    virtio::quantum::Quantum::new(virtio::quantum::engine::Engine::new(
++                        machine.id.as_str(),
++                    ))
++                    .leaving(warm.clone()),
++                ),
+             )?;
+         }
+ 
+@@ -1436,6 +1444,7 @@ impl Built {
+             irqchip,
+             room,
+             giver,
++            warm,
+             steps,
+             presence_written: !defer,
+         })
+@@ -1506,6 +1515,20 @@ impl Built {
+         Ok(())
+     }
+ 
++    /// Brings in what other machines from the point of `state` touched. Only
++    /// one with a quantum device: others leave no list.
++    fn bring(&mut self, state: &saved::State) -> anyhow::Result<()> {
++        if self.shape.quantum {
++            // Nothing more is laid into the memory once its pages are mapped.
++            self.giver.seal()?;
++            let warm = self.warm.get_or_init(|| warm::Warm::of(state));
++            let pages = warm.bring(&self.guest);
++            tracing::info!(pages, "pages brought in before the machine runs");
++            self.steps.mark("warm");
++        }
++        Ok(())
++    }
++
+     /// Lets the processors run as `wanted`, tells the machine what `how`
+     /// tells it, and hands the running machine over.
+     fn finish(self, wanted: Wanted, how: How) -> anyhow::Result<Vm> {
+@@ -1544,6 +1567,7 @@ impl Built {
+             irqchip,
+             room,
+             giver,
++            warm: _,
+             mut steps,
+             presence_written,
+         } = self;
+@@ -1844,6 +1868,7 @@ impl Vm {
+                 }
+                 comeback::carried(&built.guest)?;
+                 built.set(state)?;
++                built.bring(state)?;
+                 built.finish(wanted, How::Carried)
+             }
+         }
+diff --git a/worker/vmm/src/vm/virtio/quantum/mod.rs b/worker/vmm/src/vm/virtio/quantum/mod.rs
+index 34c990b..30eb8a0 100644
+--- a/worker/vmm/src/vm/virtio/quantum/mod.rs
++++ b/worker/vmm/src/vm/virtio/quantum/mod.rs
+@@ -15,7 +15,7 @@ pub mod engine;
+ mod register;
+ 
+ use std::os::fd::AsRawFd;
+-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
++use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+ use std::thread::JoinHandle;
+ 
+ use anyhow::Context;
+@@ -27,6 +27,7 @@ use self::register::{Gate, PARTS, Register};
+ use super::ring::{self, Stop};
+ use super::{Activation, Active, Backend, Ending, Position, Positions, VERSION_1};
+ use crate::proto::saved;
++use crate::vm::warm::Warm;
+ 
+ /// Not one the virtio rules assign: this project's own.
+ const ID: u16 = 0x3f;
+@@ -72,6 +73,7 @@ enum End {
+ pub struct Quantum {
+     engine: Engine,
+     core: Arc<Mutex<Core>>,
++    warm: Arc<OnceLock<Warm>>,
+     worker: Option<(Stop, JoinHandle<Option<Queue>>)>,
+ }
+ 
+@@ -84,9 +86,16 @@ impl Quantum {
+         Self {
+             engine,
+             core: Arc::default(),
++            warm: Arc::default(),
+             worker: None,
+         }
+     }
++
++    /// Leaves the list `warm`, once it is set, at the machine's verdict: its
++    /// work is done then, and its pages are what the next will touch.
++    pub fn leaving(self, warm: Arc<OnceLock<Warm>>) -> Self {
++        Self { warm, ..self }
++    }
+ }
+ 
+ impl Backend for Quantum {
+@@ -125,6 +134,7 @@ impl Backend for Quantum {
+             memory: activation.memory,
+             engine: self.engine.clone(),
+             core: self.core.clone(),
++            warm: self.warm.clone(),
+             stop: stop.clone(),
+         };
+         let thread = std::thread::Builder::new()
+@@ -192,6 +202,7 @@ struct Serving {
+     memory: GuestMemoryMmap,
+     engine: Engine,
+     core: Arc<Mutex<Core>>,
++    warm: Arc<OnceLock<Warm>>,
+     stop: Stop,
+ }
+ 
+@@ -334,6 +345,9 @@ impl Serving {
+                 serde_json::json!({"kind": "draw", "model": request.text}),
+             ),
+             5 if first <= 1 => {
++                if let Some(warm) = self.warm.get() {
++                    warm.leave(&self.memory);
++                }
+                 let result = if first == 1 { "pass" } else { "fail" };
+                 self.ask(
+                     &mut core,
+diff --git a/worker/vmm/src/vm/warm.rs b/worker/vmm/src/vm/warm.rs
+new file mode 100644
+index 0000000..9bfb24b
+--- /dev/null
++++ b/worker/vmm/src/vm/warm.rs
+@@ -0,0 +1,174 @@
++//! What a machine started from a point will touch, brought in before it runs.
++//!
++//! The vmm's mapping of such a machine's memory is new: each page costs its
++//! first touch a fault in KVM and one in the host module, and a page read
++//! first and written later costs both twice. Many machines started from one
++//! point do much the same work. So the first that gives a verdict leaves a
++//! list of the pages it touched, and the vmm of each one after touches them
++//! itself, many in one call, before the machine runs. The refill
++//! ([`super::refill`]) then puts them in the processors' sight.
++//!
++//! The list holds places, never what is in them: a page is brought in by the
++//! kernel exactly as the machine's own touch would bring it in, from the
++//! layers below for a read, as a copy of the machine's own for a write. A list
++//! that is wrong, old or missing costs time and changes no byte.
++
++use std::fs::File;
++use std::hash::{DefaultHasher, Hasher};
++use std::os::unix::fs::FileExt;
++use std::path::{Path, PathBuf};
++
++use anyhow::Context;
++use prost::Message;
++use vm_memory::{GuestMemoryBackend, GuestMemoryMmap, GuestMemoryRegion};
++
++use crate::proto::saved;
++
++/// Lost at a restart of the host, as the machines are.
++const FOLDER: &str = "/run/virtax-warm";
++/// Lists kept, one for each point: the oldest goes first.
++const MOST: usize = 64;
++const PAGE: u64 = 4096;
++/// Bits of /proc/self/pagemap: the page is mapped, and was mapped to be
++/// written (since [`forget_writes`]).
++const PRESENT: u64 = 1 << 63;
++const WRITTEN: u64 = 1 << 55;
++
++/// Pages side by side that were touched alike: where they start in the
++/// machine's memory, how many, and whether they were written.
++type Run = (u64, u64, bool);
++
++/// The list of one point.
++#[derive(Debug, Clone)]
++pub struct Warm {
++    list: PathBuf,
++}
++
++impl Warm {
++    /// The list of the point that `state` is of: every machine started from
++    /// one point is given the same state.
++    pub fn of(state: &saved::State) -> Self {
++        Self::at(Path::new(FOLDER), state)
++    }
++
++    fn at(folder: &Path, state: &saved::State) -> Self {
++        let mut hasher = DefaultHasher::new();
++        hasher.write(&state.encode_to_vec());
++        Self {
++            list: folder.join(format!("{:016x}", hasher.finish())),
++        }
++    }
++
++    /// Brings in what the list names, before the machine runs; how many pages.
++    /// It is a favour, never a condition: without it each page comes at its
++    /// first touch.
++    pub fn bring(&self, memory: &GuestMemoryMmap) -> u64 {
++        if let Err(error) = forget_writes() {
++            tracing::warn!(%error, "what this machine writes cannot be told from what it reads");
++        }
++        let runs = match std::fs::read(&self.list) {
++            Ok(bytes) => serde_json::from_slice::<Vec<Run>>(&bytes).unwrap_or_else(|error| {
++                tracing::warn!(%error, "the list of pages to bring in is damaged");
++                Vec::new()
++            }),
++            Err(_) => Vec::new(),
++        };
++        runs.into_iter().map(|run| touch(memory, run)).sum()
++    }
++
++    /// Leaves the list of what this machine has touched, unless there is one.
++    pub fn leave(&self, memory: &GuestMemoryMmap) {
++        if self.list.exists() {
++            return;
++        }
++        if let Err(error) = self.write(memory) {
++            tracing::warn!(
++                error = format!("{error:#}"),
++                "no list of the pages this machine touched is left for the next"
++            );
++        }
++    }
++
++    fn write(&self, memory: &GuestMemoryMmap) -> anyhow::Result<()> {
++        let runs = touched(memory).context("cannot read which pages are mapped")?;
++        let folder = self.list.parent().context("the list has no folder")?;
++        std::fs::create_dir_all(folder)?;
++        // Renamed into place: another vmm reads it whole or not at all.
++        let new = self.list.with_extension(std::process::id().to_string());
++        std::fs::write(&new, serde_json::to_vec(&runs)?)?;
++        std::fs::rename(&new, &self.list)?;
++        let mut lists: Vec<_> = std::fs::read_dir(folder)?
++            .filter_map(|entry| {
++                let entry = entry.ok()?;
++                Some((entry.metadata().ok()?.modified().ok()?, entry.path()))
++            })
++            .collect();
++        lists.sort();
++        let extra = lists.len().saturating_sub(MOST);
++        for (_, old) in &lists[..extra] {
++            let _ = std::fs::remove_file(old);
++        }
++        Ok(())
++    }
++}
++
++/// From here on the kernel marks what is written in this process's memory
++/// (soft-dirty, Linux's soft-dirty.rst). Before the machine's memory is
++/// touched: what is mapped already would be protected, page by page.
++fn forget_writes() -> std::io::Result<()> {
++    std::fs::write("/proc/self/clear_refs", "4")
++}
++
++/// The pages of `memory` that this process has mapped, in order.
++fn touched(memory: &GuestMemoryMmap) -> std::io::Result<Vec<Run>> {
++    let pagemap = File::open("/proc/self/pagemap")?;
++    let mut runs: Vec<Run> = Vec::new();
++    for region in memory.iter() {
++        let pages = region.len() / PAGE;
++        let mut entries = vec![0; usize::try_from(pages * 8).unwrap_or(0)];
++        pagemap.read_exact_at(&mut entries, region.as_ptr().addr() as u64 / PAGE * 8)?;
++        for (at, entry) in (region.start_addr().0..).step_by(4096).zip(entries.chunks_exact(8)) {
++            let entry = u64::from_le_bytes(entry.try_into().unwrap_or_default());
++            if entry & PRESENT == 0 {
++                continue;
++            }
++            let written = entry & WRITTEN != 0;
++            match runs.last_mut() {
++                Some((start, count, same)) if *start + *count * PAGE == at && *same == written => {
++                    *count += 1;
++                }
++                _ => runs.push((at, 1, written)),
++            }
++        }
++    }
++    Ok(runs)
++}
++
++/// Touches one run as the machine would, if all of it is the machine's memory.
++fn touch(memory: &GuestMemoryMmap, (start, count, written): Run) -> u64 {
++    let Some(length) = count.checked_mul(PAGE) else {
++        return 0;
++    };
++    let Some(region) = memory.find_region(vm_memory::GuestAddress(start)) else {
++        return 0;
++    };
++    let offset = start - region.start_addr().0;
++    if start % PAGE != 0 || length > region.len() - offset {
++        return 0;
++    }
++    let (Ok(offset), Ok(length)) = (usize::try_from(offset), usize::try_from(length)) else {
++        return 0;
++    };
++    let advice = match written {
++        true => libc::MADV_POPULATE_WRITE,
++        false => libc::MADV_POPULATE_READ,
++    };
++    // SAFETY: the range was just found to lie inside the region's live
++    // mapping, and populating it changes none of its bytes.
++    let done = unsafe { libc::madvise(region.as_ptr().wrapping_add(offset).cast(), length, advice) };
++    if done == 0 { count } else { 0 }
++}
++
++#[cfg(test)]
++#[path = "warm_tests.rs"]
++mod tests;
+diff --git a/worker/vmm/src/vm/warm_tests.rs b/worker/vmm/src/vm/warm_tests.rs
+new file mode 100644
+index 0000000..9871caf
+--- /dev/null
++++ b/worker/vmm/src/vm/warm_tests.rs
+@@ -0,0 +1,82 @@
++//! A machine started from a point has the pages brought in that the one before
++//! it touched, and its memory is the point's to the last byte.
++
++use vm_memory::{Bytes, GuestAddress};
++
++use super::*;
++use crate::vm::memory::{self, Backing};
++
++const SIZE: u64 = 8 << 20;
++const READ: u64 = 100;
++const WROTE: u64 = 1000;
++
++/// A mapping of its own of memory that holds the point's bytes: each page says
++/// its number.
++fn started() -> GuestMemoryMmap {
++    let file = memory::plain(SIZE).unwrap();
++    for page in 0..SIZE / PAGE {
++        file.write_all_at(&page.to_le_bytes(), page * PAGE).unwrap();
++    }
++    memory::make(&Backing::File(file.into()), SIZE, 0)
++        .unwrap()
++        .guest
++}
++
++fn said(memory: &GuestMemoryMmap, page: u64) -> u64 {
++    memory.read_obj(GuestAddress(page * PAGE)).unwrap()
++}
++
++fn has(runs: &[Run], page: u64, as_written: bool) -> bool {
++    let at = page * PAGE;
++    runs.iter().any(|(start, count, written)| {
++        (*start..start + count * PAGE).contains(&at) && *written == as_written
++    })
++}
++
++// One test, since what is marked as written is marked for the whole process.
++#[test]
++fn the_next_machine_has_what_the_last_touched_and_every_byte_of_the_point() {
++    let folder = tempfile::tempdir().unwrap();
++    let warm = Warm::at(folder.path(), &saved::State::default());
++    let first = started();
++    assert_eq!(warm.bring(&first), 0, "there is no list yet");
++    assert_eq!(said(&first, READ), READ);
++    first
++        .write_obj(7u64, GuestAddress(WROTE * PAGE))
++        .unwrap();
++    warm.leave(&first);
++
++    let next = started();
++    assert!(!has(&touched(&next).unwrap(), READ, false));
++    assert!(warm.bring(&next) >= 2);
++    let runs = touched(&next).unwrap();
++    assert!(has(&runs, READ, false), "read, not written: {runs:?}");
++    assert!(has(&runs, WROTE, true), "written: {runs:?}");
++    for page in 0..SIZE / PAGE {
++        assert_eq!(said(&next, page), page, "what the first wrote is its own");
++    }
++
++    for wrong in [
++        (SIZE, 1, true),
++        (SIZE - PAGE, 2, true),
++        (1, 1, false),
++        (0, u64::MAX, true),
++        (u64::MAX, 1, false),
++    ] {
++        assert_eq!(touch(&next, wrong), 0, "{wrong:?} is not its memory");
++    }
++    std::fs::write(&warm.list, "no list").unwrap();
++    assert_eq!(warm.bring(&next), 0);
++}
++
++#[test]
++fn another_point_has_another_list() {
++    let folder = Path::new("/nowhere");
++    let other = saved::State {
++        memory: 1,
++        ..saved::State::default()
++    };
++    let list = |state| Warm::at(folder, state).list;
++    assert_ne!(list(&saved::State::default()), list(&other));
++    assert_eq!(list(&other), list(&other.clone()));
++}

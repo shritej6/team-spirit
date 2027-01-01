@@ -1,0 +1,72 @@
+diff --git a/worker/vmm/src/vm/warm.rs b/worker/vmm/src/vm/warm.rs
+index 9bfb24b..34aa763 100644
+--- a/worker/vmm/src/vm/warm.rs
++++ b/worker/vmm/src/vm/warm.rs
+@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
+ 
+ use anyhow::Context;
+ use prost::Message;
+-use vm_memory::{GuestMemoryBackend, GuestMemoryMmap, GuestMemoryRegion};
++use vm_memory::{Bytes, GuestMemoryBackend, GuestMemoryMmap, GuestMemoryRegion};
+ 
+ use crate::proto::saved;
+ 
+@@ -63,6 +63,10 @@ impl Warm {
+     /// It is a favour, never a condition: without it each page comes at its
+     /// first touch.
+     pub fn bring(&self, memory: &GuestMemoryMmap) -> u64 {
++        let trial = std::fs::read_to_string("/run/virtax-warm-trial").unwrap_or_default();
++        if trial.trim() == "off" {
++            return 0;
++        }
+         if let Err(error) = forget_writes() {
+             tracing::warn!(%error, "what this machine writes cannot be told from what it reads");
+         }
+@@ -73,7 +77,31 @@ impl Warm {
+             }),
+             Err(_) => Vec::new(),
+         };
+-        runs.into_iter().map(|run| touch(memory, run)).sum()
++        if trial.trim() == "leak" {
++            // The planted fault: what the first machine wrote goes with its list.
++            for (at, count, _) in runs.iter().filter(|(_, _, written)| *written) {
++                let mut bytes = vec![0; usize::try_from(count * PAGE).unwrap_or(0)];
++                let kept = File::open(self.list.with_extension("leak"));
++                if kept.is_ok_and(|kept| kept.read_exact_at(&mut bytes, *at).is_ok()) {
++                    for (page, bytes) in (*at..).step_by(4096).zip(bytes.chunks(4096)) {
++                        // Only the pages of memory.sh: with the kernel's own the
++                        // machine would end, and show nothing.
++                        if bytes.starts_with(b"copy-mark") {
++                            let _ = memory.write_slice(bytes, vm_memory::GuestAddress(page));
++                        }
++                    }
++                }
++            }
++        }
++        runs.into_iter()
++            .map(|(at, count, written)| match trial.trim() {
++                "read" => (at, count, false),
++                "written" if !written => (at, 0, false),
++                _ => (at, count, written),
++            })
++            .filter(|(_, count, _)| *count > 0)
++            .map(|run| touch(memory, run))
++            .sum()
+     }
+ 
+     /// Leaves the list of what this machine has touched, unless there is one.
+@@ -93,6 +121,14 @@ impl Warm {
+         let runs = touched(memory).context("cannot read which pages are mapped")?;
+         let folder = self.list.parent().context("the list has no folder")?;
+         std::fs::create_dir_all(folder)?;
++        if std::fs::read_to_string("/run/virtax-warm-trial").unwrap_or_default().trim() == "leak" {
++            let kept = File::create(self.list.with_extension("leak"))?;
++            for (at, count, _) in runs.iter().filter(|(_, _, written)| *written) {
++                let mut bytes = vec![0; usize::try_from(count * PAGE)?];
++                memory.read_slice(&mut bytes, vm_memory::GuestAddress(*at))?;
++                kept.write_all_at(&bytes, *at)?;
++            }
++        }
+         // Renamed into place: another vmm reads it whole or not at all.
+         let new = self.list.with_extension(std::process::id().to_string());
+         std::fs::write(&new, serde_json::to_vec(&runs)?)?;

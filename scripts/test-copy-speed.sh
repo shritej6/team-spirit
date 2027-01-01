@@ -3,6 +3,9 @@
 # futures of test-nginx-start.sh one at a time, and counts where the time goes.
 # usage: test-copy-speed.sh cause DIRECTORY        copies and fresh machines
 #        test-copy-speed.sh size DIRECTORY MEMORY  copies of a machine this big
+#        test-copy-speed.sh parts DIRECTORY       copies, with each part of our patch
+#        test-copy-speed.sh memory DIRECTORY [leak]  is each copy's memory its own?
+# parts and leak need the monitor built with demo/copy-speed/trial.patch.
 # DIRECTORY is one that test-nginx-start.sh has made `root` and `disk` in. MODULE
 # and RUN are as there. Needs bpftrace. Each line of DIRECTORY/split.jsonl is
 # the middle future of one measurement. What is counted makes the work slower, so
@@ -26,7 +29,7 @@ counted() { # way, command...: runs it while the kernel counts, and adds its spl
 }
 
 sized() { # the copies of test-nginx-start.sh, of a machine with this much memory
-  local disk machine work=$FOLDER/size-$1-$RUN began
+  local disk machine work=$FOLDER/size-$1-$RUN began ended
   . scripts/env.sh
   mkdir -p "$work"; cp demo/nginx-start/timed-vx.sh "$work/vx"
   disk=$(vx disk copy "$(cat "$FOLDER/disk")" --name "size-$1-$$" --json | jq -r .id)
@@ -35,11 +38,41 @@ sized() { # the copies of test-nginx-start.sh, of a machine with this much memor
   python3 demo/nginx-start/watch.py "$work/watch" & local watcher=$!
   sleep 1; began=$(date +%s.%N)
   scripts/cpu-seconds.sh "$work/cost" scripts/explore.sh "$machine" "$work" copies --models "$FOLDER/now.models" --parallel 1 --world-seconds 90 --vx "$work/vx"
+  ended=$(date +%s.%N)
   sleep 1; kill "$watcher"; wait "$watcher" || true
-  python3 demo/nginx-start/record.py copies now 1 "$RUN" "$work" "$began" "$(date +%s.%N)" "$machine" | tee -a "$FOLDER/lines.jsonl" | grep '"kind": "whole"'
+  python3 demo/nginx-start/record.py copies now 1 "$RUN" "$work" "$began" "$ended" "$machine" | tee -a "$FOLDER/lines.jsonl" | grep '"kind": "whole"'
+}
+
+trial() { echo "$1" | sudo tee /run/virtax-warm-trial >/dev/null; sudo rm -rf /run/virtax-warm; }
+
+memory() { # prints how many copies passed, failed and gave no verdict
+  local disk machine work=$FOLDER/memory-$1
+  . scripts/env.sh
+  mkdir -p "$work"
+  echo '{"mark": {"one_of": ["1/12","1/12","1/12","1/12","1/12","1/12","1/12","1/12","1/12","1/12","1/12","1/12"]}}' >"$work/models"
+  disk=$(vx disk copy "$(cat "$FOLDER/disk")" --name "memory-$1-$$" --json | jq -r .id)
+  vx disk wait "$disk" >/dev/null
+  machine=$(BOOT_DISK=$disk MEMORY=512M scripts/start-machine.sh "memory-$1-$$" "${MODULE:?driver}" "$PROBE/memory.sh")
+  scripts/explore.sh "$machine" "$work" copies --models "$work/models" --parallel 4 --world-seconds 60 >&2
+  jq -sc 'map(select(.answer != null)) | {passed: map(select(.state == "passed")) | length, failed: map(select(.state == "failed")) | length, all: length}' "$work/copies.worlds"
 }
 
 case $WHAT in
+memory)
+  FOUND=$(memory "${3:-sound}"); echo "$FOUND"
+  sudo ls -l /run/virtax-warm
+  [ -n "$(sudo ls /run/virtax-warm)" ] || { echo "FAIL: no list was left, so nothing was tested" >&2; exit 1; }
+  case ${3:-sound} in
+  sound) jq -e '.passed == 12 and .all == 12' <<<"$FOUND" >/dev/null || { echo "FAIL: a copy's memory is not its own" >&2; exit 1; } ;;
+  leak) jq -rs 'map(select(.state == "failed") | .note)[0]' "$FOLDER/memory-leak/copies.worlds"
+    jq -e '.failed > 0' <<<"$FOUND" >/dev/null || { echo "FAIL: the planted leak between copies was not found" >&2; exit 1; } ;;
+  esac ;;
+parts)
+  for part in off full written read full off; do
+    trial "$part"
+    (export RUN="$RUN-$part-4"; TAG=$part scripts/test-nginx-start.sh copies "$FOLDER" now 4)
+    (export RUN="$RUN-$part"; counted copies env TAG=$part scripts/test-nginx-start.sh copies "$FOLDER" now 1)
+  done ;;
 cause)
   for way in copies fresh; do
     TAG=plain scripts/test-nginx-start.sh "$way" "$FOLDER" now 1
