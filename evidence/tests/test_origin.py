@@ -10,12 +10,14 @@ from evidence.pack import Left, code_ids, from_package, pack
 from .plant import ROOT, Planted
 from .test_pack import NOTED, run
 
-OLD_IDS = {"upgrade-now": "adc51b6b1f8fa5c2f3b0d9b0622c1858b4131329799a285a6f5c0fda81f168ff",
+OLD_IDS = {"upgrade-now-1": "adc51b6b1f8fa5c2f3b0d9b0622c1858b4131329799a285a6f5c0fda81f168ff",
            "upgrade-before": "f6e16c34278d06f54d1ceeef96b872c68ec27431d4f7da95dc6563f9d0a97489"}
 
 
 class Second(Planted):
     """`self.folder` is the fixed shield's package, packed anew in format 2, without its code."""
+
+    kind = "upgrade-now-1"                  # of format 1
 
     def fresh(self):
         super().fresh()

@@ -1,16 +1,34 @@
 {
- "format": "evidence 1",
+ "format": "evidence 2",
  "run": {
   "program": "upgrade",
   "title": "Safe upgrade, after the fix",
   "ended_well": true,
   "where": "GitHub runner with 4 CPUs, nested, 4 copies at a time",
-  "link": "https://github.com/shritej6/team-spirit/actions/runs/53070070526"
+  "link": "https://github.com/shritej6/team-spirit/actions/runs/53143440636"
  },
+ "origin": {
+  "kind": "live",
+  "commit": "0091e407b30d28140c8b608faf31b6e6e0da9291",
+  "engine": "95cfe79ec7351a00e4c4e2fcb48f0ee5c84ab0ae",
+  "virtax": "0.1.29",
+  "at_once": 4,
+  "hardware": {
+   "cpus": 4,
+   "memory_gib": null,
+   "nested": true
+  }
+ },
+ "limits": [
+  "One nginx server with two worker processes was tried",
+  "The upgrade was killed just before each of its steps, and not at moments in between",
+  "Run again, only the results were compared, not how many connections were cut off",
+  "The same test program judged both times, so a fault in how it judges would not be seen"
+ ],
  "code": {
-  "shield/agent": "e3995020dbbe13451bfec945850e49a8703bfa52",
+  "shield/agent": "9a5f1b183056ba1303338d06a288f5845c18a08e",
   "shield/shield.py": "c68769fdc5ea8156ec87ff94ca6c2d39acd98723",
-  "shield/nginx.py": "52b8c4eb38f161676ad83ac813086c11b152ba9b",
+  "shield/nginx.py": "2e8b4b743de21ecaf5cfdff6f1f196e1d49f31ba",
   "shield/probe.py": "0d3a7cf1b5181469c05b7ca7cebdafb5ae9dc3dd",
   "scripts/build-shield.sh": "46f58d15efae72160e8b1c90d317a93bebd0e66d"
  },
@@ -41,14 +59,15 @@
    "why": "no key, address, id of a machine or memory was seen"
   },
   "repeated": {
-   "state": "not done",
-   "why": "give the program to run every future again without Virtax"
+   "state": "passed",
+   "why": "53 futures run again without Virtax, twice each, and the same"
   }
  },
+ "level": "application replayed",
  "files": {
   "records.jsonl": {
-   "bytes": 8790,
-   "sha256": "e1ba0392ee2124ba97b5ddbc7b529c9648f3e509a8587a215625a38d4a024902"
+   "bytes": 14461,
+   "sha256": "c8e4687908928ab9017bbe00d2a7e03b219edbb682e5371e87e5361b5a2b78fa"
   },
   "models.json": {
    "bytes": 447,

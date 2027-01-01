@@ -4,7 +4,7 @@ May this version be released? The answer comes from an [evidence package](../evi
 
 ```bash
 python3 -m release results/evidence/upgrade-now --policy release/upgrade.json --code HEAD \
-  --id adc51b6b1f8fa5c2f3b0d9b0622c1858b4131329799a285a6f5c0fda81f168ff
+  --id e769c5f88207a577c4349772fcf4b4530648b78c12f1388f9a87c48af3fca406
 ```
 
 | Answer | Meaning | Exit code |
