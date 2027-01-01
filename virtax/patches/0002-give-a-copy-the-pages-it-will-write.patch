@@ -168,10 +168,10 @@ index 8738710..f0d03d5 100644
                      serde_json::json!({"kind": "verdict", "result": result, "note": request.text}),
 diff --git a/worker/vmm/src/vm/warm.rs b/worker/vmm/src/vm/warm.rs
 new file mode 100644
-index 0000000..65bf132
+index 0000000..3c88b7d
 --- /dev/null
 +++ b/worker/vmm/src/vm/warm.rs
-@@ -0,0 +1,301 @@
+@@ -0,0 +1,316 @@
 +//! What a machine started from a point will write, made its own before it runs.
 +//!
 +//! The vmm's mapping of such a machine's memory is new. A page that the machine
@@ -236,6 +236,19 @@ index 0000000..65bf132
 +const PRESENT: u64 = 1 << 63;
 +const WRITTEN: u64 = 1 << 55;
 +
++/// Where the kernel is told to mark writes from now on, and where it says which
++/// pages were written: files of /proc, but for tests.
++#[derive(Debug, Clone, Copy)]
++struct Marks {
++    begin: &'static str,
++    map: &'static str,
++}
++
++const MARKS: Marks = Marks {
++    begin: "/proc/self/clear_refs",
++    map: "/proc/self/pagemap",
++};
++
 +/// Pages side by side that were written: where they start in the machine's
 +/// memory, and how many.
 +type Run = (u64, u64);
@@ -249,6 +262,7 @@ index 0000000..65bf132
 +    /// This machine may leave the list: it was given none, so that what it
 +    /// wrote is its own work, and it has not left one yet.
 +    may_leave: AtomicBool,
++    marks: Marks,
 +}
 +
 +impl Warm {
@@ -268,6 +282,7 @@ index 0000000..65bf132
 +            list: folder.join(name),
 +            growth,
 +            may_leave: AtomicBool::new(false),
++            marks: MARKS,
 +        }
 +    }
 +
@@ -286,7 +301,7 @@ index 0000000..65bf132
 +        if let Some(runs) = runs {
 +            return bring_in(memory, &runs, PAGES.min(self.pages(memory) / SHARE));
 +        }
-+        match forget_writes() {
++        match forget_writes(self.marks) {
 +            Ok(()) => self.may_leave.store(true, Ordering::Relaxed),
 +            Err(error) => {
 +                tracing::warn!(%error, "what this machine writes cannot be told from what it reads: it leaves no list");
@@ -371,7 +386,7 @@ index 0000000..65bf132
 +    /// The pages of `memory` that were written since [`forget_writes`], in
 +    /// order; `None` when they are too many runs for a list.
 +    fn written(&self, memory: &GuestMemoryMmap) -> std::io::Result<Option<Vec<Run>>> {
-+        let pagemap = File::open("/proc/self/pagemap")?;
++        let pagemap = File::open(self.marks.map)?;
 +        let mut runs: Vec<Run> = Vec::new();
 +        let mut entries = vec![0; 8 * 512];
 +        for region in memory.iter() {
@@ -434,8 +449,8 @@ index 0000000..65bf132
 +/// From here on the kernel marks what is written in this process's memory
 +/// (soft-dirty, Linux's soft-dirty.rst). Before the machine's memory is
 +/// touched: what is mapped already would be protected, page by page.
-+fn forget_writes() -> std::io::Result<()> {
-+    std::fs::write("/proc/self/clear_refs", "4")
++fn forget_writes(marks: Marks) -> std::io::Result<()> {
++    std::fs::write(marks.begin, "4")
 +}
 +
 +/// Where a run lies in this process, and its bytes; `None` unless all of it
@@ -475,13 +490,16 @@ index 0000000..65bf132
 +mod tests;
 diff --git a/worker/vmm/src/vm/warm_tests.rs b/worker/vmm/src/vm/warm_tests.rs
 new file mode 100644
-index 0000000..baf8896
+index 0000000..679d5ca
 --- /dev/null
 +++ b/worker/vmm/src/vm/warm_tests.rs
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,337 @@
 +//! A machine started from a point has the pages brought in that one before it
 +//! wrote, its memory is the point's to the last byte, and a list that no
 +//! machine of ours can have left brings in nothing.
++
++use std::process::{Command, Stdio};
++use std::sync::{Arc, Mutex, PoisonError};
 +
 +use vm_memory::{Bytes, GuestAddress};
 +
@@ -517,10 +535,175 @@ index 0000000..baf8896
 +        .any(|(start, count)| (*start..start + count * PAGE).contains(&(page * PAGE)))
 +}
 +
-+// What is marked as written is marked for the whole process: no other test here
-+// may ask for that, so this one holds all that do.
++/// What is marked as written is marked for the whole process: a test that asks
++/// for that, or reads it, holds this.
++static MARKING: Mutex<()> = Mutex::new(());
++
++/// A kernel without the marks takes the order all the same, and then says of no
++/// page that it was written.
++const NONE_MARKED: Marks = Marks {
++    begin: "/dev/null",
++    map: "/dev/zero",
++};
++/// One that does not begin anew says it of every page of a new mapping.
++const ALL_MARKED: Marks = Marks {
++    begin: "/dev/null",
++    map: MARKS.map,
++};
++
++/// Keeps the warnings of the thread that it is made the default of.
++#[derive(Clone, Default)]
++struct Warnings(Arc<Mutex<Vec<String>>>);
++
++impl Warnings {
++    fn of(act: impl FnOnce()) -> Vec<String> {
++        let warnings = Self::default();
++        tracing::subscriber::with_default(warnings.clone(), act);
++        let said = warnings.0.lock().unwrap();
++        said.clone()
++    }
++}
++
++impl tracing::field::Visit for Warnings {
++    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
++        if field.name() == "message" {
++            self.0.lock().unwrap().push(format!("{value:?}"));
++        }
++    }
++}
++
++impl tracing::Subscriber for Warnings {
++    fn enabled(&self, about: &tracing::Metadata<'_>) -> bool {
++        *about.level() == tracing::Level::WARN
++    }
++
++    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
++        tracing::span::Id::from_u64(1)
++    }
++
++    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
++
++    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
++
++    fn event(&self, event: &tracing::Event<'_>) {
++        event.record(&mut self.clone());
++    }
++
++    fn enter(&self, _: &tracing::span::Id) {}
++
++    fn exit(&self, _: &tracing::span::Id) {}
++}
++
++/// What a machine that is given no list does: it reads one page and writes
++/// another, and leaves. Returns what was warned of.
++fn worked(warm: &Warm) -> Vec<String> {
++    let memory = started();
++    let start = memory.iter().next().unwrap().start_addr().0;
++    Warnings::of(|| {
++        assert_eq!(warm.bring(&memory), 0);
++        let _: u64 = memory.read_obj(GuestAddress(start + READ * PAGE)).unwrap();
++        memory
++            .write_obj(7u64, GuestAddress(start + WROTE * PAGE))
++            .unwrap();
++        warm.leave(&memory);
++    })
++}
++
++#[test]
++fn a_kernel_that_cannot_tell_writes_from_reads_has_no_list_left_and_it_is_said_once() {
++    let _marking = MARKING.lock().unwrap_or_else(PoisonError::into_inner);
++    for (what, marks) in [("none", NONE_MARKED), ("all", ALL_MARKED)] {
++        let folder = tempfile::tempdir().unwrap();
++        let mut warm = warm(folder.path());
++        warm.marks = marks;
++        let warnings = worked(&warm);
++        assert!(!warm.list.exists(), "{what} marked: a list is left");
++        assert_eq!(warnings.len(), 1, "{what} marked: {warnings:?}");
++    }
++}
++
++// Holds on every kernel, with the marks and without.
++#[test]
++fn on_this_kernel_a_right_list_is_left_or_it_is_said_that_none_is() {
++    let _marking = MARKING.lock().unwrap_or_else(PoisonError::into_inner);
++    let folder = tempfile::tempdir().unwrap();
++    let warm = warm(folder.path());
++    let warnings = worked(&warm);
++    println!("a list is left: {}; {warnings:?}", warm.list.exists());
++    if !warm.list.exists() {
++        assert_eq!(warnings.len(), 1, "{warnings:?}");
++        return;
++    }
++    let list = std::fs::read(&warm.list).unwrap();
++    let runs: Vec<Run> = serde_json::from_slice(&list).unwrap();
++    let start = started().iter().next().unwrap().start_addr().0;
++    assert_eq!(runs, [(start + WROTE * PAGE, 1)]);
++}
++
++#[test]
++fn a_list_of_another_point_changes_no_byte() {
++    let folder = tempfile::tempdir().unwrap();
++    let other = saved::State {
++        memory: 1,
++        ..saved::State::default()
++    };
++    let other = Warm::at(folder.path(), &other, None);
++    std::fs::write(&other.list, "[[0,3],[40960,100]]").unwrap();
++    let (memory, warm) = (started(), warm(folder.path()));
++    std::fs::rename(&other.list, &warm.list).unwrap();
++    assert_eq!(warm.bring(&memory), 103);
++    for page in 0..SIZE / PAGE {
++        assert_eq!(said(&memory, page), page);
++    }
++}
++
++// Each machine has a monitor, and so a process, of its own: the test runs itself
++// again as each of them.
++#[test]
++fn machines_that_leave_at_once_leave_one_list_that_is_always_whole() {
++    const ROLE: &str = "VIRTAX_WARM_TEST_LEAVES_IN";
++    if let Some(folder) = std::env::var_os(ROLE) {
++        let (memory, warm) = (started(), warm(Path::new(&folder)));
++        for page in (0..SIZE / PAGE).step_by(2) {
++            memory.write_obj(7u64, GuestAddress(page * PAGE)).unwrap();
++        }
++        (0..100).for_each(|_| warm.write(&memory).unwrap());
++        return;
++    }
++    let folder = tempfile::tempdir().unwrap();
++    let name = "vm::warm::tests::machines_that_leave_at_once_leave_one_list_that_is_always_whole";
++    let mut leaving: Vec<_> = (0..4)
++        .map(|_| {
++            Command::new(std::env::current_exe().unwrap())
++                .args(["--exact", name])
++                .env(ROLE, folder.path())
++                .stdout(Stdio::null())
++                .spawn()
++                .unwrap()
++        })
++        .collect();
++    let (memory, warm) = (started(), warm(folder.path()));
++    let mut read = 0;
++    while leaving
++        .iter_mut()
++        .any(|machine| machine.try_wait().unwrap().is_none())
++    {
++        if let Some(runs) = warm.read(&memory).unwrap() {
++            assert_eq!(runs.len() as u64, SIZE / PAGE / 2);
++            read += 1;
++        }
++    }
++    assert!(read > 0, "none was read while they left");
++    for mut machine in leaving {
++        assert!(machine.wait().unwrap().success());
++    }
++    let left: Vec<_> = std::fs::read_dir(folder.path()).unwrap().collect();
++    assert_eq!(left.len(), 1, "{left:?}");
++}
++
 +#[test]
 +fn the_next_machine_has_what_the_last_wrote_and_every_byte_of_the_point() {
++    let _marking = MARKING.lock().unwrap_or_else(PoisonError::into_inner);
 +    let folder = tempfile::tempdir().unwrap();
 +    let first = started();
 +    let leaves = warm(folder.path());
@@ -530,7 +713,7 @@ index 0000000..baf8896
 +    leaves.leave(&first);
 +
 +    let (next, given) = (started(), warm(folder.path()));
-+    forget_writes().unwrap();
++    forget_writes(MARKS).unwrap();
 +    assert_eq!(given.bring(&next), 1);
 +    let runs = given.written(&next).unwrap().unwrap();
 +    assert!(!has(&runs, READ), "read, not written: {runs:?}");
@@ -564,6 +747,7 @@ index 0000000..baf8896
 +        .unwrap();
 +    for (what, list) in [
 +        ("not JSON", "no list"),
++        ("empty", "[]"),
 +        ("past the end", "[[0,1],[8384512,2]]"),
 +        ("outside", "[[8388608,1]]"),
 +        ("no page's start", "[[1,1]]"),
@@ -603,6 +787,19 @@ index 0000000..baf8896
 +    let warm = warm(folder.path());
 +    std::fs::write(&warm.list, format!("[[0,{pages}]]")).unwrap();
 +    assert_eq!(warm.bring(&memory), pages / SHARE);
++}
++
++#[test]
++fn pages_that_the_kernel_does_not_bring_in_are_said_once() {
++    let file = memory::plain(SIZE).unwrap();
++    let backing = Backing::File(file.try_clone().unwrap().into());
++    let memory = memory::make(&backing, SIZE, 0).unwrap().guest;
++    file.set_len(SIZE / 2).unwrap(); // nothing is behind the second half
++    let warnings = Warnings::of(|| {
++        let runs = [(0, 1), (SIZE / 2, 1), (SIZE / 2 + 2 * PAGE, 1)];
++        assert_eq!(bring_in(&memory, &runs, 3), 1);
++    });
++    assert_eq!(warnings.len(), 1, "{warnings:?}");
 +}
 +
 +#[test]
