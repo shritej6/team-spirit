@@ -14,6 +14,8 @@ import time
 from typing import Any
 
 PATIENCE = 60
+STOPPING = 10  # a server that was lost never says that its machine stopped
+REMOVING = 150  # Virtax lets a lost server's machines be removed once it is given up
 TRIES = 3
 log = logging.getLogger("engine")
 
@@ -31,12 +33,12 @@ class Cluster:
     def _name(self, world: str) -> str:
         return self._prefix + hashlib.sha256(world.encode()).hexdigest()[:20]
 
-    def _once(self, *words: str) -> Any:
+    def _once(self, *words: str, patience: float = PATIENCE) -> Any:
         try:
             done = subprocess.run([self._vx, *words, "--json"], capture_output=True, text=True,
-                                  timeout=PATIENCE, check=False)
+                                  timeout=patience, check=False)
         except subprocess.TimeoutExpired as error:
-            raise ClusterError(f"vx {' '.join(words[:2])} took over {PATIENCE} s") from error
+            raise ClusterError(f"vx {' '.join(words[:2])} took over {patience:g} s") from error
         if done.returncode:
             raise ClusterError(f"vx {' '.join(words[:2])}: {done.stderr.strip()[-500:]}")
         return json.loads(done.stdout) if done.stdout.strip() else None
@@ -92,10 +94,13 @@ class Cluster:
     def remove(self, machine: str) -> None:
         """Ends `machine` and its disks; one already gone is no error, nor is
         one that something else removes at the same time."""
-        until = time.monotonic() + PATIENCE
+        until = time.monotonic() + REMOVING
         while machine in self.machines():
             try:
-                self._once("machine", "stop", machine, "--force", "--wait")
+                self._once("machine", "stop", machine, "--force", "--wait", patience=STOPPING)
+            except ClusterError as error:
+                log.info("%s did not say that it stopped: %s", machine, error)
+            try:
                 self._once("machine", "remove", machine, "--disks", "all")
             except ClusterError as error:
                 # A busy server has answered the wait while the machine still

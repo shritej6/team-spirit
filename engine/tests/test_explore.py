@@ -84,6 +84,12 @@ class Explore(unittest.TestCase):
         self.assertEqual(run.finish()["passed"], "1")
         self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
 
+    def test_machines_of_a_lost_server_are_removed_without_its_word(self) -> None:
+        run = self.begin("two_halves")
+        run.environment["FAKE_LOST"] = "1"
+        self.assertEqual(run.finish()["passed"], "1")
+        self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
+
     def test_a_failure_has_its_exact_chance(self) -> None:
         result = self.begin("uneven").finish()
         self.assertEqual((result["failed"], result["unknown"]), ("1/6", "0"))

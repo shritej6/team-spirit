@@ -20,6 +20,7 @@ from pathlib import Path
 
 FOLDER = Path(os.environ["FAKE_VIRTAX"])
 CONFLICT = "the machine cannot do this in the phase it is in"
+NO_ANSWER = "the server of this machine is lost"
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -41,10 +42,17 @@ def memory(identity: str) -> Path:
     return FOLDER / f"{identity}.json"
 
 
+def lost(things: dict) -> set[str]:
+    """The machines that never say they stopped: each one started from a point."""
+    return {machine["id"] for machine in things["machine"] if "disk" in machine} if "FAKE_LOST" in os.environ else set()
+
+
 def act(things: dict, words: list[str], name: str) -> object:
     match words:
         case ["machine" | "point" | "disk" as kind, "list"]:
             return {f"{kind}s": things[kind]}
+        case ["machine", "stop", machine] if machine in lost(things):
+            return NO_ANSWER
         case ["point" | "disk", "wait", _] | ["machine", "stop", _]:
             return None
         case ["machine", "boot", program]:
@@ -98,6 +106,8 @@ def main() -> None:
         answer = act(things, words, options.get("--name", ""))
         path.with_suffix(".new").write_text(json.dumps(things))
         path.with_suffix(".new").rename(path)
+    if answer is NO_ANSWER:
+        time.sleep(60)
     if answer is CONFLICT:
         sys.exit(answer)
     # A machine runs, and asks, before whoever started it hears its name.
