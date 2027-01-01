@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Do the tests notice when the engine or the checker is wrong? Makes each small
+# Do the tests notice when the engine, the checker, the power test or a script is wrong? Makes each small
 # change of test-the-tests.json in a copy of its own, and runs the tests that
 # should notice it, JOBS changes at a time (one for each processor).
 # It fails when a change survives, when one fits the code no more, or when
@@ -23,7 +23,7 @@ from pathlib import Path
 WORK, WORDS = Path(sys.argv[1]), sys.argv[2:]
 LONGEST = 120  # seconds for the tests of one change
 JOBS = int(os.environ.get("JOBS") or os.cpu_count())
-NEEDED = ("engine", "checker", "demo", "scripts", "results/app")
+NEEDED = ("engine", "checker", "demo", "scripts", "shield", "results/app")
 
 
 def copied(name):
@@ -45,6 +45,17 @@ def run(root, tests):
     return done.returncode == 0, done.stderr[-1500:]
 
 
+def no_program(path):
+    """Why Python or the shell cannot read the file, if it cannot."""
+    if path.suffix == ".sh":
+        return subprocess.run(["bash", "-n", path], capture_output=True, text=True).stderr
+    try:
+        compile(path.read_text(), path, "exec")
+    except SyntaxError as error:
+        return str(error)
+    return None
+
+
 def tried(number, change):
     """What came of it: caught, or what is wrong."""
     root = copied(f"change-{number}")
@@ -53,9 +64,7 @@ def tried(number, change):
     if text.count(change["from"]) != 1:
         return f"DOES NOT FIT: its words are {text.count(change['from'])} times in {change['file']}"
     path.write_text(text.replace(change["from"], change["to"]))
-    try:
-        compile(path.read_text(), path, "exec")
-    except SyntaxError as error:
+    if error := no_program(path):
         return f"IS NO PROGRAM: {error}"
     passed, said = run(root, change["tests"])
     shutil.rmtree(root, ignore_errors=True)

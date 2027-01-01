@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+from fractions import Fraction
 from pathlib import Path
 
 from checker.__main__ import main
@@ -76,6 +77,13 @@ class Replay(Checked):
         rows[0]["p"] = "4999999999999/10000000000000"
         self.assertEqual(self.check(rows)[0], 0)
         self.problem("should be 0.5", rows, options=["--tolerance", "0"])
+
+    def test_without_an_option_a_chance_that_is_off_by_a_little_is_found(self):
+        for off in (Fraction(1, 200), Fraction(1, 10**8)):  # far less than a wrong gate makes
+            with self.subTest(off):
+                rows = teleport_rows()
+                rows[0]["p"] = str(Fraction(1, 2) - off)
+                self.problem("should be 0.5", rows)
 
     def test_verdict_changed_either_way(self):
         rows = teleport_rows(True)
