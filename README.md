@@ -4,6 +4,16 @@
 
 > Run software that depends on quantum results, check its possible futures, and protect its connections against quantum attacks, on [Virtax](https://github.com/boxd-sh/virtax).
 
+## Try it in a minute
+Needs Python 3.11 and a browser. No server, no installing.
+```sh
+git clone https://github.com/shritej6/team-spirit && cd team-spirit
+./run demo      # opens real recorded runs: press Replay, or click a red dot
+./run verify    # checks them here, half a minute
+./run doctor    # says what works on your computer, and what is missing
+```
+`verify` calculates every total again with a checker that shares no code with the engine. Then it runs 450 of the payment futures again on your computer, and each must end as it did in its Virtax machine. It does not repeat the machines, the driver or the splitting: those need Virtax.
+
 **Status:** all parts below work on x86-64. [Status](docs/STATUS.md) says what was checked, and where.
 
 | Part | What it does | State |

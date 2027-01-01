@@ -97,7 +97,7 @@ Three customers pay in a shop: two real processes, with a database on disk, in o
 
 Without a fix, customers are charged twice. With the usual fix nobody is, but after three lost answers a customer hears that the payment failed, and it did not. The last version removes that too. We put these faults into our own example: they are well known, and no product is meant.
 
-The checker calculated the totals again and agrees. It did not repeat these futures without Virtax.
+The checker calculated the totals again and agrees. It also ran all 450 futures again without Virtax, as normal processes on a Mac, and each ended as it did in its machine. `./run verify` does both.
 
 ## When this method helps, and when not
 **Helps: rare failures.** Random tests must wait for a failure to happen. This engine runs the likeliest futures once each, and the smaller the chance of an error, the fewer futures matter. The files give a calculated number of random shots that would make a range as narrow. It comes from the usual 95% formula. We did not run those shots, and special methods for rare events need fewer.
