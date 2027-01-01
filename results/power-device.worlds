@@ -1,0 +1,17 @@
+{"case": "between", "world": "root", "parent": null, "answer": null, "p": "1", "state": "running", "note": ""}
+{"case": "between", "world": "root:0", "parent": "root", "answer": "0", "p": "1/2", "state": "running", "note": ""}
+{"case": "between", "world": "root:1", "parent": "root", "answer": "1", "p": "1/2", "state": "running", "note": ""}
+{"case": "between", "world": "root:0.0", "parent": "root:0", "answer": "0", "p": "1/2", "state": "passed", "note": "bits 00, then 0"}
+{"case": "between", "world": "root:0.1", "parent": "root:0", "answer": "1", "p": "1/2", "state": "passed", "note": "bits 01, then 0"}
+{"case": "between", "world": "root:1.0", "parent": "root:1", "answer": "0", "p": "1/2", "state": "passed", "note": "bits 10, then 0"}
+{"case": "between", "world": "root:1.1", "parent": "root:1", "answer": "1", "p": "1/2", "state": "passed", "note": "bits 11, then 0"}
+{"case": "open", "world": "root", "parent": null, "answer": null, "p": "1", "state": "running", "note": ""}
+{"case": "open", "world": "root:0", "parent": "root", "answer": "0", "p": "1/2", "state": "running", "note": ""}
+{"case": "open", "world": "root:1", "parent": "root", "answer": "1", "p": "1/2", "state": "running", "note": ""}
+{"case": "open", "world": "root:0.0", "parent": "root:0", "answer": "0", "p": "1/2", "state": "passed", "note": "bits 00, then 0"}
+{"case": "open", "world": "root:0.1", "parent": "root:0", "answer": "1", "p": "1/2", "state": "passed", "note": "bits 01, then 0"}
+{"case": "open", "world": "root:1.0", "parent": "root:1", "answer": "0", "p": "1/2", "state": "passed", "note": "bits 10, then 0"}
+{"case": "open", "world": "root:1.1", "parent": "root:1", "answer": "1", "p": "1/2", "state": "passed", "note": "bits 11, then 0"}
+{"case": "lost", "world": "root", "parent": null, "answer": null, "p": "1", "state": "running", "note": ""}
+{"case": "lost", "world": "root:0", "parent": "root", "answer": "0", "p": "1/2", "state": "passed", "note": "bits 00, then 0"}
+{"case": "lost", "world": "root:1", "parent": "root", "answer": "1", "p": "1/2", "state": "failed", "note": "bits 00, then 1"}
