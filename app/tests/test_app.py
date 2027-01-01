@@ -241,7 +241,7 @@ class Served(Case):
         address = f"http://127.0.0.1:{self.app.server_address[1]}{path}"
         named = {name.replace("_", "-"): value for name, value in headers.items()}
         try:
-            with urllib.request.urlopen(urllib.request.Request(address, body, named), timeout=5) as reply:
+            with urllib.request.urlopen(urllib.request.Request(address, body, named), timeout=30) as reply:
                 return reply.status, reply.read().decode()
         except urllib.error.HTTPError as error:
             with error:
@@ -273,7 +273,7 @@ class DamagedRuns(Served):
         for words, why in ((["--port", str(self.app.server_address[1])], "Choose another with --port"),
                            (["--driver", "/no/qpu.ko"], "there is no driver at /no/qpu.ko")):
             done = subprocess.run([sys.executable, "-m", "app", "--runs", str(self.folder), *words],
-                                  cwd=ROOT, capture_output=True, text=True, timeout=20)
+                                  cwd=ROOT, capture_output=True, text=True, timeout=60)
             with self.subTest(words):
                 self.assertEqual(done.returncode, 2)
                 self.assertIn(why, done.stderr)

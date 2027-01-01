@@ -10,7 +10,7 @@ import time
 import unittest
 from pathlib import Path
 
-from engine.tests.test_explore import ROOT, Run
+from engine.tests.test_explore import ROOT, SILENT, Run
 
 
 class Start(unittest.TestCase):
@@ -58,7 +58,7 @@ class Start(unittest.TestCase):
         run, first = self.running()
         first.send_signal(signal.SIGKILL)
         first.wait()
-        self.assertEqual(run.finish("--world-seconds", "1")["passed"], "1/2")
+        self.assertEqual(run.finish(*SILENT)["passed"], "1/2")
 
     def test_an_engine_of_another_ledger_does_not_take_the_socket(self) -> None:
         run, _ = self.running()

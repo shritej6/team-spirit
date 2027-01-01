@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from engine.tests.test_explore import Run
+from engine.tests.test_explore import SILENT_IF_ONCE, Run
 
 
 class Stuck(unittest.TestCase):
@@ -49,7 +49,7 @@ class Stuck(unittest.TestCase):
 
     def test_a_silent_world_that_stays_is_not_started_beside_itself(self) -> None:
         run = self.begin("mute", 1)
-        _, out, _ = self.ended(run, "--world-seconds", "1")
+        _, out, _ = self.ended(run, *SILENT_IF_ONCE)
         self.assertEqual(json.loads(out)["stopped"]["reason"], "no result from some")
         self.assertEqual(json.loads(out)["worlds"], {"passed": 1, "silent": 1, "split": 1})
         names = [machine["name"] for machine in run.left()["machine"]]

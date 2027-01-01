@@ -3,7 +3,7 @@
 import signal
 import unittest
 
-from engine.tests.test_explore import Run
+from engine.tests.test_explore import SILENT_IF_ONCE, Run
 
 NOTHING = {"machine": [], "point": [], "disk": []}
 SAVE = ("Ledger.freeze before 1", "Ledger.freeze after 1", "Cluster.capture before 2",
@@ -72,7 +72,7 @@ class Stages(unittest.TestCase):
         self.each(("uneven",), CLEAN)
 
     def test_killed_when_a_silent_copy_is_given_up(self) -> None:
-        self.each(("mute",), AGAIN, "--world-seconds", "1")
+        self.each(("mute",), AGAIN, *SILENT_IF_ONCE)
 
     def test_killed_while_it_saves_a_group(self) -> None:
         self.each(("payer", "shop"), (*SAVE, *SPLIT))

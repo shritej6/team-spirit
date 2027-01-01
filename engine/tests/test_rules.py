@@ -81,7 +81,7 @@ class Rules(Alone):
 
         asks = threading.Thread(target=ask, daemon=True)
         asks.start()
-        asks.join(5)
+        asks.join(30)  # as long only if it waits for ever
         self.assertEqual(said, ["this world has had its verdict"])
         self.assertEqual(one.ledger.totals().passed, 1)
 

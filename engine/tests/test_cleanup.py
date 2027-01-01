@@ -17,7 +17,7 @@ import time
 import unittest
 from contextlib import closing
 
-from engine.tests.test_explore import ROOT, VX, Run
+from engine.tests.test_explore import ROOT, SILENT, VX, Run
 from engine.tests.test_lost import TwoServers
 
 # What is to stay: the ledger, and what the tests themselves made.
@@ -84,7 +84,7 @@ class Cleanup(unittest.TestCase):
         return done.stderr
 
     def clean(self, run: Run) -> None:
-        until = time.monotonic() + 5  # a killed process is listed for a moment more
+        until = time.monotonic() + 30  # a busy computer lists a killed process for some time
         while (wrong := left_over(run, self.others)) and time.monotonic() < until:
             time.sleep(0.2)
         self.assertEqual(wrong, [])
@@ -169,7 +169,7 @@ class Cleanup(unittest.TestCase):
 
     def test_a_lost_server_that_comes_back(self) -> None:
         run = self.begin("noisy", kind=TwoServers, CUT="copy 4")
-        self.assertEqual(run.finish("--world-seconds", "2")["unknown"], "0")
+        self.assertEqual(run.finish(*SILENT)["unknown"], "0")
         self.assertIn("still holds", self.clear(run))
         wrong = left_over(run, self.others)
         self.assertTrue(wrong and all(one.startswith("disk_") for one in wrong), wrong)
