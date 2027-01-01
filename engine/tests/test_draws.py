@@ -21,6 +21,13 @@ class Patterns(unittest.TestCase):
         chances = [pattern.chance for pattern in self.MODEL.patterns()]
         self.assertEqual(chances, sorted(chances, reverse=True))
 
+    def test_chances_that_differ_by_less_than_a_float_can_say_are_in_order(self) -> None:
+        for base in range(2, 40):
+            tiny = Fraction(1, 10 ** 25)
+            model = Model(tuple(Fraction(1, base + 1) + step * tiny for step in (0, 14, 13, 15, 1)))
+            chances = [model.chance(pattern.errors) for pattern in model.patterns()]
+            self.assertEqual(chances, sorted(chances, reverse=True), base)
+
     def test_the_share_covered_grows_as_worked_out_by_hand(self) -> None:
         model = Model((Fraction(1, 1000),) * 200)
         covered = Fraction(0)

@@ -12,14 +12,20 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 # The engine waits until it is stopped, and says which signal it was. `clear` only notes that it was asked.
-ENGINE = """import os, signal, sys, time
+# With a file `ends` it ends at once instead: {"code": its exit code, "totals": what it prints, "worlds": its export}.
+ENGINE = """import json, os, signal, sys, time
 folder, words = os.environ["FAKE_VX"], sys.argv[1:]
 def note(text):
     with open(folder + "/engine", "a") as file: file.write(text + "\\n")
 ledger = words[words.index("--ledger") + 1]
+ends = json.load(open(folder + "/ends")) if os.path.exists(folder + "/ends") else None
 if words[0] != "explore":
-    note(words[0] + " " + os.path.basename(ledger)); sys.exit()
+    note(words[0] + " " + os.path.basename(ledger))
+    if ends and words[0] == "export": print("\\n".join(map(json.dumps, ends["worlds"])))
+    sys.exit()
 open(ledger, "w").close()
+if ends:
+    print(json.dumps(ends["totals"])); sys.exit(ends["code"])
 def stopped(number, _):
     note("stopped by " + signal.Signals(number).name); sys.exit(130)
 if signal.getsignal(signal.SIGINT) != signal.SIG_IGN: signal.signal(signal.SIGINT, stopped)
@@ -29,6 +35,7 @@ time.sleep(30)
 TOOLS = {
     "vx": f'exec "{sys.executable}" "{HERE}/fake_vx.py" "$@"',
     "uname": "echo x86_64",
+    "insmod": "exit 0",  # in a machine that fake_vx.py lets load the driver
     "date": "echo 1",  # a Mac's date knows no %N
     "sudo": 'while [[ "${1:-}" == -* ]]; do shift; done; exec "$@"',
     "python3": f'if [ "${{1:-}} ${{2:-}}" = "-m engine" ]; then shift 2; exec "{sys.executable}" "$FAKE_VX/engine.py" "$@"; fi\n'

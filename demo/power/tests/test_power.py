@@ -1,5 +1,7 @@
 """python3 -m unittest discover -s demo/power/tests"""
 import json
+import re
+import socket
 import sys
 import tempfile
 import unittest
@@ -48,6 +50,30 @@ class OnDisk(unittest.TestCase):
         for words, state in ((b"", "empty"), (bytes(4), "zeros"), (b"ab", "short"), (b"abxx", "wrong bytes"),
                              (b"abcd", "whole")):
             self.assertEqual(after.compared(words, b"abcd"), state)
+
+
+class Page(unittest.TestCase):
+    """After a power cut a new customer's page is compared with what the disk had."""
+
+    def serve(self, page, status=b"200 OK"):
+        """A customer's connection to a server that answers once with `page`."""
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            ours = socket.create_connection(server.getsockname(), 5)
+            theirs, _ = server.accept()
+        self.addCleanup(ours.close)
+        self.addCleanup(theirs.close)
+        theirs.sendall(b"HTTP/1.1 %s\r\nContent-Length: %d\r\n\r\n%s" % (status, len(page), page))
+        client = inside.mission.Client.__new__(inside.mission.Client)
+        client.socket = ours
+        return client
+
+    def test_the_page_of_the_setup_is_good_and_nothing_else_is(self):
+        setup = (Path(after.__file__).parents[1] / "upgrade/setup.sh").read_text()
+        (page,) = re.findall(r'^echo "(.*)" >/var/www/html/index.html$', setup, re.MULTILINE)
+        page = page.encode() + b"\n"
+        for client, seen in ((self.serve(page), "good"), (self.serve(b"another\n"), "wrong page"),
+                             (self.serve(page, b"404 Not Found"), "wrong page")):
+            self.assertEqual(inside.mission.ask(client, after.page_expected()), seen)
 
 
 class Torn(unittest.TestCase):
@@ -138,6 +164,8 @@ class Summary(unittest.TestCase):
         for how, fate, words, state, check in (
                 ("now", "power", "bad", "failed", "fixed_upgrade_passes"),
                 ("now", "kill", "silent", "unknown", "every_machine_has_a_verdict"),
+                ("undo", "kill", "undo does not work: x", "failed", "undo_works"),
+                ("undo", "power", "undo does not work: x", "failed", "undo_works"),
                 ("cut", "kill", "fine", "passed", "planted_kill_fault_found"),
                 ("config", "power", "fine", "passed", "planted_start_fault_found"),
                 ("config", "kill", "bad", "failed", "planted_start_fault_found"),

@@ -151,6 +151,17 @@ def held(cluster, base, how, number, name):
         cluster.remove(machine)
 
 
+def forgotten(cluster, point):
+    """Removes a point whose two verdicts are known. They count also if it stays:
+    the point is named, and `main` ends with an error."""
+    try:
+        cluster.forget(point)
+        return True
+    except ClusterError as error:
+        print(f"left over: point {point}: {error}", file=sys.stderr, flush=True)
+        return False
+
+
 def one_step(cluster, base, how, number, step):
     """Every row of one step: each age, and both fates of it."""
     name, troubles = f"{how} {number}", []
@@ -170,19 +181,22 @@ def one_step(cluster, base, how, number, step):
         for fate, call in (("kill", lambda world: killed(cluster, point, world)),
                            ("power", lambda world: power_cut(cluster, point, world, how, boot))):
             rows.append({**row, **save, "fate": fate, **verdict(f"{place}, {fate}", call)})
-        cluster.forget(point)
+        if not forgotten(cluster, point):
+            for one in rows[-2:]:
+                one["left_over"] = point
     return rows
 
 
 def main(folder, base, how, steps, part="1", of="1", parallel="6"):
     names = ["after its last step", *json.loads(Path(steps).read_text())]
     mine = [number for number in range(len(names)) if number % int(of) == int(part) - 1]
-    cluster, lock = Machines(f"power-{how}-{part}"), threading.Lock()
+    cluster, lock, left = Machines(f"power-{how}-{part}"), threading.Lock(), set()
     point = cluster.capture(base, "base")
     with open(Path(folder) / f"{how}-{part}.jsonl", "w", encoding="utf-8") as file:
         def work(number):
             rows = one_step(cluster, point, how, number, names[number])
             with lock:
+                left.update(row["left_over"] for row in rows if "left_over" in row)
                 file.writelines(json.dumps(row) + "\n" for row in rows)
                 file.flush()
             print(how, number, *(f"{row['age']}s:{row['fate']}:{row['state']}" for row in rows), flush=True)
@@ -191,6 +205,8 @@ def main(folder, base, how, steps, part="1", of="1", parallel="6"):
                 list(pool.map(work, mine))
         finally:
             cluster.clear()
+    if left:
+        sys.exit(f"FAIL: every verdict is kept, but these points could not be removed after their step: {', '.join(sorted(left))}")
 
 
 if __name__ == "__main__":

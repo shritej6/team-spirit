@@ -1,19 +1,23 @@
 """Rules that a small change of the engine could break with no other test to
 notice: scripts/test-the-tests.sh makes such changes."""
 
+import fcntl
 import socket
 import struct
 import threading
+import time
 import unittest
+import unittest.mock
 from fractions import Fraction
 
+from engine import lock
 from engine.cluster import Cluster
 from engine.conductor import Refused
 from engine.limits import QUESTION_BYTES
-from engine.records import Split
+from engine.records import Split, Unusable
 from engine.register import ONE, Register
 from engine.server import receive
-from engine.tests.alone import HALF, Alone
+from engine.tests.alone import HALF, Alone, on
 
 PASS = {"kind": "verdict", "result": "pass"}
 ONCE = {"kind": "send", "to": 0, "text": "once"}
@@ -80,6 +84,60 @@ class Rules(Alone):
         asks.join(5)
         self.assertEqual(said, ["this world has had its verdict"])
         self.assertEqual(one.ledger.totals().passed, 1)
+
+    def test_a_failed_machine_is_kept_only_when_its_world_does_not_run_again(self) -> None:
+        for repeat, kept in ((0, ["m0"]), (1, [])):
+            with self.subTest(repeat=repeat):
+                self.path = self.path.with_name(f"repeat-{repeat}.db")
+                one, found = self.conductor(keep=1, repeat=repeat), []
+                one.virtax.keep = found.append
+                one.answer("m0", 0, HALF)
+                one.answer("m0", 1, {"kind": "verdict", "result": "fail"})
+                one._pool.shutdown(wait=True)
+                self.assertEqual((found, one.virtax.removed), (kept, [] if kept else ["m0"]))
+
+    def test_no_copy_starts_once_the_time_is_used_up(self) -> None:
+        one = self.conductor(seconds=100)
+        one.answer("m0", 0, HALF)
+        now = time.monotonic()
+        for after, begins in ((101, False), (99, True)):
+            one._began = now - after
+            self.assertEqual(one._begin_next(), begins, f"after {after} s of 100")
+        one._pool.shutdown(wait=True)  # the copy has begun
+
+    def test_two_long_questions_that_begin_alike_are_not_the_same(self) -> None:
+        one, first = self.conductor(), ONCE | {"text": "x" * 1000 + "a"}
+        for _ in range(2):  # the device asks again
+            self.assertEqual(one.answer("m0", 0, first), "")
+        with self.assertRaisesRegex(Refused, "restarted"):
+            one.answer("m0", 0, ONCE | {"text": "x" * 1000 + "b"})
+
+    def test_a_gate_on_one_qubit_twice_is_refused(self) -> None:
+        one = self.conductor()
+        one.answer("m0", 0, on("reset", 2))
+        self.assertEqual(one.answer("m0", 1, on("gate", "CX", 0, 1)), "")
+        with self.assertRaisesRegex(Refused, "two different qubits"):
+            one.answer("m0", 2, on("gate", "CX", 1, 1))
+
+    def test_a_lock_on_a_file_that_was_removed_holds_nothing(self) -> None:
+        """This engine opens the file, and only then the one before removes it and a third
+        one begins: it holds the new file, and this one must not go on beside it."""
+        path, third, real = self.path.with_name("run.db.lock"), [], fcntl.flock
+
+        def late(file: int, how: int) -> None:
+            if not third:
+                path.unlink()
+                third.append(path.open("w"))
+                self.addCleanup(third[0].close)
+                real(third[0], how)
+            real(file, how)
+
+        with (unittest.mock.patch.object(lock, "WAITING", 0.2), unittest.mock.patch.object(fcntl, "flock", late),
+              self.assertRaisesRegex(Unusable, "another engine"), lock.alone(self.path)):
+            self.fail("two engines hold one ledger")
+        third[0].close()
+        with lock.alone(self.path):  # nobody has it any more
+            self.assertTrue(path.exists())
 
 
 class Group(Alone):
