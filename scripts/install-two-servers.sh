@@ -58,7 +58,7 @@ KEY_SECOND=$({ declare -f link_key; echo link_key; } | on_second)
 link_up "$CONTROL" "$KEY_SECOND" "$SECOND" "$PEER"
 { declare -f link_up; echo "set -e; link_up $PEER $KEY_FIRST $FIRST $CONTROL"; } | on_second
 ping -c 1 -W 5 "$PEER" >/dev/null || { echo "the link between the hosts does not work" >&2; exit 1; }
-systemctl is-active -q spdk-pool || "$ROOT/scripts/serve-pool.sh" "$SPDK" "$CONTROL" "$POOL_SIZE" "$NAME-0" "$NAME-1"
+"$ROOT/scripts/serve-pool.sh" "$SPDK" "$CONTROL" "$POOL_SIZE" "$NAME-0" "$NAME-1"
 
 mkdir -p "$DIR"; cd "$DIR"
 fetch_installer "$VERSION" "$ROOT/infra/virtax.sha256"

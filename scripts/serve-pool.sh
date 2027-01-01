@@ -17,7 +17,15 @@ rpc() { sudo python3 "$SPDK/scripts/rpc.py" "$@"; }
 CARD=$(ip -4 -o addr show | awk -v a="$ADDRESS" '{split($4, x, "/")} x[1] == a {print $2}')
 [ -n "$CARD" ] && [ -n "$(ip -o link show dev "$CARD" type wireguard)" ] ||
   { echo "refused: $ADDRESS is not on a WireGuard link of this host" >&2; exit 1; }
-if systemctl is-active -q spdk-pool; then echo "the pool is served already" >&2; exit 1; fi
+# Linux takes what is sent to an address of its own from any card. Here only the
+# link and this host itself may send to it.
+GUARD=(INPUT -d "$ADDRESS" ! -i "$CARD" -m addrtype ! --src-type LOCAL -j DROP)
+sudo iptables -C "${GUARD[@]}" 2>/dev/null || sudo iptables -I "${GUARD[@]}"
+if systemctl is-active -q spdk-pool; then
+  [ "$(rpc nvmf_subsystem_get_listeners "$SUBSYSTEM" | jq -c '[.[].address | .traddr + ":" + .trsvcid]')" = "[\"$ADDRESS:4420\"]" ] ||
+    { echo "refused: a pool is served already, and not on $ADDRESS alone; stop spdk-pool first" >&2; exit 1; }
+  echo "$SUBSYSTEM is served already at $ADDRESS:4420"; exit 0
+fi
 sudo mkdir -p "$(dirname "$FILE")"
 sudo truncate -s "$SIZE" "$FILE"
 sudo systemd-run --quiet --unit spdk-pool --property LimitMEMLOCK=infinity \
