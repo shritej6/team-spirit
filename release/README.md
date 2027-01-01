@@ -9,7 +9,7 @@ python3 -m release results/evidence/upgrade-now --policy release/upgrade.json --
 
 | Answer | Meaning | Exit code |
 |---|---|---|
-| `PASS` | The run is complete, it tested these very files, and it is good enough for the policy | 0 |
+| `PASS` | The run is complete, it tested the files that the policy names, just as they are in this commit, and it is good enough for the policy | 0 |
 | `BLOCK` | The software failed more often than the policy allows | 1 |
 | `REVIEW` | A person must look: half a run, something changed or missing, other code, or an error | 2 |
 
@@ -19,7 +19,8 @@ The JSON also says what the answer is based on: the policy's own id, the commit,
 
 - What is not known counts as failed, so half a run never passes.
 - A damaged package gives `REVIEW`, not `BLOCK`, because it shows nothing about the software.
-- When a file of the shield changes, the answer becomes `REVIEW` until the upgrade was tested again and a new package was published.
+- The policy names the code that the upgrade runs: `shield/agent`, `shield/shield.py`, `shield/nginx.py`, `shield/probe.py` and `scripts/build-shield.sh`. When one of these changes, the answer becomes `REVIEW` until the upgrade was tested again and a new package was published.
+- No other file does that. The planner and the rehearsal (`shield/plan.py`, `planner.py`, `rehearse.py`, `judge.py`, `virtax.py`) have no part in the upgrade that was tested, so a `PASS` says nothing about them. Nor does it notice a change of the test itself (`demo/upgrade/`, `shield/trial.py`).
 - Without `--id` there is no `PASS`: somebody could have written the whole package anew.
 
 `PASS` means that no failure was found at the steps that were tried. It does not mean "safe in production", and it is not a proof that the shield has no fault.

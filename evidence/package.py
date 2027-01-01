@@ -12,6 +12,7 @@ from .level import INCONSISTENT, LADDER
 
 OLD, FORMAT = "evidence 1", "evidence 2"     # the second also says where it comes from
 MANIFEST, RECORDS, MODELS, STEPS = "manifest.json", "records.jsonl", "models.json", "steps.json"
+MACS_OWN = ".DS_Store"      # a Mac makes it in any folder that is opened. Never read, and no part of a package
 KNOWN = {RECORDS, MODELS, STEPS}
 MOST_BYTES = 64 * 2**20
 FIELDS = {OLD: {"format", "run", "code", "totals", "files", "checks"}}
@@ -139,7 +140,8 @@ def read_manifest(folder: Path) -> tuple[dict, str]:
 
 def read_files(folder: Path, manifest: dict) -> dict[str, bytes]:
     """Every file, when each is the one that the manifest names and no other is there."""
-    found = {path.name for path in folder.iterdir()} - {MANIFEST}
+    found = {path.name for path in folder.iterdir()
+             if path.name != MACS_OWN or path.is_symlink() or not path.is_file()} - {MANIFEST}
     extra = found - set(manifest["files"])
     need(not extra, f"not in the manifest: {', '.join(sorted(extra))}")
     files = {name: read_file(folder, name) for name in manifest["files"]}
