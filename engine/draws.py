@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import heapq
 import json
-import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 from fractions import Fraction
@@ -52,19 +51,18 @@ class Model:
         """
         order = sorted(range(len(self.chances)), key=lambda number: -self.chances[number])
         odds = [self.chances[number] / (1 - self.chances[number]) for number in order]
-        costs = [-math.log(odd) for odd in odds]
         nothing = self.chance(())
         yield Pattern((), nothing)
-        # Ordered by cost, then by place, so that a second run lists the same.
-        heap: list[tuple[float, tuple[int, ...]]] = [(costs[0], (0,))] if costs else []
+        # Exact: rounded numbers put patterns that are nearly as likely in the
+        # wrong order. Equal ones go by place, so that a second run lists the same.
+        heap: list[tuple[Fraction, tuple[int, ...]]] = [(-odds[0], (0,))] if odds else []
         while heap:
-            cost, places = heapq.heappop(heap)
-            chance = nothing * math.prod((odds[place] for place in places), start=Fraction(1))
-            yield Pattern(tuple(sorted(order[place] for place in places)), chance)
+            less, places = heapq.heappop(heap)
+            yield Pattern(tuple(sorted(order[place] for place in places)), nothing * -less)
             last = places[-1] + 1
             if last < len(order):
-                heapq.heappush(heap, (cost + costs[last], (*places, last)))
-                moved = cost - costs[last - 1] + costs[last]
+                heapq.heappush(heap, (less * odds[last], (*places, last)))
+                moved = less / odds[last - 1] * odds[last]
                 heapq.heappush(heap, (moved, (*places[:-1], last)))
 
 
