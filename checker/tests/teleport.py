@@ -2,6 +2,7 @@
 
 --forget-z leaves out one correction, so half of the worlds fail.
 --draw instead asks for errors from the model "three" and fails when error 1 happened.
+--table instead asks for a recorded shot from the table "shots" and fails on outcome 2.
 --fault=flaky|silent|extra|hang|early|garbage misbehaves on purpose.
 """
 import json
@@ -13,6 +14,11 @@ import time
 def ask(cmd, **fields):
     print(json.dumps({"cmd": cmd, **fields}), flush=True)
     return json.loads(sys.stdin.readline())
+
+
+def say(result):
+    """The verdict. Nothing comes back."""
+    print(json.dumps({"cmd": "VERDICT", "result": result, "note": ""}), flush=True)
 
 
 def gates(text):
@@ -41,9 +47,12 @@ def main():
         return print("hello", flush=True)
     if "--draw" in sys.argv:
         good = 1 not in ask("DRAW", model="three")["errors"]
+    elif "--table" in sys.argv:
+        good = ask("DRAW", model="shots")["outcome"] != 2
     else:
         good = teleport("--forget-z" in sys.argv)
     if fault == "extra":
+        gates("H-0")
         ask("MEASURE", qubit=0)
     if fault == "hang":
         time.sleep(60)
@@ -51,7 +60,8 @@ def main():
         return None
     if fault == "flaky":
         good = random.random() < 0.5
-    print(json.dumps({"cmd": "VERDICT", "result": "pass" if good else "fail", "note": ""}), flush=True)
+    say("pass" if good else "fail")
 
 
-main()
+if __name__ == "__main__":
+    main()
