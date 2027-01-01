@@ -103,12 +103,16 @@ class Keeping(Case):
         self.result.with_suffix(".checked").write_text("{}")
 
     def test_a_kept_run_is_shown_with_the_same_numbers(self) -> None:
+        with closing(sqlite3.connect(self.result.with_suffix(".db"))) as ledger:
+            ledger.execute("PRAGMA journal_mode = WAL")      # as the engine has it
         kept = keep(self.result, "chip", self.folder / "kept", 4, "Of one recording.")
         shown = Runs(self.folder / "kept", None).show(kept.name)
         self.assertEqual(shown["exact"], {"failed": "1/8", "passed": "3/4", "unknown": "1/8"})
         self.assertTrue(shown["checked"])
         self.assertEqual((shown["about"]["worlds"], shown["about"]["began"]), (3, 1000))
         self.assertTrue(shown["about"]["question"].endswith("correction? Of one recording."))
+        # In the other mode of SQLite (2 here) whoever reads it would write files beside it.
+        self.assertEqual((kept / "run.db").read_bytes()[18:20], b"\1\1")
 
     def test_a_run_that_the_checker_refused_is_not_kept(self) -> None:
         for spoil in (lambda path: path.write_text(""), Path.unlink):

@@ -163,6 +163,10 @@ class Small(unittest.TestCase):
             case = SimpleNamespace(path=[entries["bad"]], entries=entries, about={"program": program})
             self.assertEqual(incident._by_answers(case, [entries["likely"], entries["near"]])[0]["id"], nearest)
 
+    def test_which_process_is_held_at_each_step(self) -> None:
+        steps = ["open a", "take hold of worker 1", "write b", "let go of worker 1", "take hold of master"]
+        self.assertEqual([incident._held(steps, number) for number in range(1, 7)], [None, None, "worker 1", "worker 1", None, "master"])
+
     def test_the_nearest_passed_future_is_the_earlier_of_two_as_near(self) -> None:
         found = report(self.upgrade("old", "upgrade-before", STEPS, {3: NO_PROCESS}))
         self.assertEqual(found["nearest_passed"]["future"], "root:2")

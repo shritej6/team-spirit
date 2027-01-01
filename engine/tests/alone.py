@@ -1,6 +1,7 @@
 """A conductor alone: no socket, no processes, and a cluster that does all at once."""
 
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -20,13 +21,15 @@ class NoVirtax:
     def __init__(self) -> None:
         self.removed: list[str] = []
         self.copies = 0
+        self.one_by_one = threading.Lock()  # the machines of a group start at once
 
     def capture(self, machine: str, world: str) -> str:
         return f"point-{machine}"
 
     def fork(self, point: str, world: str, again: bool) -> str:
-        self.copies += 1
-        return f"copy-{self.copies}"
+        with self.one_by_one:
+            self.copies += 1
+            return f"copy-{self.copies}"
 
     def machines(self) -> set[str]:
         return set()

@@ -65,6 +65,13 @@ class Log(unittest.TestCase):
             (line,) = self.warnings({**question, "kind": "draw"}, engine=Broken)      # which would fail at it
             self.assertIn("names no machine or no number", line)
 
+    def test_a_message_that_is_no_object_is_refused_as_such(self) -> None:
+        here, there = socket.socketpair()
+        with here, there:
+            send(there, ["draw"])
+            with self.assertRaisesRegex(ValueError, "not an object"):
+                receive(here)
+
     def test_an_error_of_the_socket_is_not_called_another_engine(self) -> None:
         with self.assertRaises(OSError):
             Server(self.path / "no such folder" / "s", Refusing())

@@ -15,6 +15,7 @@ from contextlib import closing
 from pathlib import Path
 
 from app import cluster, record, released
+from app.going import Going
 from app.programs import PROGRAMS, VERSIONS
 from app.runs import NotAllowed, Runs
 from app.tests.test_app import make_run
@@ -163,6 +164,14 @@ class Cluster(Case):
         now[0] += 0.1
         machines.places()
         self.assertEqual(len(asked), 3)
+
+
+class Names(Case):
+    def test_another_app_sees_the_name_of_the_run_that_goes_on(self) -> None:
+        held = Going(self.folder).begin("one")
+        self.assertEqual((Going(self.folder).name(), Going(self.folder).begin("two")), ("one", None))
+        held.close()
+        self.assertEqual((Going(self.folder).name(), Going(self.folder).last()), (None, "one"))
 
 
 class Versions(Case):
