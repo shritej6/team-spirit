@@ -16,6 +16,7 @@ import unittest.mock
 from collections import Counter
 from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 
 from app import incident
 from app.cluster import ROOT
@@ -153,6 +154,14 @@ class Small(unittest.TestCase):
     def test_a_payment_whose_note_and_answers_differ_gives_no_report(self) -> None:
         with self.assertRaisesRegex(NoReport, "do not explain its note"):
             incident._first_wrong([incident.Try(1, 1, None)], "order 1 was paid 2 times")
+
+    def test_the_nearest_has_the_fewest_other_errors_but_recorded_results_are_only_names(self) -> None:
+        entries = {"root": {"id": "root", "parent": None}} | {
+            name: {"id": name, "parent": "root", "answer": answer, "question": {"model": "m"}, "chance": {"path": path}}
+            for name, answer, path in (("bad", "1,2", "1/9"), ("near", "1", "1/9"), ("likely", "3,4", "1/2"))}
+        for program, nearest in (("pay-before", "near"), ("chip", "likely")):
+            case = SimpleNamespace(path=[entries["bad"]], entries=entries, about={"program": program})
+            self.assertEqual(incident._by_answers(case, [entries["likely"], entries["near"]])[0]["id"], nearest)
 
     def test_the_nearest_passed_future_is_the_earlier_of_two_as_near(self) -> None:
         found = report(self.upgrade("old", "upgrade-before", STEPS, {3: NO_PROCESS}))

@@ -290,6 +290,14 @@ class Verdict(unittest.TestCase):
             instant.main(*words)
         return device, said.getvalue()
 
+    def test_many_gets_its_step_and_how_slow_the_reporter_is(self):
+        for numbers, got in ((("2",), ("now", 2)), (("2", "1.5"), ("now", 2, 1.5))):
+            device, asked = mock.Mock(), []
+            with mock.patch.object(instant, "many", lambda *words: asked.append(words) or (device, (False, "why"))):
+                instant.main("many", "now", *numbers)
+            self.assertEqual(asked, [got])
+            device.qpu.verdict.assert_called_once_with(False, "why")
+
     def test_given_steps_are_killed_without_a_device(self):
         for numbers, words in (("2", "killed before step 2, write a"), ("0", "not killed"),
                                ("1,2", "killed before step 1, open a; the second upgrade killed before step 2, write b"),

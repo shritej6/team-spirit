@@ -1,6 +1,7 @@
 """Rules that a small change of the engine could break with no other test to
 notice: scripts/test-the-tests.sh makes such changes."""
 
+import contextlib
 import fcntl
 import socket
 import struct
@@ -28,6 +29,26 @@ class Rules(Alone):
         """H Y H on 0 gives 1 for certain. With X in the place of Y it gives 0."""
         steps = [["reset", 0, 1], *(["gate", 0, name, 0] for name in "HYH")]
         self.assertEqual(Register(steps).chance(0), ONE)
+
+    def test_a_question_of_exactly_1_mib_is_read_as_the_interface_says(self) -> None:
+        text = b'{"x": "' + b"y" * (1024 * 1024 - 9) + b'"}'
+        for more, refused in ((b"", False), (b" ", True)):
+            here, there = socket.socketpair()
+            self.addCleanup(here.close)
+            sender = threading.Thread(target=self.sent, args=(there, struct.pack("<I", len(text + more)) + text + more))
+            sender.start()
+            if refused:
+                with self.assertRaisesRegex(ValueError, "too long"):
+                    receive(here)
+            else:
+                self.assertEqual(len(receive(here)["x"]), 1024 * 1024 - 9)
+            here.close()
+            sender.join(30)
+
+    @staticmethod
+    def sent(stream: socket.socket, data: bytes) -> None:
+        with stream, contextlib.suppress(OSError):       # nobody reads what is refused
+            stream.sendall(data)
 
     def test_a_question_that_is_too_long_is_refused_before_it_is_read(self) -> None:
         here, there = socket.socketpair()
