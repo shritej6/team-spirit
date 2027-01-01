@@ -16,7 +16,7 @@ python3 -m chip.compare chip/data/surface_code_b?_d3_r0[13]_*
 Exit code 0: every answer is the published one. 1: some differ. 2: could not run, or the server needs more than 1 GB.
 
 ## Result
-50,000 shots in each recording, all with NVIDIA's `pymatching` decoder and the error model that Google used for its own PyMatching answers. Not run in Virtax. Raw: [chip-recordings.json](../results/chip-recordings.json).
+50,000 shots in each recording, all with NVIDIA's `pymatching` decoder and the error model that Google used for its own PyMatching answers. This table is without Virtax. Raw: [chip-recordings.json](../results/chip-recordings.json).
 
 | Recordings | Shots | Wrong, NVIDIA's server | Wrong, as published | Answers that differ | Ready after, at most | Memory, at most |
 |---|---|---|---|---|---|---|
@@ -26,6 +26,11 @@ Exit code 0: every answer is the published one. 1: some differ. 2: could not run
 | 2 of distance 5, 25 rounds | 100,000 | 44,389 | 44,480 | 3,023 | 0.077 s | 34 MB |
 
 "Wrong" is a wrong decode after the whole recording, not the error rate of one round.
+
+## In Virtax machines
+One recording (distance 3, 1 round) has 284 different shots. Each ran in a machine of its own, split from one in which NVIDIA's server was already running. All of them took 23.5 seconds on a GitHub runner (nested), four at a time. Added up by how often each shot was recorded, the failure rate is exactly 397/25000, which is that of Google's published answers ([chip-virtax.json](../results/chip-virtax.json), one run of `scripts/test-chip.sh`).
+
+This shows that the copies are exact, not that they are needed: decoding the same shots without Virtax takes a few seconds at most.
 
 ## Where the answers differ
 The plan was that answers may differ only in ties, when both are equally likely. **That is not what we found.** On the long recordings 3,351 of 500,000 answers differ, and none is a tie: [NVIDIA's answer has the likelier explanation in all 3,351](../results/chip-weights.jsonl).
