@@ -1,0 +1,192 @@
+"""One instant of a change, two fates: its program is killed, or the power goes.
+
+A change on a running nginx is held at a step, and the machine is saved there,
+memory and disk of one instant. From that one point start two machines:
+  kill    with its memory: the change is killed, and the customers look
+  power   from a copy of the point's disk alone: nginx must come up by itself
+This is done for each step, and for each step at some ages: a write stays in
+the machine's memory for a while before Linux puts it on the disk.
+
+usage: power.py FOLDER BASE HOW STEPS [PART OF] [PARALLEL]
+BASE is a machine in which `inside.py wait` is ready. STEPS is the file with the
+steps of HOW. Adds one line for each machine to FOLDER/HOW-PART.jsonl.
+"""
+import json
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parents[1])]
+import judge  # noqa: E402
+from engine.cluster import Cluster, ClusterError  # noqa: E402
+
+AGES = (0, 8, 40)                         # seconds that the step is held before a save
+SOON, TRIES = 120, 3
+NOTES = "/run/power"
+
+
+class Broken(Exception):
+    """A machine gave no verdict. Unknown is never passed."""
+
+
+def vx(*words, patience=60):
+    done = subprocess.run(["vx", *words], capture_output=True, text=True, timeout=patience, check=False)
+    if done.returncode:
+        raise ClusterError(f"vx {' '.join(words[:2])}: {done.stderr.strip()[-500:]}")
+    return done.stdout
+
+
+class Machines(Cluster):
+    """The engine's client of Virtax, and a start from a point's disk alone."""
+
+    def boot(self, point, world):
+        """As after a power cut: the same start command, and nothing of the memory."""
+        name = self._name(world)
+        disk = self._once("disk", "copy", self._boot_disk(point), "--name", name)["id"]
+        self._ask("disk", "wait", disk)
+        return json.loads(vx("machine", "create", disk, "--name", name, "--cpus", "1", "--memory", "512M",
+                             "--json", "--", "sh", "/opt/power/boot.sh"))["id"]
+
+
+def inside(machine, *words, patience=60):
+    return vx("machine", "exec", machine, "--no-terminal", "--", *words, patience=patience)
+
+
+def answers(machine):
+    """A machine that was just started needs a moment."""
+    until = time.monotonic() + SOON
+    while True:
+        try:
+            return inside(machine, "true")
+        except ClusterError:
+            if time.monotonic() > until:
+                raise
+            time.sleep(0.2)
+
+
+def put(machine, name, value):
+    inside(machine, "sh", "-c", 'printf %s "$1" >/run/power/put && mv /run/power/put "/run/power/$2"',
+           "x", json.dumps(value), name)
+
+
+def note(machine, name):
+    """What the program in the machine wrote, and the machine's uptime then."""
+    look = f"cat {NOTES}/{name} 2>/dev/null && cat /proc/uptime || cat {NOTES}/broken 2>/dev/null || true"
+    until = time.monotonic() + SOON
+    while time.monotonic() < until:
+        said = inside(machine, "sh", "-c", look)
+        words, _, clock = said.strip().rpartition("\n")
+        if words:
+            return json.loads(words), float(clock.split()[0])
+        if said.strip():
+            raise Broken(json.loads(said))
+        time.sleep(0.05)
+    raise Broken(f"no {name} in {SOON} s")
+
+
+def killed(cluster, point, world):
+    machine = cluster.fork(point, world, False)
+    try:
+        answers(machine)
+        put(machine, "kill", True)
+        said, _ = note(machine, "result")
+    finally:
+        cluster.remove(machine)
+    if not judge.kept_memory(said["facts"]):
+        raise Broken("this copy did not keep its memory")
+    return said["passed"], said["words"], said["facts"]
+
+
+def power_cut(cluster, point, world, how, boot_before):
+    machine = cluster.boot(point, world)
+    try:
+        answers(machine)
+        facts = json.loads(inside(machine, "python3", "-B", "/opt/power/after.py", how, patience=SOON))
+    finally:
+        cluster.remove(machine)
+    wrong = judge.wrong(facts, boot_before)
+    return not wrong, "; ".join(wrong) or "back in the old state, and the upgrade works again", facts
+
+
+def verdict(name, call):
+    """A machine that gave no verdict is tried again. Then it is unknown."""
+    begun, troubles = time.monotonic(), []
+    for tried in range(1, TRIES + 1):
+        try:
+            passed, words, facts = call(f"{name}, try {tried}")
+            return {"state": "passed" if passed else "failed", "words": words, "facts": facts,
+                    "troubles": troubles, "seconds": round(time.monotonic() - begun, 1)}
+        except (ClusterError, Broken, ValueError, subprocess.TimeoutExpired) as error:
+            troubles.append(str(error)[-600:])
+    return {"state": "unknown", "words": troubles[-1], "facts": None, "troubles": troubles,
+            "seconds": round(time.monotonic() - begun, 1)}
+
+
+def held(cluster, base, how, number, name):
+    """Brings a copy of the base to the step and saves it there at each age.
+    The saves, and the name of the kernel's start in that machine."""
+    machine, saves = cluster.fork(base, name, False), []
+    try:
+        answers(machine)
+        put(machine, "order", {"how": how, "number": number})
+        at, now = note(machine, "held")
+        reached = time.monotonic() - (now - at)
+        for age in AGES:
+            time.sleep(max(0, reached + age - time.monotonic()))
+            before = time.monotonic() - reached
+            point = cluster.capture(machine, f"{name} at {age}")
+            saves.append({"age": age, "point": point,
+                          "saved_between": [round(before, 2), round(time.monotonic() - reached, 2)]})
+        return saves, note(machine, "ready")[0]["boot"]
+    finally:
+        cluster.remove(machine)
+
+
+def one_step(cluster, base, how, number, step):
+    """Every row of one step: each age, and both fates of it."""
+    name, troubles = f"{how} {number}", []
+    row = {"how": how, "number": number, "step": step}
+    for tried in range(1, TRIES + 1):
+        try:
+            saves, boot = held(cluster, base, how, number, f"{name}, try {tried}")
+            break
+        except (ClusterError, Broken, subprocess.TimeoutExpired) as error:
+            troubles.append(str(error)[-600:])
+    else:
+        return [{**row, "age": age, "fate": fate, "state": "unknown", "words": troubles[-1], "troubles": troubles}
+                for age in AGES for fate in ("kill", "power")]
+    rows = []
+    for save in saves:
+        point, place = save.pop("point"), f"{name} at {save['age']}"
+        for fate, call in (("kill", lambda world: killed(cluster, point, world)),
+                           ("power", lambda world: power_cut(cluster, point, world, how, boot))):
+            rows.append({**row, **save, "fate": fate, **verdict(f"{place}, {fate}", call)})
+        cluster.forget(point)
+    return rows
+
+
+def main(folder, base, how, steps, part="1", of="1", parallel="6"):
+    names = ["after its last step", *json.loads(Path(steps).read_text())]
+    mine = [number for number in range(len(names)) if number % int(of) == int(part) - 1]
+    cluster, lock = Machines(f"power-{how}-{part}"), threading.Lock()
+    point = cluster.capture(base, "base")
+    with open(Path(folder) / f"{how}-{part}.jsonl", "w", encoding="utf-8") as file:
+        def work(number):
+            rows = one_step(cluster, point, how, number, names[number])
+            with lock:
+                file.writelines(json.dumps(row) + "\n" for row in rows)
+                file.flush()
+            print(how, number, *(f"{row['age']}s:{row['fate']}:{row['state']}" for row in rows), flush=True)
+        try:
+            with ThreadPoolExecutor(int(parallel)) as pool:
+                list(pool.map(work, mine))
+        finally:
+            cluster.clear()
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
