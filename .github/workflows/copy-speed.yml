@@ -6,10 +6,15 @@ on:
     branches: [quality/speed]
     paths: ["demo/copy-speed/**", "scripts/test-copy-speed.sh", "virtax/patches/**", "scripts/build-vmm.sh", ".github/workflows/copy-speed.yml"]
   workflow_dispatch:
+    inputs:
+      what: { description: "[tests] of the monitor, [parts] of the patch, or [compare] before and after", default: "[compare]" }
+# A push runs the tests of the monitor; its message can name the others. Each
+# choice is at most four jobs at once.
 permissions:
   contents: read
 jobs:
   monitor:
+    if: ${{ contains(inputs.what || github.event.head_commit.message, '[compare]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -28,6 +33,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
   monitor-before: # with the first patch alone
+    if: ${{ contains(inputs.what || github.event.head_commit.message, '[compare]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -47,6 +53,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: monitor-before, path: out/virtax-vmm, if-no-files-found: error }
   trial-monitor: # the same, with switches for each part and a planted leak
+    if: ${{ contains(inputs.what || github.event.head_commit.message, '[parts]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -65,6 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: trial, path: out/virtax-vmm, if-no-files-found: error }
   monitor-tests:
+    if: ${{ !contains(inputs.what || github.event.head_commit.message, '[parts]') && !contains(inputs.what || github.event.head_commit.message, '[compare]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -79,6 +87,7 @@ jobs:
           (cd ~/virtax && cargo test --locked -p virtax-vmm --lib --no-run) # says why, if it does not compile
           scripts/test-vmm.sh ~/virtax
   driver:
+    if: ${{ contains(inputs.what || github.event.head_commit.message, '[parts]') || contains(inputs.what || github.event.head_commit.message, '[compare]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -97,6 +106,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
   shield:
+    if: ${{ contains(inputs.what || github.event.head_commit.message, '[parts]') || contains(inputs.what || github.event.head_commit.message, '[compare]') }}
     runs-on: ubuntu-24.04 # the OpenSSL of the machine that it runs in
     timeout-minutes: 15
     steps:
@@ -123,7 +133,7 @@ jobs:
             shield/build*/*.so
             shield/build*/inject
   parts:
-    if: ${{ !contains(github.event.head_commit.message, '[compare]') }}
+    if: ${{ contains(inputs.what || github.event.head_commit.message, '[parts]') }}
     needs: [trial-monitor, driver, shield]
     strategy:
       fail-fast: false
@@ -166,7 +176,7 @@ jobs:
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 100
   compare: # the numbers of results/copy-speed.json
-    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compare]') }}
+    if: ${{ contains(inputs.what || github.event.head_commit.message, '[compare]') }}
     needs: [monitor, monitor-before, driver, shield]
     strategy:
       fail-fast: false
