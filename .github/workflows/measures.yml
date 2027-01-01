@@ -1,0 +1,147 @@
+name: measures
+# A copy of a running machine, or a new start, for each future of the killed
+# nginx upgrade: what each costs on one and the same runner.
+on:
+  push:
+    branches: [quality/benchmarks]
+    paths: ["demo/nginx-start/**", "scripts/test-nginx-start.sh", ".github/workflows/measures.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  RUNS: '["1"]'
+  HOWS: cut
+  PLAIN: 1 4
+  COPIES: 1 4
+  FRESH: 4
+jobs:
+  plan:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.runs.outputs.runs }}
+    steps:
+      - id: runs
+        run: echo "runs=$RUNS" >>"$GITHUB_OUTPUT"
+  monitor:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/virtax-vmm
+          key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+          scripts/fetch-virtax.sh ~/virtax
+          VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
+          mkdir -p out && cp "$VMM" out/virtax-vmm
+      - uses: actions/upload-artifact@v7
+        with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
+  driver:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: out/qpu.ko
+          key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/install-build-tools.sh ~/zig
+          scripts/fetch-virtax.sh ~/virtax
+          scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
+          mkdir -p out && cp ~/driver/qpu.ko out/
+      - uses: actions/upload-artifact@v7
+        with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
+  shield:
+    runs-on: ubuntu-24.04 # the OpenSSL of the machine that it runs in
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: shield/build/*.so
+          key: shield-${{ hashFiles('shield/agent/*', 'scripts/build-shield.sh') }}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libssl-dev cmake ninja-build
+          scripts/build-shield.sh
+      - name: The shield as it was before the kill test found its fault
+        run: |
+          git fetch -q --depth 1 origin 40eee0fea57fef7587be5977616a89be2e02f76f
+          mkdir shield/build-before && cp shield/build/*.so shield/build-before/
+          git show FETCH_HEAD:shield/agent/inject.c >before.c
+          gcc -O2 -o shield/build-before/inject before.c
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shield-parts
+          if-no-files-found: error
+          path: |
+            shield/build*/*.so
+            shield/build*/inject
+  measure:
+    needs: [plan, monitor, driver, shield]
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    env:
+      RUN: ${{ matrix.run }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: shield-parts, path: shield }
+      - run: |
+          chmod +x shield/build*/inject
+          python3 -m unittest discover -s demo/nginx-start/tests
+          mkdir out
+          jq -nc --arg run "$RUN" --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" \
+            --arg kernel "$(uname -r)" --argjson cpus "$(nproc)" \
+            '{kind: "host", run: $run, cpu: $cpu, cpus: $cpus, kernel: $kernel}' | tee out/lines.jsonl
+      - name: Plain processes before Virtax is on this host
+        run: |
+          scripts/test-nginx-start.sh root out
+          scripts/test-nginx-start.sh idle out
+          for how in $HOWS; do TAG=bare RUN="$RUN-bare" scripts/test-nginx-start.sh plain out "$how" 4; done
+      - run: |
+          BEGAN=$(date +%s)
+          scripts/ci-cluster.sh built/virtax-vmm
+          echo "{\"kind\": \"made\", \"run\": \"$RUN\", \"way\": \"install Virtax\", \"seconds\": $(($(date +%s) - BEGAN))}" | tee -a out/lines.jsonl
+      - name: Every way, in an order that turns from run to run
+        env:
+          MODULE: built/qpu.ko
+        run: |
+          scripts/test-nginx-start.sh disk out
+          scripts/test-nginx-start.sh idle out
+          ways=(plain copies fresh plain copies)
+          for way in "${ways[@]:$(((RUN - 1) % 3)):3}"; do
+            settings=${way^^}
+            for at_once in ${!settings}; do
+              for how in $HOWS; do scripts/test-nginx-start.sh "$way" out "$how" "$at_once"; done
+            done
+          done
+      - name: What the disk pool says of itself
+        if: always()
+        run: |
+          vx --json cluster pool | head -c 3000 || true
+          vx --json node list | head -c 3000 || true
+          sudo ls -ls /var/lib/virtax; df -B1 /
+      - if: always()
+        run: sudo rm -rf out/root
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "measures-${{ matrix.run }}", path: out }
+      - name: Logs when it fails
+        if: failure()
+        run: sudo journalctl -u 'virtax*' --no-pager -n 100
