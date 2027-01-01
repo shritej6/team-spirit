@@ -38,7 +38,7 @@ $PY -m ibm.collect --send        # one job. Waits up to 30 minutes
 $PY -m ibm.collect --fetch       # only if it was still in the queue
 $PY -m ibm.collect --simulate    # the simulator, without an account
 ```
-`--send` writes `results/ibm-physical`. Push it, and the workflow `ibm` runs it in Virtax machines. On a Linux host with a cluster: `scripts/test-ibm.sh PATH_TO_QPU_KO results/ibm-physical OUT 4`.
+`--send` writes `results/ibm-physical`. Commit it, push it, and start the workflow `ibm` on that branch (`gh workflow run ibm.yml --ref BRANCH`, once this folder is on `main`). It runs each data set in Virtax machines. On a Linux host with a cluster: `scripts/test-ibm.sh PATH_TO_QPU_KO results/ibm-physical OUT 4`.
 
 It refuses to send when the plan is not the free one, when less than the limit is left of it, when the estimate is above the limit (60 seconds, `--limit`), or when a job that was sent before is not fetched yet. IBM stops the job at the same limit. The estimate is 10.3 seconds of the free 600.
 
@@ -70,6 +70,17 @@ Google's records ([chip/](../chip/README.md)) have another format, on purpose. T
 
 Refused when read: counts that do not add to the shots, counts that differ from the shots in order, a lost outcome, a wrong number of bits, bits that seem to be in the reverse order, and what looks like an account or an address.
 
+## Result with simulated data
+[One run](https://github.com/shritej6/team-spirit/actions/runs/53117478903) of `scripts/test-ibm.sh` on a GitHub runner, four machines at a time (nested). **The records are simulated.** Raw: [summary and worlds](../results/ibm-simulated-virtax), [comparison](../results/ibm-comparison.json).
+
+| Circuit | Ideal | Simulated: wrong of 4,096, with its 95% interval | Recorded on a real chip | Replayed in Virtax | Different outcomes, each in its own machine |
+|---|---|---|---|---|---|
+| `bell` | 0 | 33: 0.56% to 1.13% | not done | 33/4096, equal | 4 |
+| `ghz` | 0 | 78: 1.51% to 2.37% | not done | 39/2048, equal | 8 |
+| `repetition` | 0 | 1: 0.001% to 0.136% | not done | 1/4096, equal | 11 |
+
+In the same simulated shots, one copy of the bit alone was wrong 24, 32 and 34 times, and the majority once. On each of the three circuits nothing stayed unknown, the second program agreed on every world, and the checker repeated all 23 without Virtax.
+
 ## Checks of a run
 | Check | By |
 |---|---|
@@ -91,5 +102,6 @@ A replay adds no new measurement. It must give exactly the rate of the records, 
 ```bash
 python3 -m unittest discover -t . -s ibm/tests                       # without Qiskit, 8 tests are skipped
 $PY -W ignore -m unittest discover -t . -s ibm/tests                  # all
-python3 -m ibm.compare results/ibm-simulated
+python3 -m ibm.compare results/ibm-simulated --replayed results/ibm-simulated-virtax/summary.json
+python3 -m ibm.reference results/ibm-simulated/original.json ghz results/ibm-simulated-virtax/ghz.jsonl
 ```
