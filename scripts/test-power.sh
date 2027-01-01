@@ -2,7 +2,7 @@
 # One instant of an upgrade, and two fates from it: the upgrade is killed, or
 # the whole machine loses its power. Leaves HOW-PART.jsonl in DIRECTORY, one
 # line for each machine. demo/power/summary.py judges all of them together.
-# usage: test-power.sh DIRECTORY HOW[:PART/OF]... (now, before, cut, config, page, part, clean)
+# usage: test-power.sh DIRECTORY HOW[:PART/OF]... (now, before, cut, config, page, part, undo, clean)
 # sleep-HOW hibernates the machine at each step instead, and lets the change end:
 # demo/power/slept.py judges that.
 # Needs the shield in shield/build and its older parts in shield/build-before.
@@ -38,8 +38,8 @@ for what; do
   how=${what%%:*}; part=1/1; [ "$how" = "$what" ] || part=${what#*:}
   if [ "$how" = clean ]; then python3 demo/power/clean.py "$BASE" "$OUT/clean-1.jsonl"; continue; fi
   program=power.py; [ "${how#sleep-}" = "$how" ] || { program=sleep.py; how=${how#sleep-}; }
-  folder=upgrade; case "$how" in config | page | part) folder=power ;; esac
-  vx machine exec "$BASE" --no-terminal -- cat "/opt/$folder/steps-$how" >"$OUT/$how.steps"
+  folder=upgrade; steps=$how; case "$how" in undo) steps=now ;; config | page | part) folder=power ;; esac
+  vx machine exec "$BASE" --no-terminal -- cat "/opt/$folder/steps-$steps" >"$OUT/$how.steps"
   python3 "demo/power/$program" "$OUT" "$BASE" "$how" "$OUT/$how.steps" "${part%/*}" "${part#*/}" "${PARALLEL:-6}"
 done
 vx machine stop "$BASE" --force --wait >/dev/null

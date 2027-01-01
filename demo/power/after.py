@@ -90,8 +90,9 @@ def again(server, how):
     try:
         customers = mission.Customers(server)
         customers.ask_before()
+        wrong = inside.undo(server.master) if how == "undo" else []
         how = "cut" if how not in ("now", "before") else how     # `cut`: then the fixed one
-        return mission.again(customers, server.master, how) + customers.main_process()
+        return wrong + mission.again(customers, server.master, how) + customers.main_process()
     except (*mission.LOST, SystemExit) as error:
         return [f"after the start: {error}"]
 

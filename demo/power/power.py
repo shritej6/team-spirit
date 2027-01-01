@@ -25,6 +25,7 @@ import rules  # noqa: E402
 from engine.cluster import Cluster, ClusterError  # noqa: E402
 
 AGES = (0, 8, 40)                         # seconds that the step is held before a save
+ONCE = ("undo",)                          # saved at the first age only
 SOON, TRIES = 120, 3
 NOTES = "/run/power"
 
@@ -126,6 +127,10 @@ def verdict(name, call):
             "seconds": round(time.monotonic() - begun, 1)}
 
 
+def ages(how):
+    return AGES[:1] if how in ONCE else AGES
+
+
 def held(cluster, base, how, number, name):
     """Brings a copy of the base to the step and saves it there at each age.
     The saves, and the name of the kernel's start in that machine."""
@@ -135,7 +140,7 @@ def held(cluster, base, how, number, name):
         put(machine, "order", {"how": how, "number": number})
         at, now = note(machine, "held")
         reached = time.monotonic() - (now - at)
-        for age in AGES:
+        for age in ages(how):
             time.sleep(max(0, reached + age - time.monotonic()))
             before = time.monotonic() - reached
             point = cluster.capture(machine, f"{name} at {age}")
@@ -158,7 +163,7 @@ def one_step(cluster, base, how, number, step):
             troubles.append(str(error)[-600:])
     else:
         return [{**row, "age": age, "fate": fate, "state": "unknown", "words": troubles[-1], "troubles": troubles}
-                for age in AGES for fate in ("kill", "power")]
+                for age in ages(how) for fate in ("kill", "power")]
     rows = []
     for save in saves:
         point, place = save.pop("point"), f"{name} at {save['age']}"

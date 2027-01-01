@@ -8,10 +8,12 @@ killed, and demo/upgrade/mission.py judges what the customers see.
 All notes are in /run/power, which is memory: the disk does not change for them.
 usage: inside.py count HOW   write down the steps of a planted fault
        inside.py wait        get the customers, wait for the order, obey it
-HOW is now, before or cut, as in demo/upgrade; or config, page or part (torn.py).
+HOW is now, before or cut, as in demo/upgrade; or config, page or part (torn.py);
+or undo: the fixed upgrade, and `shield.py undo` is tried after it was stopped.
 """
 import json
 import secrets
+import subprocess
 import sys
 import time
 import traceback
@@ -30,6 +32,7 @@ PID_FILE = Path("/run/nginx.pid")
 
 
 def steps_file(how):
+    how = "now" if how == "undo" else how
     return (HERE if how in torn.TARGETS else HERE.parent / "upgrade") / f"steps-{how}"
 
 
@@ -59,6 +62,15 @@ def hold(_seconds=0):
     wait_for("kill")
 
 
+def undo(master):
+    """Someone finds the upgrade stopped halfway, and asks to go back."""
+    done = subprocess.run(mission.python(mission.SHIELD / "shield.py", "undo", "--pid", master),
+                          capture_output=True, text=True)
+    if done.returncode == 0 and json.loads(done.stdout)["state"] == "old":
+        return []
+    return [f"undo does not work: {(done.stdout.strip() or done.stderr.strip())[-200:]}"]
+
+
 def extend_mission():
     """The mission kills a change at a step. Here it waits there until it is
     told to, and a change that is not killed waits after its last step. It also
@@ -72,13 +84,17 @@ def extend_mission():
         return done
 
     def any_command(how, master):
-        return mission.python(HERE / "torn.py", how) if how in torn.TARGETS else command(how, master)
+        if how in torn.TARGETS:
+            return mission.python(HERE / "torn.py", how)
+        return command("now" if how == "undo" else how, master)
+
+    def any_again(customers, master, how):
+        # After a planted fault the second upgrade is the fixed shield, as after `cut`.
+        wrong = undo(master) if how == "undo" else []
+        return wrong + again(customers, master, how if how in ("now", "before") else "cut")
 
     mission.steps.time = SimpleNamespace(sleep=hold)
-    mission.steps.run, mission.command = held_run, any_command
-    # After a planted fault the second upgrade is the fixed shield, as after `cut`.
-    mission.again = lambda customers, master, how: again(
-        customers, master, "cut" if how in torn.TARGETS else how)
+    mission.steps.run, mission.command, mission.again = held_run, any_command, any_again
 
 
 def count(how):

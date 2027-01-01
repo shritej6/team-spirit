@@ -14,6 +14,7 @@ AGES, FATES = (0, 8, 40), ("kill", "power")
 PAIRS = {("passed", "passed"): "both pass", ("failed", "passed"): "only the kill fails",
          ("passed", "failed"): "only the power cut fails", ("failed", "failed"): "both fail"}
 REAL, PLANTED = ("now", "before"), ("cut", "config", "page", "part")
+UNDO = "undo"                             # the fixed upgrade again, with an undo after it was stopped
 LIMITS = [
     "One state of the disk for each save, not every order of writes that a power cut could leave.",
     "A copy of a disk holds every write that Linux had handed to it. A real disk can also lose writes "
@@ -90,13 +91,13 @@ def checks(rows, together, known):
     ended = defaultdict(Counter)
     for (how, _, _), sides in together.items():
         ended[how][became(*sides)] += 1
-    expected = {how: (count + 1) * len(AGES) for how, count in known.items()}
+    expected = {how: (count + 1) * (1 if how == UNDO else len(AGES)) for how, count in known.items()}
     clean = [row for row in rows if row["fate"] == "restart"]
     words = {how: " ".join(sides[1]["words"] for (one, _, _), sides in together.items() if one == how and sides[1])
              for how in PLANTED}
     return {
         "every_step_has_both_fates": {how: ended[how].total() for how in known} == expected
-        and all(kill and power for kill, power in together.values()) and set(known) == {*REAL, *PLANTED},
+        and all(kill and power for kill, power in together.values()) and set(known) == {*REAL, UNDO, *PLANTED},
         "every_machine_has_a_verdict": all(row["state"] in ("passed", "failed") for row in rows),
         "clean_restart_passes": [row["state"] for row in clean] == ["passed"],
         "fixed_upgrade_passes": set(ended["now"]) == {"both pass"},

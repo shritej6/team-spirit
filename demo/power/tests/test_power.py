@@ -71,6 +71,18 @@ class Note(unittest.TestCase):
                 power.note("m", "held")
 
 
+class KnownFault(unittest.TestCase):
+    """A fault in shield/, for its owner. Remove `expectedFailure` with the fix."""
+
+    @unittest.expectedFailure
+    def test_undo_works_when_the_upgrade_was_killed_before_it_filled_its_control_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            server = inside.mission.Server.__new__(inside.mission.Server)
+            server.home = Path(folder)
+            server.control.write_bytes(b"")       # opened, and killed before the write
+            server.set_mode(0)
+
+
 class Verdict(unittest.TestCase):
     def test_no_verdict_after_three_tries_is_unknown(self):
         call = mock.Mock(side_effect=power.Broken("silent"))
@@ -87,10 +99,10 @@ class Summary(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder, self.rows = Path(folder.name), []
-        for how in (*summary.REAL, *summary.PLANTED):
+        for how in (*summary.REAL, summary.UNDO, *summary.PLANTED):
             (self.folder / f"{how}.steps").write_text('["a step"]')
             for number in (0, 1):
-                for age in summary.AGES:
+                for age in power.ages(how):
                     for fate in summary.FATES:
                         self.rows.append({"how": how, "number": number, "step": "a step", "age": age, "fate": fate,
                                           "state": "passed", "words": "fine", "facts": GOOD})
