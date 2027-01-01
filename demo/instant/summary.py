@@ -4,6 +4,7 @@ before the runs that it judges (docs/INSTANT.md).
 usage: summary.py walk STEPS CONTROL.worlds FILE.worlds...   every instant of one upgrade
        summary.py points FILE.worlds...                      many copies of a few instants
        summary.py pairs FILE.worlds...                       two kills in a row
+       summary.py list FILE.worlds...                        those pairs, as plain.py takes them
 Prints JSON, and ends with 1 when a check failed. Unknown is never passed.
 """
 import json
@@ -197,6 +198,10 @@ def pairs(paths):
 
 
 def main(what, *words):
+    if what == "list":
+        print("\n".join(f"{one['first']['step']},{one['again']['step']}" for one in read(words)[0]
+                        if "again" in one and one["again"]["answer"] == KILLED))
+        return 0
     if what == "walk":
         said = walk(json.loads(Path(words[0]).read_text()), words[1], words[2:])
     else:

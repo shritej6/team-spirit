@@ -77,7 +77,7 @@ reporter() { # own|none|slow: what Linux does with the memory of a process that 
   local file=/proc/sys/kernel/core_pattern
   [ -s "$OUT/core_pattern" ] || cat "$file" >"$OUT/core_pattern"
   case $1 in
-  own) sudo tee "$file" <"$OUT/core_pattern" ;;
+  own) sudo tee "$file" <<<"$(cat "$OUT/core_pattern")" ;;
   none) echo core | sudo tee "$file" ;;
   slow)
     printf '#!/bin/sh\nsleep 2\ncat >/dev/null\n' >"$OUT/slow-reporter"; chmod 755 "$OUT/slow-reporter"
