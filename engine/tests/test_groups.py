@@ -68,5 +68,21 @@ class Groups(unittest.TestCase):
             self.ends(run, str(Fraction(1, 3)), 4)
 
 
+    def test_groups_that_start_at_once_do_not_hold_the_room_that_the_others_need(self) -> None:
+        for programs in (("sender", "receiver"), ("judge", "tosser", "tosser")):
+            with self.subTest(programs):
+                run = self.begin(*programs)
+                run.environment["FAKE_ROOM"] = str(len(programs))  # for one group at a time
+                result = run.finish("--world-seconds", "8")
+                self.assertEqual((result["unknown"], result["stopped"]["reason"]), ("0", "all explored"))
+                self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
+
+    def test_a_group_too_large_for_the_room_is_given_up_and_leaves_nothing(self) -> None:
+        run = self.begin("sender", "receiver")
+        run.environment["FAKE_ROOM"] = "1"
+        result = run.finish("--world-seconds", "2")
+        self.assertEqual((result["failed"], result["unknown"]), ("0", "3/4"))
+        self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
+
 if __name__ == "__main__":
     unittest.main()

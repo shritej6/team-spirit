@@ -24,6 +24,8 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [same-state.json](same-state.json), [every future](same-state.jsonl), [another machine](same-state-fresh.jsonl), [first try](same-state-first.json) | The older and the fixed upgrade, both tried on copies of one machine that was saved once | `scripts/test-same-state.sh` |
 | [ibm-physical](ibm-physical), [worlds](ibm-physical-virtax), [comparison](ibm-comparison.json) | Three small circuits on IBM's **real** quantum computer `ibm_fez`, each different outcome in a machine of its own | `python3 -m ibm.collect --send`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
 | [ibm-simulated](ibm-simulated), [worlds](ibm-simulated-virtax), [comparison](ibm-comparison.json) | Three small circuits, **simulated**, each different outcome in a machine of its own | `python3 -m ibm.collect --simulate`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
+| [group.json](group.json), [each save](group-copies.jsonl), [both logs of each world](group-logs.jsonl.gz), [with a network](group-network.worlds) | Three machines that send each other messages, copied together: what is lost, doubled, reordered or impossible | `scripts/test-group.sh`, `group.yml` |
+| [live.json](live.json), [every future](live.jsonl.gz), [first run](live-first.json), [its futures](live-first.jsonl.gz), [packages](live-packages.txt) | The killed upgrade on copies of a live server in 13 states, and on a fresh start from the same disk | `scripts/test-live.sh`, `live.yml` |
 | [measures.json](measures.json), [each measurement](measures.jsonl), [each future](measures-futures.jsonl.gz), [one future 2,400 times](measures-again.jsonl.gz) | The nginx upgrade run as copies, as plain processes and in fresh machines: time, processor, memory, disk | `scripts/test-nginx-start.sh`, `measures.yml` |
 | [order.json](order.json), [played times](order-played.jsonl) | Six orders of work, compared in a simulation of recorded futures | `scripts/compare-order.py results` |
 | [shield-upgrades-4.jsonl](shield-upgrades-4.jsonl), and [first](shield-upgrades.jsonl), [second](shield-upgrades-2.jsonl) and [third](shield-upgrades-3.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
@@ -72,7 +74,7 @@ nginx runs in one Virtax machine, and one connection to it stays open during the
 
 The open connection still answered after the refused plans, and after the upgrade of the live machine ([run](https://github.com/shritej6/team-spirit/actions/runs/53100224418), on a GitHub runner, nested). During that upgrade its three nginx processes were paused for 20.6, 6.8 and 11.2 ms. [The file](rehearsal.txt) has the lines of the script about the plans, without the times that GitHub puts in front.
 
-This test does not kill the upgrade. That is the test above, in copies of another machine.
+This test does not kill the upgrade. [Another one does, on copies of the live machine](#does-a-copy-of-the-live-server-say-something-else-than-a-fresh-start-in-2-of-13-states).
 
 ## NVIDIA cudaq-qec #1010, 1,000 worlds for each row
 | Chance of each error | Second shot wrong, at least | At most | Control | Time | Random shots for a range as narrow, calculated |
@@ -193,6 +195,26 @@ With 4 CPUs, more than 4 at once gains almost nothing and costs memory: 16 copie
 - Memory and disk were read four times a second for the whole host, so a shorter peak is missed. Memory is the total less what Linux calls available. We cannot split it between futures.
 - Other ways to copy processes without a virtual machine, such as CRIU, were not tried.
 
+## Does a copy of the live server say something else than a fresh start? In 2 of 13 states
+A fresh nginx is faster to test, but it is not the server that runs now. So we brought a live nginx into 13 states that a restart ends, and ran the kill test both ways: on copies of the live machine, and on an nginx started from the same disk. The states were written down before the first run.
+
+| State | Copies of the live server | Fresh start from its disk |
+|---|---|---|
+| libc updated on the disk, nginx still uses the older file | refused, 27 of 27 | passed, 53 of 53 |
+| A change of the configuration is not finished | passed, 53 of 53 | nginx does not start |
+| The 11 others | all passed | all passed |
+
+In the first, the shield refuses without harm, and it would have done so on the live server too. In no state did a copy find customers cut off that a fresh start missed. Both differences can also be found by simpler checks: a look at the files that nginx uses, and `nginx -t`.
+
+The live machine was saved once for each test. Each customer in another machine then waited once, for 105 to 195 ms. It was upgraded only after every copy had passed, and the same connections still answered. Two runs gave the same verdicts ([second](https://github.com/shritej6/team-spirit/actions/runs/53133817221), [first](https://github.com/shritej6/team-spirit/actions/runs/53132437141)), nested. The first is marked as failed because of a fault in our own check. [All states, planted faults and limits](../docs/LIVE.md).
+
+## Machines that are copied together
+Two machines send each other numbered messages, and a third has the group copied in the middle of that. **This is not one atomic snapshot:** Virtax saves one machine at a time. In the normal runs the saves of a group were done within 78 to 97 ms (medians of two runs), 988 ms at most. The engine answers no machine of the group until all are saved.
+
+In 126 group saves with 843 messages under way, no copy lost, doubled or reordered a message, or had one that its sender never sent. That includes saves half a second apart, 46 planted failures of saves and starts, and an engine killed 15 times. With an engine that goes on answering between the saves, 63 of 64 worlds had such faults, so the test sees them.
+
+This holds only for messages through the engine. Machines with a network cannot be copied as a group: Virtax refuses the copies, and those worlds stay unknown. Nested, on one server ([run](https://github.com/shritej6/team-spirit/actions/runs/53128961399)). [What is guaranteed and what is not](../docs/GROUPS.md).
+
 ## Two servers, and one that loses its power
 1,000 futures of one machine on two boxd servers with 8 CPUs each ([numbers](two-servers.json), `scripts/test-lost-server.sh`). The servers share one disk, and Virtax places each copy by itself.
 
@@ -208,6 +230,26 @@ With 4 CPUs, more than 4 at once gains almost nothing and costs memory: 16 copie
 It took three tries to pass. In the first, all futures had run, but the record was thrown away because of a disk that the lost server still held. In the second, one future never got a result, and the test called that a pass because it compared files that were not there. Both faults are fixed and have tests. The two runs from the page came after that, and passed.
 
 Two servers are not twice as fast. Before the fixes, the best setting of one server gave 1,174 futures a minute and the best of both 1,691, which is 1.4 times as many. With 32 at a time, two of the six runs failed: one on the second server alone, and one on both. After the fixes, three runs of three ended well, with 1,754 to 1,899 a minute.
+
+## A server lost early, in the middle, late or for a moment
+The power cut above is real, but it came at one moment only. We do not have two servers for the other moments, so two things stand in for them.
+
+**Real machines on one server** (nested, [numbers](recovery.jsonl), `scripts/test-recovery.sh`, [run](https://github.com/shritej6/team-spirit/actions/runs/53132464586)). 60 futures, 4 at a time, each slowed to last over 2 s, and given up after 10 s of silence. Undisturbed: 33.7 s.
+
+| Loss | Ended before it: early, middle, late | Started again | Whole run |
+|---|---|---|---|
+| The monitors of all running futures killed | 3, 30, 56 | 1, 3, 3 | 36.6, 43.2, 44.1 s |
+| The same monitors stand still for 3 s | 4, 30, 56 | none | 36.2, 37.4, 37.1 s |
+| Virtax's worker stopped for 10 s | 4, 30, 56 | 4, 4, 0 | 45.3, 46.8, 45.1 s |
+| The worker stopped for 45 s near the end | 56 | none | 65.3 s |
+
+**In all ten runs each of the 60 futures ended with its undisturbed verdict, counted once, and the separate checker agreed with the totals.** After the monitors were killed, the last lost future had its result 12.0 to 12.2 s later; about 10 s of that is the wait for silence. In the last row the engine could not remove two disks and named them. `clear` removed them once the worker was back. After Ctrl-C and after a kill of the engine, `clear` removed all that was left (14 and 17 things). A machine and a disk of somebody else stayed.
+
+Two runs before this one failed and are kept. In the [first](recovery-first.jsonl), a lost future gave its place to another that was as likely, and ended without a result: a fault of the engine, now fixed. In the [second](recovery-second.jsonl), the test could not tell which machines were lost, and did not clear again after the worker was back.
+
+**Two simulated servers** ([what each loss did](recovery-simulated.jsonl), `engine/tests/test_lost.py`): power or link lost early, in the middle and late, for a moment, during a save, and with one machine of a group on the lost server. The results were the same as undisturbed. A machine that came back after it was given up was not counted. Times in that file say nothing about real servers.
+
+Not shown: futures that move to a second real server early or late in a run. If the first machine is lost before it was ever saved, all is unknown.
 
 ## A payment whose messages get lost
 Three customers pay in a shop: two real processes, with a database on disk, in one machine. A request is lost with a chance of 1/100, an answer with 1/100, and the payment service is killed just after it took the money with 1/1000. **These chances are assumed, not measured.** A customer without an answer tries again, three times at most. Each version ran the same 150 futures, 16 at a time, on two servers ([recordings](app); the time is `ended` less `began` in `about.json`).

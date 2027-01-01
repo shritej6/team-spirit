@@ -2,7 +2,7 @@
 import json
 
 from evidence import package
-from evidence.checks import check
+from evidence.checks import _all_well, check
 
 from .plant import ROOT, Planted, changed
 
@@ -43,11 +43,13 @@ class Checks(Planted):
                     self.assertIn(by, self.failed())
 
     def test_only_the_id_finds_a_change_that_fits_in_every_place(self):
-        """The limit that INTERFACES.md names: a whole package made up anew."""
+        """The limit that INTERFACES.md names: a whole package made up anew, its notes too."""
         self.kind = "upgrade-before"
         self.fresh()
         self.put([line.replace('"failed"', '"passed"') for line in self.lines()], hide=True)
         self.manifest(lambda manifest: manifest.update(totals={"failed": "0", "passed": "1", "unknown": "0"}))
+        self.assertEqual(self.failed(), ["manifest", "steps"])
+        self.put([self.noted(line, "nobody cut off") for line in self.lines()], hide=True)
         self.assertEqual(self.failed(), [])
         self.assertEqual(self.failed(self.id), ["manifest"])
 
@@ -62,6 +64,65 @@ class Checks(Planted):
         note = json.loads(lines[9])["note"].replace("step 8", "step 7")
         self.put(lines[:9] + [changed(lines[9], note=note)] + lines[10:], hide=True)
         self.assertEqual(self.failed(), ["manifest", "steps"])
+
+    def noted(self, line, said):
+        """The record with another end of its note. The first record has no note."""
+        note = json.loads(line)["note"]
+        return changed(line, note=f"{note.split(': ')[0]}: {said}") if note else line
+
+    def test_a_note_that_says_the_opposite_of_the_verdict(self):
+        all_well = "old connections: 20 requests answered before the upgrade, {} of 20 after; new customers: {} of 8 served"
+        for said in ("4 of 20 old connections cut off", "nobody cut off; 1 of 20 old connections cut off",
+                     "nobody cut off, but the page was wrong", "", "nginx's main process is dead, and its workers still serve pages",
+                     f"nobody cut off ({all_well.format(19, 8)})", f"nobody cut off ({all_well.format(20, 0)})",
+                     f"4 of 20 old connections cut off ({all_well.format(16, 8)})"):
+            with self.subTest(said):
+                self.fresh()
+                lines = self.lines()
+                self.put(lines[:9] + [self.noted(lines[9], said)] + lines[10:], hide=True)
+                self.assertEqual(self.failed(), ["manifest", "steps"])
+                self.assertIn("root:8", check(self.folder).checks["steps"]["why"])
+        self.fresh()
+        self.put(lines[:9] + [self.noted(lines[9], f"nobody cut off ({all_well.format(20, 8)})")] + lines[10:], hide=True)
+        self.assertEqual(self.failed(), [])
+
+    def test_every_recorded_note_of_the_upgrade_fits_its_result(self):
+        """Also the longer notes of today, which the packages do not have yet."""
+        runs = [*(ROOT / "results").glob("upgrade-killed*.jsonl"), *(ROOT / "results").glob("upgrade-repeated-*.jsonl")]
+        ended = [one for run in runs for one in map(json.loads, run.read_text().splitlines())
+                 if one.get("state") in ("passed", "failed")]
+        self.assertTrue(any(" (old connections: " in one["note"] for one in ended))
+        for one in ended:
+            self.assertEqual(_all_well(one["note"].split(": ", 1)[1]), one["state"] == "passed", one)
+
+    def test_a_failure_whose_note_says_that_all_was_well(self):
+        self.kind = "upgrade-before"
+        self.fresh()
+        lines = self.lines()
+        at = next(at for at, line in enumerate(lines) if json.loads(line)["state"] == "failed")
+        self.put(lines[:at] + [self.noted(lines[at], "nobody cut off")] + lines[at + 1:], hide=True)
+        self.assertEqual(self.failed(), ["manifest", "steps"])
+
+    def test_what_a_mac_leaves_in_a_folder_is_no_part_of_the_package(self):
+        path = self.folder / ".DS_Store"
+        path.write_bytes(b"\0\0\0\1Bud1")
+        report = check(self.folder, self.id)
+        self.assertTrue(report.sound, report.checks)
+        self.assertIn(".DS_Store was left out", report.checks["files"]["why"])
+        self.assertNotIn(".DS_Store", json.dumps(report.manifest))
+        lines = self.lines()
+        self.put(lines[:-1])
+        self.assertEqual(self.failed(), ["files"])
+        self.fresh()
+        for name in (".ds_store", ".DS_Store.txt", "._records.jsonl", ".hidden", "DS_Store"):
+            (self.folder / name).write_text("")
+            self.assertEqual(self.failed(), ["files"], name)
+            (self.folder / name).unlink()
+        path.symlink_to("records.jsonl")
+        self.assertEqual(self.failed(), ["files"])
+        path.unlink()
+        path.mkdir()
+        self.assertEqual(self.failed(), ["files"])
 
     def test_files_missing_added_or_linked(self):
         (self.folder / "steps.json").unlink()

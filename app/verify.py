@@ -155,9 +155,10 @@ def check_published(recorded: Path) -> int:
     return len(published.again(recorded.name))
 
 
-def check_released() -> None:
-    if published.released_changed():
-        raise Disagreed(f"{published.RELEASED.name} is not the one that was published")
+def check_beside() -> None:
+    wrong = published.beside_changed()
+    if wrong:
+        raise Disagreed(f"not the one that was published: {', '.join(wrong)}")
 
 
 def verdicts(records: Path) -> int:
@@ -290,7 +291,7 @@ def main(folder: Path = ROOT / "results/app", only: list[str] | None = None) -> 
         for title, recorded in whole:
             report.check(title, lambda: check_published(recorded),
                          lambda count: title + (f": all {count} futures also ended so in most runs without Virtax" if count else ""))
-        report.check("The release decisions that the page shows", check_released)
+        report.check("The release decisions that the page shows, and the runs on plain Linux", check_beside)
         print("3. The payment futures, run again on this computer without Virtax (about a minute)")
         for program, title, records in payments:
             report.check(title, lambda: repeat(records, PAY[program], work),

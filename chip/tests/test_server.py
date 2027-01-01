@@ -7,7 +7,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from chip import dataset
+from chip import compare, dataset
 from chip.server import Client, Server, ServerError
 
 from .test_dataset import recording
@@ -50,9 +50,12 @@ class Programs(unittest.TestCase):
         self.addCleanup(holder.cleanup)
         self.folder = recording(Path(holder.name), [1, 0, 1], "100", "101")
 
-    def compare(self, fault: str = "", *options: str) -> tuple[int, dict]:
+    def compare(self, fault: str = "", *options: str, why: str = "") -> tuple[int, dict]:
+        """Exit code and what was found. `why` is what it must say when it could not run."""
         done = subprocess.run([sys.executable, "-m", "chip.compare", *options, str(self.folder)],
                               cwd=ROOT, env=environment(fault), capture_output=True, text=True)
+        self.assertEqual(done.returncode == 2, bool(why), done.stderr)
+        self.assertIn(why, done.stderr)
         return done.returncode, json.loads(done.stdout)["recordings"][0] if done.stdout else {}
 
     def test_agreement_with_the_published_answers(self) -> None:
@@ -65,10 +68,30 @@ class Programs(unittest.TestCase):
         self.assertEqual((code, found["differ"]), (1, 3))
 
     def test_too_much_memory_stops_the_run(self) -> None:
-        self.assertEqual(self.compare("", "--limit", "1"), (2, {}))
+        self.assertEqual(self.compare("", "--limit", "1", why="MB of memory"), (2, {}))
 
     def test_a_server_that_does_not_start_stops_the_run(self) -> None:
-        self.assertEqual(self.compare("crash"), (2, {}))
+        self.assertEqual(self.compare("crash", why="did not start"), (2, {}))
+
+    def test_memory_is_also_measured_without_proc(self) -> None:
+        """As on a Mac, where the same test runs with no need to pretend."""
+        with tempfile.TemporaryDirectory() as work, unittest.mock.patch.dict(os.environ, environment()), \
+                unittest.mock.patch("chip.server.PROC", Path("/does/not/exist")):
+            found = compare.compare(self.folder, Path(work), 10**9)
+            self.assertEqual(found["differ"], 0)
+            self.assertTrue(1 < found["peak_memory_mb"] < 1000, found)
+            with self.assertRaisesRegex(ServerError, "MB of memory"):
+                compare.compare(self.folder, Path(work), 10**6)
+
+    def test_a_server_that_stopped_has_no_memory_to_tell(self) -> None:
+        for proc in (Path("/proc"), Path("/does/not/exist")):
+            with self.subTest(proc), tempfile.TemporaryDirectory() as work, \
+                    unittest.mock.patch.dict(os.environ, environment()), \
+                    unittest.mock.patch("chip.server.PROC", proc), \
+                    Server(FAKE, Path("none"), Path(work) / "log") as server:
+                server.stop()
+                with self.assertRaisesRegex(ServerError, "has stopped"):
+                    server.peak_memory()
 
     def verdict(self, outcome: int, fault: str = "") -> str:
         dataset.prepare(self.folder, self.folder / "out", "shots")

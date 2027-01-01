@@ -1,9 +1,11 @@
 """The older shield is blocked, the fixed one passes, and nothing that was
 changed, left out or not finished ever passes."""
+import ast
 import contextlib
 import hashlib
 import io
 import json
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -99,6 +101,12 @@ class Release(Planted):
         self.fresh()
         self.put([line.replace('"failed"', '"passed"') for line in self.lines()], hide=True)
         self.manifest(lambda m: m.update(totals={"failed": "0", "passed": "1", "unknown": "0"}, code=self.code))
+        self.review("its note says otherwise", expected=None)
+        steps = ["not killed"] + [f"killed before step {n}, {step}" for n, step in
+                                  enumerate(json.loads((self.folder / "steps.json").read_text()), 1)]
+        first, *others = self.lines()
+        self.put([first] + [changed(line, note=f"{step}: nobody cut off") for line, step in zip(others, steps, strict=True)],
+                 hide=True)
         self.review("no id was given", expected=None)
         self.review("not the package", expected=manifest_of(self.kind)[1])
 
@@ -156,6 +164,30 @@ class Release(Planted):
         number = self.anew(repeated={"state": "varies", "why": "root:7 ends otherwise"})
         self.review("root:7", expected=number)
         self.assertEqual(self.decided(expected=number).shown()["checks_failed"], ["repeated"])
+
+
+class Code(unittest.TestCase):
+    """The policy names what the upgrade runs, all of it, and the guide says the same."""
+
+    def needed(self, name, known=()):
+        """A program of the shield, and every file of the shield that it imports."""
+        found = {name, *known}
+        tree = ast.parse((ROOT / "shield" / name).read_text())
+        for node in ast.walk(tree):
+            names = [one.name for one in node.names] if isinstance(node, ast.Import) else \
+                [node.module] if isinstance(node, ast.ImportFrom) and node.module else []
+            for other in {f"{one.split('.')[0]}.py" for one in names} - found:
+                if (ROOT / "shield" / other).is_file():
+                    found |= self.needed(other, found)
+        return found
+
+    def test_the_policy_names_all_that_the_upgrade_imports(self):
+        code = set(json.loads(POLICY.read_text())["code"])
+        self.assertEqual({f"shield/{name}" for name in self.needed("shield.py")} | {"shield/agent", "scripts/build-shield.sh"}, code)
+
+    def test_the_guide_names_each_of_them(self):
+        said = next(line for line in (ROOT / "release/README.md").read_text().splitlines() if line.startswith("- The policy names"))
+        self.assertEqual(set(re.findall(r"`((?:shield|scripts)/[^`]+)`", said)), set(json.loads(POLICY.read_text())["code"]))
 
 
 class Command(Planted):

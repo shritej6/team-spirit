@@ -343,7 +343,7 @@ class Conductor:
     def _begin_next(self) -> bool:
         """Starts the likeliest world there is room for; whether it did."""
         if (len(self.ledger.running()) >= self.limits.parallel
-                or time.monotonic() < self._full_until
+                or time.monotonic() < self._full_until or self._one_tries_for_room()
                 or self._too_many_failed() or self._time_is_up()):
             return False
         enough = self._enough()
@@ -382,11 +382,19 @@ class Conductor:
         assert world.parent is not None
         with self._changed:
             split = self.ledger.split_of(world.parent)
+        began: list[str] = []
+
+        def fork(*words: object) -> str:
+            began.append(self.virtax.fork(*words))
+            return began[-1]
+
         try:
             names = _names(world.run, len(split.points))
-            machines = self._each(self.virtax.fork, split.points, names,
-                                  [world.tries > 0] * len(names))
+            machines = self._each(fork, split.points, names, [world.tries > 0] * len(names))
         except ClusterError as error:
+            if isinstance(error, NoRoom):  # part of a group would hold the room that others need
+                for machine in began:
+                    self.virtax.remove(machine)
             with self._changed:
                 log.warning("%s did not start: %s", world.name, error)
                 # Room comes as others end. That is no fault of this world.
@@ -407,6 +415,12 @@ class Conductor:
         self._full_since = self._full_since or now
         self._full_until = now + 1
         return now - self._full_since < self.limits.world_seconds
+
+    def _one_tries_for_room(self) -> bool:
+        """Whether room is short and a world is starting. Two groups that start
+        at once then could each take a part of the room, time after time."""
+        return self._full_since is not None and any(
+            not world.machines for world in self.ledger.running())
 
     def _watch(self) -> None:
         """Ends worlds that have said nothing for too long."""
