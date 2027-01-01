@@ -1,4 +1,4 @@
-"""The missions that the app can start, in words for somebody who sees them first."""
+"""The missions that the app can start or show, in words for somebody who sees them first."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ class Program:
     means: dict[str, str] = field(default_factory=dict)  # part of a program's note: the same in plain words
     fewer: str = ""  # why this version has fewer steps than the one before
     look: dict[str, str] = field(default_factory=dict)  # what to see in a failed machine
+    recorded: bool = False  # a test script runs it, so the app only shows its runs
 
 
 SAID = {"What did the program report?": "cat /log"}
@@ -74,4 +75,14 @@ PROGRAMS = {
         "teleport", "wrong", exact="1/4",
         because="This result needed the correction that was left out, so the state arrived wrong.",
         look=SAID | LOOK_BOTH),
+    "nvidia": Program(
+        "A known fault in NVIDIA's decoder", "How often does an old shot spoil the next correction?", "nvidia",
+        because="What was left of the first shot changed the correction of the second."
+                " A fresh decoder corrects the same shot differently.", recorded=True),
+    "chip": Program(
+        "Recorded data from Google's quantum chip",
+        "Results of a real chip are played back, each in its own copy."
+        " How often does NVIDIA's decoder give a wrong correction?", "chip",
+        draw="Played back: recorded result number",
+        because="The decoder's answer is not what the chip's own record says happened.", recorded=True),
 }

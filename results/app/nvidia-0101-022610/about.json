@@ -1,0 +1,11 @@
+{
+  "program": "nvidia",
+  "title": "A known fault in NVIDIA's decoder",
+  "question": "How often does an old shot spoil the next correction? 136 possible errors, each with a chance of 1/10000.",
+  "exact": "",
+  "worlds": 1000,
+  "parallel": 4,
+  "began": 1798770370.0,
+  "ended": 1798770542.8980157,
+  "failed_to_run": false
+}

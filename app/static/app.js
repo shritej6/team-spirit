@@ -1,4 +1,4 @@
-import { closing, drawClosing, ends, percent } from "/closing.js";
+import { checkerSays, closing, drawClosing, ends, percent } from "/closing.js";
 import { Comparison } from "/compare.js";
 import { MANY, Picture, colours, layout, mark, nearest } from "/draw.js";
 import { Terminal } from "/terminal.js";
@@ -52,7 +52,7 @@ function render() {
   state.view = layout(worlds, { width: canvas.clientWidth, height: canvas.clientHeight, rem, servers: run?.servers ?? [],
     most: run?.active ? run.about.most : (run?.worlds ?? []).filter((world) => world.state !== "split").length }, state.seats);
   picture.show(worlds, state.view, state.chosen, rem, serverName);
-  renderHead(); renderStory(worlds); renderSides(worlds); renderRate(worlds, rem); renderFuture(); renderFacts(worlds); renderCut();
+  renderHead(); renderStory(worlds); renderSides(worlds); renderRate(worlds, rem); renderRelease(); renderFuture(); renderFacts(worlds); renderCut();
 }
 
 const forget = () => { picture.forget(); state.seats.clear(); };
@@ -148,14 +148,30 @@ function renderSteps(worlds, { most }) {
     + "This counts steps. It is not how often an upgrade is killed in real life.";
 }
 
+const DECIDED = { PASS: ({ passed }) => `Yes: all ${count(passed)} futures passed.`,
+  BLOCK: ({ failed, passed }) => `No: ${count(failed)} of ${count(failed + passed)} futures failed, and none may.`,
+  REVIEW: () => "Not clear: a person must look at the evidence." };
+
+/** The decision comes from a second run of the same test, and says so. It waits for the end of a replay. */
+function renderRelease() {
+  const made = state.run?.released;
+  $("release").hidden = !made || state.replay !== null;
+  if (!made) return;
+  $("decision").textContent = $("decision").className = made.decision;
+  $("reason").textContent = DECIDED[made.decision](made.futures);
+  const link = Object.assign(node("a", "a second run of this test, on GitHub"), { href: made.link });
+  $("basis").replaceChildren("Decided from ", link, `. Checks of its evidence: ${made.done.length} passed`
+    + `${made.not_done.length ? `, ${made.not_done.length} not done (to repeat it without Virtax)` : ""}.`);
+}
+
 function renderFacts(worlds) {
   const { run } = state;
   if (!run?.worlds) return $("facts").replaceChildren();
-  const { about, active, checked, now } = run;
+  const { about, active, now } = run;
   const facts = [[active ? "Live" : "Recorded run", active ? "now" : new Date(about.began * 1000).toLocaleString("en", { dateStyle: "long", timeStyle: "short" })],
     ["Futures with a result", count(worlds.filter(ended).length)],
     ["Time with set-up", `${((about.ended ?? now) - about.began).toFixed(0)} s`],
-    ["Independent checker", active ? "after the run" : checked ? "agrees" : "did not agree or run"]];
+    ["Independent checker", checkerSays(run)]];
   if (state.replay !== null) facts.unshift(["Replay", "not at the real speed"]);
   $("facts").replaceChildren(...facts.map(([name, value]) => {
     const pair = node("div", ""); pair.append(node("dt", name), node("dd", value)); return pair;

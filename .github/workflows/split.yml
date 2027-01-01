@@ -108,8 +108,13 @@ jobs:
           CHECK_PYTHON: /home/runner/check/bin/python
           WORLDS: ${{ inputs.worlds || '140' }}
           PARALLEL: ${{ inputs.parallel || '4' }}
+          KEEP: kept
       - uses: actions/upload-artifact@v7
-        with: { name: nvidia, path: nvidia.json }
+        with:
+          name: nvidia
+          path: |
+            nvidia.json
+            kept
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 200
@@ -139,8 +144,13 @@ jobs:
       - name: Every recorded shot in a machine of its own
         run: scripts/test-chip.sh built/qpu.ko surface_code_bX_d3_r01_center_3_5 4 | tee chip.json
         shell: bash # stops when either side of the pipe fails
+        env: { KEEP: kept }
       - uses: actions/upload-artifact@v7
-        with: { name: chip, path: chip.json }
+        with:
+          name: chip
+          path: |
+            chip.json
+            kept
       - name: Logs when it fails
         if: failure()
         run: sudo journalctl -u 'virtax*' --no-pager -n 200

@@ -12,7 +12,8 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [chip-old-pymatching.jsonl](chip-old-pymatching.jsonl) | The same shots with the decoder of 2022 | `python3 -m chip.explain old` |
 | [valkey-211.json](valkey-211.json), [copies](valkey-211-copies.jsonl), [restarts](valkey-211-restarts.jsonl) | A Valkey cluster whose links break during an election, by copies and by restarts | `split.yml` with `cases=211` |
 | [start.json](start.json), [each run](start.jsonl) | From how slow a start copies beat restarts | `split.yml`, started by hand |
-| [app](app) | Six recorded runs on two servers, for the page: the upgrade before and after its fix, a power cut, and the three versions of the payment | `python3 -m app` shows them |
+| [app](app) | Eight recorded runs, for the page. On two servers: the upgrade before and after its fix, a power cut, and the three versions of the payment. On a GitHub runner: NVIDIA's fault and the data of Google's chip | `python3 -m app` shows them |
+| [NVIDIA](app/nvidia-0101-022610), [Google](app/chip-0101-021852) | Two recorded runs on a GitHub runner (nested), for the page: NVIDIA's fault at an error chance of 1/10,000, and Google's recorded chip data ([run](https://github.com/shritej6/team-spirit/actions/runs/53074419789)) | `KEEP=FOLDER` with `scripts/test-nvidia.sh` and `scripts/test-chip.sh` |
 | [two-servers.json](two-servers.json) | Speed on two servers, and three power cuts | `scripts/test-lost-server.sh`, and the page |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
 | [planner-claude.json](planner-claude.json) | Six upgrade plans from real Claude, each equal to the plan from the fixed rules | `scripts/try-planner.sh` |
@@ -30,7 +31,7 @@ Each upgrade is a fresh nginx with 20 open connections and new ones arriving all
 | 2 | 0 of 1,000 | 0 of 20,000 | 3,224,530 | 2.6 ms, 21 ms |
 | 1 | 0 of 1,000 | 0 of 20,000 | 2,013,110 | 2.3 ms, 23 ms |
 
-Nested x86-64, plain Linux, not in a Virtax machine. The number of answers depends on how busy the computer was: it is not a speed test. The `code` in a summary is Git's id of the folder that was tested: `git rev-parse COMMIT:shield`. Version 4 is the first after the fault below was fixed, and has the files of [pull request 21](https://github.com/shritej6/team-spirit/pull/21). Version 3 is the first commit of [pull request 15](https://github.com/shritej6/team-spirit/pull/15/commits), `a975384`; only one test has changed since. Version 1 names its commit instead, `b0155aa`, which has the same files as `44e1312` here.
+Nested x86-64, plain Linux, not in a Virtax machine. The number of answers depends on how busy the computer was: it is not a speed test. The `code` in a summary is Git's id of the folder that was tested: `git rev-parse COMMIT:shield`. Version 4 is the first after the fault below was fixed, and has the files of [pull request 21](https://github.com/shritej6/team-spirit/pull/21); only the README and one test have changed since. Version 3 is the first commit of [pull request 15](https://github.com/shritej6/team-spirit/pull/15/commits), `a975384`; only one test has changed since. Version 1 names its commit instead, `b0155aa`, which has the same files as `44e1312` here.
 
 ## The upgrade killed at each of its steps
 nginx runs in one machine with 20 customers connected. The machine is copied once for each step of the upgrade, and the upgrade is killed just before that step. Then every old connection must answer, 8 new customers must be served, and a second upgrade must finish the work.
@@ -45,6 +46,8 @@ nginx runs in one machine with 20 customers connected. The machine is copied onc
 
 Every future has the same share, so 33 of 95 counts steps. It is not the chance of a failure in real life: those steps last only a few milliseconds.
 
+**The same futures, before and after the fix:** all 52 steps of the fixed upgrade are also in the older one. Of the 33 failures, 6 were at such a step, and now pass. The other 27 were at steps that the fix took out. No failure is new (`python3 -m app.compare`).
+
 ## NVIDIA cudaq-qec #1010, 1,000 worlds for each row
 | Chance of each error | Second shot wrong, at least | At most | Control | Time | Random shots for a range as narrow, calculated |
 |---|---|---|---|---|---|
@@ -54,7 +57,7 @@ Every future has the same share, so 33 of 95 counts steps. It is not the chance 
 
 The time is for the program with the bug, on a GitHub runner with 4 CPUs, without installing. The checker repeated all 29 failed worlds of each row without Virtax and agrees.
 
-**The same futures, before and after the fix:** all 52 steps of the fixed upgrade are also in the older one. Of the 33 failures, 6 were at such a step, and now pass. The other 27 were at steps that the fix took out. No failure is new (`python3 -m app.compare`).
+Mission Control shows a later run of the second row. Its counts and both ends of its range are the same, but it was slower: 173 s with the start of the machine.
 
 ## A Valkey cluster whose links break, 211 cases
 Six unchanged Valkey 9 servers run in one machine. One primary is killed. Before the others elect a new one, some of the 20 directed links between them break: none, one or two, so 211 cases. Each link breaks with a chance of 1/100.

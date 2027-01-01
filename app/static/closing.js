@@ -18,6 +18,13 @@ const plain = (value) => value.toLocaleString("en", { maximumFractionDigits: 14 
 /** One number in percent. */
 export const percent = (value) => `${plain(Number((value * 100).toPrecision(3)))}%`;
 
+/** What the independent checker said. A run that just ended has no answer yet, and that is not a bad answer. */
+export function checkerSays({ active, checked, about }) {
+  if (active) return "after the run";
+  if (checked) return "agrees";
+  return about.failed_to_run === undefined ? "no answer yet" : "did not agree or run";
+}
+
 /** Both ends of a range in percent. They are rounded away from each other, so
  *  that the range on the screen always holds the true one. */
 export function ends(low, high) {

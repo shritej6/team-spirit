@@ -1,0 +1,11 @@
+{
+  "program": "chip",
+  "title": "Recorded data from Google's quantum chip",
+  "question": "Results of a real chip are played back, each in its own copy. How often does NVIDIA's decoder give a wrong correction?",
+  "exact": "",
+  "worlds": 284,
+  "parallel": 4,
+  "began": 1798769932.0,
+  "ended": 1798769963.3806968,
+  "failed_to_run": false
+}
