@@ -14,6 +14,8 @@ class Program:
     exact: str = ""  # the failure rate known from the theory
     because: str = ""  # why a future of it fails
     draw: str = "These errors happen:"
+    events: dict[str, str] = field(default_factory=dict)  # a model of one error: what it is
+    futures: int = 1000  # how many to run, unless a person says otherwise
     steps: bool = False  # each future is one step at which the work is killed
     means: dict[str, str] = field(default_factory=dict)  # part of a program's note: the same in plain words
     look: dict[str, str] = field(default_factory=dict)  # what to see in a failed machine
@@ -30,6 +32,14 @@ UPGRADE = {
         "print(u.urlopen('https://127.0.0.1', context=ssl._create_unverified_context(), timeout=3).read().decode().strip())\" 2>&1 | tail -1",
     "What is left of nginx?": "ps -C nginx -o pid,args || echo 'nothing'",
 }
+PAY = {"request_lost": "The customer's request was lost", "answer_lost": "The shop's answer was lost",
+       "killed": "The payment service was killed just after it took the money"}
+LOOK_PAY = {
+    "What were the customers told?": "cat /log",
+    "What is in the shop's database?": "python3 -c \"import glob, sqlite3; "
+        "[print(receipt, 'paid', cents / 100, 'dollars') for receipt, cents in "
+        "sqlite3.connect(glob.glob('/var/shop-*/shop.db')[0]).execute('SELECT * FROM payments')]\"",
+}
 PROGRAMS = {
     "upgrade-before": Program(
         "Safe upgrade, before the fix",
@@ -39,6 +49,15 @@ PROGRAMS = {
         "Safe upgrade, after the fix",
         "The same upgrade with our fix, killed at every step again. Is any customer cut off?",
         "upgrade", "now", steps=True, means=DIED, look=UPGRADE),
+    "pay-before": Program(
+        "Online payment, no fix", "Three customers pay. Messages get lost, and the service can be killed. Is anyone charged twice?",
+        "pay", "before", exact="0.032608954824", futures=150, events=PAY, look=LOOK_PAY),
+    "pay-usual": Program(
+        "Online payment, the usual fix", "Each order has a receipt number, so nobody pays twice. Is that enough?",
+        "pay", "usual", exact="0.0000243096318061", futures=150, events=PAY, look=LOOK_PAY),
+    "pay-now": Program(
+        "Online payment, the full fix", "A customer without an answer now hears \"not known yet\", and never \"failed\".",
+        "pay", "now", exact="0", futures=150, events=PAY, look=LOOK_PAY),
     "vote": Program(
         "Rare memory errors", "60 bits are each kept three times. How often do two copies of a bit flip?", "vote",
         exact="0.000179864", draw="Stored copies that flip:",

@@ -122,7 +122,7 @@ class Runs:
         about = json.loads((run / "about.json").read_text())
         program = PROGRAMS.get(about.get("program", ""), Program("", "", ""))
         about |= {"because": program.because, "draw": program.draw, "steps": program.steps, "look": program.look,
-                  "means": program.means}
+                  "means": program.means, "events": program.events}
         shown: dict[str, object] = {
             "name": name, "active": name == self.active(), "now": time.time(), "about": about,
             # Its script ends well only once the independent checker agrees.

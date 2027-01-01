@@ -9,16 +9,16 @@ MODULE=${1:?driver}; OUT=${2:?directory}; DEMO=${3:?demo}; ARGUMENT=${4-}; WORLD
 SECONDS_SILENT=30
 OPTIONS=(--worlds "$WORLDS" --parallel "$PARALLEL" --keep-failed 3)
 scripts/drop-kept.sh
-if [ "$DEMO" = upgrade ]; then
-  INSTALLED=$(scripts/upgrade-disk.sh)
+if [ -x "scripts/$DEMO-disk.sh" ]; then
+  INSTALLED=$("scripts/$DEMO-disk.sh")
   BOOT_DISK=$(vx disk copy "$INSTALLED" --name "app-$DEMO-$$" --json | jq -r .id)
   vx disk wait "$BOOT_DISK" >/dev/null
-  export BOOT_DISK MEMORY=512M
-  SECONDS_SILENT=90
+  export BOOT_DISK MEMORY=256M
+  [ "$DEMO" != upgrade ] || { MEMORY=512M; SECONDS_SILENT=90; }
 fi
 MACHINE=$(scripts/start-machine.sh "app-$DEMO-$$" "$MODULE" "demo/$DEMO/program.sh" "$ARGUMENT")
 case "$DEMO" in
-  vote) python3 demo/vote/models.py model >"$OUT/models.json" ;;
+  vote | pay) python3 "demo/$DEMO/models.py" model >"$OUT/models.json" ;;
   upgrade)
     vx machine exec "$MACHINE" -- cat "/opt/upgrade/steps-$ARGUMENT" >"$OUT/steps.json"
     python3 demo/upgrade/model.py "$OUT/steps.json" >"$OUT/models.json" ;;
