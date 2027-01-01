@@ -207,7 +207,8 @@ With 4 CPUs, more than 4 at once gains almost nothing and costs memory: 16 copie
 ### What this does not show
 - **It does not say that copies never help.** They won for a program with a longer start and 200 futures, and for the Valkey cluster. It says that they do not help for an nginx that starts in 0.3 s.
 - The "0.2 seconds" of the made-up program is not a general limit. nginx needs more than that, and copies still lose. The likely reasons: fewer futures, and much more work after the copy.
-- An nginx with a big cache, many more customers or a long history would take longer to prepare. We did not test one.
+- An nginx with many more customers takes longer to prepare, and there [copies win](#a-busy-nginx-copies-win-once-it-takes-half-a-second-to-prepare). One with a big cache on disk was not tested: a restart finds those files again.
+- A part of the 0.3 s is the work of our own customers in this test, and not of nginx. With faster ones, 20 customers took 0.07 s, and plain won by a third.
 - Plain processes share the kernel of the host. If a future can harm the kernel, or if the machine cannot be started again as it was, this rival is not possible. Then the fair rival is a fresh machine, and copies were faster than that with 53 and 95 futures.
 - Everything ran nested, on runners whose neighbours we cannot see. On a server of our own the machines may be faster. Three runs are few.
 - Memory and disk were read four times a second for the whole host, so a shorter peak is missed. Memory is the total less what Linux calls available. We cannot split it between futures.
@@ -241,6 +242,25 @@ Three runs, each on its own GitHub runner with 4 CPUs (nested), in a turning ord
 - All 7,392 verdicts agreed between the ways.
 
 What this does not show: all three runners had the same processor, an AMD EPYC 7763. They were slower than the runners of the section above, so compare times only within one table. We did not measure on a computer that is not nested, and the gain may be smaller there. [The comparison](https://github.com/shritej6/team-spirit/actions/runs/53137693432), [the cause](https://github.com/shritej6/team-spirit/actions/runs/53134463379).
+
+## A busy nginx: copies win once it takes half a second to prepare
+We gave nginx up to 1,600 open connections, or up to 4,000 earlier customers whose TLS sessions it keeps in memory. A plain restart must make all of that again by traffic. 53 futures, medians of three GitHub runners (nested), bold where a way won on all three:
+
+| State | To prepare | Plain | Copies |
+|---|---|---|---|
+| 20 open connections | 0.07 s | **15.3 s** | 22.9 s |
+| 200 open | 0.50 s | 26.1 s | 26.6 s |
+| 400 open | 0.95 s | 37.8 s | **29.5 s** |
+| 1,600 open | 3.7 s | 107.6 s | **69.9 s** |
+| 4,000 customers gone | 4.9 s | 118.5 s | **30.0 s** |
+
+- **The last row depends on a setting.** With session tickets, which nginx uses unless told otherwise, a restart would lose much less.
+- **With few futures copies win only after a long preparation.** With 6 futures, plain won at 1,600 open connections (12.6 s against 21.7 s).
+- Copies always needed more memory.
+- All 7,722 verdicts agreed, so here copies saved time and found nothing more.
+- Most of the preparation is work of our own test customers. A faster customer program would help the plain way.
+
+Rules written before the run, four expectations that were wrong, and limits: [BUSY.md](../docs/BUSY.md). [The measurement](https://github.com/shritej6/team-spirit/actions/runs/53204067030), [the closer look](https://github.com/shritej6/team-spirit/actions/runs/53209494488).
 
 ## Does a copy of the live server say something else than a fresh start? In 2 of 13 states
 A fresh nginx is faster to test, but it is not the server that runs now. So we brought a live nginx into 13 states that a restart ends, and ran the kill test both ways: on copies of the live machine, and on an nginx started from the same disk. The states were written down before the first run.

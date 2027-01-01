@@ -4,7 +4,7 @@ The test of the killed upgrade used an nginx with 20 customers, ready in about 0
 
 GitHub runners, nested. The quantum device is simulated.
 
-**Copies win once the preparation takes about half a second and there are 53 futures. With few futures they win only after a long one. For a light server plain restarts win clearly.** The largest gain we measured: 30 s in place of 119 s. The expectations and rules below were committed before the run, and four of our six expectations were wrong, wholly or in part. [Results](#results).
+**Copies win once the preparation takes about half a second and there are 53 futures. With few futures they win only after a long one. For a light server plain restarts win clearly.** The largest gain we measured: 30 s in place of 119 s, for a server that keeps the sessions of 4,000 earlier customers in its memory. With session tickets, which nginx uses unless told otherwise, the customers hold that state themselves, and this gain would mostly go. The expectations and rules below were committed before the run, and four of our six expectations were wrong, wholly or in part. [Results](#results).
 
 ## Written down before the first run
 
@@ -158,6 +158,7 @@ Here, nothing that we could see. In both, the customers are our own program in t
 ### What this does not show
 - **About two thirds of the preparation is work of our customers, written in Python, and one third that of nginx.** A faster customer program would make the plain way faster. Then `open-400` would take about 0.3 s to prepare (calculated), and plain would probably win there. So use the seconds of preparation and not the number of customers.
 - In the older test, nginx with 20 customers took about 0.3 s to prepare, and here 0.07 s with more requests. Its customers each read the list of authorities again, and its certificate was dearer. So a part of the tie that we published there came from our own slow customers, and not from nginx. We did not measure how much.
+- **The largest gain depends on a setting.** Our nginx keeps sessions in memory and gives no tickets, as the settings of certbot have it. With tickets, and the same key file after a restart, a customer who was gone is recognised without anything in memory. We did not measure that. The results with open connections do not depend on it.
 - A server whose state comes back from files, such as a proxy cache, gains nothing of this. We did not test one.
 - The steps of the upgrade are the same few for every size. A test with more work for each future gains less.
 - One nginx, two worker processes, one page, no real users. Runners are nested and have different processors (AMD EPYC 7763, 9V74 and 9V45). Three runs each are few.
