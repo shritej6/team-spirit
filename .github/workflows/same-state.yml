@@ -80,7 +80,7 @@ jobs:
         with: { path: built, pattern: "[md]*r", merge-multiple: true }
       - uses: actions/download-artifact@v8
         with: { name: shield-parts, path: shield }
-      - run: python3 -m unittest discover -s demo/same/tests
+      - run: scripts/check.sh --all && python3 -m unittest discover -s demo/same/tests
       - run: chmod +x shield/build*/inject && scripts/ci-cluster.sh built/virtax-vmm
       - name: Both versions, from one saved machine
         run: scripts/test-same-state.sh built/qpu.ko same

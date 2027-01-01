@@ -21,7 +21,8 @@ PROVES = [
     "The older and the fixed upgrade were tried on copies of one running machine, saved once: each "
     "future found the same random marker in memory, the same processes and the same open connections.",
     "What one future wrote, in memory or on the disk, no other future found.",
-    "At a step that both versions have, the same state before it came to the two ends that are listed.",
+    "For each step that both versions have, the two futures began as equal machines and differ only in "
+    "which version they tried. How each ended is listed.",
 ]
 NOT = [
     "It is one saved moment of one small nginx with these customers, not every moment or server.",
@@ -136,7 +137,7 @@ def summarize(folder, name, parallel, link=None):
     run, fresh, saved = read(folder, name), read(folder, "fresh"), saves(folder / f"{name}.db")
     agreed = {one: checker(folder, one) for one in (name, "fresh")}
     silent = [one["future"] for one in run + fresh if one["facts"] is None or one["state"] not in ("passed", "failed")]
-    checks = {"every_future_has_a_verdict": (not silent, f"{len(silent)} without one"),
+    checks = {"every_future_has_a_verdict": (not silent, f"{len(silent)} futures have no verdict"),
               "checker_agrees": (all(one["ok"] is True and one["U"] == "0" for one in agreed.values()),
                                  "the independent checker calculated the totals again")}
     if not silent:
