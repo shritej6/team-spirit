@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,9 @@ from .package import MODELS, RECORDS, STEPS, VARIES, Unsound, need
 ROOT = Path(__file__).resolve().parent.parent
 MOST_TEXT = 4096            # the longest text that the device takes
 NOT_REPEATED = "give the program to run every future again without Virtax"
+# What demo/upgrade/mission.py notes when nobody was cut off. Older runs have no counts.
+ALL_WELL = re.compile(r"nobody cut off(?: \((?P<counts>[^()]*)\))?")
+COUNTS = re.compile(r"(\d+) of (\d+)")
 NO_ANSWER = {"input", "model", "stopped", "time", "output"}    # what stopped the checker, in its own words
 
 
@@ -81,17 +85,25 @@ def steps(case: Case) -> str:
     known = package.parse(case.files[STEPS], STEPS)
     need(isinstance(known, list) and known and all(isinstance(one, str) for one in known),
          f"{STEPS} is not a list of steps in text")
-    ended = {world["world"]: world["note"] for world in map(json.loads, case.lines())
+    ended = {world["world"]: (world["state"], world["note"]) for world in map(json.loads, case.lines())
              if world["state"] in ("passed", "failed")}
     wanted = {"root:0": "not killed: "} | {
         f"root:{number}": f"killed before step {number}, {step}: " for number, step in enumerate(known, 1)}
-    for name, note in ended.items():
+    for name, (state, note) in ended.items():
         need(name in wanted, f"{name!r} is not one of the {len(known)} steps")
         need(note.startswith(wanted[name]), f"the note of {name!r} names another step")
+        need(_all_well(note.removeprefix(wanted[name])) == (state == "passed"),
+             f"{name!r} {state}, and its note says otherwise")
     missing = len(wanted) - len(ended)
     if missing:
         raise NotDone(f"{missing} of {len(wanted)} futures have no result")
     return f"each of the {len(known)} steps has a future that is killed there, and one is not killed"
+
+
+def _all_well(said: str) -> bool:
+    """Whether a note says that no customer lost anything. Its counts, if it has any, must say so too."""
+    found = ALL_WELL.fullmatch(said)
+    return bool(found) and all(got == every for got, every in COUNTS.findall(found["counts"] or ""))
 
 
 def no_secrets(case: Case) -> str:
@@ -224,7 +236,8 @@ def check(folder: Path, expected: str | None = None, program: list[str] | None =
         checks["manifest"] = {"state": "passed", "why": "in the agreed format" + (
             ", and has the given id" if expected else ". Its id was not compared")}
         files = package.read_files(folder, manifest)
-        checks["files"] = {"state": "passed", "why": f"{len(files)} files, none missing, added or changed"}
+        left_out = f". {package.MACS_OWN} was left out: a Mac makes it" if (folder / package.MACS_OWN).exists() else ""
+        checks["files"] = {"state": "passed", "why": f"{len(files)} files, none missing, added or changed{left_out}"}
     except (ValueError, OSError) as error:
         where = "files" if checks["manifest"]["state"] == "passed" else "manifest"
         checks[where] = {"state": "failed", "why": str(error)}
