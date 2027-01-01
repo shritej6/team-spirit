@@ -211,7 +211,7 @@ With 4 CPUs, more than 4 at once gains almost nothing and costs memory: 16 copie
 - Plain processes share the kernel of the host. If a future can harm the kernel, or if the machine cannot be started again as it was, this rival is not possible. Then the fair rival is a fresh machine, and copies were faster than that with 53 and 95 futures.
 - Everything ran nested, on runners whose neighbours we cannot see. On a server of our own the machines may be faster. Three runs are few.
 - Memory and disk were read four times a second for the whole host, so a shorter peak is missed. Memory is the total less what Linux calls available. We cannot split it between futures.
-- Other ways to copy processes without a virtual machine, such as CRIU, were not tried.
+- Of the other ways to copy processes without a virtual machine, only CRIU was tried, and only whether it can save nginx at each step: it refused at the 24 steps where nginx was held ([more](../docs/INSTANT.md)). How fast it is was not measured.
 
 ## Why were copies slow, and what did we change?
 **A copy lost its time when it wrote to memory that it had already read.** Its first read maps the page of its parent. Its first write must then take that mapping away and make a page of its own. In a copy this happened about 2,050 times for each future, and in a fresh machine 1 to 3 times.

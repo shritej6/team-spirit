@@ -100,7 +100,7 @@ given_up = []
 if kind == "late":  # longer than three waits for silence: one that began in it may be lost three times
     log = (out / name / "vote.log").read_text()
     given_up = [world for (world,) in sqlite3.connect(cut).execute("SELECT name FROM worlds WHERE state = 'silent'")
-                if log.count(f" {world} said nothing in ") == 3]
+                if log.count(f" {world} gave no verdict in ") == 3]
     wrong = [one for one in wrong if one not in [f"{world} has no result" for world in given_up]]
 told = story(cut, at, lost)
 told["unknown_after_three_losses"] = given_up

@@ -178,6 +178,15 @@ class Names(unittest.TestCase):
                 with self.subTest((number, name)), mock.patch.object(disk_steps.steps, "_text", return_value=f"{folder}/{name}"):
                     self.assertEqual(namer._can_go(1, number, None, [0]), can)
 
+    def test_a_step_that_comes_more_than_once_is_held_at_the_time_asked_for(self):
+        held = []
+        namer = disk_steps.DiskSteps(["sync", 2], lambda: held.append(len(rows)))
+        rows = []
+        with mock.patch.object(disk_steps.DiskSteps, "_call", lambda _, __, number, ___: (number, "")):
+            for row in ("sync", "other", "sync", "sync"):
+                rows.append(namer.step(1, row, []))
+        self.assertEqual(held, [2])  # before the third row, and never again
+
     def test_letters_drawn_for_a_temporary_name_are_left_out(self):
         for path, name in (("/var/lib/apt/extended_states.Xa81bQ", "/var/lib/apt/extended_states.?"), ("/tmp/a/b", "/tmp/?"),
                            ("/var/cache/apt/pkgcache.bin.sebgpb", "/var/cache/apt/pkgcache.bin.?"),

@@ -190,7 +190,7 @@ class Copies(unittest.TestCase):
         out, said = engine.communicate(timeout=60)
         self.assertIsNotNone(killed)
         self.assertEqual(json.loads(out)["passed"], "1", said)
-        self.assertIn("said nothing", said)
+        self.assertIn("gave no verdict in", said)
         self.assertEqual(run.left(), NOTHING)
 
     def test_an_engine_killed_at_any_moment_loses_no_message(self):

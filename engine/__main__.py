@@ -105,10 +105,13 @@ def _explore_options(command: argparse.ArgumentParser) -> None:
                          help="how often each verdict must come again before it counts")
     command.add_argument("--keep-failed", type=int, default=0,
                          help="how many failed worlds keep their machines, to look inside."
-                         " They are named kept-...: nothing here removes them")
+                         " They are named kept-...: nothing here removes them."
+                         " Each time that this command goes on, it counts anew")
     command.add_argument("--depth", type=int, default=Limits.depth,
                          help="random questions one history may ask")
-    command.add_argument("--world-seconds", type=float, default=60.0)
+    command.add_argument("--world-seconds", type=float, default=60.0,
+                         help="end a copy that has no verdict and no random question by then,"
+                         " also if it says other things")
 
 
 def main() -> int:

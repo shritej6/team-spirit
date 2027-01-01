@@ -1,6 +1,6 @@
 # Ubuntu's own update, stopped halfway
 
-**Result: no real case was found where the two fates differ.** A killed update and a power cut left the same verdict at each instant that was held. nginx served its customers and started again each time. But at a few instants the owner meets a server that the three usual repair commands do not repair, after a kill and after a power cut alike. dpkg itself names the way out: install the marked package again by its name. That worked each time it was tried.
+**Result: no real case was found where the two fates differ.** A killed update and a power cut left the same verdict at each instant that was held. What they leave on the disk is not the same. In the normal update, files that dpkg had not finished yet were empty at 7 of 66 steps after a kill. After a power cut they were empty at none (saved at once) or at 14 (saved after 8 s). None of these had a final name. nginx served its customers and started again each time. But at a few instants the owner meets a server that the three usual repair commands do not repair, after a kill and after a power cut alike. dpkg itself names the way out: install the marked package again by its name. That worked each time it was tried.
 
 Everybody who runs a web server updates its packages. What does the owner meet if that update is killed, or if the power goes, in the middle? Here `apt` installs newer libc, OpenSSL and nginx packages on a running nginx with customers. Nothing in `apt`, `dpkg` or the packages is changed.
 
