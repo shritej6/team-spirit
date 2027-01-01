@@ -1,0 +1,143 @@
+"""Many saved points: a pool that is full, a save that never ends, and points
+that no future needs any more. The cluster is simulated (`fake_vx.py`)."""
+
+import json
+import subprocess
+import tempfile
+import unittest
+from fractions import Fraction
+from pathlib import Path
+
+from engine.conductor import Conductor
+from engine.ledger import Ledger
+from engine.limits import Limits
+from engine.tests.test_explore import Run
+
+NOTHING = {"machine": [], "point": [], "disk": []}
+HALF = {"kind": "measure", "one": 1, "of": 2}
+PASS = {"kind": "verdict", "result": "pass"}
+QUICK = ("--save-seconds", "2", "--world-seconds", "30")
+
+
+class Full(unittest.TestCase):
+    def begin(self, program: str, **environment: object) -> Run:
+        run = Run(program)
+        run.environment |= {name: str(value) for name, value in environment.items()}
+        self.addCleanup(run.close)
+        return run
+
+    def explore(self, run: Run, *more: str) -> tuple[int, dict, str]:
+        engine = run.engine(*more)
+        try:
+            out, said = engine.communicate(timeout=40)
+        except subprocess.TimeoutExpired:
+            engine.kill()
+            engine.communicate()
+            self.fail("the run stood still")
+        self.assertTrue(out, f"no result was printed: {said}")
+        return engine.returncode, json.loads(out), said
+
+    def test_a_full_pool_stops_the_run_with_its_reason(self) -> None:
+        run = self.begin("endless", FAKE_PIECES=20)
+        code, result, said = self.explore(run, *QUICK)
+        self.assertEqual(code, 1, said)
+        self.assertEqual(result["stopped"]["reason"], "infrastructure failed")
+        for words in ("did not end in 2 s", "0.0 of 1.2 GiB free", "0.3 GiB"):
+            self.assertIn(words, result["stopped"]["why"])
+        self.assertEqual((result["failed"], result["passed"], result["unknown"]), ("0", "0", "1"))
+        self.assertEqual(run.left(), NOTHING)
+        self.assertEqual(run.report(), result)
+        self.assertNotIn("run the same command to go on", said)
+
+    def test_a_run_whose_points_are_gone_ends_at_once_when_it_goes_on(self) -> None:
+        run = self.begin("endless", FAKE_PIECES=20)
+        self.explore(run, *QUICK)
+        self.assertTrue({"planned", "running"}.isdisjoint(run.report()["worlds"]))
+        code, again, said = self.explore(run, *QUICK)
+        self.assertEqual((code, again["unknown"]), (0, "1"), said)
+        self.assertEqual(again["stopped"]["reason"], "no result from some")
+
+    def test_a_save_that_never_ends_is_taken_again(self) -> None:
+        run = self.begin("uneven", FAKE_HANGS="4 5")
+        code, result, said = self.explore(run, *QUICK)
+        self.assertEqual((code, result["failed"], result["unknown"]), (0, "1/6", "0"), said)
+        self.assertIn("did not end in 2 s", said)
+        self.assertEqual(run.left(), NOTHING)
+
+    def test_saves_that_all_never_end_stop_the_run(self) -> None:
+        run = self.begin("endless", FAKE_HANGS="6 1000")  # with much room in the pool
+        code, result, said = self.explore(run, *QUICK, "--parallel", "2")
+        self.assertEqual((code, result["unknown"]), (1, "1"), said)
+        self.assertEqual(result["stopped"]["reason"], "infrastructure failed")
+        # One more than run at once, and one that waited beside it.
+        self.assertIn(said.count(" was not saved: "), (3, 4))
+        self.assertEqual(run.left(), NOTHING)
+
+    def test_a_save_that_waits_for_room_ends_once_there_is_some(self) -> None:
+        for program, pieces in (("two_halves", 4), ("uneven", 6)):  # not enough for all at once
+            with self.subTest(program):
+                roomy = self.begin(program).finish()
+                code, result, said = self.explore(self.begin(program, FAKE_PIECES=pieces),
+                                                  "--save-seconds", "20")
+                self.assertEqual(code, 0, said)
+                for part in ("failed", "passed", "unknown"):
+                    self.assertEqual(result[part], roomy[part])
+
+
+class Saved:
+    """Stands in for Virtax where only the order of things matters."""
+
+    def __init__(self) -> None:
+        self.points: set[str] = set()
+
+    def capture(self, machine: str, world: str) -> str:
+        self.points.add(world)
+        return world
+
+    def fork(self, point: str, world: str, again: bool) -> str:
+        assert point in self.points, f"{world} starts from a point that is gone"
+        return f"of {world.split('#')[0]}"
+
+    def forget(self, point: str) -> None:
+        self.points.discard(point)
+
+    def machines(self) -> set[str]:
+        return set()
+
+    def remove(self, machine: str) -> None:
+        pass
+
+
+class Needed(unittest.TestCase):
+    def conductor(self) -> Conductor:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        ledger = Ledger(Path(folder.name) / "run.db")
+        self.addCleanup(ledger.close)
+        ledger.begin("first")
+        self.virtax = Saved()
+        return Conductor(ledger, self.virtax, {}, Limits(parallel=3))
+
+    def copy(self, conductor: Conductor) -> None:
+        """Starts the next world, and waits until it runs."""
+        with conductor._changed:
+            self.assertTrue(conductor._begin_next())
+            self.assertTrue(conductor._changed.wait_for(lambda: all(
+                world.machines for world in conductor.ledger.running()), 10))
+
+    def kept(self, conductor: Conductor) -> set[str]:
+        conductor._pool.shutdown(wait=True)
+        return self.virtax.points
+
+    def test_a_point_goes_when_the_last_world_from_it_is_saved_itself(self) -> None:
+        conductor = self.conductor()
+        self.assertEqual(conductor.answer("first", 0, HALF), "0")
+        self.copy(conductor)
+        self.assertEqual(conductor.answer("of root:1", 1, PASS), "")
+        self.assertEqual(self.virtax.points, {"root"})  # root:0 would start from it again
+        conductor.answer("first", 1, HALF)
+        self.assertEqual(self.kept(conductor), {"root:0"})
+
+
+if __name__ == "__main__":
+    unittest.main()

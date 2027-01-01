@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency: { group: points, cancel-in-progress: false } # four machines at once at most
 defaults:
   run: { shell: bash }
 jobs:

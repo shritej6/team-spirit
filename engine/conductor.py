@@ -24,11 +24,11 @@ from fractions import Fraction
 from itertools import islice
 from typing import Protocol
 
-from .cluster import ClusterError, NoRoom
-from .draws import Model, Table
+from .cluster import ClusterError, Late, NoRoom
+from .draws import Model, Table, answers_to
 from .ledger import Ledger
 from .limits import MESSAGE_BYTES, MESSAGES, Limits, Stop
-from .records import Answer, Asked, Split, Totals, World
+from .records import Answer, Asked, Refused, Split, Totals, World
 from .register import ONE, NotAllowed, Registers
 
 log = logging.getLogger("engine")
@@ -42,10 +42,6 @@ class Virtax(Protocol):
     def remove(self, machine: str) -> None: ...
     def forget(self, point: str) -> None: ...
     def keep(self, machine: str) -> None: ...
-
-
-class Refused(Exception):
-    """A question that will not be answered, however often it is asked."""
 
 
 @dataclass
@@ -65,6 +61,7 @@ class Conductor:
         # Apart from the other pool, whose tasks wait for these.
         self._members = ThreadPoolExecutor(2 * self.limits.parallel + 2, "member")
         self._registers = Registers(self.ledger)
+        self._late = 0  # saves that did not end in time since the last one that did
         self._kept = 0
         self._left: list[str] = []  # what was to be removed, and could not be
         self._full_since: float | None = None  # no start has found room since
@@ -101,6 +98,9 @@ class Conductor:
                 self._changed.wait(1)
         try:
             return self._split(world, asked, outcomes)
+        except Late as late:
+            self._save_was_late(world, late)
+            return None
         finally:
             with self._changed:
                 self._saving.discard(world.name)
@@ -124,6 +124,23 @@ class Conductor:
         self._saving.add(world.name)
         self.ledger.freeze(world, asked.machine)
         return outcomes
+
+    def _save_was_late(self, world: World, late: Late) -> None:
+        """Ends this world's try. With no room in the pool, or when as many saves as
+        worlds run at once were late in a row, no other save would end either:
+        then the whole run stops."""
+        log.warning("%s was not saved: %s", world.name, late)
+        with self._changed:
+            self._late += 1
+            if late.full or self._late > self.limits.parallel:
+                self._error = self._error or late
+            elif world.name not in self._ending:
+                self._ending.add(world.name)
+                self._pool.submit(self._guard, self._end_silent, world, str(late))
+
+    def finish_saves(self) -> None:
+        """Waits for saves that still run, so that none comes after all is removed."""
+        self._members.shutdown(wait=True)
 
     def _world_asking(self, machine: str) -> World | None:
         """The world `machine` is in, or was in last. One just started may ask
@@ -243,27 +260,18 @@ class Conductor:
     def _ended(self, world: World) -> None:
         self._since.pop(world.name, None)
         self._registers.ended(world)
-        if world.parent is not None and self.ledger.settled(world.parent):
-            self._registers.settled(world.parent)
-            for point in self.ledger.split_of(world.parent).points:
-                self._pool.submit(self._guard, self._clean, self.virtax.forget, point)
+        self._forget_settled(world.parent)
         self._changed.notify_all()
 
+    def _forget_settled(self, parent: str | None) -> None:
+        """Removes the points of a split world once no other is to start from them."""
+        if parent is not None and self.ledger.settled(parent):
+            self._registers.settled(parent)
+            for point in self.ledger.split_of(parent).points:
+                self._pool.submit(self._guard, self._clean, self.virtax.forget, point)
+
     def _outcomes(self, question: dict[str, object]) -> Iterator[tuple[str, Fraction]]:
-        """The possible answers to a question, likeliest first."""
-        if question.get("kind") == "measure":
-            one, parts = question.get("one"), question.get("of")
-            if not (isinstance(one, int) and isinstance(parts, int) and 0 < one < parts):
-                raise Refused("a measurement's chance is not between 0 and 1")
-            p = Fraction(one, parts)
-            both = [("0", 1 - p), ("1", p)]
-            return iter(sorted(both, key=lambda outcome: -outcome[1]))
-        if question.get("kind") == "draw":
-            model = self.models.get(str(question.get("model")))
-            if model is None:
-                raise Refused(f"there is no error model {question.get('model')!r}")
-            return ((pattern.text, pattern.chance) for pattern in model.patterns())
-        raise Refused(f"{question.get('kind')!r} is no question")
+        return answers_to(question, self.models)
 
     def _each(self, do, *lists) -> tuple[str, ...]:
         """Does it for every machine of a group at once. All have ended, well or
@@ -285,6 +293,8 @@ class Conductor:
             if not whole:
                 self._listings[world.name] = outcomes
             self._since.pop(world.name, None)
+            self._late = 0
+            self._forget_settled(world.parent)  # this world starts from its own point now
             self._changed.notify_all()
         log.info("split %s at question %d", world.name, asked.seq)
         return first[0][0]
@@ -455,14 +465,14 @@ class Conductor:
                 continue
             log.warning("%s gave no verdict in %g s", world.name, self.limits.world_seconds)
             self._ending.add(world.name)
-            self._pool.submit(self._guard, self._end_silent, world)
+            self._pool.submit(self._guard, self._end_silent, world, "it gave no verdict in time")
 
-    def _end_silent(self, world: World) -> None:
+    def _end_silent(self, world: World, why: str) -> None:
         """Without the lock: on a lost server it takes long, and others go on."""
         gone = self._freed(world.machines)
         with self._changed:
             self._ending.discard(world.name)
-            self.ledger.again(world, "it gave no verdict in time", self.limits.tries if gone else 0)
+            self.ledger.again(world, why, self.limits.tries if gone else 0)
             self._ended(world)
 
     def _guard(self, do, *words) -> None:

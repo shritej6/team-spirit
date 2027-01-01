@@ -362,6 +362,14 @@ class Ledger:
             )
             self._db.execute("DELETE FROM freezes WHERE world = ?", (world.name,))
 
+    def close_open(self, note: str) -> None:
+        """Every world that has no verdict stays unknown: what it would start from is gone."""
+        with self._whole():
+            self._db.execute("UPDATE worlds SET state = 'silent', note = ?, machines = '[]'"
+                             " WHERE state IN ('planned', 'running')", (note,))
+            self._db.execute("UPDATE splits SET whole = 1")
+            self._db.execute("DELETE FROM freezes")
+
     def postpone(self, world: World, note: str) -> None:
         """A world that could not start through no fault of its own is planned
         once more, and that try does not count."""

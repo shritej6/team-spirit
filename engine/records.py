@@ -74,6 +74,10 @@ def plain(question: dict[str, object]) -> str:
     return text if len(text) <= PLAIN else hashlib.sha256(text.encode()).hexdigest()
 
 
+class Refused(Exception):
+    """A question that will not be answered, however often it is asked."""
+
+
 class Unusable(Exception):
     """The engine cannot work on what it was given; the words say why."""
 

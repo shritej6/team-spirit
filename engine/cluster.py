@@ -20,6 +20,9 @@ STOPPING = 10  # a server that was lost never says that its machine stopped
 CLEARING = 15
 REMOVING = 150  # Virtax lets a lost server's machines be removed once it is given up
 TRIES = 3
+SAVING = 120  # most seconds for one save, with its wait for room in the pool
+LOOK = 10  # seconds after which a save that is still waited for is asked about again
+GIB = 1 << 30
 KEPT = "kept-"  # the names of machines and disks that no run removes
 HELD = "has not let the disk go"  # Virtax, of a disk on a server it cannot reach
 USED = "a machine has the disk as a block"  # Virtax, of the disk of a machine that is still there
@@ -31,14 +34,27 @@ class ClusterError(Exception):
     """Virtax did not do what was asked, however often it was asked."""
 
 
+class Slow(ClusterError):
+    """Virtax has not answered in time. What was asked for may still come."""
+
+
+class Late(ClusterError):
+    """A save did not end in time. `full`: the pool has no room for one more."""
+
+    def __init__(self, why: str, full: bool) -> None:
+        super().__init__(why)
+        self.full = full
+
+
 class NoRoom(ClusterError):
     """No server has room for one more machine now."""
 
 
 class Cluster:
-    def __init__(self, run: str, vx: str = "vx") -> None:
+    def __init__(self, run: str, vx: str = "vx", saving: float = SAVING) -> None:
         self._prefix = f"qf-{run}-"
         self._vx = vx
+        self._saving = saving
         self._boots: dict[str, str] = {}  # each point's frozen boot disk
 
     def _name(self, world: str) -> str:
@@ -49,7 +65,7 @@ class Cluster:
             done = subprocess.run([self._vx, *words, "--json"], capture_output=True, text=True,
                                   timeout=patience, check=False)
         except subprocess.TimeoutExpired as error:
-            raise ClusterError(f"vx {' '.join(words[:2])} took over {patience:g} s") from error
+            raise Slow(f"vx {' '.join(words[:2])} took over {patience:g} s") from error
         if done.returncode:
             kind = NoRoom if '"failure":"exhausted"' in done.stderr else ClusterError
             raise kind(f"vx {' '.join(words[:2])}: {done.stderr.strip()[-500:]}")
@@ -81,12 +97,54 @@ class Cluster:
         point = found[0]["id"] if found else self._once(
             "machine", "capture", machine, "--name", name)["id"]
         try:
-            self._ask("point", "wait", point)
+            self._wait_for(point, machine)
         except ClusterError as error:
             if LOST in str(error):  # the machine asks again, and is saved anew
                 self.forget(point)
             raise
         return point
+
+    def _wait_for(self, point: str, machine: str) -> None:
+        """Until `point` is kept. With no room in the pool Virtax waits for some,
+        without an end and without an error, so the end is set here."""
+        until, tried = time.monotonic() + self._saving, 0
+        while True:
+            try:
+                self._once("point", "wait", point,
+                           patience=min(LOOK, max(0.1, until - time.monotonic())))
+                return
+            except Slow:
+                if time.monotonic() >= until:
+                    full, pool = self._pool()
+                    raise Late(f"a save did not end in {self._saving:g} s: {pool}"
+                               f"{self._waits(machine)}", full) from None
+            except ClusterError:
+                tried += 1
+                if tried == TRIES:
+                    raise
+                time.sleep(0.2 * 2**tried)
+
+    def _pool(self) -> tuple[bool, str]:
+        """Whether the pool has room only for what Virtax keeps it for, and that in words."""
+        try:
+            said = self._once("cluster", "pool", patience=LOOK)
+            points = len(self._all("point"))
+        except ClusterError as error:
+            return False, f"how full the pool is was not said: {error}"
+        # Virtax writes some large numbers as text.
+        size, used = (sum(int(volume[what]) for volume in said["volumes"]) for what in ("size", "used"))
+        free, kept = size - used, int(said["reserve"])
+        return free <= kept, (f"the pool has {free / GIB:.1f} of {size / GIB:.1f} GiB free, {points} points"
+                              f" are kept, and Virtax holds the last {kept / GIB:.1f} GiB back from disks")
+
+    def _waits(self, machine: str) -> str:
+        """What Virtax says that `machine` waits for, if it says so."""
+        try:
+            waiting = self._once("machine", "get", machine, patience=LOOK).get("waiting")
+        except ClusterError as error:
+            log.info("%s did not say what it waits for: %s", machine, error)
+            return ""
+        return f"; the machine waits: {waiting}" if waiting else ""
 
     def fork(self, point: str, world: str, again: bool) -> str:
         """The machine of `world`, started from `point`. `again` says that this

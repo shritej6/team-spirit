@@ -25,9 +25,13 @@ HELD = "a worker has not let the disk go yet"
 UNKEPT = "the point could not be kept, and never becomes ready"
 NOT_YET = "the point is still being kept"
 NO_ANSWER = "the server of this machine is lost"
+WAITS = "it waits for room, without an end and without an error"
 USED = "a machine has the disk as a block"
 FULL = '{"failure":"exhausted","reason":"no worker has room for the machine"}'
 ROOM = int(os.environ.get("FAKE_ROOM", 1000))
+PIECES = int(os.environ.get("FAKE_PIECES", 1000))  # of the pool: each point takes two
+PIECE = 64 << 20
+HANGS = range(*map(int, os.environ.get("FAKE_HANGS", "0 0").split()))  # saves that never end, by number
 STUCK = int(os.environ.get("FAKE_STUCK", 0))  # so many copies, the first ones, are never removed
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,23 +65,33 @@ def capture(things: dict, machine: str, name: str) -> dict:
     waited for FAKE_WAITS times. FAKE_UNKEPT: no copy of a machine can be saved."""
     with open(FOLDER / "captures", "a+") as captures:
         captures.write(".")
-        slow = captures.tell() == int(os.environ.get("FAKE_SLOW", 0))
+        number = captures.tell()
+        slow = number == int(os.environ.get("FAKE_SLOW", 0))
     waits = int(os.environ.get("FAKE_WAITS", 0))
     copied = any(found["id"] == machine and "disk" in found for found in things["machine"])
     state = ("failed" if copied and "FAKE_UNKEPT" in os.environ
              else "being kept" if slow or waits else "ready")
-    point = make(things, "point", name, of=machine, state=state, waits=-1 if slow else waits)
+    point = make(things, "point", name, of=machine, state=state, waits=-1 if slow else waits, number=number)
     point["disks"] = [{"name": "boot", "disk": "disk_of_point"}]
     shutil.copy(memory(machine), memory(point["id"]))
     return point
 
 
 def wait_for(things: dict, point: str) -> object:
-    found = next(found for found in things["point"] if found["id"] == point)
+    place, found = next(there for there in enumerate(things["point"]) if there[1]["id"] == point)
+    if found["number"] in HANGS or 2 * (place + 1) > PIECES:
+        return WAITS
     if found["state"] == "being kept" and found["waits"] == 0:
         found["state"] = "ready"
     found["waits"] -= 1
     return {"ready": None, "being kept": NOT_YET, "failed": UNKEPT}[found["state"]]
+
+
+def pool(things: dict) -> dict:
+    """Large numbers come as text from Virtax in some answers, and not in others."""
+    used = min(PIECES, 2 * len(things["point"])) * PIECE
+    return {"reserve": PIECES // 4 * PIECE,
+            "volumes": [{"volume": "local", "size": str(PIECES * PIECE), "used": used, "by": []}]}
 
 
 def create(things: dict, disk: str, point: str, name: str) -> object:
@@ -120,6 +134,8 @@ def act(things: dict, words: list[str], name: str) -> object:
             return NO_ANSWER
         case ["point", "wait", point]:
             return wait_for(things, point)
+        case ["cluster", "pool"]:
+            return pool(things)
         case ["disk", "wait", _] | ["machine", "stop", _]:
             return None
         case ["machine", "boot", program]:
@@ -151,6 +167,19 @@ def act(things: dict, words: list[str], name: str) -> object:
     raise SystemExit(f"fake vx knows no {words}")
 
 
+def asked(words: list[str], name: str) -> object:
+    """One question to Virtax: nobody else is answered at the same time."""
+    with open(FOLDER / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        path = FOLDER / "things"
+        things = json.loads(path.read_text()) if path.exists() else {
+            "machine": [], "point": [], "disk": []}
+        answer = act(things, words, name)
+        path.with_suffix(".new").write_text(json.dumps(things))
+        path.with_suffix(".new").rename(path)
+    return answer
+
+
 def main() -> None:
     if os.environ.get("FAKE_DOWN") in sys.argv:
         sys.exit("no way to the cluster")
@@ -165,14 +194,8 @@ def main() -> None:
         words.append(options["--point"])
     if words[:2] == ["machine", "capture"]:  # the machines of a group at different times
         time.sleep(random.uniform(0, float(os.environ.get("FAKE_SPREAD", "0"))))
-    with open(FOLDER / "lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        path = FOLDER / "things"
-        things = json.loads(path.read_text()) if path.exists() else {
-            "machine": [], "point": [], "disk": []}
-        answer = act(things, words, options.get("--name", ""))
-        path.with_suffix(".new").write_text(json.dumps(things))
-        path.with_suffix(".new").rename(path)
+    while (answer := asked(words, options.get("--name", ""))) is WAITS:
+        time.sleep(0.05)
     if answer is NO_ANSWER:
         time.sleep(60)
     if answer in (CONFLICT, FULL, HELD, NOT_YET, UNKEPT, USED):
