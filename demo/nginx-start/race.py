@@ -3,6 +3,7 @@ prints one JSON line for each.
 
 usage: race.py plain HOW FUTURES AT_ONCE ROOT SPACE   plain processes, as root
        race.py fresh HOW FUTURES AT_ONCE DISK         a new Virtax machine each
+FUTURES is how many there are, or NUMBERxTIMES to repeat one.
 """
 import json
 import subprocess
@@ -59,7 +60,13 @@ def fresh(installed):
     return way
 
 
-def run(way, how, futures, at_once):
+def chosen(text):
+    """The numbers of the futures: "95" is all of 95, "30x200" number 30, 200 times."""
+    number, times, count = text.partition("x")
+    return [int(number)] * int(count) if times else range(int(number))
+
+
+def run(way, how, numbers, at_once):
     def one(number):
         began, why = time.time(), []
         for tried in range(1, TRIES + 1):
@@ -73,12 +80,12 @@ def run(way, how, futures, at_once):
                 "began": began, "seconds": round(time.time() - began, 4)}
 
     with ThreadPoolExecutor(at_once) as pool:
-        return list(pool.map(one, range(futures)))
+        return list(pool.map(one, numbers))
 
 
 def main(what, how, futures, at_once, *more):
     way = {"plain": plain, "fresh": fresh}[what](*more)
-    for line in run(way, how, int(futures), int(at_once)):
+    for line in run(way, how, chosen(futures), int(at_once)):
         print(json.dumps(line))
 
 

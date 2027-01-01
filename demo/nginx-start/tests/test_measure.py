@@ -49,9 +49,13 @@ class Race(unittest.TestCase):
                 raise race.NoVerdict("it took other steps")
             return {"passed": True, "note": "", "times": {}}
 
-        lines = race.run(way, "now", 2, 1)
+        lines = race.run(way, "now", range(2), 1)
         self.assertEqual([(line["number"], line["passed"], line["tries"]) for line in lines],
                          [(0, True, 2), (1, None, 3)])
+
+    def test_all_futures_or_one_many_times(self):
+        self.assertEqual(list(race.chosen("3")), [0, 1, 2])
+        self.assertEqual(list(race.chosen("30x4")), [30, 30, 30, 30])
 
     def test_no_more_at_once_than_asked(self):
         now, most = [0], [0]
@@ -63,7 +67,7 @@ class Race(unittest.TestCase):
             now[0] -= 1
             return {"passed": True, "note": "", "times": {}}
 
-        race.run(way, "now", 12, 3)
+        race.run(way, "now", range(12), 3)
         self.assertEqual(most[0], 3)
 
 

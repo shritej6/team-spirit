@@ -4,9 +4,11 @@
 # connected. Each way runs the same futures and the same checks on this host.
 # usage: test-nginx-start.sh root|disk DIRECTORY          prepares a way, once
 #        test-nginx-start.sh plain|copies|fresh DIRECTORY HOW AT_ONCE
+#        test-nginx-start.sh again DIRECTORY HOW AT_ONCE NUMBER TIMES
 #        test-nginx-start.sh idle DIRECTORY
 # root, plain: processes on ordinary Linux, without Virtax. disk, copies, fresh:
-# Virtax machines, copied from a running one or started anew. HOW is now, before
+# Virtax machines, copied from a running one or started anew. again: one future
+# many times as plain processes, for DIRECTORY/again.jsonl. HOW is now, before
 # or cut, as in test-upgrade.sh. Appends its lines to DIRECTORY/lines.jsonl.
 # MODULE is the path of qpu.ko, for copies. RUN names this host in the lines.
 set -euo pipefail
@@ -91,6 +93,11 @@ root | disk)
 idle)
   scripts/cpu-seconds.sh "$FOLDER/idle" sleep 20
   jq -c --arg run "${RUN:-0}" '{kind: "idle", run: $run} + .' "$FOLDER/idle" | tee -a "$FOLDER/lines.jsonl" ;;
+again)
+  mkdir -p "$FOLDER/space"
+  sudo python3 "$HERE/race.py" plain "$HOW" "${5:?number}x${6:?times}" "$AT_ONCE" "$ROOT" "$FOLDER/space" |
+    jq -c --arg run "${RUN:-0}" --arg how "$HOW" --argjson at_once "$AT_ONCE" '{kind: "again", run: $run, how: $how, at_once: $at_once} + .' >>"$FOLDER/again.jsonl"
+  jq -sc 'group_by([.run, .at_once])[] | {run: .[0].run, at_once: .[0].at_once, number: .[0].number} + (group_by(.note) | map({(.[0].note): length}) | add)' "$FOLDER/again.jsonl" ;;
 plain | copies | fresh)
   FUTURES=$(($(jq length "$ROOT/opt/upgrade/steps-${HOW:?how}") + 1))
   WORK=$FOLDER/$WAY-$HOW-$AT_ONCE${TAG:+-$TAG}

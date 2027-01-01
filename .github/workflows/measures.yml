@@ -6,11 +6,14 @@ on:
     branches: [quality/benchmarks]
     paths: ["demo/nginx-start/**", "scripts/test-nginx-start.sh", ".github/workflows/measures.yml"]
   workflow_dispatch:
+# On a push: the one future that did not end the same in every run, many times.
+# Started by hand: every future, every way, every setting.
 permissions:
   contents: read
 env:
   RUNS: '["1", "2", "3"]'
-  HOWS: cut now before
+  HOWS: ${{ github.event_name == 'workflow_dispatch' && 'cut now before' || '' }}
+  AGAIN: 30 200 # of the older shield: number, times
   PLAIN: 1 2 4 8 16 32
   COPIES: 1 2 4 8 16
   FRESH: 2 4 8 16
@@ -116,6 +119,7 @@ jobs:
           scripts/test-nginx-start.sh root out
           scripts/test-nginx-start.sh idle out
           for how in $HOWS; do TAG=bare RUN="$RUN-bare" scripts/test-nginx-start.sh plain out "$how" 4; done
+          for at_once in 1 4; do RUN="$RUN-bare" scripts/test-nginx-start.sh again out before "$at_once" $AGAIN; done
       - run: |
           BEGAN=$(date +%s)
           scripts/ci-cluster.sh built/virtax-vmm
@@ -124,6 +128,8 @@ jobs:
         env:
           MODULE: built/qpu.ko
         run: |
+          for at_once in 1 4; do scripts/test-nginx-start.sh again out before "$at_once" $AGAIN; done
+          [ -n "$HOWS" ] || exit 0
           scripts/test-nginx-start.sh disk out
           scripts/test-nginx-start.sh idle out
           ways=(plain copies fresh plain copies)
