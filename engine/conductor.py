@@ -317,7 +317,7 @@ class Conductor:
         with self._changed:
             for world in self.ledger.running():
                 if not world.machines:
-                    self.ledger.again(world, "its start was interrupted", world.tries + 1)
+                    self.ledger.postpone(world, "its start was interrupted")
                 elif not there.issuperset(world.machines):
                     for machine in world.machines:
                         self.virtax.remove(machine)
@@ -367,6 +367,7 @@ class Conductor:
     def _start(self, world: World) -> None:
         assert world.parent is not None
         with self._changed:
+            world = self.ledger.world(world.name)  # with this try counted
             split = self.ledger.split_of(world.parent)
         began: list[str] = []
 
@@ -376,17 +377,19 @@ class Conductor:
 
         try:
             names = _names(world.run, len(split.points))
-            machines = self._each(fork, split.points, names, [world.tries > 0] * len(names))
+            machines = self._each(fork, split.points, names, [world.tries > 1] * len(names))
         except ClusterError as error:
             if isinstance(error, NoRoom):  # part of a group would hold the room that others need
                 for machine in began:
                     self.virtax.remove(machine)
             with self._changed:
                 log.warning("%s did not start: %s", world.name, error)
+                why = f"it did not start: {error}"
                 # Room comes as others end. That is no fault of this world.
-                waits = isinstance(error, NoRoom) and self._room_may_come()
-                self.ledger.again(world, f"it did not start: {error}",
-                                  world.tries + 1 if waits else self.limits.tries)
+                if isinstance(error, NoRoom) and self._room_may_come():
+                    self.ledger.postpone(world, why)
+                else:
+                    self.ledger.again(world, why, self.limits.tries)
                 self._ended(world)
             return
         with self._changed:

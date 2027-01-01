@@ -109,7 +109,7 @@ class Ledger:
 
     def _worlds(self, which: str, *values: object) -> Iterator[World]:
         rows = self._db.execute(
-            "SELECT name, parent, answer, weight, state, tries, machines, runs, seen"
+            "SELECT name, parent, answer, weight, state, tries, machines, runs, seen, excused"
             f" FROM worlds WHERE {which}",
             values,
         )
@@ -307,7 +307,7 @@ class Ledger:
         with self._whole():
             self._db.execute(
                 "UPDATE worlds SET state = ?, note = ?, seen = ?, runs = runs + 1, tries = 0,"
-                " machines = '[]' WHERE name = ?",
+                " excused = 0, machines = '[]' WHERE name = ?",
                 (state, note, result, world.name),
             )
             self._answered(asked, "")
@@ -323,13 +323,20 @@ class Ledger:
     def again(self, world: World, note: str, most: int) -> None:
         """A world that ended with no verdict is planned once more, or given up."""
         first = world.parent is None
-        state = "silent" if first or world.tries >= most else "planned"
+        state = "silent" if first or world.tries - world.excused >= most else "planned"
         with self._whole():  # a world left frozen would never be answered again
             self._db.execute(
                 "UPDATE worlds SET state = ?, note = ?, machines = '[]' WHERE name = ?",
                 (state, note, world.name),
             )
             self._db.execute("DELETE FROM freezes WHERE world = ?", (world.name,))
+
+    def postpone(self, world: World, note: str) -> None:
+        """A world that could not start through no fault of its own is planned
+        once more, and that try does not count."""
+        self._db.execute(
+            "UPDATE worlds SET state = 'planned', note = ?, excused = excused + 1 WHERE name = ?",
+            (note, world.name))
 
     def exploring(self) -> None:
         self._db.execute("INSERT INTO explorations (began) VALUES (?)", (time.time(),))

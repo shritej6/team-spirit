@@ -4,6 +4,7 @@ import threading
 import unittest
 from fractions import Fraction
 
+from engine.cluster import ClusterError, NoRoom
 from engine.draws import Model
 from engine.ledger import Ledger
 from engine.tests.alone import HALF, Alone
@@ -69,6 +70,47 @@ class Faults(Alone):
         asks.join()
         self.assertEqual(one.ledger.world("root:0").machines, ("m0",))
         self.assertEqual(one.virtax.removed, [])
+
+    def failing(self, *errors: Exception) -> tuple:
+        """An engine whose copies fail to start in turn; then they do. And what it asked for."""
+        one, asked, left = self.conductor(world_seconds=100), [], list(errors)
+        one.answer("m0", 0, HALF)
+        fork = one.virtax.fork
+
+        def start(point: str, world: str, again: bool) -> str:
+            asked.append(again)
+            if left:
+                raise left.pop(0)
+            return fork(point, world, again)
+
+        one.virtax.fork = start
+        return one, asked
+
+    def test_waiting_for_room_uses_up_no_try(self) -> None:
+        fault = ClusterError("one short fault")
+        one, asked = self.failing(*[NoRoom("full")] * 4, fault, fault)
+        for _ in range(6):
+            self.assertEqual(self.start(one, "root:1"), ())
+            self.assertEqual(one.ledger.world("root:1").state, "planned")
+        self.assertEqual(self.start(one, "root:1"), ("copy-1",))
+        # What came of an earlier start is looked for each time, also after a wait.
+        self.assertEqual(asked, [False] + [True] * 6)
+
+    def test_a_kill_of_the_engine_uses_up_no_try(self) -> None:
+        fault = ClusterError("one short fault")
+        one, asked = self.failing(fault, fault)
+        for _ in range(4):
+            one.ledger.starting(one.ledger.world("root:1"))
+            one._take_up()
+        for state in ("planned", "planned", "running"):
+            self.start(one, "root:1")
+            self.assertEqual(one.ledger.world("root:1").state, state)
+
+    def test_a_start_that_always_fails_is_tried_three_times(self) -> None:
+        one, asked = self.failing(*[ClusterError("no")] * 9)
+        while one.ledger.world("root:1").state == "planned":
+            self.start(one, "root:1")
+        self.assertEqual((one.ledger.world("root:1").state, len(asked)), ("silent", 3))
 
 
 if __name__ == "__main__":

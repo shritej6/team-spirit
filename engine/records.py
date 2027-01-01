@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS worlds (
   note TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
   machines TEXT NOT NULL DEFAULT '[]',
   runs INTEGER NOT NULL DEFAULT 0, seen TEXT,
+  excused INTEGER NOT NULL DEFAULT 0, -- tries that failed through no fault of its own
   UNIQUE (parent, answer));
 CREATE INDEX IF NOT EXISTS next ON worlds (state, chance DESC, name);
 CREATE TABLE IF NOT EXISTS splits (
@@ -57,7 +58,7 @@ CREATE TABLE IF NOT EXISTS explorations (
   n INTEGER PRIMARY KEY AUTOINCREMENT, began REAL NOT NULL, ended REAL, reason TEXT, why TEXT);
 """
 # Columns that ledgers from before lack: (table, column, what it holds).
-LATER = (("answers", "question", "TEXT"),)
+LATER = (("answers", "question", "TEXT"), ("worlds", "excused", "INTEGER NOT NULL DEFAULT 0"))
 PLAIN = 200  # a longer question is kept as its SHA-256
 
 
@@ -100,6 +101,7 @@ class World:
     machines: tuple[str, ...]  # none while it does not run
     runs: int  # how many verdicts it has given
     seen: str | None  # the verdict of those before, when it is to be repeated
+    excused: int = 0  # how many of its tries count for nothing
 
     @property
     def run(self) -> str:
