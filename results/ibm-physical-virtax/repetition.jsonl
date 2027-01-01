@@ -1,0 +1,15 @@
+{"world": "root", "parent": null, "answer": null, "p": "1", "state": "running", "note": ""}
+{"world": "root:0", "parent": "root", "answer": "0", "p": "3675/4096", "state": "passed", "note": "read 111, alarms 00: decoded 1, stored 1"}
+{"world": "root:1", "parent": "root", "answer": "1", "p": "51/1024", "state": "passed", "note": "read 111, alarms 10: decoded 1, stored 1"}
+{"world": "root:2", "parent": "root", "answer": "2", "p": "77/4096", "state": "passed", "note": "read 111, alarms 01: decoded 1, stored 1"}
+{"world": "root:7", "parent": "root", "answer": "7", "p": "37/4096", "state": "passed", "note": "read 011, alarms 00: decoded 1, stored 1"}
+{"world": "root:4", "parent": "root", "answer": "4", "p": "23/4096", "state": "passed", "note": "read 101, alarms 00: decoded 1, stored 1"}
+{"world": "root:8", "parent": "root", "answer": "8", "p": "17/4096", "state": "passed", "note": "read 101, alarms 11: decoded 1, stored 1"}
+{"world": "root:9", "parent": "root", "answer": "9", "p": "17/4096", "state": "passed", "note": "read 110, alarms 00: decoded 1, stored 1"}
+{"world": "root:3", "parent": "root", "answer": "3", "p": "13/4096", "state": "passed", "note": "read 110, alarms 01: decoded 1, stored 1"}
+{"world": "root:5", "parent": "root", "answer": "5", "p": "11/4096", "state": "passed", "note": "read 111, alarms 11: decoded 1, stored 1"}
+{"world": "root:6", "parent": "root", "answer": "6", "p": "5/2048", "state": "passed", "note": "read 011, alarms 10: decoded 1, stored 1"}
+{"world": "root:10", "parent": "root", "answer": "10", "p": "1/512", "state": "passed", "note": "read 101, alarms 01: decoded 1, stored 1"}
+{"world": "root:11", "parent": "root", "answer": "11", "p": "1/2048", "state": "passed", "note": "read 110, alarms 10: decoded 1, stored 1"}
+{"world": "root:12", "parent": "root", "answer": "12", "p": "1/4096", "state": "passed", "note": "read 110, alarms 11: decoded 1, stored 1"}
+{"world": "root:13", "parent": "root", "answer": "13", "p": "1/4096", "state": "failed", "note": "read 010, alarms 00: decoded 0, stored 1"}

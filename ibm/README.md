@@ -4,7 +4,7 @@ An IBM quantum computer runs three small circuits and gives a list of results. A
 
 **The quantum computer is never copied or virtualised.** Only the classical computer that reads its results is.
 
-> **Today there is no physical data here.** The only data set, [ibm-simulated](../results/ibm-simulated), comes from a simulator on a laptop, with the noise of a saved description of IBM's `ibm_fez`. Nobody has sent a job to IBM yet, because that needs an account.
+> **There are two data sets, and each says what it is.** [ibm-physical](../results/ibm-physical) is one job on IBM's real quantum computer `ibm_fez`, on 1 January 2027. [ibm-simulated](../results/ibm-simulated) comes from a simulator on a laptop, with the noise of a saved description of the same computer. Our own device `/dev/qpu0` is simulated in both.
 
 ## The circuits
 | Circuit | Qubits | A result is right when |
@@ -70,16 +70,18 @@ Google's records ([chip/](../chip/README.md)) have another format, on purpose. T
 
 Refused when read: counts that do not add to the shots, counts that differ from the shots in order, a lost outcome, a wrong number of bits, bits that seem to be in the reverse order, and what looks like an account or an address.
 
-## Result with simulated data
-[One run](https://github.com/shritej6/team-spirit/actions/runs/53117478903) of `scripts/test-ibm.sh` on a GitHub runner, four machines at a time (nested). **The records are simulated.** Raw: [summary and worlds](../results/ibm-simulated-virtax), [comparison](../results/ibm-comparison.json).
+## Result
+One job of three circuits used 6 seconds of quantum time. [One run](https://github.com/shritej6/team-spirit/actions/runs/53118919830) then judged each different outcome in a Virtax machine of its own, on a GitHub runner, four at a time (nested). Raw: [physical](../results/ibm-physical-virtax) and [simulated](../results/ibm-simulated-virtax) worlds, [comparison](../results/ibm-comparison.json).
 
-| Circuit | Ideal | Simulated: wrong of 4,096, with its 95% interval | Recorded on a real chip | Replayed in Virtax | Different outcomes, each in its own machine |
+| Circuit | Ideal | Simulated: wrong of 4,096, with its 95% interval | **Recorded on `ibm_fez`**: the same | The real records, replayed in Virtax | Different real outcomes, each in its own machine |
 |---|---|---|---|---|---|
-| `bell` | 0 | 33: 0.56% to 1.13% | not done | 33/4096, equal | 4 |
-| `ghz` | 0 | 78: 1.51% to 2.37% | not done | 39/2048, equal | 8 |
-| `repetition` | 0 | 1: 0.001% to 0.136% | not done | 1/4096, equal | 11 |
+| `bell` | 0 | 33: 0.56% to 1.13% | 112: 2.26% to 3.28% | 7/256, equal | 4 |
+| `ghz` | 0 | 78: 1.51% to 2.37% | 107: 2.15% to 3.15% | 107/4096, equal | 8 |
+| `repetition` | 0 | 1: 0.001% to 0.136% | 1: 0.001% to 0.136% | 1/4096, equal | 14 |
 
-In the same simulated shots, one copy of the bit alone was wrong 24, 32 and 34 times, and the majority once. On each of the three circuits nothing stayed unknown, the second program agreed on every world, and the checker repeated all 23 without Virtax.
+On the real chip, one copy of the bit alone was wrong 48, 48 and 34 times, and the majority once. In the simulation it was 24, 32 and 34 times, and the majority once. In both data sets nothing stayed unknown, the second program agreed on every world, and the checker repeated every world without Virtax: 26 physical, 23 simulated.
+
+The real chip was wrong more often than the simulation in `bell`, and the intervals do not touch. In `ghz` they overlap.
 
 ## Checks of a run
 | Check | By |
@@ -93,7 +95,7 @@ A replay adds no new measurement. It must give exactly the rate of the records, 
 ## Limits
 - This shows that the copies are exact, not that they are needed: a laptop reads these records at once.
 - The interval takes the shots as independent. A real chip can drift during a run.
-- The noise of the simulator is a simple model, and likely milder than the real chip's.
+- The noise of the simulator is a simple model.
 - Three small circuits say nothing about quantum speed.
 
 ## Files
