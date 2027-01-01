@@ -1,6 +1,6 @@
 """Runs in a machine that was started from a disk alone: what is there now?
 
-Prints facts as one JSON object, and no verdict: judge.py gives that. It first
+Prints facts as one JSON object, and no verdict: rules.py gives that. It first
 looks, and only then upgrades nginx again. usage: after.py HOW
 """
 import hashlib

@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-import judge
+import rules
 import power
 
 
@@ -22,7 +22,7 @@ def control(cluster, point, world):
         facts = json.loads(power.inside(machine, "python3", "-B", "/opt/power/after.py", "now", patience=power.SOON))
     finally:
         cluster.remove(machine)
-    wrong = judge.wrong(facts, boot)
+    wrong = rules.wrong(facts, boot)
     return not wrong, "; ".join(wrong) or "back in the old state, and the upgrade works again", facts
 
 

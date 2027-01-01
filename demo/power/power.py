@@ -21,7 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1])]
-import judge  # noqa: E402
+import rules  # noqa: E402
 from engine.cluster import Cluster, ClusterError  # noqa: E402
 
 AGES = (0, 8, 40)                         # seconds that the step is held before a save
@@ -96,7 +96,7 @@ def killed(cluster, point, world):
         said, _ = note(machine, "result")
     finally:
         cluster.remove(machine)
-    if not judge.kept_memory(said["facts"]):
+    if not rules.kept_memory(said["facts"]):
         raise Broken("this copy did not keep its memory")
     return said["passed"], said["words"], said["facts"]
 
@@ -108,7 +108,7 @@ def power_cut(cluster, point, world, how, boot_before):
         facts = json.loads(inside(machine, "python3", "-B", "/opt/power/after.py", how, patience=SOON))
     finally:
         cluster.remove(machine)
-    wrong = judge.wrong(facts, boot_before)
+    wrong = rules.wrong(facts, boot_before)
     return not wrong, "; ".join(wrong) or "back in the old state, and the upgrade works again", facts
 
 

@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import inside  # noqa: E402
-import judge  # noqa: E402
+import rules  # noqa: E402
 import power  # noqa: E402
 import summary  # noqa: E402
 import torn  # noqa: E402
@@ -20,26 +20,26 @@ GOOD = {"boot": "second", "memory_notes": [], "nginx_runs": True, "nginx_said": 
 
 class Judge(unittest.TestCase):
     def test_the_old_state_that_can_be_upgraded_again_is_right(self):
-        self.assertEqual(judge.wrong(GOOD, "first"), [])
+        self.assertEqual(rules.wrong(GOOD, "first"), [])
 
     def test_each_planted_fact_is_found(self):
         for change, word in (({"nginx_runs": False, "nginx_said": "no events"}, "no events"),
                              ({"page": "wrong page"}, "wrong page"), ({"page": "cut off"}, "cut off"),
-                             ({"key_exchange": [judge.NEW]}, "nobody did"),
+                             ({"key_exchange": [rules.NEW]}, "nobody did"),
                              ({"shield_says": "new"}, "the shield says 'new'"),
                              ({"again": ["cannot be run again"]}, "cannot be run again")):
             with self.subTest(change):
-                (found,) = judge.wrong({**GOOD, **change}, "first")
+                (found,) = rules.wrong({**GOOD, **change}, "first")
                 self.assertIn(word, found)
 
     def test_a_machine_that_kept_its_memory_gets_no_verdict(self):
         for facts, boot in ((GOOD, "second"), ({**GOOD, "memory_notes": ["held"]}, "first")):
             with self.assertRaises(ValueError):
-                judge.wrong(facts, boot)
+                rules.wrong(facts, boot)
 
     def test_a_copy_with_another_start_did_not_keep_its_memory(self):
-        self.assertTrue(judge.kept_memory({"boot": "a", "boot_now": "a"}))
-        self.assertFalse(judge.kept_memory({"boot": "a", "boot_now": "b"}))
+        self.assertTrue(rules.kept_memory({"boot": "a", "boot_now": "a"}))
+        self.assertFalse(rules.kept_memory({"boot": "a", "boot_now": "b"}))
 
 
 class Torn(unittest.TestCase):

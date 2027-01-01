@@ -14,7 +14,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import judge
+import rules
 import power
 
 WAYS, SECONDS = ("hibernate", "pause"), (1, 10, 60)
@@ -49,7 +49,7 @@ def one(cluster, base, world, how, number, way, seconds):
         said, _ = power.note(machine, "result")
     finally:
         cluster.remove(machine)
-    if not judge.kept_memory(said["facts"]):
+    if not rules.kept_memory(said["facts"]):
         raise power.Broken("this machine did not keep its memory")
     return said["passed"], said["words"], {**said["facts"], **slept, "held_outside_s": outside}
 
