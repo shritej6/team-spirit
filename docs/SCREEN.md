@@ -17,6 +17,9 @@ python3 -m app --driver qpu.ko --second worker-1
 
 The terminal runs any command, as root, but only in a failed copy that was kept. Such a machine has no network. Its answers to the questions of the mission are also recorded, so that they can be read when it is gone.
 
+## Before and after
+For two versions of one program, the button "Before and after" puts the same futures in the same places on both sides. Futures are the same when the same things happened in them. Where the work is killed, they are the same when it was killed before the same step, by what the step does and not by its number. A step that the fix took out is drawn as an empty ring, and never counted as passed. `python3 -m app.compare BEFORE AFTER` prints the same as JSON, and refuses runs that do not ask the same thing.
+
 ## What a viewer must understand
 | After | They know |
 |---|---|

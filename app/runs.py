@@ -11,8 +11,9 @@ import time
 from pathlib import Path
 
 from . import cluster, record
+from .compare import NotComparable, compare
 from .cluster import ROOT
-from .programs import PROGRAMS, Program
+from .programs import PROGRAMS, VERSIONS, Program
 
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
 MOST_COMMAND = 2000
@@ -127,6 +128,32 @@ class Runs:
         except subprocess.TimeoutExpired as error:
             raise NotAllowed("the machine did not answer") from error
 
+    def other_version(self, name: str) -> tuple[str, str] | None:
+        """The runs to compare for this one, before and after: with the last
+        version of its program, or for a run of that, with the first."""
+        program = json.loads((self.folder / name / "about.json").read_text()).get("program")
+        family = next((family for family in VERSIONS if program in family), None)
+        if family is None:
+            return None
+        wanted = family[0] if program == family[-1] else family[-1]
+        for other in self.names():
+            about = json.loads((self.folder / other["name"] / "about.json").read_text())
+            if about.get("program") == wanted and about.get("failed_to_run") is False:
+                return (other["name"], name) if program == family[-1] else (name, other["name"])
+        return None
+
+    def compare(self, name: str) -> dict[str, object]:
+        """This run and another version's, future by future."""
+        if not NAME.fullmatch(name) or not (self.folder / name / "about.json").is_file():
+            raise NotAllowed("there is no such run")
+        pair = self.other_version(name)
+        if pair is None or name == self.active():
+            raise NotAllowed("there is no run to compare this one with")
+        try:
+            return compare(*(self.folder / one for one in pair))
+        except NotComparable as error:
+            raise NotAllowed(str(error)) from error
+
     def show(self, name: str) -> dict[str, object]:
         """All there is to know of a run."""
         run = self.folder / name
@@ -141,6 +168,7 @@ class Runs:
             "name": name, "active": name == self.active(), "now": time.time(), "about": about,
             # Its script ends well only once the independent checker agrees.
             "checked": about.get("failed_to_run") is False}
+        shown["comparable"] = shown["checked"] and self.other_version(name) is not None
         steps = json.loads(_text(run / "steps.json") or "null")
         about["most"] = about.get("worlds", 0) if steps is None else len(steps) + 1
         ledger = run / "run.db"
