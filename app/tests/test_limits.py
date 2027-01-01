@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -16,6 +18,7 @@ from pathlib import Path
 from app import cluster
 from app.cluster import ROOT
 from app.runs import NotAllowed, Runs
+from engine.records import SCHEMA
 
 
 class Output(unittest.TestCase):
@@ -119,6 +122,26 @@ class Restart(unittest.TestCase):
         self.app()
         ended = self.until_noted(name)["ended"]
         self.assertEqual(time.strftime("%Y%m%d%H%M", time.localtime(ended)), "202701010101")
+
+
+class LongNumbers(unittest.TestCase):
+    def test_a_chance_of_many_thousand_digits_is_shown_rounded(self):
+        """The engine records such chances: four rare errors can give one."""
+        rare = 10 ** 6000
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "run.db"
+            with contextlib.closing(sqlite3.connect(path)) as db:
+                db.executescript(SCHEMA)
+                for answer, one, state in (("0", 1, "failed"), ("1", rare - 1, "passed")):
+                    db.execute("INSERT INTO worlds (name, answer, p, weight, chance, state) VALUES (?,?,?,?,?,?)",
+                               (f"root:{answer}", answer, f"{one}/{rare}", f"{one}/{rare}", one / rare, state))
+                db.commit()
+            # By itself, as the page does it: the engine, which this test uses, lifts the limit too.
+            shown = json.loads(subprocess.run(
+                [sys.executable, "-c", "import json, pathlib, sys; from app import record;"
+                 "print(json.dumps(record.read(pathlib.Path(sys.argv[1]), {})))", path],
+                cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+        self.assertEqual((shown["exact"]["unknown"], shown["passed"]), ("0", 1.0))
 
 
 if __name__ == "__main__":

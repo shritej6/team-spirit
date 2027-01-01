@@ -15,10 +15,7 @@ from pathlib import Path
 
 MOST_LINES, MOST_IN_FILE = 40, 500
 # A function that is longer, and its length, which may not grow. Take it out once it is shorter.
-LONGER = {
-    ("engine/conductor.py", "Conductor.answer"): 44,
-    ("engine/tests/fake_vx.py", "act"): 54,
-}
+LONGER = {}  # functions that may be longer, by (path, name)
 UNUSED = set()  # imports that are known to be not used: (path, name)
 CODE = {".py", ".sh", ".rs", ".c", ".h", ".js", ".mjs", ".css", ".html", ".md"}
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)(.*)$", re.MULTILINE)

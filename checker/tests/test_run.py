@@ -45,9 +45,11 @@ class Repeating(unittest.TestCase):
     def test_only_failed_repeats_the_failed_world_and_no_other(self):
         rows = [row("root", None, None, "1", "running"), row("root:0", "root", "0", "1/2", "passed"),
                 row("root:1", "root", "1", "1/2", "failed")]
-        always_passes = says(*COIN, VERDICT)
-        code, said = self.check(rows, always_passes, options=["--only-failed"])
-        self.assertEqual((code, said["differs"]), (1, ["root:1"]))
+        # One program differs on the failed world, the other one on the passed world.
+        for result, differs in (("pass", ["root:1"]), ("fail", [])):
+            with self.subTest(result):
+                code, said = self.check(rows, says(*COIN, {**VERDICT, "result": result}), options=["--only-failed"])
+                self.assertEqual((code, said.get("differs", [])), (int(bool(differs)), differs))
 
 
 class Harm(unittest.TestCase):

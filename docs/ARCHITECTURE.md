@@ -137,6 +137,9 @@ One machine, because Virtax captures one machine at a time and a copy keeps loop
 | Same verdict arrives twice | A unique key keeps one |
 | Repeated world gives another verdict | Marked unstable. Its probability moves to U. Only with `--repeat`: a world runs once otherwise |
 | Virtax refuses a copy | Tried again, then the world stays in U |
+| Machine restarts itself | Its device counts its questions on. Another question under an old number is refused, and the world stays in U |
+| Second engine on one ledger | Refused with one sentence. The lock goes away with its process |
+| Copy finds no room, or the engine is killed while it starts | Does not count as one of its three tries |
 | Rehearsal fails | The real machine is not touched |
 | Agent fails during apply | The old context stays in use until one final pointer change |
 | Upgrade is killed during apply | nginx finishes the step alone and keeps every connection. Running `apply` again completes it |
@@ -150,6 +153,10 @@ It runs as root in its machine. Virtax keeps it in there: that is not ours, and 
 | Put a script into the page through a note or its output | Shown as text only. The live page also runs no script but its own; the file of `./run demo` has only the first | `app/static`, `app/__main__.py` | None |
 | Ask random questions for ever | 48 in one history. Then the world stays unknown | `engine/conductor.py` | `engine/tests/test_explore.py` |
 | Say nothing for ever | 60 s, or `--world-seconds`, and three tries. Then it stays unknown | `engine/conductor.py` | `engine/tests/test_explore.py` |
+| Leave messages waiting | 1,000, or 1 MiB together, in a group | `engine/limits.py` | `engine/tests/test_limits.py` |
+| Take steps on the shared register for ever | 5,000 in one history | `engine/limits.py`, `engine/register.py` | `engine/tests/test_limits.py` |
+| Send one huge question | 1 MiB | `engine/limits.py`, `engine/server.py` | `engine/tests/test_rules.py` |
+| Restart its machine and ask something else | The device counts on. Another question under an old number ends the world as unknown | The quantum device, `engine/conductor.py` | `engine/tests/test_restarted.py`, and on real machines `restart.yml` |
 | Fill the log with wrong questions | The first of each machine, in one line of 200 letters | `engine/server.py` | `engine/tests/test_server.py` |
 | Send a longer text than is allowed | 4,096 bytes. Then `EMSGSIZE` | The quantum device | In the patch, `virtax/patches/` |
 | Use all memory or all processors | What its machine was given: one processor and 128 MiB, unless the script says more | Virtax, `scripts/start-machine.sh` | None of ours |
