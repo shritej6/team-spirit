@@ -54,7 +54,8 @@ jobs:
           PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
           scripts/fetch-virtax.sh ~/virtax
           git -C ~/virtax apply "$PWD"/virtax/patches/*.patch
-          (cd ~/virtax && cargo fmt -p virtax-vmm -- --check) || echo "::warning::not formatted"
+          git -C ~/virtax add -A && (cd ~/virtax && cargo fmt -p virtax-vmm)
+          git -C ~/virtax diff --exit-code || echo "::warning::not formatted"
           (cd ~/virtax && cargo clippy --locked -p virtax-vmm --lib 2>&1 | grep -A12 warm) || true
           scripts/test-vmm.sh ~/virtax
   driver:

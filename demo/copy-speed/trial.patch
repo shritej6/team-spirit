@@ -1,72 +1,98 @@
 diff --git a/worker/vmm/src/vm/warm.rs b/worker/vmm/src/vm/warm.rs
-index 9bfb24b..34aa763 100644
+index 13c05b0..f9386de 100644
 --- a/worker/vmm/src/vm/warm.rs
 +++ b/worker/vmm/src/vm/warm.rs
-@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
- 
+@@ -29,7 +29,7 @@ use std::time::Duration;
  use anyhow::Context;
  use prost::Message;
+ use sha2::{Digest, Sha256};
 -use vm_memory::{GuestMemoryBackend, GuestMemoryMmap, GuestMemoryRegion};
 +use vm_memory::{Bytes, GuestMemoryBackend, GuestMemoryMmap, GuestMemoryRegion};
  
  use crate::proto::saved;
  
-@@ -63,6 +63,10 @@ impl Warm {
+@@ -106,6 +106,9 @@ impl Warm {
      /// It is a favour, never a condition: without it each page comes at its
      /// first touch.
      pub fn bring(&self, memory: &GuestMemoryMmap) -> u64 {
-+        let trial = std::fs::read_to_string("/run/virtax-warm-trial").unwrap_or_default();
-+        if trial.trim() == "off" {
++        if trial("off") {
 +            return 0;
 +        }
-         if let Err(error) = forget_writes() {
-             tracing::warn!(%error, "what this machine writes cannot be told from what it reads");
-         }
-@@ -73,7 +77,31 @@ impl Warm {
-             }),
-             Err(_) => Vec::new(),
-         };
--        runs.into_iter().map(|run| touch(memory, run)).sum()
-+        if trial.trim() == "leak" {
-+            // The planted fault: what the first machine wrote goes with its list.
-+            for (at, count, _) in runs.iter().filter(|(_, _, written)| *written) {
-+                let mut bytes = vec![0; usize::try_from(count * PAGE).unwrap_or(0)];
-+                let kept = File::open(self.list.with_extension("leak"));
-+                if kept.is_ok_and(|kept| kept.read_exact_at(&mut bytes, *at).is_ok()) {
-+                    for (page, bytes) in (*at..).step_by(4096).zip(bytes.chunks(4096)) {
-+                        // Only the pages of memory.sh: with the kernel's own the
-+                        // machine would end, and show nothing.
-+                        if bytes.starts_with(b"copy-mark") {
-+                            let _ = memory.write_slice(bytes, vm_memory::GuestAddress(page));
-+                        }
-+                    }
-+                }
+         let runs = self.read(memory).unwrap_or_else(|error| {
+             tracing::warn!(
+                 error = format!("{error:#}"),
+@@ -114,7 +117,14 @@ impl Warm {
+             let _ = std::fs::remove_file(&self.list);
+             None
+         });
+-        if let Some(runs) = runs {
++        if let Some(mut runs) = runs {
++            if trial("leak") {
++                self.leak(memory, &runs);
 +            }
++            if trial("read") {
++                runs.iter_mut().for_each(|run| run.2 = false);
++            }
++            runs.retain(|run| run.2 || !trial("written"));
+             return bring_in(memory, &within_budget(runs, self.pages(memory)));
+         }
+         match forget_writes() {
+@@ -177,6 +187,9 @@ impl Warm {
+             .context("cannot read which pages are mapped")?
+             .with_context(|| format!("they are more than {LONGEST} runs"))?;
+         let bytes = serde_json::to_vec(&runs)?;
++        if trial("leak") {
++            self.keep(memory, &runs)?;
 +        }
-+        runs.into_iter()
-+            .map(|(at, count, written)| match trial.trim() {
-+                "read" => (at, count, false),
-+                "written" if !written => (at, 0, false),
-+                _ => (at, count, written),
-+            })
-+            .filter(|(_, count, _)| *count > 0)
-+            .map(|run| touch(memory, run))
-+            .sum()
+         anyhow::ensure!(bytes.len() as u64 <= LARGEST, "it is too large");
+         let folder = self.list.parent().context("the list has no folder")?;
+         std::fs::DirBuilder::new()
+@@ -191,6 +204,36 @@ impl Warm {
+         Ok(())
      }
  
-     /// Leaves the list of what this machine has touched, unless there is one.
-@@ -93,6 +121,14 @@ impl Warm {
-         let runs = touched(memory).context("cannot read which pages are mapped")?;
-         let folder = self.list.parent().context("the list has no folder")?;
-         std::fs::create_dir_all(folder)?;
-+        if std::fs::read_to_string("/run/virtax-warm-trial").unwrap_or_default().trim() == "leak" {
-+            let kept = File::create(self.list.with_extension("leak"))?;
-+            for (at, count, _) in runs.iter().filter(|(_, _, written)| *written) {
-+                let mut bytes = vec![0; usize::try_from(count * PAGE)?];
-+                memory.read_slice(&mut bytes, vm_memory::GuestAddress(*at))?;
-+                kept.write_all_at(&bytes, *at)?;
++    /// The planted fault, in two halves: what a machine wrote is kept with its
++    /// list, and laid into the memory of every one after it.
++    fn keep(&self, memory: &GuestMemoryMmap, runs: &[Run]) -> anyhow::Result<()> {
++        let kept = File::create("/run/virtax-leak")?;
++        for (at, count, _) in runs.iter().filter(|run| run.2) {
++            let mut bytes = vec![0; usize::try_from(count * PAGE)?];
++            memory.read_slice(&mut bytes, vm_memory::GuestAddress(*at))?;
++            kept.write_all_at(&bytes, *at)?;
++        }
++        Ok(())
++    }
++
++    fn leak(&self, memory: &GuestMemoryMmap, runs: &[Run]) {
++        let Ok(kept) = File::open("/run/virtax-leak") else {
++            return;
++        };
++        for at in runs
++            .iter()
++            .filter(|run| run.2)
++            .flat_map(|run| (run.0..run.0 + run.1 * PAGE).step_by(4096))
++        {
++            let mut bytes = [0; 4096];
++            // Only the pages of memory.sh: with the kernel's own the machine
++            // would end, and show nothing.
++            if kept.read_exact_at(&mut bytes, at).is_ok() && bytes.starts_with(b"copy-mark") {
++                let _ = memory.write_slice(&bytes, vm_memory::GuestAddress(at));
 +            }
 +        }
-         // Renamed into place: another vmm reads it whole or not at all.
-         let new = self.list.with_extension(std::process::id().to_string());
-         std::fs::write(&new, serde_json::to_vec(&runs)?)?;
++    }
++
+     fn pages(&self, memory: &GuestMemoryMmap) -> u64 {
+         memory
+             .iter()
+@@ -266,6 +309,11 @@ fn make_room(folder: &Path, bytes: u64) -> std::io::Result<()> {
+     Ok(())
+ }
+ 
++/// Which part of this is tried, or what is planted in it.
++fn trial(part: &str) -> bool {
++    std::fs::read_to_string("/run/virtax-warm-trial").is_ok_and(|said| said.trim() == part)
++}
++
+ /// From here on the kernel marks what is written in this process's memory
+ /// (soft-dirty, Linux's soft-dirty.rst). Before the machine's memory is
+ /// touched: what is mapped already would be protected, page by page.
