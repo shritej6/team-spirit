@@ -49,41 +49,37 @@ until_ended() { # ledger, how many
   echo "never $2 futures with a verdict in $1" >&2; return 1
 }
 monitors_of_ours() { # signal: sends it to the monitors that were not there before
-  # As one program, since a future lasts only some seconds. Prints each one's machine.
+  # As one program, since a future lasts only some seconds. Prints how many.
   sudo python3 - "$1" "$OUT/monitors-before" <<'P'
-import os, re, sys
+import os, sys
 from pathlib import Path
-before, found = set(Path(sys.argv[2]).read_text().split()), {}
+before, sent = set(Path(sys.argv[2]).read_text().split()), 0
 for process in Path("/proc").glob("[0-9]*"):
     try:
         if (process / "comm").read_text().strip() != "virtax-vmm" or process.name in before:
             continue
-        links = [os.readlink(link) for link in (process / "fd").iterdir()]
-        if "anon_inode:kvm-vm" in links:
-            told = " ".join([*links, (process / "cmdline").read_bytes().decode(), (process / "cgroup").read_text()])
-            found[int(process.name)] = re.search(r"mch_[0-9a-f]+", told)
+        if "anon_inode:kvm-vm" in [os.readlink(link) for link in (process / "fd").iterdir()]:
+            os.kill(int(process.name), int(sys.argv[1]))
+            sent += 1
     except (FileNotFoundError, ProcessLookupError):
         pass  # it ended while we looked
-for pid, machine in found.items():
-    try:
-        os.kill(pid, int(sys.argv[1]))
-        print(machine[0] if machine else f"process-{pid}")
-    except ProcessLookupError:
-        pass
+print(sent)
 P
 }
 
 lose() { # kind, ledger, after how many futures; writes when, and the machines there
+  local hit=all
   until_ended "$2" "$3"
+  # Nothing says which machine a monitor runs, so those there just before and
+  # just after are noted: each future that is started again must be one of them.
+  running >"$OUT/lost"; date +%s.%N >"$OUT/at"
   case $1 in
-    dead) monitors_of_ours 9 >"$OUT/lost"; date +%s.%N >"$OUT/at" ;;
-    still) monitors_of_ours 19 >"$OUT/lost"; date +%s.%N >"$OUT/at"; sleep 3; monitors_of_ours 18 >/dev/null ;;
-    worker | late)
-      running >"$OUT/lost"; date +%s.%N >"$OUT/at"; sudo systemctl stop virtax-worker
-      if [ "$1" = worker ]; then sleep 10; else sleep 45; fi
-      sudo systemctl start virtax-worker ;;
+    dead) hit=$(monitors_of_ours 9); running >>"$OUT/lost" ;;
+    still) hit=$(monitors_of_ours 19); running >>"$OUT/lost"; sleep 3; monitors_of_ours 18 >/dev/null ;;
+    worker) sudo systemctl stop virtax-worker; sleep 10; sudo systemctl start virtax-worker ;;
+    late) sudo systemctl stop virtax-worker; sleep 45; sudo systemctl start virtax-worker ;;
   esac
-  echo "$1 after $3 futures: $(tr '\n' ' ' <"$OUT/lost")"
+  echo "$1 after $3 futures: $hit monitors"
 }
 
 compare() { # name, kind: one line of JSON about the run, and whether all was right
@@ -120,6 +116,10 @@ run() { # name, kind, after how many futures
   machine=$(scripts/start-machine.sh "$1-$$" "$MODULE" "$OUT/program.sh")
   scripts/explore.sh "$machine" "$OUT/$1" vote --models "$OUT/models.json" --worlds "$WORLDS" --world-seconds "$SILENT" || fail "$1 did not end well"
   [ -z "$LOSS" ] || wait "$LOSS" || fail "$1: the loss did not happen"
+  if [ "$2" = late ]; then # what the engine could not remove while the worker was away, it named
+    there | sort | comm -13 "$OUT/before" - >"$OUT/$1/left-before-clear"
+    sudo --preserve-env=VIRTAX_API,VIRTAX_API_KEY python3 -m engine clear --ledger "$OUT/$1/vote.db" || fail "$1: clear failed"
+  fi
   nothing_left "$1"
   if [ "$2" = calm ]; then jq -c --argjson seconds "$(cat "$OUT/calm/vote.seconds")" \
     '{run: "calm", futures: (.worlds.passed + (.worlds.failed // 0)), seconds: $seconds}' "$OUT/calm/vote.json" >"$OUT/line"
