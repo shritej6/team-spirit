@@ -2,9 +2,9 @@ name: shield
 on:
   push:
     branches: [main, "venky-*", "claude/*"]
-    paths: ["shield/**", "scripts/*shield*", "scripts/test-rehearsal.sh", ".github/workflows/shield.yml"]
+    paths: ["shield/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
   pull_request:
-    paths: ["shield/**", "scripts/*shield*", "scripts/test-rehearsal.sh", ".github/workflows/shield.yml"]
+    paths: ["shield/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
   workflow_dispatch:
 permissions:
   contents: read

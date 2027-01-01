@@ -27,7 +27,7 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | V1 | Live upgrade of one nginx | New connection uses `X25519MLKEM768`, an old one still answers | | done, #4 (`shield/`) |
 | V2 | Undo | New connections go back to the old group, nothing drops | V1 | done, #4 |
 | V3 | Rehearsal on a copy | A bad plan is refused, the real server is untouched | V1 | done, #4 |
-| V4 | Scanner and AI planner | Plan passes the format check. Rule-based fallback works | V3 | done, #4. AI not tried live |
+| V4 | Scanner and AI planner | Plan passes the format check. Rule-based fallback works | V3 | done, #4. Tried with real Claude in R7 |
 | V5 | 1,000 upgrades under load | Raw results in `results/` | V2 | done, #4 |
 | P1 | Reproduce cudaq-qec #1010 without Virtax | Wrong second shot shown by a script | | done |
 | P2 | Independent checker | Finds each planted ledger fault | | done |
@@ -50,7 +50,7 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | R4 | Two servers | Shritej + Claude | The same exact result with worlds on both, and after one server is stopped | 1 Jan 14:00 without shared storage | claimed, after R2 |
 | R5 | Google's recorded chip data through NVIDIA's decoding server | Venkata + Codex | First check: start time and memory, stop above 1 GB. Then the failure rate agrees with the published decoder answers, except for ties | 1 Jan 20:00 | claimed, runs without Virtax (`chip/`). Next: in machines, after #12 and #13 |
 | R6 | Checker for groups and for recorded data | Venkata + Codex | Finds each planted fault in both new formats | 1 Jan 20:00 | open, needs the formats |
-| R7 | Upgrade planner with real Claude | Venkata + Codex | One plan passes the format check and the rehearsal. The key stays out of Git | 1 Jan 20:00 | open |
+| R7 | Upgrade planner with real Claude | Venkata + Codex | One plan passes the format check and the rehearsal. The key stays out of Git | 1 Jan 20:00 | review |
 
 Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.md) first. Both review them.
 
@@ -64,7 +64,7 @@ Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.m
 - 31 Dec: a running nginx 1.24 with OpenSSL 3.0.13 (x86-64) switches to `X25519MLKEM768` and back under load, with no lost connection and no wrong byte (`scripts/test-shield.sh`). 1,000 fresh servers upgraded the same way, once for each of three versions of the shield, with 0 failures ([results](../results/README.md#1000-live-upgrades)). Those 3,000 ran on plain Linux. Inside a Virtax machine on a GitHub runner, the live tests and 50 upgrades passed in each of two runs ([run 1](https://github.com/shritej6/team-spirit/actions/runs/52972678212), [run 2](https://github.com/shritej6/team-spirit/actions/runs/52972688341)). Not run on arm64.
 - 31 Dec: on a GitHub x86-64 runner (nested), the rehearsal refused two bad plans on real Virtax copies, and a malformed one before any copy. Then it applied the good plan to the live machine while an open connection kept answering (`scripts/test-rehearsal.sh`).
 - 31 Dec, evening: a check of the whole project found no wrong result. In the shield it found and fixed: a server that only takes P-384 was refused as "no TLS 1.3", other groups for an upgraded server were answered as if applied, and three cases ended in a Python error. Each has a test. The checker's tests now run for each pull request.
-- 31 Dec: the planner's AI call was tested against a stand-in server, never against Claude.
+- 31 Dec: R7. Real Claude was asked for a plan six times, three for each of two nginx settings (`scripts/try-planner.sh`, [raw answers](../results/planner-claude.json)). All six passed the format check, kept every group the server had and added only the new one. They took 3.0 to 7.3 seconds. All six are the same as the plans from the fixed rules, so this shows that the AI path works, not that it plans better. One plan, for Ubuntu's own settings, was then rehearsed on a real Virtax copy and applied to the live machine ([run](https://github.com/shritej6/team-spirit/actions/runs/53055307833)). The plan for the other settings was not rehearsed. Not tried live: a refusal by Claude, or an answer from a fallback model.
 - 31 Dec: E2 and E3 on a GitHub x86-64 runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52970386570)). Teleportation in a real machine, copied with its measurement still open: 4 worlds, failure rate 0. With one correction left out: 6 worlds, failure rate exactly 1/4, as worked out by hand (`scripts/test-split.sh`).
 - 31 Dec: the format that the checker (P2) assumes is right, and [INTERFACES.md](INTERFACES.md) now says so. The checker agrees with six exports of the engine, from simulated machines.
 - 31 Dec: P1. cudaq-qec 0.9.1 gives a wrong second shot after `clear_corrections()`, on an x86-64 CPU without a graphics card. The control is right and 6 tests pass. [How to run it](../repro/cudaq-qec-1010/README.md). Next: E6 runs it inside Virtax.
