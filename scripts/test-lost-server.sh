@@ -28,8 +28,7 @@ run() { # name
 cut_off() { # after a third of the undisturbed time, with no goodbye and nothing written out
   sleep "$(jq '.seconds / 3' "$OUT/calm.json")"
   echo "power cut at $(date +%T)"
-  ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=2 -o ServerAliveCountMax=2 "$USER@$SECOND" \
-    'echo b | sudo tee /proc/sysrq-trigger' >/dev/null 2>&1 || true
+  scripts/cut-power.sh "$SECOND"
 }
 
 . scripts/env.sh

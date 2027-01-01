@@ -26,3 +26,4 @@ if [ "$FLIPPED" != none ]; then
   done
 fi
 if [ -z "$WRONG" ]; then ask $VERDICT 1; else ask $VERDICT 0 "bit $WRONG"; fi
+echo "Stored copies that flipped: $FLIPPED. Bits read wrong: ${WRONG:-none}." >&2

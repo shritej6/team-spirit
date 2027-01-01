@@ -71,7 +71,7 @@ function field(worlds, { width, height, rem, servers, most }, seats) {
     .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || b.chance - a.chance);
   const used = seat(leaves, servers, seats);
   const half = { inner: 4 * rem, wide: width / 2 - 2.5 * rem, high: height / 2 - 4.75 * rem };
-  const { gap, spots } = roomFor(Math.max(used, most * 0.55), half, 2.2 * rem);
+  const { gap, spots } = roomFor(Math.max(used, most * 0.55), half, 4 * rem);
   for (const world of worlds) if (world.state === "split") places.set(world.name, { ...middle, r: 1.1 * rem });
   for (const world of leaves) {
     const { side, number } = seats.get(world.name), [x, y] = spots[Math.min(number, spots.length - 1)];
@@ -184,7 +184,7 @@ export class Picture {
 
 /** One world. A failed one has another shape too, not only another colour. */
 export function mark(pen, state, { x, y, r }, paint, field) {
-  const size = state === "failed" && field ? Math.max(r * 1.7, 4) : r;
+  const size = state === "failed" && field ? Math.max(r * 1.4, 4) : r;
   pen.beginPath(); pen.arc(x, y, size, 0, 2 * Math.PI);
   if (state === "planned" || !["passed", "failed", "running", "split"].includes(state)) {
     pen.strokeStyle = paint.unknown; pen.lineWidth = Math.max(1, r / 4); pen.stroke();

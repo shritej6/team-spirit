@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from contextlib import closing
@@ -74,7 +76,7 @@ class Reading(Case):
                 Runs(self.folder, None).show(name)
 
 
-class Serving(Case):
+class Served(Case):
     def setUp(self) -> None:
         super().setUp()
         self.app = App(0, Runs(self.folder, None))
@@ -92,8 +94,10 @@ class Serving(Case):
             with error:
                 return error.code, error.read().decode()
 
+
+class Serving(Served):
     def test_the_page_and_its_parts_are_served(self) -> None:
-        for path in ("/", "/app.js", "/draw.js", "/closing.js", "/style.css", "/api/runs", "/api/runs/one"):
+        for path in ("/", "/app.js", "/draw.js", "/closing.js", "/terminal.js", "/style.css", "/api/runs", "/api/runs/one"):
             self.assertEqual(self.ask(path)[0], 200, path)
         self.assertEqual(self.ask("/../runs.py")[0], 404)
 
@@ -107,6 +111,59 @@ class Serving(Case):
         status, said = self.ask("/api/runs", body, X_Key=self.app.key)
         self.assertEqual(status, 400)
         self.assertIn("--driver", said)
+
+
+VX = """#!/bin/sh
+case "$1 $2" in
+"node list") echo '{"members": [{"kind": "worker", "name": "b", "at": "10.0.0.2", "health": "dead"}]}' ;;
+"machine list") echo '{"machines": [{"id": "m3", "name": "kept-1", "phase": "running", "on": "b"},
+                                    {"id": "m1", "name": "kept-2", "phase": "running", "on": "a"}]}' ;;
+"machine exec") while [ "$1" != -- ]; do shift; done; shift; exec "$@" ;;
+esac
+"""
+
+
+class Inside(Served):
+    """With a cluster, which is played by a small script."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        tools = self.folder / "tools"
+        tools.mkdir()
+        (tools / "vx").write_text(VX)
+        (tools / "vx").chmod(0o755)
+        path = unittest.mock.patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"})
+        path.start()
+        self.addCleanup(path.stop)
+        self.app.runs = Runs(self.folder, Path("qpu.ko"), "b")
+
+    def run_in(self, world: str, command: str, folder: str = "/") -> tuple[int, dict]:
+        body = json.dumps({"run": "one", "world": world, "command": command, "folder": folder}).encode()
+        status, said = self.ask("/api/inside", body, X_Key=self.app.key)
+        return status, json.loads(said)
+
+    def test_a_command_runs_in_a_failed_machine_and_keeps_its_folder(self) -> None:
+        self.assertEqual(self.run_in("root:1", "cd /usr; echo it\\'s; exit 3")[1]["output"], "it's\n")
+        status, said = self.run_in("root:1", "cd bin; echo here; false", "/usr")
+        self.assertEqual((status, said), (200, {"output": "here\n", "code": 1, "folder": "/usr/bin"}))
+
+    def test_only_a_failed_machine_that_was_kept_can_be_entered(self) -> None:
+        for world in ("root:0", "root:2", "root", "none"):
+            self.assertEqual(self.run_in(world, "true")[0], 400, world)
+        self.app.runs = Runs(self.folder, None)
+        self.assertEqual(self.run_in("root:1", "true")[0], 400)
+
+    def test_a_server_that_is_gone_is_shown_so(self) -> None:
+        self.assertEqual(json.loads(self.ask("/api/servers")[1]), [{"name": "b", "health": "dead", "address": "10.0.0.2"}])
+
+    def test_power_is_cut_once_and_only_in_a_run(self) -> None:
+        cut = lambda: self.ask("/api/cut", b"{}", X_Key=self.app.key)[0]
+        self.assertEqual(cut(), 400)
+        with (unittest.mock.patch.object(Runs, "active", return_value="one"),
+              unittest.mock.patch("app.cluster.cut_power") as power):
+            self.assertEqual((cut(), cut()), (200, 400))
+        power.assert_called_once_with("10.0.0.2")
+        self.assertEqual(Runs(self.folder, None).show("one")["about"]["cut"]["order"], 3)
 
 
 if __name__ == "__main__":

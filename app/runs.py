@@ -8,13 +8,14 @@ import re
 import subprocess
 import threading
 import time
-from dataclasses import dataclass
 from pathlib import Path
 
-from . import record
+from . import cluster, record
+from .cluster import ROOT
+from .programs import PROGRAMS, Program
 
-ROOT = Path(__file__).resolve().parent.parent
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
+MOST_COMMAND = 2000
 log = logging.getLogger("app")
 
 
@@ -22,37 +23,15 @@ class NotAllowed(Exception):
     """What was asked for is not one of the things the app does."""
 
 
-@dataclass(frozen=True)
-class Program:
-    title: str
-    question: str
-    folder: str
-    argument: str = ""
-    models: bool = False
-    exact: str = ""  # the failure rate known from the theory
-    because: str = ""  # why a future of it fails
-    draw: str = "These errors happen:"
-
-
-PROGRAMS = {
-    "teleport": Program("Teleportation", "Does the state arrive right, whatever the qubits are measured as?",
-                        "teleport", "right", exact="0"),
-    "teleport-bug": Program("Teleportation with a bug",
-                            "One correction is left out. How often is the state wrong?",
-                            "teleport", "wrong", exact="1/4",
-                            because="This result needed the correction that was left out, so the state arrived wrong."),
-    "vote": Program("Rare memory errors",
-                    "60 bits are each kept three times. How often do two copies of a bit flip?", "vote", models=True,
-                    exact="0.000179864", draw="Stored copies that flip:",
-                    because="Two of the three copies of one bit flipped, so the majority was wrong."),
-}
-
-
 class Runs:
-    def __init__(self, folder: Path, module: Path | None) -> None:
-        self.folder, self.module = folder, module
+    """`second` is the server whose power the page may cut, if any."""
+
+    def __init__(self, folder: Path, module: Path | None, second: str | None = None) -> None:
+        self.folder, self.module, self.second = folder, module, second
         self._lock = threading.Lock()
+        self._about = threading.Lock()
         self._active: tuple[str, subprocess.Popen[bytes]] | None = None
+        self._machines = cluster.Machines()
         folder.mkdir(parents=True, exist_ok=True)
 
     def names(self) -> list[dict[str, object]]:
@@ -77,14 +56,13 @@ class Runs:
             name = f"{program}-{time.strftime('%m%d-%H%M%S')}"
             run = self.folder / name
             run.mkdir()
-            about = {"program": program, "title": chosen.title,
-                     "question": chosen.question, "exact": chosen.exact,
-                     "worlds": worlds, "parallel": parallel, "began": time.time()}
-            (run / "about.json").write_text(json.dumps(about))
+            _replace(run / "about.json", {
+                "program": program, "title": chosen.title, "question": chosen.question,
+                "exact": chosen.exact, "worlds": worlds, "parallel": parallel, "began": time.time()})
             with (run / "output").open("wb") as output:
                 child = subprocess.Popen(
                     [ROOT / "scripts/run-program.sh", self.module, run, chosen.folder,
-                     chosen.argument, str(worlds), str(parallel), "models" if chosen.models else ""],
+                     chosen.argument, str(worlds), str(parallel)],
                     stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
             self._active = (name, child)
         threading.Thread(target=self._follow, args=(run, child), daemon=True).start()
@@ -94,11 +72,46 @@ class Runs:
         """Notes which server each machine is on, until the run ends."""
         places: dict[str, str] = {}
         while child.poll() is None:
-            places.update(_places())
+            places.update(self._machines.places())
             _replace(run / "places.json", places)
             time.sleep(0.1)
-        about = json.loads((run / "about.json").read_text())
-        _replace(run / "about.json", about | {"ended": time.time(), "failed_to_run": child.returncode != 0})
+        self._note(run, ended=time.time(), failed_to_run=child.returncode != 0)
+
+    def _note(self, run: Path, **more: object) -> None:
+        with self._about:
+            about = json.loads((run / "about.json").read_text())
+            _replace(run / "about.json", about | more)
+
+    def cut(self) -> dict[str, object]:
+        """Cuts the power of the second server, once in a run."""
+        name = self.active()
+        if self.second is None or name is None:
+            raise NotAllowed("power can only be cut in a run, with --second SERVER")
+        run = self.folder / name
+        ledger = run / "run.db"
+        address = next((one["address"] for one in cluster.servers() if one["name"] == self.second), None)
+        if not address or not ledger.exists():
+            raise NotAllowed("there is no such server, or no future has started")
+        with self._lock:
+            if "cut" in json.loads((run / "about.json").read_text()):
+                raise NotAllowed("its power was cut already")
+            cut = {"server": self.second, "at": time.time(), "order": record.started(ledger)}
+            self._note(run, cut=cut)
+        log.info("cutting the power of %s", self.second)
+        cluster.cut_power(str(address))
+        return cut
+
+    def inside(self, name: str, world: str, command: str, folder: str) -> dict[str, object]:
+        """Runs a command in the machine of a failed world that was kept."""
+        found = next((one for one in self.show(name).get("worlds", []) if one["name"] == world), None)
+        if found is None or not found["kept"]:
+            raise NotAllowed("the machine of this future is gone")
+        if not 0 < len(command) <= MOST_COMMAND or not folder.startswith("/") or len(folder) > MOST_COMMAND:
+            raise NotAllowed("the command is empty or too long")
+        try:
+            return cluster.inside(found["machine"], command, folder)
+        except subprocess.TimeoutExpired as error:
+            raise NotAllowed("the machine did not answer") from error
 
     def show(self, name: str) -> dict[str, object]:
         """All there is to know of a run."""
@@ -108,39 +121,20 @@ class Runs:
         places = json.loads(_text(run / "places.json") or "{}")
         about = json.loads((run / "about.json").read_text())
         program = PROGRAMS.get(about.get("program", ""), Program("", "", ""))
-        about |= {"because": program.because, "draw": program.draw}
+        about |= {"because": program.because, "draw": program.draw, "steps": program.steps, "look": program.look,
+                  "means": program.means}
         shown: dict[str, object] = {
             "name": name, "active": name == self.active(), "now": time.time(), "about": about,
             # Its script ends well only once the independent checker agrees.
             "checked": about.get("failed_to_run") is False}
+        steps = json.loads(_text(run / "steps.json") or "null")
+        about["most"] = about.get("worlds", 0) if steps is None else len(steps) + 1
         ledger = run / "run.db"
         if ledger.exists():
-            shown |= record.read(ledger, places)
+            shown |= record.read(ledger, places, self._machines.kept() if self.module else set())
         if about.get("failed_to_run"):
             shown["output"] = _text(run / "output")[-1500:]
         return shown
-
-
-def servers() -> list[dict[str, object]]:
-    """The cluster's servers, and whether each is alive; none where there is no cluster."""
-    nodes = _vx("node", "list")
-    return [{"name": node["name"], "health": node.get("health")} for node in nodes.get("nodes", [])
-            if node.get("kind") == "worker"]
-
-
-def _places() -> dict[str, str]:
-    return {machine["id"]: machine["on"] for machine in _vx("machine", "list").get("machines", [])
-            if machine.get("on")}
-
-
-def _vx(*words: str) -> dict[str, list[dict[str, object]]]:
-    try:
-        done = subprocess.run(["vx", *words, "--json"], capture_output=True, text=True,
-                              timeout=10, check=True)
-        return json.loads(done.stdout)
-    except (OSError, subprocess.SubprocessError, ValueError) as error:
-        log.info("vx %s: %s", " ".join(words), error)
-        return {}
 
 
 def _text(path: Path) -> str:

@@ -1,7 +1,8 @@
-"""python3 -m app [--runs FOLDER] [--driver PATH_TO_QPU_KO]
+"""python3 -m app [--runs FOLDER] [--driver PATH_TO_QPU_KO [--second SERVER]]
 
 Serves the app on this computer only. Without --driver it shows the runs in the
-folder, which needs neither Virtax nor Linux. With it, it starts new ones."""
+folder, which needs neither Virtax nor Linux. With it, it starts new ones, opens a
+terminal in a failed machine, and can cut the power of the second server."""
 
 from __future__ import annotations
 
@@ -13,11 +14,14 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .runs import PROGRAMS, ROOT, NotAllowed, Runs, servers
+from .cluster import ROOT, servers
+from .programs import PROGRAMS
+from .runs import NotAllowed, Runs
 
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/draw.js": ("draw.js", "text/javascript"), "/closing.js": ("closing.js", "text/javascript"),
+         "/terminal.js": ("terminal.js", "text/javascript"),
          "/style.css": ("style.css", "text/css")}
 MOST_BYTES = 4096
 
@@ -45,8 +49,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, body.encode(), kind)
         elif self.path == "/api/runs":
             runs = self.server.runs
-            self._json({"runs": runs.names(), "active": runs.active(), "can_start": bool(runs.module),
-                        "programs": {key: {"title": program.title, "question": program.question}
+            self._json({"runs": runs.names(), "active": runs.active(), "can_start": bool(runs.module), "second": runs.second,
+                        "programs": {key: {"title": program.title, "question": program.question, "steps": program.steps}
                                      for key, program in PROGRAMS.items()}})
         elif self.path == "/api/servers":
             self._json(servers() if self.server.runs.module else [])
@@ -60,21 +64,28 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not secrets.compare_digest(self.headers.get("X-Key", ""), self.server.key):
             self._json({"error": "not from this app's page"}, HTTPStatus.FORBIDDEN)
-        elif self.path != "/api/runs":
-            self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
-        else:
-            self._try(self._start)
+            return
+        runs = self.server.runs
+        match self.path:
+            case "/api/runs":
+                self._try(lambda: {"name": runs.start(*self._asked(program=str, worlds=int, parallel=int))})
+            case "/api/inside":
+                self._try(lambda: runs.inside(*self._asked(run=str, world=str, command=str, folder=str)))
+            case "/api/cut":
+                self._try(runs.cut)
+            case _:
+                self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
 
-    def _start(self) -> dict[str, object]:
+    def _asked(self, **kinds: type) -> list[object]:
+        """The named values from the request's JSON, each of its kind."""
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size <= MOST_BYTES:
                 raise ValueError("size")
             asked = json.loads(self.rfile.read(size))
-            words = str(asked["program"]), int(asked["worlds"]), int(asked["parallel"])
+            return [kind(asked[name]) for name, kind in kinds.items()]
         except (ValueError, KeyError, TypeError) as error:
             raise NotAllowed("the request cannot be read") from error
-        return {"name": self.server.runs.start(*words)}
 
     def _ours(self) -> bool:
         """Refuses a page elsewhere that has its own name lead to this computer."""
@@ -110,11 +121,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="app", description=__doc__)
     parser.add_argument("--runs", type=Path, default=ROOT / "results/app")
     parser.add_argument("--driver", type=Path, help="qpu.ko: lets the app start runs")
+    parser.add_argument("--second", help="the server whose power the page may cut, as worker-1."
+                        " Needs SSH to it and sudo there")
     parser.add_argument("--port", type=int, default=7500)
     options = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     module = options.driver.resolve(strict=True) if options.driver else None
-    app = App(options.port, Runs(options.runs.resolve(), module))
+    app = App(options.port, Runs(options.runs.resolve(), module, options.second))
     print(f"open http://127.0.0.1:{app.server_address[1]}", flush=True)
     try:
         app.serve_forever()

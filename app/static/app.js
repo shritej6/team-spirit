@@ -1,5 +1,6 @@
 import { closing, drawClosing, ends, percent } from "/closing.js";
 import { Picture, colours, layout, mark, nearest } from "/draw.js";
+import { Terminal } from "/terminal.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("canvas"), picture = new Picture(canvas);
@@ -7,7 +8,7 @@ const key = document.querySelector("meta[name=key]").content;
 const WORDS = { passed: "This future passed", failed: "This future failed", running: "Running now", planned: "Not known yet",
   split: "The running machine", silent: "No answer, so not known", unstable: "Two answers, so not known" };
 const LEGEND = { split: "The running machine", passed: "A future that passed", failed: "A future that failed", running: "Running now", planned: "Not known yet" };
-const state = { run: null, chosen: null, replay: null, canStart: false, health: new Map(), view: null, seats: new Map() };
+const state = { run: null, chosen: null, replay: null, canStart: false, second: null, health: new Map(), view: null, seats: new Map() };
 
 const get = async (path, options) => {
   const reply = await fetch(path, options);
@@ -15,6 +16,8 @@ const get = async (path, options) => {
   if (!reply.ok) throw new Error(value.error);
   return value;
 };
+const post = (path, value = {}) => get(path, { method: "POST", headers: { "X-Key": key }, body: JSON.stringify(value) });
+const terminal = new Terminal((asked) => post("/api/inside", asked));
 const node = (kind, text, name = "") => Object.assign(document.createElement(kind), { textContent: text, className: name });
 const count = (value) => value.toLocaleString("en");
 const remOf = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -23,7 +26,9 @@ const valueOf = (fraction) => { const [a, b = 1] = fraction.split("/").map(Numbe
 
 /** The worlds to show: all of them, or those that had begun at this moment of a replay. */
 function shown() {
-  const worlds = state.run?.worlds ?? [];
+  const lost = cut()?.server;
+  // What ran on a server without power runs no more: its result is not known.
+  const worlds = (state.run?.worlds ?? []).map((world) => (lost && world.state === "running" && world.server === lost ? { ...world, state: "silent" } : world));
   if (state.replay === null) return worlds;
   return worlds.filter((world) => world.state === "split" || (world.order ?? Infinity) <= state.replay);
 }
@@ -33,9 +38,9 @@ function render() {
   $("empty").textContent = worlds.length ? "" : emptyWords();
   $("rate").hidden = !run?.worlds;
   state.view = layout(worlds, { width: canvas.clientWidth, height: canvas.clientHeight, rem, servers: run?.servers ?? [],
-    most: run?.active ? run.about.worlds : (run?.worlds ?? []).filter((world) => world.state !== "split").length }, state.seats);
+    most: run?.active ? run.about.most : (run?.worlds ?? []).filter((world) => world.state !== "split").length }, state.seats);
   picture.show(worlds, state.view, state.chosen, rem, serverName);
-  renderHead(); renderStory(worlds); renderSides(worlds); renderRate(worlds, rem); renderFuture(); renderFacts(worlds);
+  renderHead(); renderStory(worlds); renderSides(worlds); renderRate(worlds, rem); renderFuture(); renderFacts(worlds); renderCut();
 }
 
 const forget = () => { picture.forget(); state.seats.clear(); };
@@ -51,13 +56,36 @@ function renderHead() {
   $("about").textContent = about?.question ?? "See every future of a running machine, and how likely each failure is.";
 }
 
+const some = (number, thing) => `${count(number)} ${thing}${number === 1 ? "" : "s"}`;
+
+/** The power cut of this run, once it has happened at this moment of it. */
+function cut() {
+  const found = state.run?.about.cut;
+  return found && (state.replay === null || state.replay >= found.order) ? found : null;
+}
+
+/** What the power cut did, in the same plain words. */
+function cutWords(worlds) {
+  const lost = cut();
+  if (!lost) return "";
+  const again = worlds.filter((world) => world.tries > 1).length, { active, about } = state.run;
+  const all = !active && state.replay === null && worlds.filter(ended).length >= Math.min(about.most, about.worlds);
+  return ` ${serverName(lost.server)} lost its power halfway${again ? `, and ${some(again, "future")} started again` : ""}.`
+    + (all ? " No result is missing." : "");
+}
+
+function renderCut() {
+  const { run, second } = state, begun = run?.worlds?.some((world) => world.order !== null);
+  $("cut").hidden = !(run?.active && second && begun && !run.about.cut && run.servers.includes(second));
+  if (!$("cut").hidden) $("cut").textContent = `Cut the power of ${serverName(second)}`;
+}
+
 /** What happened, in words that need nothing explained. */
 function renderStory(worlds) {
   const futures = worlds.filter((world) => world.state !== "split" && world.order !== null);
   const failed = worlds.filter((world) => world.state === "failed").length, servers = state.run?.servers.length;
-  const some = (number, thing) => `${count(number)} ${thing}${number === 1 ? "" : "s"}`;
   $("story").textContent = futures.length ? `We copied 1 running machine into ${some(futures.length, "possible future")}`
-    + `${servers ? ` on ${some(servers, "server")}` : ""}. ${failed ? `${count(failed)} failed.` : state.run.active ? "None failed so far." : "None failed."}` : "";
+    + `${servers ? ` on ${some(servers, "server")}` : ""}${state.run.about.steps ? ", and killed its upgrade at a different step in each" : ""}.${cutWords(worlds)} ${failed ? `${some(failed, "future")} failed.` : state.run.active ? "None failed so far." : "None failed."}` : "";
 }
 
 const serverName = (server) => server && `Server ${String.fromCharCode(65 + state.run.servers.indexOf(server))}`;
@@ -67,9 +95,10 @@ function renderSides(worlds) {
   $("sides").className = state.view.field ? "" : "together";
   $("sides").replaceChildren(...servers.map((server) => {
     const on = worlds.filter((world) => world.server === server).length;
-    const how = state.run.active ? state.health.get(server) ?? "" : "";
-    const box = node("div", "", how && how !== "alive" ? "lost" : "");
-    box.append(node("b", how && how !== "alive" ? `${serverName(server)} is ${how}` : serverName(server)), node("span", `${count(on)} futures ran here (${server})`));
+    const health = state.run.active ? state.health.get(server) ?? "alive" : "alive";
+    const how = cut()?.server === server ? "lost its power" : health === "alive" ? "" : `is ${health}`;
+    const box = node("div", "", how ? "lost" : "");
+    box.append(node("b", `${serverName(server)} ${how}`), node("span", `${count(on)} futures ran here (${server})`));
     return box;
   }));
 }
@@ -77,6 +106,9 @@ function renderSides(worlds) {
 function renderRate(worlds, rem) {
   if (!state.run?.worlds) return;
   const steps = closing(worlds), { about, exact } = state.run;
+  $("measure").textContent = about.steps ? "Futures that failed" : "Chance of failure";
+  $("closing").toggleAttribute("hidden", about.steps);
+  if (about.steps) return renderSteps(worlds, about);
   let [low, high] = steps.at(-1);
   if (state.replay === null) { low = state.run.failed; high = low + state.run.unknown; }
   const settled = state.replay === null ? exact.unknown === "0" : high - low < 1e-12;
@@ -89,6 +121,16 @@ function renderRate(worlds, rem) {
   $("exact").textContent = about.exact ? `The right answer, known from theory: ${percent(valueOf(about.exact))}` : "";
   $("meaning").textContent = settled ? "Every future has a result, so this is exact, not an estimate."
     : "The true chance is always inside this range. Each new result makes it narrower.";
+}
+
+/** Each future is one step, all with the same share: a count, and no chance of failure in real life. */
+function renderSteps(worlds, { most }) {
+  const failed = worlds.filter((world) => world.state === "failed").length;
+  $("range").className = "settled";
+  $("range").replaceChildren(document.createTextNode(count(failed)), node("small", ` of ${count(worlds.filter(ended).length)}`));
+  $("exact").textContent = "";
+  $("meaning").textContent = `The upgrade has ${count(most - 1)} steps. We kill it before each one, and once not at all. `
+    + "This counts steps. It is not how often an upgrade is killed in real life.";
 }
 
 function renderFacts(worlds) {
@@ -108,6 +150,8 @@ function renderFacts(worlds) {
 function renderFuture() {
   const { run, chosen } = state, box = $("future");
   const world = run?.worlds?.find((some) => some.name === chosen);
+  $("enter").hidden = !world?.kept;
+  $("gone").hidden = world?.state !== "failed" || world.kept || !run.worlds.some((some) => some.kept);
   if (run?.output) return box.replaceChildren(node("h2", "The run did not finish", "failed"), node("pre", run.output));
   if (!world) return box.replaceChildren(...(run?.worlds ? [node("p", "Click a dot to see what happened in that future.")] : []));
   const byName = new Map(run.worlds.map((some) => [some.name, some]));
@@ -118,10 +162,23 @@ function renderFuture() {
     const item = node("li", `${question(byName.get(step.parent)?.asked)} ${answer(step.answer)}`);
     item.append(node("br"), node("span", `A chance of ${odds(step.p)}`)); list.append(item);
   }
+  if (run.about.steps && world.note) return renderStep(world);
   const why = world.state === "failed" && run.about.because;
   if (world.note) list.append(node("li", `The program reported: ${world.note}`));
   box.replaceChildren(node("h2", WORDS[world.state] ?? world.state, world.state === "failed" ? "failed" : ""), ...(why ? [node("p", why, "why")] : []), list,
     node("p", `Chance of this whole future: ${percent(world.chance)}`),
+    ...(world.machine ? [node("p", `Machine ${world.machine}${world.server ? ` on ${serverName(world.server)}` : ""}`)] : []),
+    ...(world.tries > 1 ? [node("p", `Started ${world.tries} times`)] : []));
+}
+
+const sentence = (text) => text && `${text[0].toUpperCase()}${text.slice(1)}.`;
+
+/** A future of the upgrade. Its note is "killed before step 3, WHAT: what came of it". */
+function renderStep(world) {
+  const [, when, came] = world.note.match(/^(.*?): (.*)$/s) ?? [null, "", world.note];
+  const plain = Object.entries(state.run.about.means).find(([part]) => came.includes(part))?.[1];
+  $("future").replaceChildren(node("h2", WORDS[world.state] ?? world.state, world.state === "failed" ? "failed" : ""),
+    node("p", plain ?? sentence(came), "why"), node("p", `The upgrade was ${when}.`),
     ...(world.machine ? [node("p", `Machine ${world.machine}${world.server ? ` on ${serverName(world.server)}` : ""}`)] : []),
     ...(world.tries > 1 ? [node("p", `Started ${world.tries} times`)] : []));
 }
@@ -147,13 +204,13 @@ function renderLegend() {
 }
 
 const likeliestFailure = (worlds = []) => worlds.filter((world) => world.state === "failed")
-  .sort((a, b) => b.chance - a.chance)[0]?.name ?? null;
+  .sort((a, b) => b.kept - a.kept || b.chance - a.chance)[0]?.name ?? null;
 
 async function open(name) {
   const run = await get(`/api/runs/${encodeURIComponent(name)}`);
   const seen = (run.worlds ?? []).map((world) => world.server).filter(Boolean);
   run.servers = [...new Set([...seen, ...(run.active ? state.health.keys() : [])])].sort();
-  if (state.run?.name !== run.name) { state.chosen = null; state.replay = null; forget(); }
+  if (state.run?.name !== run.name) { state.chosen = null; state.replay = null; forget(); terminal.at && terminal.close(); }
   state.run = run;
   // Why one failed is seen at once, with nothing to click first.
   if (!run.active) state.chosen ??= likeliestFailure(run.worlds);
@@ -162,14 +219,16 @@ async function open(name) {
 }
 
 async function list(choose) {
-  const { runs, active, can_start, programs } = await get("/api/runs");
-  state.canStart = can_start;
+  const { runs, active, can_start, second, programs } = await get("/api/runs");
+  state.canStart = can_start; state.second = second;
   $("start").hidden = !can_start;
   $("go").disabled = Boolean(active);
   $("record").hidden = runs.length === 0;
   $("runs").replaceChildren(...runs.map((run) => new Option(`${run.title}, ${new Date(run.began * 1000).toLocaleTimeString("en", { timeStyle: "short" })}`, run.name)));
   const select = $("start").elements.program;
   if (!select.options.length) select.append(...Object.entries(programs).map(([id, program]) => new Option(program.title, id)));
+  select.onchange = () => { $("futures").hidden = programs[select.value].steps; };
+  select.onchange();
   const name = choose ?? state.run?.name ?? active ?? runs[0]?.name;
   if (name) { $("runs").value = name; await open(name); } else render();
 }
@@ -218,13 +277,21 @@ $("runs").addEventListener("change", (event) => open(event.target.value));
 $("replay").addEventListener("click", replay);
 canvas.addEventListener("keydown", walk);
 canvas.addEventListener("click", (event) => { state.chosen = nearest(state.view, event.offsetX, event.offsetY, remOf()); render(); });
+$("cut").addEventListener("click", async () => {
+  $("cut").disabled = true;
+  try { await post("/api/cut"); } catch (error) { $("said").textContent = error.message; }
+  $("cut").disabled = false;
+});
+$("enter").addEventListener("click", () => {
+  const world = state.run.worlds.find((one) => one.name === state.chosen);
+  terminal.open(state.run.name, world.name, serverName(world.server), state.run.about.look);
+});
 $("start").addEventListener("submit", async (event) => {
   event.preventDefault();
   const { program, worlds, parallel } = event.target.elements;
   try {
     $("said").textContent = "";
-    const { name } = await get("/api/runs", { method: "POST", headers: { "X-Key": key },
-      body: JSON.stringify({ program: program.value, worlds: Number(worlds.value), parallel: Number(parallel.value) }) });
+    const { name } = await post("/api/runs", { program: program.value, worlds: Number(worlds.value), parallel: Number(parallel.value) });
     await list(name);
   } catch (error) { $("said").textContent = error.message; }
 });

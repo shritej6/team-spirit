@@ -139,6 +139,7 @@ One machine, because Virtax captures one machine at a time and a copy keeps loop
 | Virtax refuses a copy | Tried again, then the world stays in U |
 | Rehearsal fails | The real machine is not touched |
 | Agent fails during apply | The old context stays in use until one final pointer change |
+| Upgrade is killed during apply | nginx finishes the step alone and keeps every connection. Running `apply` again completes it |
 
 ## 6. Repository layout
 

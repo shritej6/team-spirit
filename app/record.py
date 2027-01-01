@@ -16,9 +16,18 @@ def _open(path: Path) -> sqlite3.Connection:
                            uri=True, timeout=2)
 
 
-def read(path: Path, places: dict[str, str]) -> dict[str, object]:
+def started(path: Path) -> int:
+    """How many machines this run has started so far."""
+    db = _open(path)
+    try:
+        return db.execute("SELECT count(*) FROM machines").fetchone()[0]
+    finally:
+        db.close()
+
+
+def read(path: Path, places: dict[str, str], kept: set[str] = frozenset()) -> dict[str, object]:
     """Every world of a run and its totals. `places` says which server each
-    machine is or was on."""
+    machine is or was on, and `kept` which machines still run."""
     db = _open(path)
     try:
         rows = db.execute("SELECT name, parent, answer, p, chance, weight, state, note"
@@ -42,7 +51,8 @@ def read(path: Path, places: dict[str, str]) -> dict[str, object]:
         worlds.append({"name": name, "parent": parent, "answer": answer, "p": _short(p),
                        "chance": chance, "state": state, "note": note, "machine": machine,
                        "tries": tries.get(name, 0), "order": order.get(name),
-                       "server": places.get(machine or ""), "asked": asked.get(name)})
+                       "server": places.get(machine or ""),
+                       "kept": state == "failed" and machine in kept, "asked": asked.get(name)})
     unknown = 1 - sums["failed"] - sums["passed"]
     return {"worlds": worlds, "counts": counts, "failed": float(sums["failed"]),
             "passed": float(sums["passed"]), "unknown": float(unknown),

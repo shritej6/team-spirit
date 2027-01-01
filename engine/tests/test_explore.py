@@ -6,6 +6,7 @@ import json
 import os
 import random
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -127,6 +128,21 @@ class Explore(unittest.TestCase):
     def clear(self, run: Run, **more: str) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, "-m", "engine", "clear", "--ledger", str(run.ledger), "--vx", VX],
                               cwd=ROOT, env=run.environment | more, capture_output=True, text=True, timeout=50)
+
+    def test_a_failed_world_can_keep_its_machine(self) -> None:
+        run = self.begin("noisy")
+        result = run.finish("--keep-failed", "1")
+        self.assertEqual(result["unknown"], "0")
+        left = run.left()
+        self.assertEqual([len(left[kind]) for kind in ("machine", "disk", "point")], [1, 1, 0])
+        self.assertEqual(self.clear(run).returncode, 0)
+        self.assertEqual(run.left(), left)
+        (kept,) = left["machine"]
+        self.assertTrue(kept["name"].startswith("kept-"))
+        with contextlib.closing(sqlite3.connect(run.ledger)) as ledger:
+            (state,) = ledger.execute("SELECT state FROM worlds JOIN machines ON world = name"
+                                      " WHERE machine LIKE ?", (kept["id"] + "%",)).fetchone()
+        self.assertEqual(state, "failed")
 
     def test_a_server_without_room_makes_worlds_wait(self) -> None:
         run = self.begin("noisy")

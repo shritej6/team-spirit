@@ -1,14 +1,27 @@
 #!/usr/bin/env bash
-# One run for the app: starts a machine with a demo program in it and runs its
-# futures. usage: run-program.sh PATH_TO_QPU_KO DIRECTORY DEMO ARGUMENT WORLDS PARALLEL [models]
+# One run for the app: starts a machine with a demo program in it, runs its
+# futures, and keeps the machines of the first three that fail.
+# usage: run-program.sh PATH_TO_QPU_KO DIRECTORY DEMO ARGUMENT WORLDS PARALLEL
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 MODULE=${1:?driver}; OUT=${2:?directory}; DEMO=${3:?demo}; ARGUMENT=${4-}; WORLDS=${5:?worlds}; PARALLEL=${6:?parallel}
-OPTIONS=()
-if [ "${7:-}" = models ]; then
-  python3 "demo/$DEMO/models.py" model >"$OUT/models.json"
-  OPTIONS+=(--models "$OUT/models.json")
+SECONDS_SILENT=30
+OPTIONS=(--worlds "$WORLDS" --parallel "$PARALLEL" --keep-failed 3)
+scripts/drop-kept.sh
+if [ "$DEMO" = upgrade ]; then
+  INSTALLED=$(scripts/upgrade-disk.sh)
+  BOOT_DISK=$(vx disk copy "$INSTALLED" --name "app-$DEMO-$$" --json | jq -r .id)
+  vx disk wait "$BOOT_DISK" >/dev/null
+  export BOOT_DISK MEMORY=512M
+  SECONDS_SILENT=90
 fi
 MACHINE=$(scripts/start-machine.sh "app-$DEMO-$$" "$MODULE" "demo/$DEMO/program.sh" "$ARGUMENT")
-scripts/explore.sh "$MACHINE" "$OUT" run --worlds "$WORLDS" --parallel "$PARALLEL" "${OPTIONS[@]}"
+case "$DEMO" in
+  vote) python3 demo/vote/models.py model >"$OUT/models.json" ;;
+  upgrade)
+    vx machine exec "$MACHINE" -- cat "/opt/upgrade/steps-$ARGUMENT" >"$OUT/steps.json"
+    python3 demo/upgrade/model.py "$OUT/steps.json" >"$OUT/models.json" ;;
+esac
+[ ! -e "$OUT/models.json" ] || OPTIONS+=(--models "$OUT/models.json")
+scripts/explore.sh "$MACHINE" "$OUT" run "${OPTIONS[@]}" --world-seconds "$SECONDS_SILENT"
