@@ -1,0 +1,24 @@
+// Where a machine's processor is when it does not run: every time it leaves the
+// machine, why, and how long until it goes back in. And every call into Virtax's
+// memory module, which gives a machine the pages that it touches. Counted in
+// slices of 10 ms, so that what belongs to a future can be cut out afterwards.
+// usage: bpftrace -f json -o FILE exits.bt      until it is interrupted
+tracepoint:kvm:kvm_exit { @left[tid] = nsecs(monotonic); @why[tid] = args.exit_reason; }
+tracepoint:kvm:kvm_entry /@left[tid]/ {
+  $at = @left[tid] / 10000000;
+  @exits[@why[tid], $at] = count();
+  @exit_ns[@why[tid], $at] = sum(nsecs(monotonic) - @left[tid]);
+  delete(@left[tid]);
+}
+// memory, page, fault, whether it writes, the page that it had mapped read-only
+kprobe:virtax_fault {
+  @began[tid] = nsecs(monotonic);
+  @kind[tid] = (arg3 & 1) ? (arg4 ? "write after read" : "write") : "read";
+}
+kretprobe:virtax_fault /@began[tid]/ {
+  $at = @began[tid] / 10000000;
+  @pages[@kind[tid], $at] = count();
+  @page_ns[@kind[tid], $at] = sum(nsecs(monotonic) - @began[tid]);
+  delete(@began[tid]);
+}
+END { clear(@left); clear(@why); clear(@began); clear(@kind); }
