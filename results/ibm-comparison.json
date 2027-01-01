@@ -1,0 +1,126 @@
+{
+  "interval": "Clopper and Pearson, 95%",
+  "warning": "Each circuit is read in one basis only. Bits that agree show a correlation, which two coins that somebody laid down the same way have too. It is no proof of entanglement.",
+  "replay": "A replay runs the same records through copies of a classical machine. It adds no new measurement, so its interval is that of the records.",
+  "backends": {
+    "simulated": "fake_fez"
+  },
+  "circuits": [
+    {
+      "circuit": "bell",
+      "ideal": {
+        "failure_rate": "0"
+      },
+      "simulated": {
+        "failed_shots": 33,
+        "shots": 4096,
+        "failure_rate": "33/4096",
+        "about": 0.00806,
+        "interval_95": [
+          0.00555,
+          0.0113
+        ],
+        "different_outcomes": 4,
+        "distance_from_ideal": "5/512"
+      },
+      "recorded": null,
+      "replayed": [
+        {
+          "source": "simulated",
+          "original_sha256": "5bc1e84ec962f867984795b36afb346c7a89fcd1372aa302897e408206b6a9ba",
+          "failure_rate": "33/4096",
+          "unknown": "0",
+          "equal_to_the_records": true
+        }
+      ]
+    },
+    {
+      "circuit": "ghz",
+      "ideal": {
+        "failure_rate": "0"
+      },
+      "simulated": {
+        "failed_shots": 78,
+        "shots": 4096,
+        "failure_rate": "39/2048",
+        "about": 0.01904,
+        "interval_95": [
+          0.01508,
+          0.02371
+        ],
+        "different_outcomes": 8,
+        "distance_from_ideal": "39/2048"
+      },
+      "recorded": null,
+      "replayed": [
+        {
+          "source": "simulated",
+          "original_sha256": "5bc1e84ec962f867984795b36afb346c7a89fcd1372aa302897e408206b6a9ba",
+          "failure_rate": "39/2048",
+          "unknown": "0",
+          "equal_to_the_records": true
+        }
+      ]
+    },
+    {
+      "circuit": "repetition",
+      "ideal": {
+        "failure_rate": "0"
+      },
+      "simulated": {
+        "failed_shots": 1,
+        "shots": 4096,
+        "failure_rate": "1/4096",
+        "about": 0.00024,
+        "interval_95": [
+          1e-05,
+          0.00136
+        ],
+        "different_outcomes": 11,
+        "distance_from_ideal": "155/4096",
+        "one_copy_alone": [
+          {
+            "failed_shots": 24,
+            "shots": 4096,
+            "failure_rate": "3/512",
+            "about": 0.00586,
+            "interval_95": [
+              0.00376,
+              0.00871
+            ]
+          },
+          {
+            "failed_shots": 32,
+            "shots": 4096,
+            "failure_rate": "1/128",
+            "about": 0.00781,
+            "interval_95": [
+              0.00535,
+              0.01101
+            ]
+          },
+          {
+            "failed_shots": 34,
+            "shots": 4096,
+            "failure_rate": "17/2048",
+            "about": 0.0083,
+            "interval_95": [
+              0.00576,
+              0.01158
+            ]
+          }
+        ]
+      },
+      "recorded": null,
+      "replayed": [
+        {
+          "source": "simulated",
+          "original_sha256": "5bc1e84ec962f867984795b36afb346c7a89fcd1372aa302897e408206b6a9ba",
+          "failure_rate": "1/4096",
+          "unknown": "0",
+          "equal_to_the_records": true
+        }
+      ]
+    }
+  ]
+}

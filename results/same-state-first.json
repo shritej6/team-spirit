@@ -1,0 +1,146 @@
+{
+ "format": "same-state 1",
+ "run": "https://github.com/shritej6/team-spirit/actions/runs/53117370226",
+ "where": "nested: a GitHub runner, copies of one Virtax machine",
+ "ok": true,
+ "checks": {
+  "every_future_has_a_verdict": {
+   "state": "passed",
+   "asked": "0 futures have no verdict"
+  },
+  "checker_agrees": {
+   "state": "passed",
+   "asked": "the independent checker calculated the totals again"
+  },
+  "saved_once": {
+   "state": "passed",
+   "asked": "1 saved point for 4 futures"
+  },
+  "same_marker": {
+   "state": "passed",
+   "asked": "1 marker in 4 futures"
+  },
+  "same_running_state": {
+   "state": "passed",
+   "asked": "1 starting state in 4 futures: requests answered, processes and both ends of each connection"
+  },
+  "writes_stay_apart": {
+   "state": "passed",
+   "asked": "each future found only what was written before the save, and at its end only its own besides. At most 2 ran at once, so at least 2 began after another had written"
+  },
+  "control_right": {
+   "state": "passed",
+   "asked": "2 futures without an upgrade: one in the machine that was saved, one in a copy. Every connection and process is still the same one"
+  },
+  "marker_in_no_file": {
+   "state": "passed",
+   "asked": "a search of the disk finds what a future wrote there, and does not find the marker"
+  },
+  "another_machine_differs": {
+   "state": "passed",
+   "asked": "a machine started anew from the same disk has another marker, and its kernel another number"
+  }
+ },
+ "saved": {
+  "saved_points": [
+   "c79d0fd96c123653"
+  ],
+  "machines_run": 4
+ },
+ "at_once": 2,
+ "found_in_every_future": {
+  "marker": "47886bc0a7524bdc",
+  "kernel": "9b07846cce4a61d0",
+  "answered": 181,
+  "noted_by_nginx": 181,
+  "nginx": [
+   "24 started at 80",
+   "25 started at 80",
+   "26 started at 80"
+  ],
+  "customers_process": "22 started at 77",
+  "connections": 20,
+  "sockets": "cdff07c146f2575c",
+  "writes_in_memory": [
+   "written before the save"
+  ],
+  "write_on_disk": "written before the save"
+ },
+ "found_in_another_machine": {
+  "marker": "cddee60f22d00749",
+  "kernel": "1af93cbc4a49a277",
+  "answered": 161,
+  "noted_by_nginx": 161,
+  "nginx": [
+   "24 started at 81",
+   "25 started at 81",
+   "26 started at 81"
+  ],
+  "customers_process": "22 started at 79",
+  "connections": 20,
+  "sockets": "bf241698df110b77",
+  "writes_in_memory": [
+   "written before the save"
+  ],
+  "write_on_disk": "written before the save"
+ },
+ "versions": {
+  "none": {
+   "futures": 2,
+   "passed": 2
+  },
+  "before": {
+   "futures": 1,
+   "failed": 1
+  },
+  "now": {
+   "futures": 1,
+   "passed": 1
+  }
+ },
+ "matched_steps": {
+  "counts": {
+   "fixed": 1
+  },
+  "only_in_one_version": {
+   "before": {},
+   "now": {}
+  },
+  "rows": [
+   {
+    "step": "let run worker 1",
+    "became": "fixed",
+    "before": {
+     "future": 2,
+     "state": "failed",
+     "words": "killed before step 54, let run worker 1: 16 of 20 old connections cut off"
+    },
+    "now": {
+     "future": 3,
+     "state": "passed",
+     "words": "killed before step 36, let run worker 1: nobody cut off"
+    }
+   }
+  ]
+ },
+ "checker": {
+  "ok": true,
+  "worlds": 5,
+  "F": "1/4",
+  "P": "3/4",
+  "U": "0"
+ },
+ "proves": [
+  "The older and the fixed upgrade were tried on copies of one running machine, saved once: each future found the same random marker in memory, the same processes and the same open connections.",
+  "What one future wrote, in memory or on the disk, no other future found.",
+  "For each step that both versions have, the two futures began as equal machines and differ only in which version they tried. How each ended is listed."
+ ],
+ "does_not_prove": [
+  "It is one saved moment of one small nginx with these customers, not every moment or server.",
+  "Shares count futures. They are not how likely a kill or a failure is in real life.",
+  "A step is found by its name and not by its number. What an upgrade did before that step can differ between the versions: that is the change under test.",
+  "No request was under way at the save. The customers had worked before and were waiting.",
+  "The marker and the sockets are reported by our own program in the machine. The one save is from the engine's ledger. Neither is a proof against somebody who changes both.",
+  "The quantum device that asks which future it is, is simulated."
+ ]
+}
