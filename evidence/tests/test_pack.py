@@ -123,3 +123,24 @@ class Repeated(Planted):
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(said)["checks"]["repeated"]["state"], "failed")
         self.assertEqual(check(self.space / "t").level, "inconsistent")
+
+    def test_a_program_that_cannot_run_is_no_finding(self):
+        self.pack()
+        code, said = run("check", self.space / "t", "--", self.space / "no-such-program")
+        said = json.loads(said)
+        self.assertEqual((code, said["ok"], said["checks"]["repeated"]["state"]), (2, False, "not done"))
+
+    def test_a_program_that_changes_its_mind_varies(self):
+        """The real checker finds it, and the package says so to everyone who reads it."""
+        (self.space / "teleport.models").write_text('{"coin": {"one_of": ["1/2", "1/2"]}}')
+        self.program = ["--", sys.executable, ROOT / "evidence/tests/flaky.py", self.space / "count"]
+        code, said = self.pack()
+        self.assertEqual((code, json.loads(said)["checks"]["repeated"]["state"]), (1, "varies"), said)
+        report = check(self.space / "t")
+        self.assertEqual((report.checks["repeated"]["state"], report.sound, report.level), ("varies", True, "arithmetic"))
+
+    def test_several_futures_at_one_time(self):
+        self.pack()
+        code, said = run("check", self.space / "t", "--parallel", 4, *self.program)
+        self.assertEqual((code, json.loads(said)["level"]), (0, "application replayed"), said)
+        self.assertNotEqual(run("check", self.space / "t", "--parallel", 0, *self.program)[0], 0)

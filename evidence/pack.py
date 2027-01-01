@@ -114,7 +114,7 @@ def code_ids(commit: str, paths: list[str], root: Path = ROOT) -> dict[str, str]
 
 def pack(left: Left, folder: Path, about: dict[str, object], code: dict[str, str] | None,
          source: dict[str, object] | None = None, limits: list[str] | None = None,
-         program: list[str] | None = None) -> tuple[str, dict]:
+         program: list[str] | None = None, parallel: int = 1) -> tuple[str, dict]:
     """Writes the package, unless it would hold a secret. Returns its id and its checks.
     Without `source` and `limits` it is one of format 1, which does not say where it comes from."""
     need(bool(source) == bool(limits), "an origin needs limits, and limits an origin")
@@ -124,7 +124,7 @@ def pack(left: Left, folder: Path, about: dict[str, object], code: dict[str, str
     more = {"origin": source, "limits": limits} if source else {}
     manifest = {"format": package.FORMAT if source else package.OLD, "run": run, **more, "code": code,
                 "totals": left.totals, "checks": {}}
-    case = Case(manifest, left.files, program or [])
+    case = Case(manifest, left.files, program or [], parallel)
     manifest["checks"] = checks = stated(case)
     checks["private"] = one(STATED["private"], case)        # now with what the other checks say
     need(checks["private"]["state"] == "passed", f"nothing was written: {checks['private']['why']}")

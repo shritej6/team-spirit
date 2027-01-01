@@ -34,6 +34,7 @@ class Case:
     manifest: dict
     files: dict[str, bytes]
     program: list[str] = field(default_factory=list)
+    parallel: int = 1           # futures to repeat at one time
     worlds: dict[str, ledger.World] = field(default_factory=dict)
     result: ledger.Totals | None = None
 
@@ -136,7 +137,8 @@ def repeated(case: Case) -> str:
             (Path(folder) / name).write_bytes(data)
         models = ["--models", f"{folder}/{MODELS}"] if MODELS in case.files else []
         done = subprocess.run(
-            [sys.executable, "-m", "checker", *models, f"{folder}/{RECORDS}", "--", *case.program],
+            [sys.executable, "-m", "checker", "--json", "--parallel", str(case.parallel), *models,
+             f"{folder}/{RECORDS}", "--", *case.program],
             cwd=ROOT, capture_output=True, text=True)
     return _repeat_found(done, sum(world.state in ("passed", "failed") for world in case.worlds.values()))
 
@@ -211,7 +213,8 @@ class Report:
         return (self.manifest or {}).get("level")
 
 
-def check(folder: Path, expected: str | None = None, program: list[str] | None = None) -> Report:
+def check(folder: Path, expected: str | None = None, program: list[str] | None = None,
+          parallel: int = 1) -> Report:
     """Does every check again. Nothing that the package says about itself is believed."""
     checks = {name: {"state": "not done", "why": "a check before it failed"} for name in ALL}
     manifest, number = None, None
@@ -226,7 +229,7 @@ def check(folder: Path, expected: str | None = None, program: list[str] | None =
         where = "files" if checks["manifest"]["state"] == "passed" else "manifest"
         checks[where] = {"state": "failed", "why": str(error)}
         return Report(checks, number, manifest, supported=not isinstance(error, package.NotSupported))
-    case = Case(manifest, files, program or [])
+    case = Case(manifest, files, program or [], parallel)
     checks |= stated(case)
     _compare(manifest, checks)
     return Report(checks, number, manifest, case.worlds, case.result)

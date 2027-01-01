@@ -14,6 +14,8 @@ python3 -m evidence pack PACKAGE FOLDER --commit COMMIT --kind live --limit "...
 python3 -m unittest discover -t . -s evidence/tests
 ```
 
+Add `--parallel N` to run N futures at one time, when PROGRAM allows it. [pack-upgrade.sh](../scripts/pack-upgrade.sh) packs the killed upgrade anew with every future run again.
+
 ## Where a run comes from
 Format 2 says which machines ran (`--kind`), at which commit, with which Virtax (`--virtax`), on what (`--cpus`, `--memory-gib`, `--nested`), how many at a time (`--at-once`), and what the run does not show (`--limit`). `--kind` and `--limit` must be given. What you leave out is written as "not noted", so leave out what you do not know. Nobody checks these words: they are the maker's.
 

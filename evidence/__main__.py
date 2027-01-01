@@ -31,6 +31,8 @@ def options() -> argparse.ArgumentParser:
     look.add_argument("folder", type=Path)
     look.add_argument("--id", help="the id that the package must have")
     for command in (make, look):
+        command.add_argument("--parallel", type=int, default=1, metavar="N",
+                             help="futures to run again at one time, when PROGRAM allows it (default 1)")
         command.epilog = "Add -- PROGRAM ARGS to run every future again without Virtax (checker/README.md)."
     return parser
 
@@ -56,7 +58,7 @@ def make(given: argparse.Namespace, program: list[str]) -> tuple[str, dict]:
     code = code_ids(given.commit, paths) if given.commit else None
     source = origin(given.kind, given.commit, virtax=given.virtax, cpus=given.cpus, memory_gib=given.memory_gib,
                     nested=given.nested and given.nested == "yes", at_once=given.at_once or left.at_once)
-    return pack(left, given.folder, about, code, source, given.limit, program)
+    return pack(left, given.folder, about, code, source, given.limit, program, given.parallel)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -69,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
             number, checks = make(given, program)
             levels = {"level": level.claimed(checks)}
         else:
-            report = check(given.folder, given.id, program)
+            report = check(given.folder, given.id, program, given.parallel)
             number, checks = report.id, report.checks
             levels = {"level": report.level, "level_said": report.level_said}
     except Exception as error:  # whatever goes wrong here is not a finding about the package

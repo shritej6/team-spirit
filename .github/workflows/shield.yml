@@ -2,9 +2,9 @@ name: shield
 on:
   push:
     branches: [main, "venky-*", "claude/*"]
-    paths: ["shield/**", "demo/upgrade/**", "checker/**", "results/evidence/**", "scripts/repeat-upgrade.sh", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
+    paths: ["shield/**", "demo/upgrade/**", "checker/**", "results/evidence/**", "scripts/repeat-upgrade.sh", "scripts/pack-upgrade.sh", "evidence/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
   pull_request:
-    paths: ["shield/**", "demo/upgrade/**", "checker/**", "results/evidence/**", "scripts/repeat-upgrade.sh", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
+    paths: ["shield/**", "demo/upgrade/**", "checker/**", "results/evidence/**", "scripts/repeat-upgrade.sh", "scripts/pack-upgrade.sh", "evidence/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +32,8 @@ jobs:
       - run: sudo git config --global --add safe.directory "$PWD"
       - name: Every recorded future of the killed upgrade, run again without Virtax
         run: sudo env "PATH=$PATH" scripts/repeat-upgrade.sh repeated
+      - name: Evidence packages that say so
+        run: sudo env "PATH=$PATH" scripts/pack-upgrade.sh repeated
       - uses: actions/upload-artifact@v7
         if: always()
         with: {name: repeated, path: repeated}
