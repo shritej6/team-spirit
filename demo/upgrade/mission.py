@@ -92,28 +92,34 @@ def sockets(pid):
 
 
 class Customers:
-    """Connections from before the upgrade, some on every worker process. Each
-    has had an answer before the upgrade begins."""
+    """Connections from before the upgrade, some on every worker process.
+    demo/same uses `old` too, and counts every request: making one of these asks
+    for the page once, and no more."""
 
     def __init__(self, server, connect=Client):
         self.address, self.master = shield.tls_ports(server)[0][0], server.master
-        self.page, self.old = Client(self.address).fetch(), []
+        self.page, self.old, self.ports = Client(self.address).fetch(), [], []
         held = {worker: 0 for worker in server.processes()[1:]}
         while min(held.values()) < EACH:
             if len(self.old) == MOST:
                 raise SystemExit(f"nginx does not share its connections out: {held}")
             before = {worker: sockets(worker) for worker in held}
             client = connect(self.address)
-            self.old.append((client, client.socket.getsockname()[1]))
+            self.old.append(client)
+            self.ports.append(client.socket.getsockname()[1])
             for worker in held:
                 held[worker] += bool(sockets(worker) - before[worker])
-        self.before, self.after, self.newly = self._ask_old(), Counter(), Counter()
+        self.before, self.after, self.newly = Counter(), Counter(), Counter()
         self.served = 0                   # pages in the last look
+
+    def ask_before(self):
+        """Every connection gets an answer before the upgrade begins."""
+        self.before = self._ask_old()
         if self.before[GOOD] != len(self.old):
             raise SystemExit(f"nginx did not answer before the upgrade: {dict(self.before)}")
 
     def _ask_old(self):
-        return together(lambda one: ask(one[0], self.page, one[1]), self.old)
+        return together(lambda one: ask(one[0], self.page, one[1]), zip(self.old, self.ports))
 
     def cut_off(self):
         """What is wrong for customers, in words. Empty when nothing is."""
@@ -137,8 +143,8 @@ class Customers:
 
     def counts(self):
         """The requests behind the verdict."""
-        return (f"old connections: {self.before[GOOD]} requests answered before the upgrade, "
-                f"{self.after[GOOD]} of {self.after.total()} after; "
+        before = f"{self.before[GOOD]} requests answered before the upgrade, " if self.before else ""
+        return (f"old connections: {before}{self.after[GOOD]} of {self.after.total()} after; "
                 f"new customers: {self.newly[GOOD]} of {self.newly.total()} served")
 
 
@@ -196,6 +202,7 @@ def main(what, *words):
         file.write_text(json.dumps(done, indent=0) + "\n")
         return
     known, customers = json.loads(file.read_text()), Customers(Server(master))
+    customers.ask_before()
     if what == "given":
         print(json.dumps(future(customers, master, known, number, how, float(late))))
         return

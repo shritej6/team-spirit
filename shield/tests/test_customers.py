@@ -88,7 +88,9 @@ class OnNginx(unittest.TestCase):
         self.addCleanup(self.nginx.close)
 
     def customers(self, connect=Client):
-        return mission.Customers(Server(self.nginx.pid), connect)
+        customers = mission.Customers(Server(self.nginx.pid), connect)
+        customers.ask_before()
+        return customers
 
     def test_nothing_wrong_and_every_request_counted(self):
         customers = self.customers()
@@ -96,6 +98,15 @@ class OnNginx(unittest.TestCase):
         self.assertEqual(customers.cut_off() + customers.main_process(), [])
         self.assertEqual(customers.counts(), f"old connections: {every} requests answered before the upgrade, "
                                              f"{every} of {every} after; new customers: 8 of 8 served")
+
+    def test_who_asks_by_itself_has_its_requests_to_itself(self):
+        """As demo/same does: it uses the clients, and compares nginx's log."""
+        customers = mission.Customers(Server(self.nginx.pid))
+        self.assertEqual({client.fetch() for client in customers.old}, {customers.page})
+        self.assertEqual(customers.cut_off(), [])
+        every = len(customers.old)
+        self.assertEqual(customers.counts(), f"old connections: {every} of {every} after; "
+                                             "new customers: 8 of 8 served")
 
     def test_a_wrong_page_is_not_a_cut_connection(self):
         customers = self.customers()
