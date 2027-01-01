@@ -5,6 +5,8 @@ One local web page that shows a real run while it happens, and replays a recorde
 ## Open it
 `./run demo` writes every recorded run into one file, `build/mission-control.html`, and opens it. That file needs only a browser, and asks no other computer for anything. The page always says "Live now" or "Recorded run" above its title.
 
+The list of runs has two parts. **The main story** is the upgrade of the web server, before and after its fix. Everything else is under **More examples of the same engine**. The page opens with the story.
+
 For the page with a server behind it:
 ```sh
 python3 -m app    # then open http://127.0.0.1:7500

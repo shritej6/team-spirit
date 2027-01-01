@@ -2,15 +2,36 @@
 
 **Team Spirit's entry for the Virtax Holiday Hackathon 2026.**
 
-> See every future of a live system before it happens, and know how likely each failure is.
+> Try a risky change on exact copies of a running server, before you make it on the real one.
 
-We take a running machine at the moment when something uncertain happens: a message may get lost, a program may be killed, a qubit may be measured as 0 or 1. We copy the whole machine once for each way it can go, let every copy run on, and add up the exact chances of those that fail.
+**No quantum computer is used here.** "Quantum-ready" means encryption that is built to resist one. The device that our machines ask for uncertain results is **simulated**. The machines, Linux, nginx, the driver and the copies are real.
 
-**It is built on Virtax and cannot run without it.** Virtax saves a machine while it runs, and starts copies that carry on from memory. We added a device to its machine monitor, so that a machine can be saved while a question is still open.
+## One server, one risky change
+A web server is running, and customers are connected. It needs a new, quantum-safe encryption, and nobody may be cut off. What if the change is killed halfway?
+
+1. **Copy it while it runs.** Virtax saves the whole running machine: memory, processes and open connections. Each of the 94 steps of the change gets a machine of its own, and in one more the change is left alone.
+2. **Kill the change at another step in each copy.** In **33 of 95** it went wrong. In 22 of them customers were cut off, and in 11 the main process of nginx died, so the change could never be finished.
+3. **Open a copy that failed.** It still runs, so you can look inside it with a terminal.
+4. **Fix it, and do it all again.** Now **0 of 53** fail. The fixed change has fewer steps.
+5. **Rehearse on a copy of the live server, then change the live one.** The copy has no way out to the network. A plan that would lock out older customers was refused, and the live server stayed as it was. The good plan passed on the copy, and only then was it used on the live server. A connection that had been open all along kept answering.
 
 ![Mission Control: one running machine in the middle, 95 copies of it around it, 33 of them failed](docs/images/upgrade-before.png)
 
-**It found a real fault in our own work.** Our shield moves a running web server to quantum-safe encryption while customers stay connected. It had passed 3,000 live upgrades without one failure. Then we killed it at each of its 94 steps, in 95 copies of one machine: **33 futures failed.** In 22 of them customers were cut off, and in 11 the server could not be upgraded any more. We fixed it, and now **0 of 53 fail.** The same counts came out on GitHub's runners and on two servers, and our release check says BLOCK for the older version and PASS for the fixed one.
+**The fault was real, and it was in our own code.** 3,000 normal upgrades, 1,000 with each of three versions, had not found it. Our release check says BLOCK for the older version and PASS for the fixed one.
+
+**33 of 95 counts steps. It is not the chance of a failure in real life:** the steps last only a few milliseconds, and nobody knows how often an upgrade is killed.
+
+Steps 1 to 4 and step 5 are two separate tests, both on real Virtax machines. In the first, the 20 customers are programs in the same machine, so each copy holds both ends of every connection. In the second, the live server is a test nginx with one connection held open. No real customers were involved. [Results of the first](results/README.md#the-upgrade-killed-at-each-of-its-steps), and [of the second](results/README.md#the-rehearsal-on-a-copy-of-the-live-server).
+
+![The same futures before the fix on the left, and after it on the right](docs/images/before-and-after.png)
+
+## Why copy a running machine?
+- **You rehearse on the server that you have.** A test server that was just started is a different one: it does not have the live server's memory, processes and open connections. Our rehearsal copies the live machine with all of that, and it is the part that cannot be done by starting again.
+- **Every copy begins at the same instant.** Only the step at which the change is killed differs, so that is what made the difference.
+- **A failure stays there to look at.** The first three machines that fail are kept running.
+- **Nothing has to start again.** This saves time only when the start is slow or there are many cases: see [when it does not help](#when-it-does-not-help).
+
+**What does not need Virtax:** the counts of the killed upgrade. We also got 33 of 95 and 0 of 53 with a fresh nginx for each step, on plain Linux. That confirms the result. The rehearsal on a live machine, the failed machines that stay open, and the splitting below do need it.
 
 ## Try it in a minute
 **[Open the recorded runs in your browser](https://shritej6.github.io/team-spirit/)**, with nothing to download. Or on your own computer:
@@ -22,41 +43,46 @@ git clone https://github.com/shritej6/team-spirit && cd team-spirit
 ./run verify    # checks them here, about a minute
 ./run doctor    # says what works on your computer, and what is missing
 ```
-`verify` calculates every total again with a checker that shares no code with the engine. Then it runs 450 of the payment futures again on your computer, and each must end as it did in its Virtax machine. It does not repeat the machines, the driver or the splitting: those need Virtax.
+`verify` calculates every total again with a checker that shares no code with the engine. Then it runs 450 of the payment futures again on your computer, and each must end as it did in its Virtax machine. It does not repeat the web server, the machines, the driver or the splitting: those need Linux or Virtax.
 
 **To make a new run yourself** you need an x86-64 Linux server with KVM. Follow [the steps of the engine](engine/README.md#try-it): they build the driver and the monitor, start a cluster of one server, and split a first machine. Then `./run live ~/driver/qpu.ko` opens [the page](docs/SCREEN.md) that starts new runs. The upgrade needs the shield too, as that guide says.
 
 ## What it does with Virtax
-- **A new device in the machine monitor.** A [patch](virtax/patches/0001-give-machines-a-quantum-device.patch) in Rust gives each machine `/dev/qpu0`, and we wrote its [Linux driver](driver/qpu.c). A program asks it for an uncertain result, and waits.
-- **Machines are captured with that question still open.** The saved machine holds the unanswered request in the device's queue. Each copy asks again and gets another answer, and the software never sees the split.
-- **More than 1,000 copies in a minute**, from one point: 1,000 futures take 32 seconds on two servers with one shared disk. Virtax places every copy by itself.
+- **The upgrade is rehearsed on a sealed copy** of the live machine ([code](shield/virtax.py)): saved while it runs, started from memory on a network of its own, and always removed.
+- **A new device in the machine monitor.** A [patch](virtax/patches/0001-give-machines-a-quantum-device.patch) in Rust gives each machine `/dev/qpu0`, and we wrote its [Linux driver](driver/qpu.c). A program asks it an open question, such as "at which step am I killed?", and waits.
+- **Machines are saved with that question still open.** The saved machine holds the unanswered request in the device's queue. Each copy asks again and gets another answer, and the software never sees the split.
+- **1,000 copies from one saved machine in 32 seconds**, on two servers with one shared disk. Virtax places every copy by itself.
 - **A server may lose its power in the middle.** Its unfinished futures start again on the other one. All 1,000 ended with the same verdict, in each of three power cuts.
-- **Failed machines are kept.** You open a terminal in one and look at what went wrong, while it still runs.
-- **The upgrade is rehearsed on a copy** of the live machine before the live one is touched.
 
-**The quantum device is simulated.** The machines, Linux, the driver, the splitting and the software under test are real.
+## More examples of the same engine
+The web server is our main story. These show that the engine also runs other software, and there it can add up exact chances.
 
-## What it found
 | We asked | Answer |
 |---|---|
-| Upgrade killed at any step: is a customer cut off? | Before the fix in 33 of 95 futures, now in 0 of 53 |
-| Messages get lost: is a customer charged twice, or told something false? | Chance of 3.26% without a fix, 1 in 41,000 with the usual one, 0 with the full one. Worked out by hand: the same. The fault chances are assumed |
-| [NVIDIA cudaq-qec #1010](https://github.com/NVIDIA/cudaq-qec/issues/1010): how often is the second shot wrong, if each error has a chance of 1/100,000? | Between 0.003994% and 0.004078%, from 1,000 futures. Random shots would need about 898 million (calculated) |
+| [NVIDIA cudaq-qec #1010](https://github.com/NVIDIA/cudaq-qec/issues/1010), a bug that others reported: how often is the second shot wrong, if each error has a chance of 1/100,000? | Between 0.003994% and 0.004078%, from 1,000 futures. Random shots would need about 898 million (calculated). The report shows that the fault exists. We add how often it strikes, also where random tests would hardly ever meet it |
 | One recording of Google's chip, 50,000 shots, through NVIDIA's decoding server, each different shot in a machine of its own | The failure rate is exactly 397/25,000, the same as from Google's published answers |
-| Links of a Valkey cluster break during an election | 74 of 211 cases do not heal. That is how an election must behave, and no fault |
+| A payment whose messages get lost: is a customer charged twice, or told something false? | Chance of 3.26% without a fix, 1 in 41,000 with the usual one, 0 with the full one. Worked out by hand: the same. We put the faults in, and their chances are assumed. This small shop starts fast, so it does not need Virtax: `./run verify` repeats it without |
+| Links of a Valkey cluster break during an election | 74 of 211 cases do not heal. That is how an election must behave, and no fault. Copies were about 1.3 times faster than the best setting of restarts, with about 60% of the processor time: a small gain |
 
 [Every number, its raw data and the run that made it](results/README.md).
 
-![The same futures before the fix on the left, and after it on the right](docs/images/before-and-after.png)
-
 ## When it does not help
-We measured this too. The same program, as copies and as plain restarts: **copies win from a start of about 0.2 seconds.** With a start of 3 seconds they took 19 seconds and restarts 243. With a start of 0.1 seconds restarts won, 8 seconds against 16. And where errors are frequent, random tests do as well.
+Copies cost time too. We ran the same program both ways, as copies and as plain restarts, on GitHub runners with 4 CPUs:
+
+| Futures | The program is ready after | Copies | Restarts |
+|---|---|---|---|
+| 200 | 0.1 s | 16 s | **8 s** |
+| 200 | 0.3 s | **16 s** | 24 s |
+| 200 | 3 s | **19 s** | 243 s |
+| 20 | 0.3 s | 5.5 to 8.4 s | **2.2 to 2.7 s** |
+
+**With 200 futures, copies win from a start of about 0.2 seconds. With only 20, and a start of 0.3 seconds, they lose.** We did not measure how many futures it takes in between. And where errors are frequent, random tests do as well.
 
 ## The parts
 | Part | What it does |
 |---|---|
-| [Futures engine](engine/README.md) | Splits a running machine at an uncertain result, and calculates how often its software fails |
-| [Quantum-safe shield](shield/README.md) | Moves a running nginx with OpenSSL 3.0 to quantum-safe key exchange without a restart |
+| [Quantum-safe shield](shield/README.md) | Moves a running nginx with OpenSSL 3.0 to quantum-safe key exchange without a restart, after a rehearsal on a copy |
+| [Futures engine](engine/README.md) | Splits a running machine at an uncertain result, and runs every way it can go on |
 | [Independent checker](checker/README.md) | Calculates every result again and repeats futures without Virtax. Shares no code with the engine, and the other member wrote it |
 | [Evidence](evidence/README.md) and [release check](release/README.md) | One folder for each run that anyone can check, and from it PASS, BLOCK or REVIEW |
 | [Mission Control](docs/SCREEN.md) | Shows all of it, live or recorded |

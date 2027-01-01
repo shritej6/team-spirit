@@ -67,7 +67,7 @@ function renderHead() {
   $("mode").textContent = !state.run ? "" : live ? "Live now" : "Recorded run";
   $("mode").className = live ? "live" : "";
   $("title").textContent = about?.title ?? "Mission Control";
-  $("about").textContent = about?.question ?? "See every future of a running machine, and how likely each failure is.";
+  $("about").textContent = about?.question ?? "Try a risky change on copies of a running machine, and see which of them fail.";
 }
 
 const rare = (value) => (value > 0 && value < 0.01 ? `, 1 in ${count(Number((1 / value).toPrecision(2)))}` : "");
@@ -260,15 +260,24 @@ async function open(name) {
   render();
 }
 
+/** The one story first, then everything else that the same engine can do. */
+function grouped(things, option, main = (thing) => thing.main) {
+  return [["The main story", things.filter(main)], ["More examples of the same engine", things.filter((thing) => !main(thing))]]
+    .filter(([, some]) => some.length).map(([label, some]) => {
+      const group = Object.assign(document.createElement("optgroup"), { label });
+      group.append(...some.map(option)); return group;
+    });
+}
+
 async function list(choose) {
   const { runs, active, can_start, second, programs } = await get("/api/runs");
   state.canStart = can_start; state.second = second;
   $("start").hidden = !can_start;
   $("go").disabled = Boolean(active);
   $("record").hidden = runs.length === 0;
-  $("runs").replaceChildren(...runs.map((run) => new Option(`${run.title}, ${new Date(run.began * 1000).toLocaleTimeString("en", { timeStyle: "short" })}`, run.name)));
+  $("runs").replaceChildren(...grouped(runs, (run) => new Option(`${run.title}, ${new Date(run.began * 1000).toLocaleTimeString("en", { timeStyle: "short" })}`, run.name)));
   const select = $("start").elements.program;
-  if (!select.options.length) select.append(...Object.entries(programs).map(([id, program]) => new Option(program.title, id)));
+  if (!select.options.length) select.append(...grouped(Object.entries(programs), ([id, program]) => new Option(program.title, id), ([, program]) => program.main));
   select.onchange = () => { $("futures").hidden = programs[select.value].steps; $("start").elements.worlds.value = programs[select.value].futures; };
   if (can_start && !select.dataset.set) { select.dataset.set = "yes"; select.onchange(); }
   const name = choose ?? state.run?.name ?? active ?? runs[0]?.name;
