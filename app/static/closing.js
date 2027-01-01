@@ -65,3 +65,11 @@ export function drawClosing(svg, steps, exact, rem) {
   svg.setAttribute("aria-label", `After ${steps.length - 1} results the chance of failure is from ${ends(low, high).join(" to ")}`);
   svg.replaceChildren(...parts);
 }
+
+/** How many futures failed. While more can come this says "so far", and never "none" of those that have no result. */
+export function failedWords(failed, open, going) {
+  const many = `${failed.toLocaleString("en")} future${failed === 1 ? "" : "s"} failed`;
+  if (going) return `${failed ? many : "None failed"} so far.`;
+  const rest = open ? ` ${open.toLocaleString("en")} ${open === 1 ? "has" : "have"} no result.` : "";
+  return `${failed ? many : "None failed"}.${rest}`;
+}
