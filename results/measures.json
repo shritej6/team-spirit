@@ -1,0 +1,5798 @@
+{
+ "hosts": [
+  {
+   "kind": "host",
+   "run": "1",
+   "cpu": "Intel(R) Xeon(R) 6975P-C",
+   "cpus": 4,
+   "kernel": "7.0.0-1021-aws"
+  },
+  {
+   "kind": "host",
+   "run": "2",
+   "cpu": "AMD EPYC 9V74 80-Core Processor",
+   "cpus": 4,
+   "kernel": "7.0.0-1024-azure"
+  },
+  {
+   "kind": "host",
+   "run": "3",
+   "cpu": "AMD EPYC 7763 64-Core Processor",
+   "cpus": 4,
+   "kernel": "7.0.0-1024-azure"
+  }
+ ],
+ "made": [
+  {
+   "kind": "made",
+   "run": "1",
+   "way": "root",
+   "seconds": 18.1
+  },
+  {
+   "kind": "made",
+   "run": "1",
+   "way": "install Virtax",
+   "seconds": 101
+  },
+  {
+   "kind": "made",
+   "run": "1",
+   "way": "disk",
+   "seconds": 32.9
+  },
+  {
+   "kind": "made",
+   "run": "2",
+   "way": "root",
+   "seconds": 33.4
+  },
+  {
+   "kind": "made",
+   "run": "2",
+   "way": "install Virtax",
+   "seconds": 110
+  },
+  {
+   "kind": "made",
+   "run": "2",
+   "way": "disk",
+   "seconds": 34.6
+  },
+  {
+   "kind": "made",
+   "run": "3",
+   "way": "root",
+   "seconds": 20.3
+  },
+  {
+   "kind": "made",
+   "run": "3",
+   "way": "install Virtax",
+   "seconds": 73
+  },
+  {
+   "kind": "made",
+   "run": "3",
+   "way": "disk",
+   "seconds": 34.8
+  }
+ ],
+ "idle": [
+  {
+   "kind": "idle",
+   "run": "1",
+   "seconds": 20.0,
+   "processor_seconds": 0.2
+  },
+  {
+   "kind": "idle",
+   "run": "1",
+   "seconds": 20.0,
+   "processor_seconds": 0.2
+  },
+  {
+   "kind": "idle",
+   "run": "2",
+   "seconds": 20.0,
+   "processor_seconds": 0.3
+  },
+  {
+   "kind": "idle",
+   "run": "2",
+   "seconds": 20.0,
+   "processor_seconds": 0.5
+  },
+  {
+   "kind": "idle",
+   "run": "3",
+   "seconds": 20.0,
+   "processor_seconds": 0.2
+  },
+  {
+   "kind": "idle",
+   "run": "3",
+   "seconds": 20.0,
+   "processor_seconds": 0.5
+  }
+ ],
+ "futures_that_differ": [
+  {
+   "how": "before",
+   "number": 30,
+   "verdicts": [
+    [
+     "copies",
+     1,
+     "1",
+     "False"
+    ],
+    [
+     "copies",
+     1,
+     "2",
+     "False"
+    ],
+    [
+     "copies",
+     1,
+     "3",
+     "False"
+    ],
+    [
+     "copies",
+     2,
+     "1",
+     "False"
+    ],
+    [
+     "copies",
+     2,
+     "2",
+     "False"
+    ],
+    [
+     "copies",
+     2,
+     "3",
+     "False"
+    ],
+    [
+     "copies",
+     4,
+     "1",
+     "False"
+    ],
+    [
+     "copies",
+     4,
+     "2",
+     "False"
+    ],
+    [
+     "copies",
+     4,
+     "3",
+     "False"
+    ],
+    [
+     "copies",
+     8,
+     "1",
+     "False"
+    ],
+    [
+     "copies",
+     8,
+     "2",
+     "False"
+    ],
+    [
+     "copies",
+     8,
+     "3",
+     "False"
+    ],
+    [
+     "copies",
+     16,
+     "1",
+     "False"
+    ],
+    [
+     "copies",
+     16,
+     "2",
+     "False"
+    ],
+    [
+     "copies",
+     16,
+     "3",
+     "False"
+    ],
+    [
+     "fresh",
+     2,
+     "1",
+     "False"
+    ],
+    [
+     "fresh",
+     2,
+     "2",
+     "False"
+    ],
+    [
+     "fresh",
+     2,
+     "3",
+     "False"
+    ],
+    [
+     "fresh",
+     4,
+     "1",
+     "False"
+    ],
+    [
+     "fresh",
+     4,
+     "2",
+     "False"
+    ],
+    [
+     "fresh",
+     4,
+     "3",
+     "False"
+    ],
+    [
+     "fresh",
+     8,
+     "1",
+     "False"
+    ],
+    [
+     "fresh",
+     8,
+     "2",
+     "False"
+    ],
+    [
+     "fresh",
+     8,
+     "3",
+     "False"
+    ],
+    [
+     "fresh",
+     16,
+     "1",
+     "False"
+    ],
+    [
+     "fresh",
+     16,
+     "2",
+     "False"
+    ],
+    [
+     "fresh",
+     16,
+     "3",
+     "False"
+    ],
+    [
+     "plain",
+     1,
+     "1",
+     "False"
+    ],
+    [
+     "plain",
+     1,
+     "2",
+     "False"
+    ],
+    [
+     "plain",
+     1,
+     "3",
+     "False"
+    ],
+    [
+     "plain",
+     2,
+     "1",
+     "False"
+    ],
+    [
+     "plain",
+     2,
+     "2",
+     "False"
+    ],
+    [
+     "plain",
+     2,
+     "3",
+     "False"
+    ],
+    [
+     "plain",
+     4,
+     "1",
+     "False"
+    ],
+    [
+     "plain",
+     4,
+     "1-bare",
+     "False"
+    ],
+    [
+     "plain",
+     4,
+     "2",
+     "False"
+    ],
+    [
+     "plain",
+     4,
+     "2-bare",
+     "True"
+    ],
+    [
+     "plain",
+     4,
+     "3",
+     "False"
+    ],
+    [
+     "plain",
+     4,
+     "3-bare",
+     "False"
+    ],
+    [
+     "plain",
+     8,
+     "1",
+     "False"
+    ],
+    [
+     "plain",
+     8,
+     "2",
+     "False"
+    ],
+    [
+     "plain",
+     8,
+     "3",
+     "False"
+    ],
+    [
+     "plain",
+     16,
+     "1",
+     "False"
+    ],
+    [
+     "plain",
+     16,
+     "2",
+     "False"
+    ],
+    [
+     "plain",
+     16,
+     "3",
+     "False"
+    ],
+    [
+     "plain",
+     32,
+     "1",
+     "False"
+    ],
+    [
+     "plain",
+     32,
+     "2",
+     "False"
+    ],
+    [
+     "plain",
+     32,
+     "3",
+     "False"
+    ]
+   ]
+  }
+ ],
+ "verdicts_compared": 7392,
+ "plain_needs_times_what_copies_need": {
+  "before": {
+   "seconds": {
+    "median": 0.773,
+    "least": 0.713,
+    "most": 1.006
+   },
+   "processor_seconds": {
+    "median": 0.789,
+    "least": 0.749,
+    "most": 1.05
+   }
+  },
+  "cut": {
+   "seconds": {
+    "median": 0.419,
+    "least": 0.328,
+    "most": 0.452
+   },
+   "processor_seconds": {
+    "median": 0.625,
+    "least": 0.602,
+    "most": 0.774
+   }
+  },
+  "now": {
+   "seconds": {
+    "median": 0.688,
+    "least": 0.638,
+    "most": 0.878
+   },
+   "processor_seconds": {
+    "median": 0.733,
+    "least": 0.721,
+    "most": 0.98
+   }
+  }
+ },
+ "best_at_once": {
+  "before": {
+   "copies": 4,
+   "fresh": 8,
+   "plain": 4,
+   "plain, no Virtax on the host": 4
+  },
+  "cut": {
+   "copies": 16,
+   "fresh": 8,
+   "plain": 8,
+   "plain, no Virtax on the host": 4
+  },
+  "now": {
+   "copies": 4,
+   "fresh": 8,
+   "plain": 8,
+   "plain, no Virtax on the host": 4
+  }
+ },
+ "settings": [
+  {
+   "how": "before",
+   "way": "copies",
+   "at_once": 1,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 102.2,
+    "least": 76.8,
+    "most": 129.8
+   },
+   "processor_seconds": {
+    "median": 132.3,
+    "least": 94.5,
+    "most": 174.7
+   },
+   "memory": {
+    "peak": {
+     "median": 343613440,
+     "least": 276578304,
+     "most": 346017792
+    },
+    "after": {
+     "median": 88313856,
+     "least": 43089920,
+     "most": 157769728
+    },
+    "later": {
+     "median": 50974720,
+     "least": 37597184,
+     "most": 79790080
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 73728,
+     "least": 36864,
+     "most": 126976
+    },
+    "after": {
+     "median": 49152,
+     "least": 12288,
+     "most": 102400
+    },
+    "later": {
+     "median": 49152,
+     "least": 12288,
+     "most": 151552
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 263651328,
+     "least": 263565312,
+     "most": 280543232
+    },
+    "after": {
+     "median": 7565312,
+     "least": 7479296,
+     "most": 7663616
+    },
+    "later": {
+     "median": 7573504,
+     "least": 7487488,
+     "most": 7671808
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 8192
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 8192
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 8192
+    }
+   },
+   "parts": {
+    "nginx": 0.023,
+    "customers": 0.376,
+    "run": 0.388,
+    "check": 0.531,
+    "clean up": 0.119,
+    "copy the disk": 0.021,
+    "start the copy": 0.005,
+    "wake up": 0.081
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.91,
+      "least": 1.57,
+      "most": 2.53
+     },
+     "processor_seconds": {
+      "median": 1.9,
+      "least": 1.8,
+      "most": 2.9
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.22,
+      "least": 0.15,
+      "most": 0.64
+     },
+     "processor_seconds": {
+      "median": 0.5,
+      "least": 0.0,
+      "most": 0.5
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 98.34,
+      "least": 74.42,
+      "most": 126.91
+     },
+     "processor_seconds": {
+      "median": 129.4,
+      "least": 91.7,
+      "most": 170.7
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.71,
+      "least": 0.69,
+      "most": 0.76
+     },
+     "processor_seconds": {
+      "median": 0.5,
+      "least": 0.4,
+      "most": 1.1
+     }
+    }
+   }
+  },
+  {
+   "how": "before",
+   "way": "copies",
+   "at_once": 2,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 58.8,
+    "least": 43.1,
+    "most": 76.1
+   },
+   "processor_seconds": {
+    "median": 140.8,
+    "least": 99.8,
+    "most": 186.5
+   },
+   "memory": {
+    "peak": {
+     "median": 321925120,
+     "least": 312938496,
+     "most": 386752512
+    },
+    "after": {
+     "median": 66727936,
+     "least": 62955520,
+     "most": 151203840
+    },
+    "later": {
+     "median": 42237952,
+     "least": 11382784,
+     "most": 55885824
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 49152,
+     "least": 36864,
+     "most": 110592
+    },
+    "after": {
+     "median": 12288,
+     "least": 0,
+     "most": 73728
+    },
+    "later": {
+     "median": 12288,
+     "least": 0,
+     "most": 106496
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 271998976,
+     "least": 263286784,
+     "most": 288808960
+    },
+    "after": {
+     "median": 15896576,
+     "least": 7163904,
+     "most": 15929344
+    },
+    "later": {
+     "median": 15888384,
+     "least": 7172096,
+     "most": 15937536
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 20480,
+     "least": 16384,
+     "most": 126976
+    },
+    "after": {
+     "median": 20480,
+     "least": 16384,
+     "most": 126976
+    },
+    "later": {
+     "median": 20480,
+     "least": 16384,
+     "most": 126976
+    }
+   },
+   "parts": {
+    "nginx": 0.023,
+    "customers": 0.377,
+    "run": 0.41,
+    "check": 0.544,
+    "clean up": 0.141,
+    "copy the disk": 0.029,
+    "start the copy": 0.006,
+    "wake up": 0.11
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.83,
+      "least": 1.56,
+      "most": 2.01
+     },
+     "processor_seconds": {
+      "median": 2.0,
+      "least": 1.8,
+      "most": 2.3
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.24,
+      "least": 0.15,
+      "most": 0.72
+     },
+     "processor_seconds": {
+      "median": 0.5,
+      "least": 0.5,
+      "most": 0.7
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 55.33,
+      "least": 40.7,
+      "most": 73.26
+     },
+     "processor_seconds": {
+      "median": 138.1,
+      "least": 96.9,
+      "most": 182.8
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.72,
+      "least": 0.7,
+      "most": 0.77
+     },
+     "processor_seconds": {
+      "median": 0.5,
+      "least": 0.1,
+      "most": 0.6
+     }
+    }
+   }
+  },
+  {
+   "how": "before",
+   "way": "copies",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 50.2,
+    "least": 34.2,
+    "most": 65.6
+   },
+   "processor_seconds": {
+    "median": 185.7,
+    "least": 127.7,
+    "most": 250.5
+   },
+   "memory": {
+    "peak": {
+     "median": 418377728,
+     "least": 347901952,
+     "most": 478191616
+    },
+    "after": {
+     "median": 160788480,
+     "least": 104710144,
+     "most": 165486592
+    },
+    "later": {
+     "median": 47939584,
+     "least": 19517440,
+     "most": 80818176
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 57344,
+     "least": 57344,
+     "most": 77824
+    },
+    "after": {
+     "median": 4096,
+     "least": 0,
+     "most": 16384
+    },
+    "later": {
+     "median": 4096,
+     "least": 0,
+     "most": 16384
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 276406272,
+     "least": 272183296,
+     "most": 280555520
+    },
+    "after": {
+     "median": 16068608,
+     "least": 7659520,
+     "most": 20303872
+    },
+    "later": {
+     "median": 16076800,
+     "least": 7667712,
+     "most": 20312064
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 8192,
+     "least": 0,
+     "most": 4349952
+    },
+    "after": {
+     "median": 8192,
+     "least": 0,
+     "most": 4349952
+    },
+    "later": {
+     "median": 8192,
+     "least": 0,
+     "most": 4349952
+    }
+   },
+   "parts": {
+    "nginx": 0.023,
+    "customers": 0.376,
+    "run": 0.696,
+    "check": 0.9,
+    "clean up": 0.191,
+    "copy the disk": 0.038,
+    "start the copy": 0.009,
+    "wake up": 0.197
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.96,
+      "least": 1.54,
+      "most": 2.09
+     },
+     "processor_seconds": {
+      "median": 1.9,
+      "least": 1.9,
+      "most": 2.7
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.27,
+      "least": 0.14,
+      "most": 0.66
+     },
+     "processor_seconds": {
+      "median": 0.5,
+      "least": 0.5,
+      "most": 0.7
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 46.78,
+      "least": 31.83,
+      "most": 62.66
+     },
+     "processor_seconds": {
+      "median": 182.8,
+      "least": 124.9,
+      "most": 246.9
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.72,
+      "least": 0.69,
+      "most": 0.75
+     },
+     "processor_seconds": {
+      "median": 0.4,
+      "least": 0.1,
+      "most": 0.5
+     }
+    }
+   }
+  },
+  {
+   "how": "before",
+   "way": "copies",
+   "at_once": 8,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 51.5,
+    "least": 35.4,
+    "most": 69.5
+   },
+   "processor_seconds": {
+    "median": 194.0,
+    "least": 134.1,
+    "most": 269.1
+   },
+   "memory": {
+    "peak": {
+     "median": 497012736,
+     "least": 479723520,
+     "most": 585428992
+    },
+    "after": {
+     "median": 160473088,
+     "least": 127737856,
+     "most": 163786752
+    },
+    "later": {
+     "median": 47587328,
+     "least": 42807296,
+     "most": 56307712
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 176128,
+     "least": 102400,
+     "most": 786432
+    },
+    "after": {
+     "median": 77824,
+     "least": 0,
+     "most": 688128
+    },
+    "later": {
+     "median": 77824,
+     "least": 0,
+     "most": 688128
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 264192000,
+     "least": 263802880,
+     "most": 288821248
+    },
+    "after": {
+     "median": 8118272,
+     "least": 7692288,
+     "most": 15937536
+    },
+    "later": {
+     "median": 8126464,
+     "least": 7684096,
+     "most": 15945728
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 12288,
+     "least": 0,
+     "most": 24576
+    },
+    "after": {
+     "median": 12288,
+     "least": 0,
+     "most": 24576
+    },
+    "later": {
+     "median": 12288,
+     "least": 0,
+     "most": 24576
+    }
+   },
+   "parts": {
+    "nginx": 0.022,
+    "customers": 0.378,
+    "run": 1.384,
+    "check": 1.994,
+    "clean up": 0.232,
+    "copy the disk": 0.04,
+    "start the copy": 0.01,
+    "wake up": 0.329
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.95,
+      "least": 1.56,
+      "most": 2.13
+     },
+     "processor_seconds": {
+      "median": 1.9,
+      "least": 1.9,
+      "most": 2.7
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.24,
+      "least": 0.14,
+      "most": 0.68
+     },
+     "processor_seconds": {
+      "median": 0.6,
+      "least": 0.5,
+      "most": 0.6
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 48.02,
+      "least": 33.02,
+      "most": 66.5
+     },
+     "processor_seconds": {
+      "median": 191.3,
+      "least": 131.4,
+      "most": 265.2
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.7,
+      "least": 0.69,
+      "most": 0.77
+     },
+     "processor_seconds": {
+      "median": 0.2,
+      "least": 0.1,
+      "most": 0.5
+     }
+    }
+   }
+  },
+  {
+   "how": "before",
+   "way": "copies",
+   "at_once": 16,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 53.7,
+    "least": 37.1,
+    "most": 72.4
+   },
+   "processor_seconds": {
+    "median": 202.9,
+    "least": 140.9,
+    "most": 280.0
+   },
+   "memory": {
+    "peak": {
+     "median": 797466624,
+     "least": 786100224,
+     "most": 829374464
+    },
+    "after": {
+     "median": 169922560,
+     "least": 93237248,
+     "most": 230952960
+    },
+    "later": {
+     "median": 60268544,
+     "least": 47308800,
+     "most": 62996480
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 208896,
+     "least": 196608,
+     "most": 208896
+    },
+    "after": {
+     "median": 12288,
+     "least": 0,
+     "most": 16384
+    },
+    "later": {
+     "median": 12288,
+     "least": 0,
+     "most": 16384
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 274153472,
+     "least": 271372288,
+     "most": 290091008
+    },
+    "after": {
+     "median": 16781312,
+     "least": 15069184,
+     "most": 17186816
+    },
+    "later": {
+     "median": 16793600,
+     "least": 15081472,
+     "most": 17207296
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 417792,
+     "least": 28672,
+     "most": 430080
+    },
+    "after": {
+     "median": 417792,
+     "least": 28672,
+     "most": 430080
+    },
+    "later": {
+     "median": 417792,
+     "least": 28672,
+     "most": 430080
+    }
+   },
+   "parts": {
+    "nginx": 0.024,
+    "customers": 0.377,
+    "run": 2.933,
+    "check": 4.092,
+    "clean up": 0.337,
+    "copy the disk": 0.044,
+    "start the copy": 0.011,
+    "wake up": 0.605
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.97,
+      "least": 1.58,
+      "most": 2.15
+     },
+     "processor_seconds": {
+      "median": 1.9,
+      "least": 1.9,
+      "most": 2.7
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.29,
+      "least": 0.14,
+      "most": 0.67
+     },
+     "processor_seconds": {
+      "median": 0.5,
+      "least": 0.5,
+      "most": 0.6
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 50.16,
+      "least": 34.65,
+      "most": 69.37
+     },
+     "processor_seconds": {
+      "median": 200.0,
+      "least": 137.8,
+      "most": 276.1
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.73,
+      "least": 0.7,
+      "most": 0.78
+     },
+     "processor_seconds": {
+      "median": 0.5,
+      "least": 0.5,
+      "most": 0.8
+     }
+    }
+   }
+  },
+  {
+   "how": "before",
+   "way": "fresh",
+   "at_once": 2,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 100.0,
+    "least": 96.2,
+    "most": 124.9
+   },
+   "processor_seconds": {
+    "median": 212.5,
+    "least": 200.9,
+    "most": 275.3
+   },
+   "memory": {
+    "peak": {
+     "median": 558575616,
+     "least": 513576960,
+     "most": 608763904
+    },
+    "after": {
+     "median": 219676672,
+     "least": 163717120,
+     "most": 252981248
+    },
+    "later": {
+     "median": 86327296,
+     "least": -11419648,
+     "most": 97763328
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 110592,
+     "least": 57344,
+     "most": 155648
+    },
+    "after": {
+     "median": 81920,
+     "least": 32768,
+     "most": 114688
+    },
+    "later": {
+     "median": 102400,
+     "least": 32768,
+     "most": 114688
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 259145728,
+     "least": 258973696,
+     "most": 275845120
+    },
+    "after": {
+     "median": 7192576,
+     "least": 7184384,
+     "most": 7352320
+    },
+    "later": {
+     "median": 7200768,
+     "least": 7192576,
+     "most": 7364608
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.024,
+    "customers": 0.394,
+    "run": 0.157,
+    "check": 0.422,
+    "copy the disk": 0.011,
+    "start the machine": 0.893,
+    "program": 1.132,
+    "clean up": 0.103
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "before",
+   "way": "fresh",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 74.6,
+    "least": 66.7,
+    "most": 98.9
+   },
+   "processor_seconds": {
+    "median": 276.4,
+    "least": 256.8,
+    "most": 383.5
+   },
+   "memory": {
+    "peak": {
+     "median": 822087680,
+     "least": 822059008,
+     "most": 887427072
+    },
+    "after": {
+     "median": 350232576,
+     "least": 219283456,
+     "most": 381001728
+    },
+    "later": {
+     "median": 86511616,
+     "least": 11087872,
+     "most": 141103104
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 122880,
+     "least": 102400,
+     "most": 229376
+    },
+    "after": {
+     "median": 73728,
+     "least": 73728,
+     "most": 163840
+    },
+    "later": {
+     "median": 73728,
+     "least": 73728,
+     "most": 163840
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 267792384,
+     "least": 267395072,
+     "most": 284164096
+    },
+    "after": {
+     "median": 15523840,
+     "least": 15515648,
+     "most": 15843328
+    },
+    "later": {
+     "median": 15536128,
+     "least": 15527936,
+     "most": 15847424
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 159744
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 159744
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 159744
+    }
+   },
+   "parts": {
+    "nginx": 0.033,
+    "customers": 0.605,
+    "run": 0.218,
+    "check": 0.631,
+    "copy the disk": 0.017,
+    "start the machine": 1.267,
+    "program": 1.694,
+    "clean up": 0.141
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "before",
+   "way": "fresh",
+   "at_once": 8,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 74.0,
+    "least": 70.3,
+    "most": 100.6
+   },
+   "processor_seconds": {
+    "median": 294.0,
+    "least": 278.8,
+    "most": 401.0
+   },
+   "memory": {
+    "peak": {
+     "median": 1417367552,
+     "least": 1411801088,
+     "most": 1490305024
+    },
+    "after": {
+     "median": 383725568,
+     "least": 295129088,
+     "most": 525557760
+    },
+    "later": {
+     "median": 150564864,
+     "least": 144822272,
+     "most": 262008832
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 155648,
+     "least": 114688,
+     "most": 831488
+    },
+    "after": {
+     "median": 24576,
+     "least": 16384,
+     "most": 733184
+    },
+    "later": {
+     "median": 32768,
+     "least": 24576,
+     "most": 737280
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 268664832,
+     "least": 260214784,
+     "most": 284647424
+    },
+    "after": {
+     "median": 15527936,
+     "least": 7888896,
+     "most": 16310272
+    },
+    "later": {
+     "median": 15536128,
+     "least": 7901184,
+     "most": 16322560
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 16384,
+     "least": 0,
+     "most": 28672
+    },
+    "after": {
+     "median": 16384,
+     "least": 0,
+     "most": 28672
+    },
+    "later": {
+     "median": 16384,
+     "least": 0,
+     "most": 28672
+    }
+   },
+   "parts": {
+    "nginx": 0.076,
+    "customers": 1.379,
+    "run": 0.476,
+    "check": 1.269,
+    "copy the disk": 0.017,
+    "start the machine": 2.652,
+    "program": 3.65,
+    "clean up": 0.199
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "before",
+   "way": "fresh",
+   "at_once": 16,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 78.0,
+    "least": 72.7,
+    "most": 105.4
+   },
+   "processor_seconds": {
+    "median": 310.6,
+    "least": 289.2,
+    "most": 420.7
+   },
+   "memory": {
+    "peak": {
+     "median": 2750885888,
+     "least": 2725105664,
+     "most": 2789548032
+    },
+    "after": {
+     "median": 280322048,
+     "least": 229670912,
+     "most": 499077120
+    },
+    "later": {
+     "median": 57143296,
+     "least": 19230720,
+     "most": 153083904
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 204800,
+     "least": 204800,
+     "most": 290816
+    },
+    "after": {
+     "median": 16384,
+     "least": 8192,
+     "most": 28672
+    },
+    "later": {
+     "median": 20480,
+     "least": 16384,
+     "most": 28672
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 261058560,
+     "least": 259932160,
+     "most": 277479424
+    },
+    "after": {
+     "median": 7372800,
+     "least": 6520832,
+     "most": 7655424
+    },
+    "later": {
+     "median": 7380992,
+     "least": 6529024,
+     "most": 7667712
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 24576,
+     "least": 12288,
+     "most": 65536
+    },
+    "after": {
+     "median": 24576,
+     "least": 12288,
+     "most": 65536
+    },
+    "later": {
+     "median": 24576,
+     "least": 12288,
+     "most": 65536
+    }
+   },
+   "parts": {
+    "nginx": 0.153,
+    "customers": 2.941,
+    "run": 1.022,
+    "check": 2.86,
+    "copy the disk": 0.018,
+    "start the machine": 5.346,
+    "program": 7.879,
+    "clean up": 0.294
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "before",
+   "way": "plain",
+   "at_once": 1,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 82.3,
+    "least": 78.6,
+    "most": 106.3
+   },
+   "processor_seconds": {
+    "median": 151.6,
+    "least": 115.6,
+    "most": 158.8
+   },
+   "memory": {
+    "peak": {
+     "median": 120266752,
+     "least": 100225024,
+     "most": 121053184
+    },
+    "after": {
+     "median": 31055872,
+     "least": 26955776,
+     "most": 50020352
+    },
+    "later": {
+     "median": 5259264,
+     "least": 3407872,
+     "most": 9777152
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 2686976,
+     "least": 2686976,
+     "most": 2691072
+    },
+    "after": {
+     "median": 45056,
+     "least": 8192,
+     "most": 163840
+    },
+    "later": {
+     "median": 45056,
+     "least": 8192,
+     "most": 163840
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 8118272,
+     "least": 8093696,
+     "most": 8159232
+    },
+    "after": {
+     "median": 8142848,
+     "least": 8114176,
+     "most": 8179712
+    },
+    "later": {
+     "median": 8146944,
+     "least": 8122368,
+     "most": 8187904
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.007,
+    "customers": 0.295,
+    "run": 0.18,
+    "check": 0.309
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "before",
+   "way": "plain",
+   "at_once": 2,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 47.0,
+    "least": 44.9,
+    "most": 66.3
+   },
+   "processor_seconds": {
+    "median": 125.2,
+    "least": 119.8,
+    "most": 172.3
+   },
+   "memory": {
+    "peak": {
+     "median": 144986112,
+     "least": 138764288,
+     "most": 171409408
+    },
+    "after": {
+     "median": 78987264,
+     "least": 71766016,
+     "most": 93696000
+    },
+    "later": {
+     "median": 2940928,
+     "least": -2711552,
+     "most": 4648960
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 5341184,
+     "least": 4018176,
+     "most": 5373952
+    },
+    "after": {
+     "median": 4096,
+     "least": 4096,
+     "most": 73728
+    },
+    "later": {
+     "median": 8192,
+     "least": 4096,
+     "most": 73728
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 8032256,
+     "least": 8024064,
+     "most": 10215424
+    },
+    "after": {
+     "median": 8065024,
+     "least": 8056832,
+     "most": 8163328
+    },
+    "later": {
+     "median": 8073216,
+     "least": 8032256,
+     "most": 8151040
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.008,
+    "customers": 0.374,
+    "run": 0.206,
+    "check": 0.387
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "before",
+   "way": "plain",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 35.8,
+    "least": 34.4,
+    "most": 50.7
+   },
+   "processor_seconds": {
+    "median": 139.0,
+    "least": 134.1,
+    "most": 197.7
+   },
+   "memory": {
+    "peak": {
+     "median": 233447424,
+     "least": 189751296,
+     "most": 246460416
+    },
+    "after": {
+     "median": 92442624,
+     "least": 77434880,
+     "most": 121454592
+    },
+    "later": {
+     "median": 17453056,
+     "least": 13484032,
+     "most": 18821120
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 9129984,
+     "least": 7847936,
+     "most": 9367552
+    },
+    "after": {
+     "median": 20480,
+     "least": 0,
+     "most": 28672
+    },
+    "later": {
+     "median": 28672,
+     "least": 20480,
+     "most": 32768
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 8003584,
+     "least": 7958528,
+     "most": 8036352
+    },
+    "after": {
+     "median": 8019968,
+     "least": 7974912,
+     "most": 8056832
+    },
+    "later": {
+     "median": 8028160,
+     "least": 7987200,
+     "most": 8077312
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.012,
+    "customers": 0.613,
+    "run": 0.256,
+    "check": 0.536
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "before",
+   "way": "plain",
+   "at_once": 8,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 36.0,
+    "least": 32.7,
+    "most": 49.8
+   },
+   "processor_seconds": {
+    "median": 143.0,
+    "least": 130.2,
+    "most": 198.0
+   },
+   "memory": {
+    "peak": {
+     "median": 359366656,
+     "least": 319766528,
+     "most": 369340416
+    },
+    "after": {
+     "median": 154771456,
+     "least": 61771776,
+     "most": 159158272
+    },
+    "later": {
+     "median": 7712768,
+     "least": 6098944,
+     "most": 22220800
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 13357056,
+     "least": 11812864,
+     "most": 14626816
+    },
+    "after": {
+     "median": 16384,
+     "least": 12288,
+     "most": 24576
+    },
+    "later": {
+     "median": 16384,
+     "least": 12288,
+     "most": 24576
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 9678848,
+     "least": 8032256,
+     "most": 16302080
+    },
+    "after": {
+     "median": 8019968,
+     "least": 8015872,
+     "most": 16322560
+    },
+    "later": {
+     "median": 8040448,
+     "least": 8028160,
+     "most": 16330752
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.024,
+    "customers": 1.367,
+    "run": 0.513,
+    "check": 0.901
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "before",
+   "way": "plain",
+   "at_once": 16,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 36.1,
+    "least": 32.1,
+    "most": 50.4
+   },
+   "processor_seconds": {
+    "median": 143.9,
+    "least": 127.8,
+    "most": 201.1
+   },
+   "memory": {
+    "peak": {
+     "median": 696799232,
+     "least": 695853056,
+     "most": 697892864
+    },
+    "after": {
+     "median": 159621120,
+     "least": 109674496,
+     "most": 162455552
+    },
+    "later": {
+     "median": 11714560,
+     "least": 10031104,
+     "most": 15495168
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 32043008,
+     "least": 23957504,
+     "most": 36003840
+    },
+    "after": {
+     "median": 49152,
+     "least": 4096,
+     "most": 208896
+    },
+    "later": {
+     "median": 77824,
+     "least": 4096,
+     "most": 208896
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 9445376,
+     "least": 8011776,
+     "most": 10260480
+    },
+    "after": {
+     "median": 8028160,
+     "least": 8003584,
+     "most": 8110080
+    },
+    "later": {
+     "median": 8036352,
+     "least": 8011776,
+     "most": 8122368
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.047,
+    "customers": 2.638,
+    "run": 1.122,
+    "check": 1.673
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "before",
+   "way": "plain",
+   "at_once": 32,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 37.7,
+    "least": 32.4,
+    "most": 51.9
+   },
+   "processor_seconds": {
+    "median": 150.6,
+    "least": 129.3,
+    "most": 207.2
+   },
+   "memory": {
+    "peak": {
+     "median": 1390395392,
+     "least": 1382801408,
+     "most": 1429803008
+    },
+    "after": {
+     "median": 195104768,
+     "least": 125702144,
+     "most": 308912128
+    },
+    "later": {
+     "median": 13504512,
+     "least": 12759040,
+     "most": 24342528
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 63094784,
+     "least": 62767104,
+     "most": 66060288
+    },
+    "after": {
+     "median": 151552,
+     "least": 0,
+     "most": 671744
+    },
+    "later": {
+     "median": 151552,
+     "least": 0,
+     "most": 675840
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 9773056,
+     "least": 8032256,
+     "most": 10633216
+    },
+    "after": {
+     "median": 8073216,
+     "least": 8032256,
+     "most": 8105984
+    },
+    "later": {
+     "median": 8085504,
+     "least": 8040448,
+     "most": 8118272
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.086,
+    "customers": 4.541,
+    "run": 2.741,
+    "check": 3.673
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "before",
+   "way": "plain, no Virtax on the host",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 95,
+   "seconds": {
+    "median": 35.7,
+    "least": 34.4,
+    "most": 49.7
+   },
+   "processor_seconds": {
+    "median": 138.7,
+    "least": 134.3,
+    "most": 193.7
+   },
+   "memory": {
+    "peak": {
+     "median": 233709568,
+     "least": 211607552,
+     "most": 252854272
+    },
+    "after": {
+     "median": 121884672,
+     "least": 83152896,
+     "most": 127254528
+    },
+    "later": {
+     "median": -7487488,
+     "least": -33382400,
+     "most": 438272
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 9326592,
+     "least": 9109504,
+     "most": 9347072
+    },
+    "after": {
+     "median": 20480,
+     "least": 16384,
+     "most": 196608
+    },
+    "later": {
+     "median": 200704,
+     "least": 16384,
+     "most": 221184
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 9777152,
+     "least": 9416704,
+     "most": 10076160
+    },
+    "after": {
+     "median": 8069120,
+     "least": 7962624,
+     "most": 8101888
+    },
+    "later": {
+     "median": 8073216,
+     "least": 7970816,
+     "most": 8110080
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.011,
+    "customers": 0.636,
+    "run": 0.238,
+    "check": 0.55
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "cut",
+   "way": "copies",
+   "at_once": 1,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 8.1,
+    "least": 6.4,
+    "most": 9.0
+   },
+   "processor_seconds": {
+    "median": 8.7,
+    "least": 7.7,
+    "most": 11.9
+   },
+   "memory": {
+    "peak": {
+     "median": 310099968,
+     "least": 242003968,
+     "most": 391651328
+    },
+    "after": {
+     "median": 201814016,
+     "least": 88154112,
+     "most": 271409152
+    },
+    "later": {
+     "median": 87044096,
+     "least": 19914752,
+     "most": 115474432
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 12288,
+     "least": 12288,
+     "most": 20480
+    },
+    "after": {
+     "median": 0,
+     "least": -8192,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": -8192,
+     "most": 0
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 430956544,
+     "least": 419373056,
+     "most": 453009408
+    },
+    "after": {
+     "median": 166965248,
+     "least": 161767424,
+     "most": 167079936
+    },
+    "later": {
+     "median": 166973440,
+     "least": 161775616,
+     "most": 167092224
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 166068224,
+     "least": 160870400,
+     "most": 166158336
+    },
+    "after": {
+     "median": 166068224,
+     "least": 160870400,
+     "most": 166158336
+    },
+    "later": {
+     "median": 166068224,
+     "least": 160870400,
+     "most": 166158336
+    }
+   },
+   "parts": {
+    "nginx": 0.023,
+    "customers": 0.375,
+    "run": 0.217,
+    "check": 0.478,
+    "clean up": 0.098,
+    "copy the disk": 0.021,
+    "start the copy": 0.005,
+    "wake up": 0.071
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.82,
+      "least": 1.58,
+      "most": 1.87
+     },
+     "processor_seconds": {
+      "median": 1.9,
+      "least": 1.8,
+      "most": 2.2
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.24,
+      "least": 0.17,
+      "most": 0.9
+     },
+     "processor_seconds": {
+      "median": 0.6,
+      "least": 0.6,
+      "most": 0.7
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 4.68,
+      "least": 3.97,
+      "most": 6.18
+     },
+     "processor_seconds": {
+      "median": 5.7,
+      "least": 4.9,
+      "most": 8.5
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.72,
+      "least": 0.7,
+      "most": 0.76
+     },
+     "processor_seconds": {
+      "median": 0.4,
+      "least": 0.3,
+      "most": 0.5
+     }
+    }
+   }
+  },
+  {
+   "how": "cut",
+   "way": "copies",
+   "at_once": 2,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 6.5,
+    "least": 4.7,
+    "most": 6.8
+   },
+   "processor_seconds": {
+    "median": 9.8,
+    "least": 7.7,
+    "most": 12.6
+   },
+   "memory": {
+    "peak": {
+     "median": 308273152,
+     "least": 241692672,
+     "most": 309448704
+    },
+    "after": {
+     "median": 136577024,
+     "least": 90714112,
+     "most": 156418048
+    },
+    "later": {
+     "median": 64647168,
+     "least": 37769216,
+     "most": 77516800
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 32768,
+     "least": 24576,
+     "most": 32768
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 8192
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 53248
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 269910016,
+     "least": 253165568,
+     "most": 287105024
+    },
+    "after": {
+     "median": 712704,
+     "least": 700416,
+     "most": 1093632
+    },
+    "later": {
+     "median": 720896,
+     "least": 712704,
+     "most": 1118208
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 20480,
+     "least": 0,
+     "most": 393216
+    },
+    "after": {
+     "median": 20480,
+     "least": 0,
+     "most": 393216
+    },
+    "later": {
+     "median": 20480,
+     "least": 0,
+     "most": 393216
+    }
+   },
+   "parts": {
+    "nginx": 0.024,
+    "customers": 0.377,
+    "run": 0.236,
+    "check": 0.575,
+    "clean up": 0.142,
+    "copy the disk": 0.023,
+    "start the copy": 0.005,
+    "wake up": 0.096
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.87,
+      "least": 1.56,
+      "most": 1.96
+     },
+     "processor_seconds": {
+      "median": 1.9,
+      "least": 1.9,
+      "most": 2.2
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.25,
+      "least": 0.15,
+      "most": 0.71
+     },
+     "processor_seconds": {
+      "median": 0.6,
+      "least": 0.4,
+      "most": 0.6
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 3.11,
+      "least": 2.32,
+      "most": 3.91
+     },
+     "processor_seconds": {
+      "median": 7.0,
+      "least": 4.9,
+      "most": 9.3
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.72,
+      "least": 0.7,
+      "most": 0.76
+     },
+     "processor_seconds": {
+      "median": 0.5,
+      "least": 0.4,
+      "most": 0.5
+     }
+    }
+   }
+  },
+  {
+   "how": "cut",
+   "way": "copies",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 5.9,
+    "least": 4.3,
+    "most": 6.3
+   },
+   "processor_seconds": {
+    "median": 11.8,
+    "least": 8.9,
+    "most": 15.6
+   },
+   "memory": {
+    "peak": {
+     "median": 323203072,
+     "least": 319713280,
+     "most": 330629120
+    },
+    "after": {
+     "median": 154443776,
+     "least": 138489856,
+     "most": 178454528
+    },
+    "later": {
+     "median": 35844096,
+     "least": 13946880,
+     "most": 46247936
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 53248,
+     "least": 49152,
+     "most": 53248
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 36864
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 36864
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 269914112,
+     "least": 253108224,
+     "most": 286646272
+    },
+    "after": {
+     "median": 708608,
+     "least": 700416,
+     "most": 716800
+    },
+    "later": {
+     "median": 720896,
+     "least": 708608,
+     "most": 724992
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 12288,
+     "least": 0,
+     "most": 45056
+    },
+    "after": {
+     "median": 12288,
+     "least": 0,
+     "most": 45056
+    },
+    "later": {
+     "median": 12288,
+     "least": 0,
+     "most": 45056
+    }
+   },
+   "parts": {
+    "nginx": 0.022,
+    "customers": 0.372,
+    "run": 0.363,
+    "check": 0.86,
+    "clean up": 0.13,
+    "copy the disk": 0.032,
+    "start the copy": 0.01,
+    "wake up": 0.147
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.82,
+      "least": 1.55,
+      "most": 1.87
+     },
+     "processor_seconds": {
+      "median": 1.8,
+      "least": 1.8,
+      "most": 2.3
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.25,
+      "least": 0.15,
+      "most": 0.72
+     },
+     "processor_seconds": {
+      "median": 0.6,
+      "least": 0.5,
+      "most": 0.7
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 2.56,
+      "least": 1.87,
+      "most": 3.46
+     },
+     "processor_seconds": {
+      "median": 9.2,
+      "least": 6.0,
+      "most": 12.2
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.72,
+      "least": 0.7,
+      "most": 0.77
+     },
+     "processor_seconds": {
+      "median": 0.4,
+      "least": 0.2,
+      "most": 0.5
+     }
+    }
+   }
+  },
+  {
+   "how": "cut",
+   "way": "copies",
+   "at_once": 8,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 5.9,
+    "least": 4.1,
+    "most": 6.1
+   },
+   "processor_seconds": {
+    "median": 11.8,
+    "least": 9.3,
+    "most": 15.6
+   },
+   "memory": {
+    "peak": {
+     "median": 336568320,
+     "least": 311885824,
+     "most": 350535680
+    },
+    "after": {
+     "median": 167260160,
+     "least": 104460288,
+     "most": 191819776
+    },
+    "later": {
+     "median": 11378688,
+     "least": 9306112,
+     "most": 20959232
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 73728,
+     "least": 73728,
+     "most": 77824
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 8192
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 8192
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 278233088,
+     "least": 253153280,
+     "most": 286593024
+    },
+    "after": {
+     "median": 720896,
+     "least": 696320,
+     "most": 9060352
+    },
+    "later": {
+     "median": 724992,
+     "least": 712704,
+     "most": 9068544
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.023,
+    "customers": 0.373,
+    "run": 0.5,
+    "check": 1.041,
+    "clean up": 0.132,
+    "copy the disk": 0.04,
+    "start the copy": 0.01,
+    "wake up": 0.21
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.87,
+      "least": 1.55,
+      "most": 2.1
+     },
+     "processor_seconds": {
+      "median": 1.9,
+      "least": 1.8,
+      "most": 2.3
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.24,
+      "least": 0.14,
+      "most": 0.69
+     },
+     "processor_seconds": {
+      "median": 0.6,
+      "least": 0.5,
+      "most": 0.7
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 2.39,
+      "least": 1.77,
+      "most": 3.23
+     },
+     "processor_seconds": {
+      "median": 9.2,
+      "least": 6.4,
+      "most": 11.9
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.71,
+      "least": 0.69,
+      "most": 0.76
+     },
+     "processor_seconds": {
+      "median": 0.3,
+      "least": 0.2,
+      "most": 0.7
+     }
+    }
+   }
+  },
+  {
+   "how": "cut",
+   "way": "copies",
+   "at_once": 16,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 5.8,
+    "least": 4.2,
+    "most": 6.2
+   },
+   "processor_seconds": {
+    "median": 11.8,
+    "least": 9.3,
+    "most": 16.0
+   },
+   "memory": {
+    "peak": {
+     "median": 330711040,
+     "least": 307245056,
+     "most": 394407936
+    },
+    "after": {
+     "median": 182484992,
+     "least": 138559488,
+     "most": 201269248
+    },
+    "later": {
+     "median": 34906112,
+     "least": 6025216,
+     "most": 37724160
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 73728,
+     "least": 73728,
+     "most": 77824
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 8192
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 269864960,
+     "least": 253190144,
+     "most": 286638080
+    },
+    "after": {
+     "median": 733184,
+     "least": 733184,
+     "most": 737280
+    },
+    "later": {
+     "median": 745472,
+     "least": 741376,
+     "most": 745472
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.024,
+    "customers": 0.375,
+    "run": 0.528,
+    "check": 1.158,
+    "clean up": 0.128,
+    "copy the disk": 0.045,
+    "start the copy": 0.012,
+    "wake up": 0.306
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.91,
+      "least": 1.57,
+      "most": 2.0
+     },
+     "processor_seconds": {
+      "median": 2.0,
+      "least": 1.9,
+      "most": 2.9
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.28,
+      "least": 0.16,
+      "most": 0.74
+     },
+     "processor_seconds": {
+      "median": 0.5,
+      "least": 0.5,
+      "most": 0.6
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 2.34,
+      "least": 1.76,
+      "most": 3.21
+     },
+     "processor_seconds": {
+      "median": 8.6,
+      "least": 6.5,
+      "most": 11.5
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.72,
+      "least": 0.7,
+      "most": 0.76
+     },
+     "processor_seconds": {
+      "median": 0.7,
+      "least": 0.3,
+      "most": 1.1
+     }
+    }
+   }
+  },
+  {
+   "how": "cut",
+   "way": "fresh",
+   "at_once": 2,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 6.3,
+    "least": 5.9,
+    "most": 7.5
+   },
+   "processor_seconds": {
+    "median": 12.5,
+    "least": 12.1,
+    "most": 16.9
+   },
+   "memory": {
+    "peak": {
+     "median": 414871552,
+     "least": 406990848,
+     "most": 469975040
+    },
+    "after": {
+     "median": 200466432,
+     "least": 186568704,
+     "most": 220524544
+    },
+    "later": {
+     "median": 54272000,
+     "least": 42422272,
+     "most": 56983552
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 28672,
+     "least": 24576,
+     "most": 32768
+    },
+    "after": {
+     "median": 0,
+     "least": -8192,
+     "most": 4096
+    },
+    "later": {
+     "median": 4096,
+     "least": 0,
+     "most": 36864
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 269291520,
+     "least": 252522496,
+     "most": 286130176
+    },
+    "after": {
+     "median": 606208,
+     "least": 581632,
+     "most": 667648
+    },
+    "later": {
+     "median": 614400,
+     "least": 602112,
+     "most": 675840
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 135168,
+     "least": 135168,
+     "most": 155648
+    },
+    "after": {
+     "median": 135168,
+     "least": 135168,
+     "most": 155648
+    },
+    "later": {
+     "median": 135168,
+     "least": 135168,
+     "most": 155648
+    }
+   },
+   "parts": {
+    "nginx": 0.024,
+    "customers": 0.388,
+    "run": 0.068,
+    "check": 0.319,
+    "copy the disk": 0.01,
+    "start the machine": 0.888,
+    "program": 1.041,
+    "clean up": 0.101
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "cut",
+   "way": "fresh",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 5.1,
+    "least": 4.7,
+    "most": 6.6
+   },
+   "processor_seconds": {
+    "median": 15.3,
+    "least": 14.8,
+    "most": 22.1
+   },
+   "memory": {
+    "peak": {
+     "median": 666664960,
+     "least": 637726720,
+     "most": 701079552
+    },
+    "after": {
+     "median": 330715136,
+     "least": 268644352,
+     "most": 343859200
+    },
+    "later": {
+     "median": 59691008,
+     "least": 53452800,
+     "most": 62279680
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 49152,
+     "least": 49152,
+     "most": 65536
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 40960
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 269488128,
+     "least": 252428288,
+     "most": 285900800
+    },
+    "after": {
+     "median": 745472,
+     "least": 430080,
+     "most": 8826880
+    },
+    "later": {
+     "median": 757760,
+     "least": 438272,
+     "most": 8830976
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 282624
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 282624
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 282624
+    }
+   },
+   "parts": {
+    "nginx": 0.033,
+    "customers": 0.569,
+    "run": 0.092,
+    "check": 0.503,
+    "copy the disk": 0.015,
+    "start the machine": 1.327,
+    "program": 1.57,
+    "clean up": 0.123
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "cut",
+   "way": "fresh",
+   "at_once": 8,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 4.7,
+    "least": 4.2,
+    "most": 6.0
+   },
+   "processor_seconds": {
+    "median": 16.8,
+    "least": 16.2,
+    "most": 23.0
+   },
+   "memory": {
+    "peak": {
+     "median": 956297216,
+     "least": 890908672,
+     "most": 961454080
+    },
+    "after": {
+     "median": 316878848,
+     "least": 298352640,
+     "most": 482430976
+    },
+    "later": {
+     "median": 61542400,
+     "least": 42553344,
+     "most": 207183872
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 73728,
+     "least": 73728,
+     "most": 114688
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 16384
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 16384
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 269791232,
+     "least": 252837888,
+     "most": 286371840
+    },
+    "after": {
+     "median": 458752,
+     "least": 450560,
+     "most": 606208
+    },
+    "later": {
+     "median": 462848,
+     "least": 458752,
+     "most": 618496
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 8192,
+     "least": 0,
+     "most": 143360
+    },
+    "after": {
+     "median": 8192,
+     "least": 0,
+     "most": 143360
+    },
+    "later": {
+     "median": 8192,
+     "least": 0,
+     "most": 143360
+    }
+   },
+   "parts": {
+    "nginx": 0.055,
+    "customers": 0.99,
+    "run": 0.157,
+    "check": 0.679,
+    "copy the disk": 0.025,
+    "start the machine": 2.114,
+    "program": 2.292,
+    "clean up": 0.125
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "cut",
+   "way": "fresh",
+   "at_once": 16,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 4.7,
+    "least": 4.3,
+    "most": 5.9
+   },
+   "processor_seconds": {
+    "median": 16.4,
+    "least": 16.3,
+    "most": 22.5
+   },
+   "memory": {
+    "peak": {
+     "median": 877871104,
+     "least": 781791232,
+     "most": 882151424
+    },
+    "after": {
+     "median": 314269696,
+     "least": 261730304,
+     "most": 362487808
+    },
+    "later": {
+     "median": 45146112,
+     "least": -18149376,
+     "most": 95588352
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 73728,
+     "least": 73728,
+     "most": 98304
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 4096
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 269287424,
+     "least": 252792832,
+     "most": 286158848
+    },
+    "after": {
+     "median": 458752,
+     "least": 421888,
+     "most": 487424
+    },
+    "later": {
+     "median": 466944,
+     "least": 434176,
+     "most": 495616
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.057,
+    "customers": 0.947,
+    "run": 0.142,
+    "check": 0.57,
+    "copy the disk": 0.02,
+    "start the machine": 1.986,
+    "program": 2.195,
+    "clean up": 0.153
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "cut",
+   "way": "plain",
+   "at_once": 1,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 4.6,
+    "least": 4.1,
+    "most": 5.4
+   },
+   "processor_seconds": {
+    "median": 8.0,
+    "least": 6.1,
+    "most": 8.6
+   },
+   "memory": {
+    "peak": {
+     "median": 47210496,
+     "least": 7520256,
+     "most": 99233792
+    },
+    "after": {
+     "median": 25964544,
+     "least": -44191744,
+     "most": 52658176
+    },
+    "later": {
+     "median": 790528,
+     "least": -82665472,
+     "most": 1855488
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 1335296,
+     "least": 1335296,
+     "most": 1368064
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 8192
+    },
+    "later": {
+     "median": 36864,
+     "least": 0,
+     "most": 192512
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 12288,
+     "least": 4096,
+     "most": 16384
+    },
+    "after": {
+     "median": 12288,
+     "least": 4096,
+     "most": 24576
+    },
+    "later": {
+     "median": 16384,
+     "least": 8192,
+     "most": 28672
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.007,
+    "customers": 0.297,
+    "run": 0.073,
+    "check": 0.237
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "cut",
+   "way": "plain",
+   "at_once": 2,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 2.5,
+    "least": 2.5,
+    "most": 3.3
+   },
+   "processor_seconds": {
+    "median": 6.8,
+    "least": 6.0,
+    "most": 8.1
+   },
+   "memory": {
+    "peak": {
+     "median": 87261184,
+     "least": 72421376,
+     "most": 97169408
+    },
+    "after": {
+     "median": 40615936,
+     "least": 15024128,
+     "most": 78987264
+    },
+    "later": {
+     "median": 6770688,
+     "least": 5722112,
+     "most": 11591680
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 1388544,
+     "least": 1388544,
+     "most": 1519616
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 53248
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 4096,
+     "least": 0,
+     "most": 8192
+    },
+    "after": {
+     "median": 12288,
+     "least": 8192,
+     "most": 16384
+    },
+    "later": {
+     "median": 20480,
+     "least": 16384,
+     "most": 24576
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.007,
+    "customers": 0.355,
+    "run": 0.08,
+    "check": 0.268
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "cut",
+   "way": "plain",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 2.0,
+    "least": 2.0,
+    "most": 2.7
+   },
+   "processor_seconds": {
+    "median": 6.8,
+    "least": 6.7,
+    "most": 9.4
+   },
+   "memory": {
+    "peak": {
+     "median": 166813696,
+     "least": 151363584,
+     "most": 167157760
+    },
+    "after": {
+     "median": 128724992,
+     "least": 68202496,
+     "most": 134283264
+    },
+    "later": {
+     "median": 5455872,
+     "least": 4481024,
+     "most": 12034048
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 3686400,
+     "least": 3678208,
+     "most": 4141056
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 16384
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 16384
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 8192,
+     "least": 8192,
+     "most": 8192
+    },
+    "later": {
+     "median": 24576,
+     "least": 20480,
+     "most": 24576
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.011,
+    "customers": 0.486,
+    "run": 0.084,
+    "check": 0.42
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "cut",
+   "way": "plain",
+   "at_once": 8,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 1.9,
+    "least": 1.9,
+    "most": 2.6
+   },
+   "processor_seconds": {
+    "median": 7.2,
+    "least": 7.1,
+    "most": 10.0
+   },
+   "memory": {
+    "peak": {
+     "median": 217448448,
+     "least": 208162816,
+     "most": 218275840
+    },
+    "after": {
+     "median": 101298176,
+     "least": 100728832,
+     "most": 163868672
+    },
+    "later": {
+     "median": 5816320,
+     "least": -1347584,
+     "most": 10915840
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 4034560,
+     "least": 2727936,
+     "most": 4067328
+    },
+    "after": {
+     "median": 32768,
+     "least": 0,
+     "most": 106496
+    },
+    "later": {
+     "median": 32768,
+     "least": 0,
+     "most": 106496
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 4096
+    },
+    "after": {
+     "median": 8192,
+     "least": 8192,
+     "most": 12288
+    },
+    "later": {
+     "median": 24576,
+     "least": 16384,
+     "most": 24576
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.013,
+    "customers": 0.787,
+    "run": 0.123,
+    "check": 0.39
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "cut",
+   "way": "plain",
+   "at_once": 16,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 2.0,
+    "least": 1.8,
+    "most": 2.7
+   },
+   "processor_seconds": {
+    "median": 7.4,
+    "least": 7.1,
+    "most": 10.1
+   },
+   "memory": {
+    "peak": {
+     "median": 212316160,
+     "least": 181166080,
+     "most": 228761600
+    },
+    "after": {
+     "median": 113508352,
+     "least": 81977344,
+     "most": 153698304
+    },
+    "later": {
+     "median": 7225344,
+     "least": 3854336,
+     "most": 12750848
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 2707456,
+     "least": 2506752,
+     "most": 4067328
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 172032
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 4096,
+     "least": 0,
+     "most": 8192
+    },
+    "after": {
+     "median": 12288,
+     "least": 8192,
+     "most": 16384
+    },
+    "later": {
+     "median": 24576,
+     "least": 16384,
+     "most": 32768
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.014,
+    "customers": 0.9,
+    "run": 0.152,
+    "check": 0.391
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "cut",
+   "way": "plain",
+   "at_once": 32,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 1.9,
+    "least": 1.8,
+    "most": 2.7
+   },
+   "processor_seconds": {
+    "median": 7.3,
+    "least": 6.9,
+    "most": 10.0
+   },
+   "memory": {
+    "peak": {
+     "median": 206475264,
+     "least": 184971264,
+     "most": 207998976
+    },
+    "after": {
+     "median": 122454016,
+     "least": 73482240,
+     "most": 150691840
+    },
+    "later": {
+     "median": 7806976,
+     "least": 1871872,
+     "most": 7942144
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 3895296,
+     "least": 2686976,
+     "most": 4046848
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 12288
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 4096
+    },
+    "after": {
+     "median": 8192,
+     "least": -454656,
+     "most": 8192
+    },
+    "later": {
+     "median": 16384,
+     "least": -442368,
+     "most": 16384
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.015,
+    "customers": 0.883,
+    "run": 0.142,
+    "check": 0.347
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "cut",
+   "way": "plain, no Virtax on the host",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 6,
+   "seconds": {
+    "median": 2.1,
+    "least": 2.0,
+    "most": 2.7
+   },
+   "processor_seconds": {
+    "median": 6.8,
+    "least": 6.6,
+    "most": 9.2
+   },
+   "memory": {
+    "peak": {
+     "median": 182558720,
+     "least": 175738880,
+     "most": 184586240
+    },
+    "after": {
+     "median": 114458624,
+     "least": 75816960,
+     "most": 124608512
+    },
+    "later": {
+     "median": 4861952,
+     "least": 1155072,
+     "most": 9416704
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 3866624,
+     "least": 3678208,
+     "most": 3878912
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 12288,
+     "least": 0,
+     "most": 200704
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 8192,
+     "least": 8192,
+     "most": 8192
+    },
+    "later": {
+     "median": 16384,
+     "least": 16384,
+     "most": 16384
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.009,
+    "customers": 0.492,
+    "run": 0.079,
+    "check": 0.456
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "now",
+   "way": "copies",
+   "at_once": 1,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 63.8,
+    "least": 48.9,
+    "most": 81.1
+   },
+   "processor_seconds": {
+    "median": 77.6,
+    "least": 58.7,
+    "most": 105.6
+   },
+   "memory": {
+    "peak": {
+     "median": 332619776,
+     "least": 268599296,
+     "most": 469155840
+    },
+    "after": {
+     "median": 110452736,
+     "least": 85778432,
+     "most": 212328448
+    },
+    "later": {
+     "median": 58073088,
+     "least": 51867648,
+     "most": 197734400
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 90112,
+     "least": 32768,
+     "most": 294912
+    },
+    "after": {
+     "median": 65536,
+     "least": 8192,
+     "most": 270336
+    },
+    "later": {
+     "median": 65536,
+     "least": 8192,
+     "most": 270336
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 288886784,
+     "least": 260177920,
+     "most": 356806656
+    },
+    "after": {
+     "median": 16367616,
+     "least": 4407296,
+     "most": 67493888
+    },
+    "later": {
+     "median": 16371712,
+     "least": 4415488,
+     "most": 67497984
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 3723264,
+     "least": 217088,
+     "most": 54824960
+    },
+    "after": {
+     "median": 3723264,
+     "least": 217088,
+     "most": 54824960
+    },
+    "later": {
+     "median": 3723264,
+     "least": 217088,
+     "most": 54824960
+    }
+   },
+   "parts": {
+    "nginx": 0.023,
+    "customers": 0.376,
+    "run": 0.358,
+    "check": 0.678,
+    "clean up": 0.111,
+    "copy the disk": 0.022,
+    "start the copy": 0.005,
+    "wake up": 0.076
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.86,
+      "least": 1.59,
+      "most": 2.03
+     },
+     "processor_seconds": {
+      "median": 1.9,
+      "least": 1.8,
+      "most": 2.3
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.25,
+      "least": 0.15,
+      "most": 0.8
+     },
+     "processor_seconds": {
+      "median": 0.6,
+      "least": 0.5,
+      "most": 0.6
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 60.23,
+      "least": 46.51,
+      "most": 78.26
+     },
+     "processor_seconds": {
+      "median": 74.8,
+      "least": 56.2,
+      "most": 102.3
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.71,
+      "least": 0.7,
+      "most": 0.77
+     },
+     "processor_seconds": {
+      "median": 0.4,
+      "least": 0.1,
+      "most": 0.4
+     }
+    }
+   }
+  },
+  {
+   "how": "now",
+   "way": "copies",
+   "at_once": 2,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 37.3,
+    "least": 27.7,
+    "most": 47.6
+   },
+   "processor_seconds": {
+    "median": 85.1,
+    "least": 60.6,
+    "most": 113.5
+   },
+   "memory": {
+    "peak": {
+     "median": 367489024,
+     "least": 293380096,
+     "most": 374534144
+    },
+    "after": {
+     "median": 138178560,
+     "least": 73949184,
+     "most": 214978560
+    },
+    "later": {
+     "median": 45875200,
+     "least": 42885120,
+     "most": 63266816
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 45056,
+     "least": 40960,
+     "most": 49152
+    },
+    "after": {
+     "median": 8192,
+     "least": 4096,
+     "most": 16384
+    },
+    "later": {
+     "median": 8192,
+     "least": 4096,
+     "most": 16384
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 276783104,
+     "least": 267808768,
+     "most": 293113856
+    },
+    "after": {
+     "median": 4673536,
+     "least": 4251648,
+     "most": 12488704
+    },
+    "later": {
+     "median": 4681728,
+     "least": 4268032,
+     "most": 12496896
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 4096,
+     "least": 0,
+     "most": 20480
+    },
+    "after": {
+     "median": 4096,
+     "least": 0,
+     "most": 20480
+    },
+    "later": {
+     "median": 4096,
+     "least": 0,
+     "most": 20480
+    }
+   },
+   "parts": {
+    "nginx": 0.022,
+    "customers": 0.376,
+    "run": 0.397,
+    "check": 0.719,
+    "clean up": 0.138,
+    "copy the disk": 0.028,
+    "start the copy": 0.006,
+    "wake up": 0.11
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.68,
+      "least": 1.54,
+      "most": 1.83
+     },
+     "processor_seconds": {
+      "median": 1.9,
+      "least": 1.8,
+      "most": 2.3
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.26,
+      "least": 0.14,
+      "most": 0.9
+     },
+     "processor_seconds": {
+      "median": 0.6,
+      "least": 0.5,
+      "most": 0.6
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 34.01,
+      "least": 25.28,
+      "most": 44.79
+     },
+     "processor_seconds": {
+      "median": 82.4,
+      "least": 57.9,
+      "most": 110.0
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.7,
+      "least": 0.7,
+      "most": 0.77
+     },
+     "processor_seconds": {
+      "median": 0.2,
+      "least": 0.1,
+      "most": 0.5
+     }
+    }
+   }
+  },
+  {
+   "how": "now",
+   "way": "copies",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 31.8,
+    "least": 22.2,
+    "most": 41.7
+   },
+   "processor_seconds": {
+    "median": 111.9,
+    "least": 78.9,
+    "most": 154.9
+   },
+   "memory": {
+    "peak": {
+     "median": 388128768,
+     "least": 345350144,
+     "most": 472756224
+    },
+    "after": {
+     "median": 129949696,
+     "least": 75894784,
+     "most": 225382400
+    },
+    "later": {
+     "median": 39243776,
+     "least": 12500992,
+     "most": 71360512
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 57344,
+     "least": 53248,
+     "most": 61440
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 8192,
+     "least": 0,
+     "most": 8192
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 279252992,
+     "least": 258957312,
+     "most": 300904448
+    },
+    "after": {
+     "median": 7421952,
+     "least": 3936256,
+     "most": 12312576
+    },
+    "later": {
+     "median": 7430144,
+     "least": 3948544,
+     "most": 12328960
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 53248,
+     "least": 8192,
+     "most": 3133440
+    },
+    "after": {
+     "median": 53248,
+     "least": 8192,
+     "most": 3133440
+    },
+    "later": {
+     "median": 53248,
+     "least": 8192,
+     "most": 3133440
+    }
+   },
+   "parts": {
+    "nginx": 0.022,
+    "customers": 0.376,
+    "run": 0.646,
+    "check": 1.078,
+    "clean up": 0.198,
+    "copy the disk": 0.04,
+    "start the copy": 0.01,
+    "wake up": 0.215
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.84,
+      "least": 1.55,
+      "most": 2.12
+     },
+     "processor_seconds": {
+      "median": 1.9,
+      "least": 1.8,
+      "most": 2.3
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.24,
+      "least": 0.16,
+      "most": 0.72
+     },
+     "processor_seconds": {
+      "median": 0.6,
+      "least": 0.5,
+      "most": 0.6
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 28.21,
+      "least": 19.77,
+      "most": 38.89
+     },
+     "processor_seconds": {
+      "median": 109.1,
+      "least": 76.2,
+      "most": 151.2
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.73,
+      "least": 0.7,
+      "most": 0.77
+     },
+     "processor_seconds": {
+      "median": 0.5,
+      "least": 0.1,
+      "most": 0.6
+     }
+    }
+   }
+  },
+  {
+   "how": "now",
+   "way": "copies",
+   "at_once": 8,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 32.2,
+    "least": 22.6,
+    "most": 42.7
+   },
+   "processor_seconds": {
+    "median": 118.0,
+    "least": 83.2,
+    "most": 162.6
+   },
+   "memory": {
+    "peak": {
+     "median": 486465536,
+     "least": 479330304,
+     "most": 494358528
+    },
+    "after": {
+     "median": 121864192,
+     "least": 118579200,
+     "most": 205537280
+    },
+    "later": {
+     "median": 30285824,
+     "least": 18010112,
+     "most": 42594304
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 102400,
+     "least": 102400,
+     "most": 167936
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 69632
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 69632
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 275808256,
+     "least": 267804672,
+     "most": 293281792
+    },
+    "after": {
+     "median": 4816896,
+     "least": 4038656,
+     "most": 12890112
+    },
+    "later": {
+     "median": 4825088,
+     "least": 4050944,
+     "most": 12894208
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 73728,
+     "least": 0,
+     "most": 909312
+    },
+    "after": {
+     "median": 73728,
+     "least": 0,
+     "most": 909312
+    },
+    "later": {
+     "median": 73728,
+     "least": 0,
+     "most": 909312
+    }
+   },
+   "parts": {
+    "nginx": 0.023,
+    "customers": 0.375,
+    "run": 1.317,
+    "check": 2.329,
+    "clean up": 0.232,
+    "copy the disk": 0.041,
+    "start the copy": 0.01,
+    "wake up": 0.344
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.88,
+      "least": 1.55,
+      "most": 1.96
+     },
+     "processor_seconds": {
+      "median": 2.1,
+      "least": 1.9,
+      "most": 2.3
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.24,
+      "least": 0.14,
+      "most": 0.68
+     },
+     "processor_seconds": {
+      "median": 0.6,
+      "least": 0.2,
+      "most": 0.7
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 28.87,
+      "least": 20.23,
+      "most": 39.82
+     },
+     "processor_seconds": {
+      "median": 115.5,
+      "least": 80.0,
+      "most": 158.9
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.72,
+      "least": 0.7,
+      "most": 0.74
+     },
+     "processor_seconds": {
+      "median": 0.7,
+      "least": 0.1,
+      "most": 0.8
+     }
+    }
+   }
+  },
+  {
+   "how": "now",
+   "way": "copies",
+   "at_once": 16,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 32.8,
+    "least": 23.5,
+    "most": 44.0
+   },
+   "processor_seconds": {
+    "median": 119.7,
+    "least": 86.7,
+    "most": 166.9
+   },
+   "memory": {
+    "peak": {
+     "median": 787861504,
+     "least": 771518464,
+     "most": 803217408
+    },
+    "after": {
+     "median": 170450944,
+     "least": 90333184,
+     "most": 177336320
+    },
+    "later": {
+     "median": 50487296,
+     "least": 36913152,
+     "most": 69894144
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 196608,
+     "least": 196608,
+     "most": 217088
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 4096
+    },
+    "later": {
+     "median": 4096,
+     "least": 0,
+     "most": 49152
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 286420992,
+     "least": 261464064,
+     "most": 293834752
+    },
+    "after": {
+     "median": 6148096,
+     "least": 4976640,
+     "most": 13914112
+    },
+    "later": {
+     "median": 6168576,
+     "least": 4988928,
+     "most": 13926400
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 1298432,
+     "least": 1003520,
+     "most": 1773568
+    },
+    "after": {
+     "median": 1298432,
+     "least": 1003520,
+     "most": 1773568
+    },
+    "later": {
+     "median": 1298432,
+     "least": 1003520,
+     "most": 1773568
+    }
+   },
+   "parts": {
+    "nginx": 0.022,
+    "customers": 0.378,
+    "run": 2.629,
+    "check": 4.919,
+    "clean up": 0.326,
+    "copy the disk": 0.05,
+    "start the copy": 0.011,
+    "wake up": 0.651
+   },
+   "run_again": 0,
+   "unknown": 0,
+   "stages": {
+    "prepare": {
+     "seconds": {
+      "median": 1.96,
+      "least": 1.56,
+      "most": 1.99
+     },
+     "processor_seconds": {
+      "median": 2.0,
+      "least": 1.9,
+      "most": 2.7
+     }
+    },
+    "save": {
+     "seconds": {
+      "median": 0.24,
+      "least": 0.16,
+      "most": 0.69
+     },
+     "processor_seconds": {
+      "median": 0.6,
+      "least": 0.6,
+      "most": 0.7
+     }
+    },
+    "futures": {
+     "seconds": {
+      "median": 29.43,
+      "least": 21.06,
+      "most": 41.07
+     },
+     "processor_seconds": {
+      "median": 116.6,
+      "least": 83.8,
+      "most": 163.2
+     }
+    },
+    "end": {
+     "seconds": {
+      "median": 0.72,
+      "least": 0.7,
+      "most": 0.76
+     },
+     "processor_seconds": {
+      "median": 0.4,
+      "least": 0.4,
+      "most": 0.4
+     }
+    }
+   }
+  },
+  {
+   "how": "now",
+   "way": "fresh",
+   "at_once": 2,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 60.2,
+    "least": 56.5,
+    "most": 72.0
+   },
+   "processor_seconds": {
+    "median": 123.5,
+    "least": 117.8,
+    "most": 153.7
+   },
+   "memory": {
+    "peak": {
+     "median": 596361216,
+     "least": 582410240,
+     "most": 634245120
+    },
+    "after": {
+     "median": 222650368,
+     "least": 201109504,
+     "most": 278863872
+    },
+    "later": {
+     "median": 91070464,
+     "least": 77250560,
+     "most": 109522944
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 53248,
+     "least": 24576,
+     "most": 290816
+    },
+    "after": {
+     "median": 20480,
+     "least": 0,
+     "most": 266240
+    },
+    "later": {
+     "median": 20480,
+     "least": 0,
+     "most": 266240
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 281026560,
+     "least": 256286720,
+     "most": 289849344
+    },
+    "after": {
+     "median": 4468736,
+     "least": 4448256,
+     "most": 12439552
+    },
+    "later": {
+     "median": 4481024,
+     "least": 4460544,
+     "most": 12447744
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 12288
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 12288
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 12288
+    }
+   },
+   "parts": {
+    "nginx": 0.024,
+    "customers": 0.379,
+    "run": 0.149,
+    "check": 0.443,
+    "copy the disk": 0.012,
+    "start the machine": 0.904,
+    "program": 1.142,
+    "clean up": 0.103
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "now",
+   "way": "fresh",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 43.6,
+    "least": 40.0,
+    "most": 58.6
+   },
+   "processor_seconds": {
+    "median": 160.9,
+    "least": 151.1,
+    "most": 223.7
+   },
+   "memory": {
+    "peak": {
+     "median": 769929216,
+     "least": 715563008,
+     "most": 870797312
+    },
+    "after": {
+     "median": 275234816,
+     "least": 152719360,
+     "most": 282906624
+    },
+    "later": {
+     "median": 73195520,
+     "least": -11227136,
+     "most": 107143168
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 139264,
+     "least": 49152,
+     "most": 258048
+    },
+    "after": {
+     "median": 90112,
+     "least": 0,
+     "most": 192512
+    },
+    "later": {
+     "median": 90112,
+     "least": 16384,
+     "most": 192512
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 272789504,
+     "least": 255676416,
+     "most": 297943040
+    },
+    "after": {
+     "median": 3969024,
+     "least": 3620864,
+     "most": 12324864
+    },
+    "later": {
+     "median": 3977216,
+     "least": 3629056,
+     "most": 12337152
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 12288
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 12288
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 12288
+    }
+   },
+   "parts": {
+    "nginx": 0.033,
+    "customers": 0.608,
+    "run": 0.211,
+    "check": 0.693,
+    "copy the disk": 0.017,
+    "start the machine": 1.232,
+    "program": 1.759,
+    "clean up": 0.138
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "now",
+   "way": "fresh",
+   "at_once": 8,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 43.2,
+    "least": 41.1,
+    "most": 59.9
+   },
+   "processor_seconds": {
+    "median": 171.0,
+    "least": 162.2,
+    "most": 237.9
+   },
+   "memory": {
+    "peak": {
+     "median": 1344389120,
+     "least": 1295024128,
+     "most": 1356759040
+    },
+    "after": {
+     "median": 110305280,
+     "least": 100151296,
+     "most": 148254720
+    },
+    "later": {
+     "median": -52817920,
+     "least": -74993664,
+     "most": -43069440
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 106496,
+     "least": 102400,
+     "most": 241664
+    },
+    "after": {
+     "median": 8192,
+     "least": 4096,
+     "most": 110592
+    },
+    "later": {
+     "median": 8192,
+     "least": 8192,
+     "most": 221184
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 282595328,
+     "least": 256397312,
+     "most": 289861632
+    },
+    "after": {
+     "median": 4165632,
+     "least": 4046848,
+     "most": 13524992
+    },
+    "later": {
+     "median": 4173824,
+     "least": 4063232,
+     "most": 13185024
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 57344,
+     "least": 28672,
+     "most": 1028096
+    },
+    "after": {
+     "median": 57344,
+     "least": 28672,
+     "most": 1028096
+    },
+    "later": {
+     "median": 57344,
+     "least": 28672,
+     "most": 1028096
+    }
+   },
+   "parts": {
+    "nginx": 0.074,
+    "customers": 1.335,
+    "run": 0.44,
+    "check": 1.524,
+    "copy the disk": 0.017,
+    "start the machine": 2.611,
+    "program": 3.825,
+    "clean up": 0.2
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "now",
+   "way": "fresh",
+   "at_once": 16,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 44.4,
+    "least": 42.0,
+    "most": 62.1
+   },
+   "processor_seconds": {
+    "median": 176.6,
+    "least": 166.7,
+    "most": 246.9
+   },
+   "memory": {
+    "peak": {
+     "median": 2677997568,
+     "least": 2668728320,
+     "most": 2699046912
+    },
+    "after": {
+     "median": 255406080,
+     "least": 139960320,
+     "most": 296439808
+    },
+    "later": {
+     "median": 15843328,
+     "least": -47316992,
+     "most": 58474496
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 266240,
+     "least": 262144,
+     "most": 294912
+    },
+    "after": {
+     "median": 69632,
+     "least": 0,
+     "most": 98304
+    },
+    "later": {
+     "median": 77824,
+     "least": 0,
+     "most": 98304
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 285655040,
+     "least": 265105408,
+     "most": 300498944
+    },
+    "after": {
+     "median": 13266944,
+     "least": 12869632,
+     "most": 15216640
+    },
+    "later": {
+     "median": 13275136,
+     "least": 12894208,
+     "most": 15241216
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 1093632,
+     "least": 770048,
+     "most": 2408448
+    },
+    "after": {
+     "median": 1093632,
+     "least": 770048,
+     "most": 2408448
+    },
+    "later": {
+     "median": 1093632,
+     "least": 770048,
+     "most": 2408448
+    }
+   },
+   "parts": {
+    "nginx": 0.145,
+    "customers": 2.72,
+    "run": 0.915,
+    "check": 3.231,
+    "copy the disk": 0.02,
+    "start the machine": 5.21,
+    "program": 7.971,
+    "clean up": 0.275
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "now",
+   "way": "plain",
+   "at_once": 1,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 50.5,
+    "least": 46.8,
+    "most": 62.4
+   },
+   "processor_seconds": {
+    "median": 93.4,
+    "least": 68.8,
+    "most": 97.2
+   },
+   "memory": {
+    "peak": {
+     "median": 110964736,
+     "least": 104267776,
+     "most": 116359168
+    },
+    "after": {
+     "median": 56381440,
+     "least": 27176960,
+     "most": 74874880
+    },
+    "later": {
+     "median": 9695232,
+     "least": -1867776,
+     "most": 13406208
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 2686976,
+     "least": 2686976,
+     "most": 2695168
+    },
+    "after": {
+     "median": 20480,
+     "least": 16384,
+     "most": 102400
+    },
+    "later": {
+     "median": 106496,
+     "least": 20480,
+     "most": 176128
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 40960,
+     "least": 36864,
+     "most": 57344
+    },
+    "after": {
+     "median": 61440,
+     "least": 57344,
+     "most": 65536
+    },
+    "later": {
+     "median": 69632,
+     "least": 65536,
+     "most": 73728
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.007,
+    "customers": 0.298,
+    "run": 0.172,
+    "check": 0.409
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "now",
+   "way": "plain",
+   "at_once": 2,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 26.9,
+    "least": 26.5,
+    "most": 38.2
+   },
+   "processor_seconds": {
+    "median": 70.0,
+    "least": 65.5,
+    "most": 98.0
+   },
+   "memory": {
+    "peak": {
+     "median": 143400960,
+     "least": 126660608,
+     "most": 151552000
+    },
+    "after": {
+     "median": 61427712,
+     "least": 60030976,
+     "most": 65007616
+    },
+    "later": {
+     "median": 9990144,
+     "least": 7692288,
+     "most": 10530816
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 5275648,
+     "least": 4075520,
+     "most": 5402624
+    },
+    "after": {
+     "median": 61440,
+     "least": 4096,
+     "most": 69632
+    },
+    "later": {
+     "median": 61440,
+     "least": 4096,
+     "most": 69632
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 24576,
+     "least": 16384,
+     "most": 32768
+    },
+    "after": {
+     "median": 45056,
+     "least": 36864,
+     "most": 53248
+    },
+    "later": {
+     "median": 53248,
+     "least": 49152,
+     "most": 61440
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.007,
+    "customers": 0.309,
+    "run": 0.203,
+    "check": 0.445
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "now",
+   "way": "plain",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 20.8,
+    "least": 20.6,
+    "most": 29.0
+   },
+   "processor_seconds": {
+    "median": 80.6,
+    "least": 79.3,
+    "most": 112.0
+   },
+   "memory": {
+    "peak": {
+     "median": 210735104,
+     "least": 198488064,
+     "most": 218259456
+    },
+    "after": {
+     "median": 116158464,
+     "least": 55595008,
+     "most": 116584448
+    },
+    "later": {
+     "median": 10625024,
+     "least": 9166848,
+     "most": 18640896
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 9146368,
+     "least": 9117696,
+     "most": 9199616
+    },
+    "after": {
+     "median": 4096,
+     "least": 0,
+     "most": 77824
+    },
+    "later": {
+     "median": 4096,
+     "least": 0,
+     "most": 77824
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 20480,
+     "least": 12288,
+     "most": 24576
+    },
+    "after": {
+     "median": 40960,
+     "least": 32768,
+     "most": 45056
+    },
+    "later": {
+     "median": 45056,
+     "least": 40960,
+     "most": 53248
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.011,
+    "customers": 0.587,
+    "run": 0.226,
+    "check": 0.619
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "now",
+   "way": "plain",
+   "at_once": 8,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 20.3,
+    "least": 19.5,
+    "most": 28.7
+   },
+   "processor_seconds": {
+    "median": 80.7,
+    "least": 77.3,
+    "most": 113.6
+   },
+   "memory": {
+    "peak": {
+     "median": 344231936,
+     "least": 331370496,
+     "most": 365449216
+    },
+    "after": {
+     "median": 130519040,
+     "least": 93630464,
+     "most": 201793536
+    },
+    "later": {
+     "median": 6664192,
+     "least": 6582272,
+     "most": 12169216
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 11943936,
+     "least": 10723328,
+     "most": 13213696
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 4096
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 4096
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 16384,
+     "least": 12288,
+     "most": 20480
+    },
+    "after": {
+     "median": 36864,
+     "least": 32768,
+     "most": 40960
+    },
+    "later": {
+     "median": 49152,
+     "least": 45056,
+     "most": 49152
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.023,
+    "customers": 1.298,
+    "run": 0.443,
+    "check": 1.018
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "now",
+   "way": "plain",
+   "at_once": 16,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 20.7,
+    "least": 18.7,
+    "most": 28.7
+   },
+   "processor_seconds": {
+    "median": 82.2,
+    "least": 74.4,
+    "most": 114.2
+   },
+   "memory": {
+    "peak": {
+     "median": 700727296,
+     "least": 676188160,
+     "most": 748380160
+    },
+    "after": {
+     "median": 124874752,
+     "least": 65515520,
+     "most": 174260224
+    },
+    "later": {
+     "median": 12492800,
+     "least": 11620352,
+     "most": 19251200
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 29409280,
+     "least": 27922432,
+     "most": 32018432
+    },
+    "after": {
+     "median": 4096,
+     "least": 0,
+     "most": 188416
+    },
+    "later": {
+     "median": 4096,
+     "least": 0,
+     "most": 20480
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 20480,
+     "least": 12288,
+     "most": 40960
+    },
+    "after": {
+     "median": 40960,
+     "least": 32768,
+     "most": 45056
+    },
+    "later": {
+     "median": 53248,
+     "least": 45056,
+     "most": 53248
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.038,
+    "customers": 2.17,
+    "run": 0.996,
+    "check": 2.067
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "now",
+   "way": "plain",
+   "at_once": 32,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 21.1,
+    "least": 18.5,
+    "most": 29.0
+   },
+   "processor_seconds": {
+    "median": 84.2,
+    "least": 73.6,
+    "most": 115.7
+   },
+   "memory": {
+    "peak": {
+     "median": 1358090240,
+     "least": 1356955648,
+     "most": 1431560192
+    },
+    "after": {
+     "median": 263733248,
+     "least": 136847360,
+     "most": 265039872
+    },
+    "later": {
+     "median": 21454848,
+     "least": 18890752,
+     "most": 22851584
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 57638912,
+     "least": 52310016,
+     "most": 61427712
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 65536
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 65536
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 45056,
+     "least": 16384,
+     "most": 49152
+    },
+    "after": {
+     "median": 45056,
+     "least": 36864,
+     "most": 69632
+    },
+    "later": {
+     "median": 57344,
+     "least": 49152,
+     "most": 77824
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.072,
+    "customers": 4.155,
+    "run": 1.979,
+    "check": 3.713
+   },
+   "run_again": 0,
+   "unknown": 0
+  },
+  {
+   "how": "now",
+   "way": "plain, no Virtax on the host",
+   "at_once": 4,
+   "runs": 3,
+   "futures": 53,
+   "seconds": {
+    "median": 21.1,
+    "least": 20.3,
+    "most": 28.9
+   },
+   "processor_seconds": {
+    "median": 81.5,
+    "least": 78.1,
+    "most": 111.3
+   },
+   "memory": {
+    "peak": {
+     "median": 222261248,
+     "least": 220884992,
+     "most": 246603776
+    },
+    "after": {
+     "median": 68657152,
+     "least": 66551808,
+     "most": 107761664
+    },
+    "later": {
+     "median": 21991424,
+     "least": 6189056,
+     "most": 23838720
+    }
+   },
+   "shared": {
+    "peak": {
+     "median": 10551296,
+     "least": 7872512,
+     "most": 10592256
+    },
+    "after": {
+     "median": 192512,
+     "least": 73728,
+     "most": 385024
+    },
+    "later": {
+     "median": 319488,
+     "least": 73728,
+     "most": 409600
+    }
+   },
+   "disk": {
+    "peak": {
+     "median": 20480,
+     "least": 16384,
+     "most": 32768
+    },
+    "after": {
+     "median": 40960,
+     "least": 36864,
+     "most": 40960
+    },
+    "later": {
+     "median": 45056,
+     "least": 45056,
+     "most": 49152
+    }
+   },
+   "pool": {
+    "peak": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "after": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    },
+    "later": {
+     "median": 0,
+     "least": 0,
+     "most": 0
+    }
+   },
+   "parts": {
+    "nginx": 0.012,
+    "customers": 0.617,
+    "run": 0.233,
+    "check": 0.628
+   },
+   "run_again": 0,
+   "unknown": 0
+  }
+ ]
+}
