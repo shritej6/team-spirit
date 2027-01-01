@@ -94,7 +94,7 @@ parts) # off, as before the patch, comes first and last: does the host drift?
   done ;;
 cause)
   for way in copies fresh; do
-    TAG=plain scripts/test-nginx-start.sh "$way" "$FOLDER" now 1
+    RUN=$HOST; TAG=plain scripts/test-nginx-start.sh "$way" "$FOLDER" now 1
     RUN=$HOST-counted; counted "$way" env TAG=counted scripts/test-nginx-start.sh "$way" "$FOLDER" now 1
   done ;;
 size)
