@@ -1,0 +1,46 @@
+{
+ "upgrade-before": {
+  "decision": "BLOCK",
+  "futures": {
+   "failed": 33,
+   "passed": 62,
+   "unknown": 0
+  },
+  "package": "results/evidence/upgrade-before",
+  "link": "https://github.com/shritej6/team-spirit/actions/runs/53070070526",
+  "done": [
+   "manifest",
+   "files",
+   "records",
+   "totals",
+   "chances",
+   "steps",
+   "private"
+  ],
+  "not_done": [
+   "repeated"
+  ]
+ },
+ "upgrade-now": {
+  "decision": "PASS",
+  "futures": {
+   "failed": 0,
+   "passed": 53,
+   "unknown": 0
+  },
+  "package": "results/evidence/upgrade-now",
+  "link": "https://github.com/shritej6/team-spirit/actions/runs/53070070526",
+  "done": [
+   "manifest",
+   "files",
+   "records",
+   "totals",
+   "chances",
+   "steps",
+   "private"
+  ],
+  "not_done": [
+   "repeated"
+  ]
+ }
+}

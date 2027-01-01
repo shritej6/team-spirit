@@ -7,7 +7,9 @@ import gzip
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -18,8 +20,10 @@ from contextlib import closing
 from pathlib import Path
 
 from app.__main__ import App
+from app import released
+from app.cluster import ROOT
 from app.export import page
-from app.runs import NotAllowed, Runs
+from app.runs import RECORDED, NotAllowed, Runs
 from app.verify import change_one, totals
 
 WORLDS = [("root", None, "", "1", 1.0, "1", "split", ""),
@@ -218,6 +222,25 @@ class Inside(Served):
             self.assertEqual((cut(), cut()), (200, 400))
         power.assert_called_once_with("10.0.0.2")
         self.assertEqual(Runs(self.folder, None).show("one")["about"]["cut"]["order"], 3)
+
+
+class Released(unittest.TestCase):
+    """The page must not keep a decision that is no longer true."""
+
+    def test_deciding_again_gives_the_same(self):
+        for mission, (_, _, commit) in released.PACKAGES.items():
+            if subprocess.run(["git", "cat-file", "-e", commit], cwd=ROOT, capture_output=True).returncode:
+                self.skipTest(f"commit {commit} is not in this copy of the repository")
+            self.assertEqual(released.decided(mission), released.read()[mission], "run python3 -m app.released")
+
+    def test_only_a_recorded_run_has_one(self):
+        runs = Runs(RECORDED, None)
+        decisions = {one["name"].split("-0")[0]: runs.show(one["name"]).get("released", {}).get("decision") for one in runs.names()}
+        self.assertEqual((decisions["upgrade-before"], decisions["upgrade-now"], decisions["vote"]), ("BLOCK", "PASS", None))
+        with tempfile.TemporaryDirectory() as folder:
+            name = next(one["name"] for one in runs.names() if one["name"].startswith("upgrade-now"))
+            shutil.copytree(RECORDED / name, Path(folder) / name)
+            self.assertNotIn("released", Runs(Path(folder), None).show(name))
 
 
 if __name__ == "__main__":
