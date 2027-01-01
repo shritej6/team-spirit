@@ -10,6 +10,7 @@ import contextlib
 import fcntl
 import json
 import os
+import random
 import shutil
 import signal
 import subprocess
@@ -22,6 +23,8 @@ FOLDER = Path(os.environ["FAKE_VIRTAX"])
 CONFLICT = "the machine cannot do this in the phase it is in"
 HELD = "a worker has not let the disk go yet"
 NO_ANSWER = "the server of this machine is lost"
+FULL = '{"failure":"exhausted","reason":"no worker has room for the machine"}'
+ROOM = int(os.environ.get("FAKE_ROOM", 1000))
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -72,6 +75,8 @@ def act(things: dict, words: list[str], name: str) -> object:
             return make(things, "disk", name)
         case ["machine", "create", disk, _] if disk == os.environ.get("FAKE_HELD"):
             return HELD
+        case ["machine", "create", _, _] if len(things["machine"]) >= ROOM:
+            return FULL
         case ["machine", "create", disk, point]:
             machine = make(things, "machine", name, disk=disk)
             shutil.copy(memory(point), memory(machine["id"]))
@@ -103,6 +108,8 @@ def main() -> None:
             words.append(word)
     if "--point" in options:
         words.append(options["--point"])
+    if words[:2] == ["machine", "capture"]:  # the machines of a group at different times
+        time.sleep(random.uniform(0, float(os.environ.get("FAKE_SPREAD", "0"))))
     with open(FOLDER / "lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         path = FOLDER / "things"
@@ -113,7 +120,7 @@ def main() -> None:
         path.with_suffix(".new").rename(path)
     if answer is NO_ANSWER:
         time.sleep(60)
-    if answer is CONFLICT or answer is HELD:
+    if answer in (CONFLICT, FULL, HELD):
         sys.exit(answer)
     # A machine runs, and asks, before whoever started it hears its name.
     if words[:2] == ["machine", "create"]:
