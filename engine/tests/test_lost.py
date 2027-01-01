@@ -257,6 +257,7 @@ class Lost(unittest.TestCase):
         ended, and stays away: 8 copies are made on it in an undisturbed run."""
         calm = self.calm("noisy")
         run = self.begin("noisy", CUT=cut, LOSS=loss)
+        run.module = "engine.tests.brief"  # other tests here wait as long as the engine does
         told = self.same(calm, run, run.finish(*SILENT))
         self.assertGreaterEqual(len(told["ended_before"]), least)
         self.assertLessEqual(len(told["ended_before"]), most)
