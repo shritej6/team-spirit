@@ -125,8 +125,9 @@ class Ledger:
         With `newest` the last one planned goes first instead: a tree that is
         finished from its end keeps far fewer points, and every chance stays."""
         which = "state = 'planned' AND runs > 0" if begun else "state = 'planned'"
-        order = "rowid DESC, " if newest else ""
-        return next(self._worlds(f"{which} ORDER BY tries > 0 DESC, {order}chance DESC, name LIMIT 1"), None)
+        order = ("ORDER BY tries > 0 DESC, rowid DESC LIMIT 1" if newest else
+                 "ORDER BY tries > 0 DESC, chance DESC, name LIMIT 1")
+        return next(self._worlds(f"{which} {order}"), None)
 
     def begun(self) -> int:
         """How many worlds have run, or run now, that were not split."""
