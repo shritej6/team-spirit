@@ -18,6 +18,7 @@ HOW is `now`; or `before`, with the older parts in shield/build-before; or
 """
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
