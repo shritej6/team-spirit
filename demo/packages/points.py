@@ -6,6 +6,7 @@
    the steps that only set its owner, rights or time: the words in it stay the same.
 2. From all other steps, as many as there is time for, at equal distances, with
    the first and the last. So no part of the update is left out by taste.
+   If the steps of rule 1 use up the number that was asked for, there are none of these.
 """
 import re
 

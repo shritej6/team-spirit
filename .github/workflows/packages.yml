@@ -3,8 +3,8 @@ name: packages
 # steps: apt is killed, the power goes, or the update goes on. The monitor is made as
 # in split.yml, and shares its cache.
 on:
-  push:
-    branches: [quality/packages]
+  pull_request:
+    paths: [virtax/patches/*, demo/packages/**, scripts/test-packages.sh, .github/workflows/packages.yml]
   workflow_dispatch:
 permissions:
   contents: read
