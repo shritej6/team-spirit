@@ -19,6 +19,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
 | [planner-claude.json](planner-claude.json) | Six upgrade plans from real Claude, each equal to the plan from the fixed rules | `scripts/try-planner.sh` |
 | [upgrade-killed.json](upgrade-killed.json), [older shield](upgrade-killed-before.jsonl), [fixed shield](upgrade-killed-now.jsonl), [planted fault](upgrade-killed-cut.jsonl) | The upgrade killed at each of its steps, each in its own copy of a machine | `scripts/test-upgrade.sh` |
+| [older shield](upgrade-repeated-before.jsonl), [fixed shield](upgrade-repeated-now.jsonl) | The same futures of the killed upgrade, run again without Virtax, three times each | `scripts/repeat-upgrade.sh` |
 | [rehearsal.txt](rehearsal.txt) | Upgrade plans tried on a copy of a live machine, then the good one on the machine itself | `scripts/test-rehearsal.sh` |
 | [same-state.json](same-state.json), [every future](same-state.jsonl), [another machine](same-state-fresh.jsonl), [first try](same-state-first.json) | The older and the fixed upgrade, both tried on copies of one machine that was saved once | `scripts/test-same-state.sh` |
 | [ibm-physical](ibm-physical), [worlds](ibm-physical-virtax), [comparison](ibm-comparison.json) | Three small circuits on IBM's **real** quantum computer `ibm_fez`, each different outcome in a machine of its own | `python3 -m ibm.collect --send`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
@@ -49,6 +50,8 @@ nginx runs in one machine with 20 customers connected. The machine is copied onc
 | Planted fault: ends one worker process of nginx | 6 | 3, as it must | 3.1 s |
 
 [Run](https://github.com/shritej6/team-spirit/actions/runs/53070070526), on a GitHub runner with 4 CPUs (nested). Every future gave a verdict. In 22 of the 33, customers with an open connection were cut off. In the other 11, nginx's main process had died, so the upgrade could not be run again. The older shield called into nginx step by step, and nginx crashed when the shield was killed in between. Now nginx loads the agent alone, which also takes fewer steps. Without Virtax the same counts came out. So they did on two boxd servers, started from Mission Control: [33 of 95](app/upgrade-before-0101-030518) before, and [0 of 53](app/upgrade-now-0101-020849) now.
+
+**Repeated without Virtax:** the checker ran all 148 futures again on a plain GitHub runner, three times each ([run](https://github.com/shritej6/team-spirit/actions/runs/53120179613)). Every run ended as in its Virtax machine, and for the same reason: 33 of 95 failed with the older shield, 0 of 53 with the fixed one. Only the number of connections cut off changed, 4 or 16 of 20, because it depends on which worker process held them. In the 11 futures without a main process, its workers still served pages: a check that only asks for a page would have missed them. It is the same mission on both sides, so this does not check how the mission judges.
 
 Every future has the same share, so 33 of 95 counts steps. It is not the chance of a failure in real life: those steps last only a few milliseconds.
 
