@@ -88,6 +88,10 @@ class Saved:
 
     def __init__(self) -> None:
         self.points: set[str] = set()
+        self.gone: dict[str, str] = {}
+
+    def stopped(self) -> dict[str, str]:
+        return self.gone
 
     def capture(self, machine: str, world: str) -> str:
         self.points.add(world)
@@ -107,16 +111,17 @@ class Saved:
         pass
 
 
-class Needed(unittest.TestCase):
-    def conductor(self) -> Conductor:
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        ledger = Ledger(Path(folder.name) / "run.db")
-        self.addCleanup(ledger.close)
-        ledger.begin("first")
-        self.virtax = Saved()
-        return Conductor(ledger, self.virtax, {}, Limits(parallel=3))
+def conductor(test: unittest.TestCase) -> Conductor:
+    """One with a ledger that begins with the machine `first`, and no cluster."""
+    folder = tempfile.TemporaryDirectory()
+    test.addCleanup(folder.cleanup)
+    ledger = Ledger(Path(folder.name) / "run.db")
+    test.addCleanup(ledger.close)
+    ledger.begin("first")
+    return Conductor(ledger, Saved(), {}, Limits(parallel=3))
 
+
+class Needed(unittest.TestCase):
     def copy(self, conductor: Conductor) -> None:
         """Starts the next world, and waits until it runs."""
         with conductor._changed:
@@ -126,16 +131,16 @@ class Needed(unittest.TestCase):
 
     def kept(self, conductor: Conductor) -> set[str]:
         conductor._pool.shutdown(wait=True)
-        return self.virtax.points
+        return conductor.virtax.points
 
     def test_a_point_goes_when_the_last_world_from_it_is_saved_itself(self) -> None:
-        conductor = self.conductor()
-        self.assertEqual(conductor.answer("first", 0, HALF), "0")
-        self.copy(conductor)
-        self.assertEqual(conductor.answer("of root:1", 1, PASS), "")
-        self.assertEqual(self.virtax.points, {"root"})  # root:0 would start from it again
-        conductor.answer("first", 1, HALF)
-        self.assertEqual(self.kept(conductor), {"root:0"})
+        one = conductor(self)
+        self.assertEqual(one.answer("first", 0, HALF), "0")
+        self.copy(one)
+        self.assertEqual(one.answer("of root:1", 1, PASS), "")
+        self.assertEqual(one.virtax.points, {"root"})  # root:0 would start from it again
+        one.answer("first", 1, HALF)
+        self.assertEqual(self.kept(one), {"root:0"})
 
 
 if __name__ == "__main__":

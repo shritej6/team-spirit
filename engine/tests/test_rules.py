@@ -40,7 +40,7 @@ class Rules(Alone):
     def test_a_removed_machine_takes_its_disks_with_it(self) -> None:
         cluster, asked, there = Cluster("x"), [], [{"m0"}, set()]
         cluster.machines = lambda: there.pop(0)
-        cluster._once = lambda *words, **_: asked.append(words)
+        cluster._once = lambda *words, **_: asked.append(words) or {"shape": {"devices": []}}
         cluster.remove("m0")
         self.assertIn(("machine", "remove", "m0", "--disks", "all"), asked)
 

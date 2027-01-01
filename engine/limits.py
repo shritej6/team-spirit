@@ -6,12 +6,24 @@ from dataclasses import dataclass
 from enum import StrEnum
 from fractions import Fraction
 
+from .records import Refused
+
 # What one guest can ask of its host. Over any of these its own world ends as
 # unknown, and the others go on.
 QUESTION_BYTES = 1 << 20  # one question, as docs/INTERFACES.md has it
 MESSAGES = 1000  # that wait in one group: each copy of it stores them again
 MESSAGE_BYTES = 1 << 20  # of those together
 STEPS = 5000  # on one shared register in one history: each copy stores them again
+
+
+def check_message(to: object, text: object, machines: int, waiting: int, size: int) -> None:
+    """Refuses one that has no receiver, or that `waiting` others leave no room for."""
+    if not (isinstance(to, int) and 0 <= to < machines and isinstance(text, str)):
+        raise Refused(f"there is no machine {to!r} to send to")
+    if waiting >= MESSAGES:
+        raise Refused(f"{MESSAGES} messages wait in this group, and no more are taken")
+    if size + len(text.encode()) > MESSAGE_BYTES:
+        raise Refused(f"over {MESSAGE_BYTES} bytes of messages would wait in this group")
 
 
 class Stop(StrEnum):

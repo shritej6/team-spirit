@@ -374,7 +374,8 @@ class Ledger:
         """A world that could not start through no fault of its own is planned
         once more, and that try does not count."""
         self._db.execute(
-            "UPDATE worlds SET state = 'planned', note = ?, excused = excused + 1 WHERE name = ?",
+            "UPDATE worlds SET state = 'planned', note = ?, excused = excused + 1, machines = '[]'"
+            " WHERE name = ?",
             (note, world.name))
 
     def exploring(self) -> None:

@@ -16,7 +16,7 @@ import time
 from collections.abc import Collection
 from typing import Any
 
-from .health import room
+from .health import room, stopped_for_good
 
 PATIENCE = 60
 STOPPING = 10  # a server that was lost never says that its machine stopped
@@ -161,8 +161,10 @@ class Cluster:
         was tried before, so that what came of it is looked for first."""
         name = self._name(world)
         found = self._named("machine", name) if again else []
-        if found:
+        if found and not stopped_for_good(found[0]):
             return found[0]["id"]
+        for dead in found:
+            self.remove(dead["id"])
         boot = self._boots.get(point) or self._boot_disk(point)
         for copied in self._named("disk", name) if again else []:
             try:
@@ -186,6 +188,11 @@ class Cluster:
         """Those of any run that still are there, but for the ones kept for a person."""
         return {machine["id"] for machine in self._all("machine")
                 if not (machine.get("name") or "").startswith(KEPT)}
+
+    def stopped(self) -> dict[str, str]:
+        """The machines of this run that will never run again, and why."""
+        return {machine["id"]: why for machine in self._all("machine")
+                if (why := stopped_for_good(machine))}
 
     def points(self) -> set[str]:
         """Those of any run."""

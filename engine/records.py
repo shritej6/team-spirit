@@ -161,3 +161,8 @@ class Totals:
     @property
     def unknown(self) -> Fraction:
         return 1 - self.failed - self.passed
+
+
+def names(world: str, count: int) -> list[str]:
+    """What the points or copies of a world's machines are named after."""
+    return [world, *(f"{world}/{number}" for number in range(1, count))]

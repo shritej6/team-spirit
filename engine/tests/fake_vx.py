@@ -37,6 +37,9 @@ STUCK = int(os.environ.get("FAKE_STUCK", 0))  # so many copies, the first ones, 
 MISSING = '{"failure":"missing","reason":"no such thing"}'
 UNHEARD = os.environ.get("FAKE_UNHEARD")  # the first removal of this kind works, and its answer is lost
 REFUSES = int(os.environ.get("FAKE_REFUSES", 0))  # so many removals of disks are refused, the first ones
+# Copies that Virtax gives up as they start, by number, and what it says then.
+DIES = range(*map(int, os.environ.get("FAKE_DIES", "0 0").split()))
+DIES_OF = os.environ.get("FAKE_DIES_OF", "its monitor ended again and again")
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -108,6 +111,11 @@ def create(things: dict, disk: str, point: str, name: str) -> object:
         things["copies"] = things.get("copies", 0) + 1
         machine["stuck"] = things["copies"] <= STUCK
     shutil.copy(memory(point), memory(machine["id"]))
+    if DIES and counted("copies") in DIES:
+        gone = {"phase": "stopped", "wanted": "stopped", "calledOff": {"doing": "start", "why": DIES_OF}}
+        ended = subprocess.Popen(["true"])
+        ended.wait()
+        return machine.update(pid=ended.pid, **gone) or machine
     machine["pid"] = boot(machine["id"])
     return machine
 

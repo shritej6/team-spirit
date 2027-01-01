@@ -6,9 +6,54 @@ an error. So the engine sets the end itself, and says what the pool had then.
 
 from __future__ import annotations
 
+import threading
+import time
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
+from .records import World
+
 GIB = 1 << 30
+LOOK = 2.0  # seconds between two looks for machines that Virtax gave up
+NO_MEMORY = ("the host has too little memory", "the host has no room for its memory")
+WAITS = 20  # times that a world may wait for the memory of its host
+
+
+def stopped_for_good(machine: dict[str, Any]) -> str | None:
+    """Why a listed machine will never run again, or nothing. One that is only being
+    made is not running either, but it is wanted to be."""
+    if machine.get("phase") != "stopped" or machine.get("wanted") != "stopped":
+        return None
+    off = machine.get("calledOff")
+    return f"Virtax gave it up: {off['why']}" if off else "its machine has stopped"
+
+
+def dead(worlds: Iterable[World], stopped: dict[str, str]) -> Iterator[tuple[World, str]]:
+    """The worlds that cannot go on, and why."""
+    for world in worlds:
+        if why := next((stopped[machine] for machine in world.machines if machine in stopped), None):
+            yield world, why
+
+
+def waits_for_memory(world: World, why: str) -> bool:
+    """Whether its host was only full: that is no fault of this world, up to a limit."""
+    return world.parent is not None and world.excused < WAITS and any(words in why for words in NO_MEMORY)
+
+
+class Looks:
+    """One look at all machines each LOOK seconds, and never two at a time."""
+
+    def __init__(self) -> None:
+        self._one = threading.Lock()
+        self._next = 0.0
+
+    def due(self) -> bool:
+        return time.monotonic() >= self._next and not self._one.locked()
+
+    def take(self, look: Callable[[], dict[str, str]]) -> dict[str, str]:
+        with self._one:
+            self._next = time.monotonic() + LOOK
+            return look()
 
 
 class Saves:
