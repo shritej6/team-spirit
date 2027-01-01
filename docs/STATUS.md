@@ -45,9 +45,9 @@ Update this file in the same pull request as the work. States: open, claimed, re
 | Id | Task | Owner | Done when | Cut at | State |
 |---|---|---|---|---|---|
 | R1 | Valkey cluster whose links break during an election | Shritej + Claude | Copies with no broken link all heal. Copies and restarts agree on each link. Time and processor time of both are published | 1 Jan 20:00 | done, #10. Copies 1.3 times faster, [table](../results/README.md#a-valkey-cluster-whose-links-break-211-cases) |
-| R2 | Group worlds: machines that split together | Shritej + Claude | Teleportation between two machines: 4 worlds, failure rate 0, and exactly 1/4 with one correction left out. Kills between two captures lose nothing | 1 Jan 20:00 | done on real machines, #14. Waits for Venkata's yes |
+| R2 | Group worlds: machines that split together | Shritej + Claude | Teleportation between two machines: 4 worlds, failure rate 0, and exactly 1/4 with one correction left out. Kills between two captures lose nothing | 1 Jan 20:00 | done, #14 |
 | R3 | Resident worlds: a finished copy goes back to its open question | Shritej + Claude | 1,000 resets, each with the same memory and processor state | 1 Jan 18:00 | claimed, `claude/resident`. 300 worlds passed, but few machines went back. A run of 1,000 hit its time limit: not proven |
-| R4 | Two servers | Shritej + Claude | The same exact result with worlds on both, and after one server is stopped | 1 Jan 14:00 without shared storage | claimed, `claude/two-servers`. Worlds ran on both servers of boxd. Next: N1 and N2 |
+| R4 | Two servers | Shritej + Claude | The same exact result with worlds on both, and after one server is stopped | 1 Jan 14:00 without shared storage | done, [results](../results/README.md#two-servers-and-one-that-loses-its-power) |
 | R5 | Google's recorded chip data through NVIDIA's decoding server | Venkata + Codex | First check: start time and memory, stop above 1 GB. Then the failure rate agrees with the published decoder answers, except for ties | 1 Jan 20:00 | done, #17 and #19 (`chip/`). Long recordings differ, and not in ties |
 | R6 | Checker for groups and for recorded data | Venkata + Codex | Finds each planted fault in both new formats | 1 Jan 20:00 | done, #13. Not yet run on an export of real machines in a group, which needs R2 |
 | R7 | Upgrade planner with real Claude | Venkata + Codex | One plan passes the format check and the rehearsal. The key stays out of Git | 1 Jan 20:00 | done, #16 |
@@ -80,10 +80,10 @@ Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.m
 ### Tasks
 | Id | Task | Owner | Done when | Needs | Cut at (1 Jan, CST) | State |
 |---|---|---|---|---|---|---|
-| N1 | Machines that cannot stop when 32 run at a time on two servers | Shritej + Claude | Three runs of 1,000 worlds at 32 at a time, no error | | 10:00 | claimed, `claude/two-servers`. First finding: writes to the shared disk got no answer for 60 s |
-| N2 | Lose a server in mid-run | Shritej + Claude | The same verdict in every world with server B cut off (`scripts/test-lost-server.sh`) | N1 | 12:00 | claimed, test written, not run |
+| N1 | Machines that cannot stop when 32 run at a time on two servers | Shritej + Claude | Three runs of 1,000 worlds at 32 at a time, no error | | 10:00 | done: three of three. A server under load took 78 s to let go of a disk, and the engine gave up after 60 |
+| N2 | Lose a server in mid-run | Shritej + Claude | The same verdict in every world with server B cut off (`scripts/test-lost-server.sh`) | N1 | 12:00 | done, [results](../results/README.md#two-servers-and-one-that-loses-its-power). Passed once, on the third try. To repeat with the engine of #14 merged in |
 | N3 | Mission 1: the upgrade is killed at each of its steps | Venkata + Codex, with Claude for the engine | Each step has a world in which it is killed. Each world checks an old and a new connection. Planted fault: an upgrade that drops a connection must fail | | 16:00 | open |
-| N4 | Mission Control | Shritej + Claude | The points of [SCREEN.md](SCREEN.md) hold on a real run | | 16:00 | claimed, `claude/app`, draft |
+| N4 | Mission Control | Shritej + Claude | The points of [SCREEN.md](SCREEN.md) hold on a real run | | 16:00 | claimed, `claude/app`. Shows recorded real runs. Not yet tried live from the browser |
 | N5 | Step inside a failed machine | Shritej + Claude | A failed machine is kept, and a terminal in it opens from the screen | N4 | 18:00 | open |
 | N6 | Missions 2 and 4: disk and network failures, before and after a fix | Shritej + Claude | Finds a planted double charge. The fixed version has none in the same worlds | | 20:00 | open |
 | N7 | Mission 3 on the screen | Venkata + Codex | A run of the NVIDIA fault and one of Google's data open in Mission Control | N4, #19 | 20:00 | open |

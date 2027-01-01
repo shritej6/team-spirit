@@ -82,6 +82,9 @@ static int qpu_submit(struct qpu *qpu, size_t length)
 	struct scatterlist ask, answer, *both[] = { &ask, &answer };
 	int error;
 
+	/* A device that ends a request without an answer leaves this one. */
+	qpu->answer->error = cpu_to_le32(EIO);
+	qpu->answer->length = 0;
 	sg_init_one(&ask, qpu->ask, length);
 	sg_init_one(&answer, qpu->answer, QPU_ANSWER_MOST);
 	error = virtqueue_add_sgs(qpu->vq, both, 1, 1, qpu, GFP_KERNEL);
