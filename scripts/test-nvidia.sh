@@ -6,6 +6,7 @@
 # usage: test-nvidia.sh PATH_TO_QPU_KO WORLDS PARALLEL CHANCE...
 # CHECK_PYTHON, a Python with cudaq-qec, has the checker repeat each failed
 # world as an ordinary process, without Virtax.
+# KEEP, a folder, gets each run with the bug in the form that the app shows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
@@ -20,6 +21,7 @@ explore() { # call made between the shots -> its results in $WORK
   local machine
   BOOT_DISK=$(vx disk copy "$INSTALLED" --name "nvidia-$1" --json | jq -r .id)
   vx disk wait "$BOOT_DISK" >/dev/null
+  date +%s >"$WORK/$1.began"
   machine=$(scripts/start-machine.sh "nvidia-$1-$$" "$MODULE" demo/nvidia/program.sh "$1")
   scripts/explore.sh "$machine" "$WORK" "$1" --models "$WORK/models.json" \
     --worlds "$WORLDS" --parallel "$PARALLEL" --world-seconds 120
@@ -38,5 +40,7 @@ for chance in "$@"; do
   explore reset_decoder
   repeated=$(repeat_failed)
   python3 demo/nvidia/summary.py "$chance" "$WORK" "$PARALLEL" "$repeated"
+  [ -z "${KEEP:-}" ] || python3 -m app.keep "$WORK/clear_corrections" nvidia "$KEEP" "$PARALLEL" \
+    "136 possible errors, each with a chance of $chance." >&2
 done
 vx disk remove "$INSTALLED" >/dev/null

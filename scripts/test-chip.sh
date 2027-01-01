@@ -4,7 +4,8 @@
 # exactly the one that follows from Google's published answers. The checker
 # counts the recorded shots again and repeats each world without Virtax.
 # Prints one JSON object. usage: test-chip.sh PATH_TO_QPU_KO RECORDING PARALLEL
-# Needs build-decoder.sh and fetch-chip-data.sh first.
+# Needs build-decoder.sh and fetch-chip-data.sh first. KEEP, a folder, gets the
+# run in the form that the app shows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
@@ -13,6 +14,7 @@ WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 EXPECTED=$(python3 -m chip.prepare "chip/data/$RECORDING" "$WORK/recording")
 export BOOT_DISK MEMORY=512M
 BOOT_DISK=$(scripts/chip-disk.sh "$WORK/recording")
+date +%s >"$WORK/chip.began"
 MACHINE=$(scripts/start-machine.sh "chip-$$" "$MODULE" demo/chip/program.sh)
 scripts/explore.sh "$MACHINE" "$WORK" chip --models "$WORK/recording/models.json" \
   --worlds 1000 --parallel "$PARALLEL" --world-seconds 60
@@ -27,3 +29,4 @@ jq -n --arg recording "$RECORDING" --arg expected "$EXPECTED" --argjson parallel
     worlds_repeated_without_virtax: $checked[0].repeated}'
 jq -e --arg f "$EXPECTED" '.failed == $f and .unknown == "0"' "$WORK/chip.json" >/dev/null ||
   { echo "FAIL: not the published failure rate, $EXPECTED" >&2; exit 1; }
+[ -z "${KEEP:-}" ] || python3 -m app.keep "$WORK/chip" chip "$KEEP" "$PARALLEL" >&2

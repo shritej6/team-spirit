@@ -48,7 +48,7 @@ class Runs:
         if self.module is None:
             raise NotAllowed("this app only shows runs: start it with --driver to make new ones")
         chosen = PROGRAMS.get(program)
-        if chosen is None or not 1 <= worlds <= 5000 or not 1 <= parallel <= 32:
+        if chosen is None or chosen.recorded or not 1 <= worlds <= 5000 or not 1 <= parallel <= 32:
             raise NotAllowed("no such program, or a number out of range")
         with self._lock:
             if self.active():

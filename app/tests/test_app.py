@@ -16,6 +16,8 @@ from contextlib import closing
 from pathlib import Path
 
 from app.__main__ import App
+from app.keep import keep
+from app.programs import PROGRAMS
 from app.runs import NotAllowed, Runs
 
 WORLDS = [("root", None, "", "1", 1.0, "1", "split", ""),
@@ -74,6 +76,38 @@ class Reading(Case):
         for name in ("../one", "", "/etc", "one/../one", "none"):
             with self.assertRaises(NotAllowed):
                 Runs(self.folder, None).show(name)
+
+
+class Keeping(Case):
+    """A run of a test script, as scripts/explore.sh leaves it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.result = self.folder / "work/chip"
+        self.result.parent.mkdir()
+        (self.run_folder / "run.db").rename(self.result.with_suffix(".db"))
+        self.result.with_suffix(".began").write_text("1000")
+        self.result.with_suffix(".checked").write_text("{}")
+
+    def test_a_kept_run_is_shown_with_the_same_numbers(self) -> None:
+        kept = keep(self.result, "chip", self.folder / "kept", 4, "Of one recording.")
+        shown = Runs(self.folder / "kept", None).show(kept.name)
+        self.assertEqual(shown["exact"], {"failed": "1/8", "passed": "3/4", "unknown": "1/8"})
+        self.assertTrue(shown["checked"])
+        self.assertEqual((shown["about"]["worlds"], shown["about"]["began"]), (3, 1000))
+        self.assertTrue(shown["about"]["question"].endswith("correction? Of one recording."))
+
+    def test_a_run_that_the_checker_refused_is_not_kept(self) -> None:
+        for spoil in (lambda path: path.write_text(""), Path.unlink):
+            spoil(self.result.with_suffix(".checked"))
+            with self.assertRaises(SystemExit):
+                keep(self.result, "chip", self.folder / "kept", 4)
+        self.assertFalse((self.folder / "kept").exists())
+
+    def test_a_program_that_is_only_recorded_cannot_be_started(self) -> None:
+        for name in (name for name, program in PROGRAMS.items() if program.recorded):
+            with self.assertRaisesRegex(NotAllowed, "no such program"):
+                Runs(self.folder, Path("qpu.ko")).start(name, 1, 1)
 
 
 class Served(Case):
