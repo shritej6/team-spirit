@@ -21,41 +21,9 @@ jobs:
       - run: scripts/check.sh --all
       - run: python3 -m unittest discover -s scripts/tests
   monitor:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: out/virtax-vmm
-          key: vmm-${{ hashFiles('virtax/patches/*', 'scripts/build-vmm.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
-      - if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
-          scripts/fetch-virtax.sh ~/virtax
-          VMM=$(scripts/build-vmm.sh ~/virtax | tail -1)
-          mkdir -p out && cp "$VMM" out/virtax-vmm
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: monitor, path: out/virtax-vmm, if-no-files-found: error }
+    uses: ./.github/workflows/build-monitor.yml
   driver:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: out/qpu.ko
-          key: driver-${{ hashFiles('driver/*', 'scripts/build-driver.sh', 'scripts/prepare-kernel.sh', 'scripts/install-build-tools.sh', 'scripts/fetch-virtax.sh') }}
-      - if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          scripts/install-build-tools.sh ~/zig
-          scripts/fetch-virtax.sh ~/virtax
-          scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
-          mkdir -p out && cp ~/driver/qpu.ko out/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: driver, path: out/qpu.ko, if-no-files-found: error }
+    uses: ./.github/workflows/build-driver.yml
   real:
     needs: [monitor, driver]
     runs-on: ubuntu-26.04

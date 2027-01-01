@@ -16,7 +16,7 @@ import unittest.mock
 from fractions import Fraction
 from pathlib import Path
 
-from engine.cluster import Cluster, ClusterError
+from engine.cluster import Cluster, ClusterError, NoRoom
 
 ROOT = Path(__file__).resolve().parents[2]
 VX = str(Path(__file__).with_name("fake_vx.py"))
@@ -136,6 +136,21 @@ class Explore(unittest.TestCase):
             machine = cluster.fork(point, "root:1", again=True)
         (started,) = [found for found in run.left()["machine"] if found["id"] == machine]
         self.assertNotEqual(started["disk"], "held")
+
+    def test_a_start_that_failed_for_another_reason_takes_no_second_disk(self) -> None:
+        run = self.begin("two_halves")
+        with unittest.mock.patch.dict(os.environ, run.environment | {"FAKE_ROOM": "1"}):
+            cluster = Cluster("x", VX)
+            point = cluster.capture(run.machines[0], "root")
+            for again in (False, True, True):
+                with self.assertRaises(NoRoom):
+                    cluster.fork(point, "root:1", again)
+                self.assertEqual(len(run.left()["disk"]), 1, again)
+            (disk,) = run.left()["disk"]
+            os.environ["FAKE_ROOM"] = "2"
+            machine = cluster.fork(point, "root:1", again=True)
+        (started,) = [found for found in run.left()["machine"] if found["id"] == machine]
+        self.assertEqual(started["disk"], disk["id"])
 
     def test_a_world_that_starts_over_is_saved_anew(self) -> None:
         run = self.begin("two_halves")
