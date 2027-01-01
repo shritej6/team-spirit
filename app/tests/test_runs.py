@@ -111,6 +111,39 @@ class Inside(Case):
             runs.inside("one", "root:1", "ls", "/")
 
 
+class Cluster(Case):
+    def test_power_is_cut_by_the_script_with_the_address(self) -> None:
+        script = self.folder / "scripts/cut-power.sh"
+        script.parent.mkdir()
+        script.write_text('#!/bin/sh\nprintf %s "$*" >"$0.asked"\n')
+        script.chmod(0o755)
+        self.replace(cluster, "ROOT", self.folder)
+        cluster.cut_power("10.0.0.2")
+        self.assertEqual(Path(f"{script}.asked").read_text(), "10.0.0.2")
+
+    def test_only_workers_are_servers_and_only_kept_machines_that_run_are_kept(self) -> None:
+        self.replace(cluster, "vx", lambda what, _: {"members": [{"kind": "control", "name": "a"}, {"kind": "worker", "name": "b", "at": "x"}]}
+                     if what == "node" else {"machines": [{"id": "m1", "name": "kept-1", "phase": "running"}, {"id": "m2", "phase": "running"},
+                                                          {"id": "m3", "name": "kept-2", "phase": "stopped", "on": "b"}]})
+        self.assertEqual(cluster.servers(), [{"name": "b", "health": None, "address": "x"}])
+        machines = cluster.Machines()
+        self.assertEqual((machines.kept(), machines.places()), ({"m1"}, {"m3": "b"}))
+
+    def test_machines_are_asked_for_once_in_a_second_and_always_for_their_places(self) -> None:
+        asked, now = [], [100.0]
+        self.replace(cluster, "vx", lambda *words: asked.append(words) or {"machines": []})
+        self.replace(cluster.time, "monotonic", lambda: now[0])
+        machines = cluster.Machines()
+        machines.kept(), machines.kept()
+        self.assertEqual(len(asked), 1)
+        now[0] += 1.1
+        machines.kept(), machines.places()
+        self.assertEqual(len(asked), 2)
+        now[0] += 0.1
+        machines.places()
+        self.assertEqual(len(asked), 3)
+
+
 class Versions(Case):
     """Which two runs the page sets side by side."""
 
