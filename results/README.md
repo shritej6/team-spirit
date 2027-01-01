@@ -24,6 +24,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [same-state.json](same-state.json), [every future](same-state.jsonl), [another machine](same-state-fresh.jsonl), [first try](same-state-first.json) | The older and the fixed upgrade, both tried on copies of one machine that was saved once | `scripts/test-same-state.sh` |
 | [ibm-physical](ibm-physical), [worlds](ibm-physical-virtax), [comparison](ibm-comparison.json) | Three small circuits on IBM's **real** quantum computer `ibm_fez`, each different outcome in a machine of its own | `python3 -m ibm.collect --send`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
 | [ibm-simulated](ibm-simulated), [worlds](ibm-simulated-virtax), [comparison](ibm-comparison.json) | Three small circuits, **simulated**, each different outcome in a machine of its own | `python3 -m ibm.collect --simulate`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
+| [group.json](group.json), [each save](group-copies.jsonl), [both logs of each world](group-logs.jsonl.gz), [with a network](group-network.worlds) | Three machines that send each other messages, copied together: what is lost, doubled, reordered or impossible | `scripts/test-group.sh`, `group.yml` |
 | [measures.json](measures.json), [each measurement](measures.jsonl), [each future](measures-futures.jsonl.gz), [one future 2,400 times](measures-again.jsonl.gz) | The nginx upgrade run as copies, as plain processes and in fresh machines: time, processor, memory, disk | `scripts/test-nginx-start.sh`, `measures.yml` |
 | [order.json](order.json), [played times](order-played.jsonl) | Six orders of work, compared in a simulation of recorded futures | `scripts/compare-order.py results` |
 | [shield-upgrades-4.jsonl](shield-upgrades-4.jsonl), and [first](shield-upgrades.jsonl), [second](shield-upgrades-2.jsonl) and [third](shield-upgrades-3.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
@@ -192,6 +193,13 @@ With 4 CPUs, more than 4 at once gains almost nothing and costs memory: 16 copie
 - Everything ran nested, on runners whose neighbours we cannot see. On a server of our own the machines may be faster. Three runs are few.
 - Memory and disk were read four times a second for the whole host, so a shorter peak is missed. Memory is the total less what Linux calls available. We cannot split it between futures.
 - Other ways to copy processes without a virtual machine, such as CRIU, were not tried.
+
+## Machines that are copied together
+Two machines send each other numbered messages, and a third has the group copied in the middle of that. **This is not one atomic snapshot:** Virtax saves one machine at a time. In the normal runs the saves of a group were done within 78 to 97 ms (medians of two runs), 988 ms at most. The engine answers no machine of the group until all are saved.
+
+In 126 group saves with 843 messages under way, no copy lost, doubled or reordered a message, or had one that its sender never sent. That includes saves half a second apart, 46 planted failures of saves and starts, and an engine killed 15 times. With an engine that goes on answering between the saves, 63 of 64 worlds had such faults, so the test sees them.
+
+This holds only for messages through the engine. Machines with a network cannot be copied as a group: Virtax refuses the copies, and those worlds stay unknown. Nested, on one server ([run](https://github.com/shritej6/team-spirit/actions/runs/53128961399)). [What is guaranteed and what is not](../docs/GROUPS.md).
 
 ## Two servers, and one that loses its power
 1,000 futures of one machine on two boxd servers with 8 CPUs each ([numbers](two-servers.json), `scripts/test-lost-server.sh`). The servers share one disk, and Virtax places each copy by itself.
