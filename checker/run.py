@@ -60,7 +60,8 @@ class Machine:
         self.listen()
 
     def kill(self):
-        """Stop the software and everything it started."""
+        """Stop the software and what it started, except a process that moved to a session
+        of its own: nothing here finds that one again."""
         try:
             os.killpg(self.process.pid, signal.SIGKILL)
         except ProcessLookupError:

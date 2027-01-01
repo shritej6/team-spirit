@@ -81,6 +81,8 @@ PROGRAM sends one JSON request per line on stdout and reads one reply per line o
 {"cmd": "RECEIVE"}                                 -> {"text": "01"}   waits for a message
 {"cmd": "VERDICT", "result": "fail", "note": ""}   -> no reply, the run ends
 ```
+A line may have up to 1,048,576 letters. At the end of each run the checker stops PROGRAM and the processes that it started. It cannot find one that began a session of its own (`setsid`, as a daemon does): PROGRAM must end that one itself. Run a program that you do not trust in a container.
+
 A bad request gets `{"error": "EINVAL"}`. [teleport.py](tests/teleport.py) is a complete example, and [pair.py](tests/pair.py) one for groups. Software written for `/dev/qpu0` needs a small adapter: [two_shots.py](../demo/nvidia/two_shots.py) speaks both ways.
 
 ## The upgrade that is killed
