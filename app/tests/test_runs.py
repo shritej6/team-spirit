@@ -7,6 +7,7 @@ import json
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock
@@ -46,14 +47,22 @@ class Starting(Case):
     def setUp(self) -> None:
         super().setUp()
         self.replace(Runs, "_begin", self.begin)
+        self.addCleanup(self.followed)
         self.began: list[list[str]] = []
         self.runs = Runs(self.folder / "runs", self.folder / "qpu.ko", "b")
 
     def begin(self, run: Path, chosen: object, numbers: list[str], going: int) -> subprocess.Popen[bytes]:
         self.began.append(numbers)
-        child = subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, pass_fds=[going])
-        self.addCleanup(child.communicate)
-        return child
+        self.child = subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, pass_fds=[going])
+        self.addCleanup(self.child.wait)
+        self.addCleanup(self.child.terminate)
+        return self.child
+
+    def followed(self) -> None:
+        """Waits for who notes the end of a run: it writes into the folder of this test."""
+        for thread in threading.enumerate():
+            if "_follow" in thread.name:
+                thread.join(30)
 
     def test_only_numbers_in_range_start_anything(self) -> None:
         for worlds, parallel in ((0, 1), (5001, 1), (-1, 1), (1, 0), (1, 33)):
@@ -69,6 +78,17 @@ class Starting(Case):
         self.assertEqual(len(self.began), 1)
         about = self.runs.show(name)
         self.assertEqual((about["active"], about["checked"], about["comparable"]), (True, False, False))
+
+    def test_the_end_of_a_run_is_seen_without_being_asked(self) -> None:
+        name = self.runs.start("vote", 1, 1)
+        self.child.communicate()
+        decision = self.folder / "runs" / name / "release.json"       # written last
+        until = time.monotonic() + 30
+        while not decision.exists() and time.monotonic() < until:
+            time.sleep(0.02)
+        about = json.loads((decision.parent / "about.json").read_text())
+        self.assertEqual((about["failed_to_run"], self.runs.active()), (False, None))
+        self.assertGreaterEqual(about["ended"], about["began"])
 
     def test_power_is_not_cut_without_a_server_or_before_a_future_began(self) -> None:
         cut: list[str] = []

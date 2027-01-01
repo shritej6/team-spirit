@@ -65,6 +65,15 @@ class Rules(Alone):
             one.answer("m0", 0, {"kind": "verdict", "result": "perhaps"})
         self.assertEqual(one.ledger.totals().unknown, 1)
 
+    def test_what_fails_halfway_leaves_nothing_and_the_ledger_goes_on(self) -> None:
+        ledger = self.conductor().ledger
+        with self.assertRaises(KeyError), ledger._whole():
+            ledger.postpone(ledger.world("root"), "halfway")
+            raise KeyError
+        self.assertEqual(ledger.world("root").state, "running")
+        ledger.again(ledger.world("root"), "over", 0)      # it writes again
+        self.assertEqual(ledger.world("root").state, "silent")
+
     def test_a_power_cut_loses_no_answer_that_was_given(self) -> None:
         ledger = self.conductor().ledger
         self.assertEqual(ledger._db.execute("PRAGMA synchronous").fetchone(), (2,))

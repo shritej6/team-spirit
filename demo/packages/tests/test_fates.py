@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / "power"), str(HERE.parents[1] / "power/tests")]
@@ -109,6 +110,14 @@ class Fates(unittest.TestCase):
         self.assertEqual([(rows[3, 0, "kill"][name]) for name in ("step", "time")], ["open /a", 2])
         self.assertEqual(rows[1, 0, "power"]["facts"]["notes"], ["all old"])
         self.assertEqual(rows[1, 0, "end"]["facts"]["notes"], ["all new"])
+
+    def test_the_control_has_its_disk_written_before_it_is_stopped(self):
+        asked = []
+        update = mock.Mock(to_its_end=lambda _, then: then("m1"), look=lambda _, said: said)
+        with mock.patch.multiple(power, inside=lambda *words: asked.append(words), vx=lambda *words: asked.append(words)):
+            packages.clean_restart(update, "a world")
+        self.assertEqual(asked, [("m1", "sync"), ("machine", "stop", "m1", "--wait"), ("machine", "start", "m1", "--wait")])
+        update.owner.assert_called_once_with("m1")
 
     def test_each_save_is_as_old_as_its_row_says(self):
         self.whole(most="1")
