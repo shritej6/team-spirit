@@ -8,6 +8,12 @@ from __future__ import annotations
 
 import cmath
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from .ledger import Ledger
+from .limits import STEPS
+from .records import Split, World
 
 MOST = 12
 ONE = 1 << 40  # chances are rounded to parts of this, as in the machine's own device
@@ -27,11 +33,13 @@ class Register:
     def __init__(self, steps: list[Step]) -> None:
         self._state: list[complex] = []
         self._holder: list[int] = []
+        self.steps = 0
         for step in steps:
             self.take(step)
 
     def take(self, step: Step) -> None:
         """Does one step that `check` has let through."""
+        self.steps += 1
         match step:
             case ["reset", who, count]:
                 self._state = [1 + 0j] + [0j] * ((1 << count) - 1)
@@ -47,11 +55,21 @@ class Register:
             case _:
                 raise NotAllowed(f"{step} is no step")
 
+    def after(self, step: Step | None) -> Register:
+        """Another register, as this one is after `step`, or as it is now."""
+        other = Register([])
+        other._state, other._holder, other.steps = self._state[:], self._holder[:], self.steps
+        if step:
+            other.take(step)
+        return other
+
     def check(self, step: Step) -> None:
         """Raises `NotAllowed` unless this step can be done by who asks for it."""
         word, who, *rest = step
         if word not in ("reset", "gate", "give", "measure"):
             raise NotAllowed(f"{word!r} cannot be asked for")
+        if self.steps >= STEPS:
+            raise NotAllowed(f"over {STEPS} steps in one history")
         if word == "reset":
             if not 1 <= rest[0] <= MOST:
                 raise NotAllowed(f"a register has 1 to {MOST} qubits")
@@ -91,3 +109,45 @@ class Register:
         if not size:
             raise NotAllowed(f"qubit {qubit} cannot be {value}")
         self._state = [a / size for a in kept]
+
+
+class Registers:
+    """The registers in use, in memory. Each is exactly what the ledger's steps
+    make, and is made from them when it is not here, as after a restart."""
+
+    def __init__(self, ledger: Ledger) -> None:
+        self._ledger = ledger
+        self._used: dict[str, Register] = {}  # by the group's first machine
+        self._saved: dict[str, Register] = {}  # by the world whose copies begin from it
+
+    def of(self, world: World) -> Register:
+        first = world.machines[0]
+        if first not in self._used:
+            self._used[first] = Register(self._ledger.steps(first))
+        return self._used[first]
+
+    @contextmanager
+    def changing(self, world: World) -> Iterator[Register]:
+        """For a step that is also written down: when either fails, the ledger is right."""
+        try:
+            yield self.of(world)
+        except BaseException:
+            self._used.pop(world.machines[0], None)
+            raise
+
+    def split(self, world: World, split: Split, value: str) -> None:
+        """Its machines go on with `value`. Copies begin from what is here now."""
+        if register := self._used.get(world.machines[0]):
+            self._saved[world.name] = register
+            self._used[world.machines[0]] = register.after(split.step(value))
+
+    def started(self, world: World, machines: tuple[str, ...], split: Split) -> None:
+        if register := self._saved.get(split.world):
+            self._used[machines[0]] = register.after(split.step(world.answer))
+
+    def ended(self, world: World) -> None:
+        for first in world.machines[:1]:
+            self._used.pop(first, None)
+
+    def settled(self, parent: str) -> None:
+        self._saved.pop(parent, None)

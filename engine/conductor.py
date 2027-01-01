@@ -27,9 +27,9 @@ from typing import Protocol
 from .cluster import ClusterError, NoRoom
 from .draws import Model, Table
 from .ledger import Ledger
-from .limits import Limits, Stop
+from .limits import MESSAGE_BYTES, MESSAGES, Limits, Stop
 from .records import Answer, Asked, Split, Totals, World
-from .register import ONE, NotAllowed, Register
+from .register import ONE, NotAllowed, Registers
 
 log = logging.getLogger("engine")
 UNKNOWN_FOR = 30.0
@@ -64,6 +64,7 @@ class Conductor:
         self._pool = ThreadPoolExecutor(self.limits.parallel + 2, "engine")
         # Apart from the other pool, whose tasks wait for these.
         self._members = ThreadPoolExecutor(2 * self.limits.parallel + 2, "member")
+        self._registers = Registers(self.ledger)
         self._kept = 0
         self._full_since: float | None = None  # no start has found room since
         self._full_until = 0.0
@@ -150,39 +151,48 @@ class Conductor:
             case "verdict":
                 return True, self._verdict(world, asked)
             case "send":
-                to, text = question.get("to"), question.get("text")
-                if not (isinstance(to, int) and 0 <= to < len(world.machines)
-                        and isinstance(text, str)):
-                    raise Refused(f"there is no machine {to!r} to send to")
-                self.ledger.send(world.machines[to], text, asked)
-                self._changed.notify_all()
-                return True, ""
+                return True, self._send(world, asked)
             case "receive":
                 return True, self.ledger.receive(asked)
             case "register":
                 return self._register(world, asked)
         return False, None
 
+    def _send(self, world: World, asked: Asked) -> str:
+        to, text = asked.question.get("to"), asked.question.get("text")
+        if not (isinstance(to, int) and 0 <= to < len(world.machines) and isinstance(text, str)):
+            raise Refused(f"there is no machine {to!r} to send to")
+        count, size = self.ledger.waiting_messages(world)
+        if count >= MESSAGES:
+            raise Refused(f"{MESSAGES} messages wait in this group, and no more are taken")
+        if size + len(text.encode()) > MESSAGE_BYTES:
+            raise Refused(f"over {MESSAGE_BYTES} bytes of messages would wait in this group")
+        self.ledger.send(world.machines[to], text, asked)
+        self._changed.notify_all()
+        return ""
+
     def _register(self, world: World, asked: Asked) -> tuple[bool, str | dict[str, object] | None]:
         me = world.machines.index(asked.machine)
         try:
             word, *rest = asked.question["step"]  # type: ignore[misc]
             step = [word, me, *rest]
-            register = Register(self.ledger.steps(world.machines[0]))
-            register.check(step)
-            if word != "measure":
-                if word == "give" and not 0 <= rest[1] < len(world.machines):
-                    raise NotAllowed(f"there is no machine {rest[1]}")
-                register.take(step)
-                self.ledger.step(world, step, asked, "")
-                return True, ""
+            with self._registers.changing(world) as register:
+                register.check(step)
+                if word != "measure":
+                    if word == "give" and not 0 <= rest[1] < len(world.machines):
+                        raise NotAllowed(f"there is no machine {rest[1]}")
+                    register.take(step)
+                    self.ledger.step(world, step, asked, "")
+                    return True, ""
         except (NotAllowed, KeyError, TypeError, ValueError, IndexError) as error:
             raise Refused(f"not on this register: {error}") from error
         one = register.chance(rest[0])
         if 0 < one < ONE:
             return False, {"kind": "measure", "one": one, "of": ONE, "qubit": rest[0]}
         value = int(one > 0)
-        self.ledger.step(world, ["measured", me, rest[0], value], asked, str(value))
+        with self._registers.changing(world) as register:
+            register.take(["measured", me, rest[0], value])
+            self.ledger.step(world, ["measured", me, rest[0], value], asked, str(value))
         return True, str(value)
 
     def _verdict(self, world: World, asked: Asked) -> str:
@@ -213,7 +223,9 @@ class Conductor:
 
     def _ended(self, world: World) -> None:
         self._since.pop(world.name, None)
+        self._registers.ended(world)
         if world.parent is not None and self.ledger.settled(world.parent):
+            self._registers.settled(world.parent)
             for point in self.ledger.split_of(world.parent).points:
                 self._pool.submit(self._guard, self.virtax.forget, point)
         self._changed.notify_all()
@@ -250,6 +262,7 @@ class Conductor:
             split = Split(world.name, asked.seq, asked.question, points, len(first), whole,
                           world.machines.index(asked.machine))
             self.ledger.split(world, split, first)
+            self._registers.split(world, split, first[0][0])
             if not whole:
                 self._listings[world.name] = outcomes
             self._since.pop(world.name, None)
@@ -395,6 +408,7 @@ class Conductor:
         with self._changed:
             self._full_since = None
             self.ledger.started(world, machines, split)
+            self._registers.started(world, machines, split)
             self._since[world.name] = time.monotonic()
             self._changed.notify_all()
 

@@ -37,9 +37,11 @@ CREATE TABLE IF NOT EXISTS freezes (
 -- Messages under way, by the machine that is to receive them.
 CREATE TABLE IF NOT EXISTS messages (
   n INTEGER PRIMARY KEY AUTOINCREMENT, machine TEXT NOT NULL, text TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS waiting ON messages (machine, n);
 -- What was done to a group's register, by the group's first machine.
 CREATE TABLE IF NOT EXISTS steps (
   n INTEGER PRIMARY KEY AUTOINCREMENT, machine TEXT NOT NULL, step TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS done ON steps (machine, n);
 -- When each world changed its state, by this computer's clock, in seconds since
 -- 1970. Written with the change itself: neither is on disk without the other.
 CREATE TABLE IF NOT EXISTS moves (
@@ -127,6 +129,12 @@ class Split:
     listed: int
     whole: bool
     asker: int = 0  # which machine asked
+
+    def step(self, value: str) -> list | None:
+        """What an answer does to the group's register, if it was measured."""
+        if "qubit" not in self.question:
+            return None
+        return ["measured", self.asker, self.question["qubit"], int(value)]
 
 
 @dataclass(frozen=True)

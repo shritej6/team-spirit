@@ -241,8 +241,7 @@ class Ledger:
         self._db.executemany("INSERT OR REPLACE INTO machines VALUES (?, ?)",
                              [(machine, name) for machine in machines])
         self._answered(Asked(machines[split.asker], split.seq, split.question), value)
-        if "qubit" in split.question:
-            step = ["measured", split.asker, split.question["qubit"], int(value)]
+        if step := split.step(value):
             self._step(machines[0], step)
 
     # What a group shares
@@ -292,6 +291,13 @@ class Ledger:
         with self._whole():
             self._step(world.machines[0], step)
             self._answered(asked, value)
+
+    def waiting_messages(self, world: World) -> tuple[int, int]:
+        """How many messages wait in its group, and how many bytes they have."""
+        return self._db.execute(
+            "SELECT count(*), coalesce(sum(length(CAST(text AS BLOB))), 0) FROM messages"
+            " WHERE machine IN (SELECT value FROM json_each(?))", (json.dumps(world.machines),)
+        ).fetchone()
 
     def send(self, to: str, text: str, asked: Asked) -> None:
         with self._whole():

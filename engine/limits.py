@@ -6,6 +6,13 @@ from dataclasses import dataclass
 from enum import StrEnum
 from fractions import Fraction
 
+# What one guest can ask of its host. Over any of these its own world ends as
+# unknown, and the others go on.
+QUESTION_BYTES = 1 << 20  # one question, as docs/INTERFACES.md has it
+MESSAGES = 1000  # that wait in one group: each copy of it stores them again
+MESSAGE_BYTES = 1 << 20  # of those together
+STEPS = 5000  # on one shared register in one history: each copy stores them again
+
 
 class Stop(StrEnum):
     """Why an exploration stopped. Only the first says that nothing is unknown."""

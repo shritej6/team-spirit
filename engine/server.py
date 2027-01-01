@@ -14,10 +14,10 @@ from pathlib import Path
 
 from .cluster import ClusterError
 from .conductor import Conductor, Refused
+from .limits import QUESTION_BYTES
 from .records import Unusable
 
 log = logging.getLogger("engine")
-LARGEST = 1 << 20
 LONGEST = 200  # of what a guest said, in the log
 SOCKET = Path("/run/virtax-quantum/engine.sock")
 
@@ -25,7 +25,7 @@ SOCKET = Path("/run/virtax-quantum/engine.sock")
 def receive(stream: socket.socket) -> dict[str, object]:
     """One message: a JSON object after its length."""
     (length,) = struct.unpack("<I", _exactly(stream, 4))
-    if length > LARGEST:
+    if length > QUESTION_BYTES:
         raise ValueError(f"a message of {length} bytes is too long")
     message = json.loads(_exactly(stream, length))
     if not isinstance(message, dict):
