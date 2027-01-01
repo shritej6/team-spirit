@@ -16,6 +16,7 @@ from contextlib import closing
 from pathlib import Path
 
 from app.__main__ import App
+from app.cluster import ROOT
 from app.keep import keep
 from app.programs import PROGRAMS
 from app.runs import NotAllowed, Runs
@@ -108,6 +109,30 @@ class Keeping(Case):
         for name in (name for name, program in PROGRAMS.items() if program.recorded):
             with self.assertRaisesRegex(NotAllowed, "no such program"):
                 Runs(self.folder, Path("qpu.ko")).start(name, 1, 1)
+
+
+class Published(unittest.TestCase):
+    """The recorded quantum runs against the results that were published before."""
+
+    def show(self, program: str) -> dict:
+        [run] = (ROOT / "results/app").glob(f"{program}-[0-9]*")
+        shown = Runs(run.parent, None).show(run.name)
+        self.assertTrue(shown["checked"])
+        return shown
+
+    def test_nvidias_fault_has_the_published_range(self) -> None:
+        found = json.loads((ROOT / "results/cudaq-qec-1010-virtax.json").read_text())["results"]
+        [known] = [one["clear_corrections"] for one in found if one["chance_of_each_error"] == "1/10000"]
+        shown = self.show("nvidia")
+        self.assertEqual(shown["counts"], known["worlds"])
+        self.assertAlmostEqual(shown["failed"], known["wrong_at_least"], 15)
+        self.assertAlmostEqual(shown["failed"] + shown["unknown"], known["wrong_at_most"], 15)
+
+    def test_googles_data_has_the_published_rate_with_nothing_unknown(self) -> None:
+        known = json.loads((ROOT / "results/chip-virtax.json").read_text())
+        shown = self.show("chip")
+        self.assertEqual((shown["exact"]["failed"], shown["exact"]["unknown"], shown["counts"]),
+                         (known["wrong_by_published_answers"], "0", known["worlds"]))
 
 
 class Served(Case):
