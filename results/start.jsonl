@@ -1,0 +1,12 @@
+{"wanted":"0.1","rounds":222965,"start_seconds":0.105,"futures":200,"processors":4,"copies":{"seconds":19.7,"processor_seconds":59.6,"at_once":8},"restarts":{"seconds":8.0,"processor_seconds":31.7,"at_once":4}}
+{"wanted":"0.3","rounds":668896,"start_seconds":0.303,"futures":200,"processors":4,"copies":{"seconds":19.8,"processor_seconds":62.1,"at_once":8},"restarts":{"seconds":23.6,"processor_seconds":94.3,"at_once":4}}
+{"wanted":"1","rounds":2229654,"start_seconds":1.008,"futures":200,"processors":4,"copies":{"seconds":20.4,"processor_seconds":63.8,"at_once":8},"restarts":{"seconds":78.4,"processor_seconds":313.2,"at_once":4}}
+{"wanted":"3","rounds":6688963,"start_seconds":3.004,"futures":200,"processors":4,"copies":{"seconds":23.5,"processor_seconds":68.8,"at_once":8},"restarts":{"seconds":235.0,"processor_seconds":939.5,"at_once":4}}
+{"wanted":"0.1","rounds":315457,"start_seconds":0.103,"futures":200,"processors":4,"copies":{"seconds":15.0,"processor_seconds":47.6,"at_once":8},"restarts":{"seconds":8.2,"processor_seconds":32.6,"at_once":4}}
+{"wanted":"0.3","rounds":946372,"start_seconds":0.302,"futures":200,"processors":4,"copies":{"seconds":15.2,"processor_seconds":48.5,"at_once":8},"restarts":{"seconds":24.3,"processor_seconds":96.9,"at_once":4}}
+{"wanted":"1","rounds":3154574,"start_seconds":0.992,"futures":200,"processors":4,"copies":{"seconds":16.1,"processor_seconds":50.0,"at_once":8},"restarts":{"seconds":80.9,"processor_seconds":322.8,"at_once":4}}
+{"wanted":"3","rounds":9463722,"start_seconds":2.956,"futures":200,"processors":4,"copies":{"seconds":18.5,"processor_seconds":53.0,"at_once":8},"restarts":{"seconds":243.3,"processor_seconds":971.3,"at_once":4}}
+{"wanted":"0.1","rounds":315955,"start_seconds":0.103,"futures":200,"processors":4,"copies":{"seconds":16.2,"processor_seconds":48.8,"at_once":8},"restarts":{"seconds":8.2,"processor_seconds":32.8,"at_once":4}}
+{"wanted":"0.3","rounds":947867,"start_seconds":0.303,"futures":200,"processors":4,"copies":{"seconds":16.4,"processor_seconds":49.4,"at_once":8},"restarts":{"seconds":24.5,"processor_seconds":97.8,"at_once":4}}
+{"wanted":"1","rounds":3159557,"start_seconds":1.000,"futures":200,"processors":4,"copies":{"seconds":16.5,"processor_seconds":49.7,"at_once":8},"restarts":{"seconds":81.4,"processor_seconds":325.2,"at_once":4}}
+{"wanted":"3","rounds":9478672,"start_seconds":2.978,"futures":200,"processors":4,"copies":{"seconds":19.1,"processor_seconds":53.1,"at_once":8},"restarts":{"seconds":243.5,"processor_seconds":972.0,"at_once":4}}

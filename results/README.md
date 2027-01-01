@@ -11,6 +11,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [chip-weights.jsonl](chip-weights.jsonl) | Which answer is likelier where it differs from Google's | `python3 -m chip.explain weights` |
 | [chip-old-pymatching.jsonl](chip-old-pymatching.jsonl) | The same shots with the decoder of 2022 | `python3 -m chip.explain old` |
 | [valkey-211.json](valkey-211.json), [copies](valkey-211-copies.jsonl), [restarts](valkey-211-restarts.jsonl) | A Valkey cluster whose links break during an election, by copies and by restarts | `split.yml` with `cases=211` |
+| [start.json](start.json), [each run](start.jsonl) | From how slow a start copies beat restarts | `split.yml`, started by hand |
 | [app](app) | Six recorded runs on two servers, for the page: the upgrade before and after its fix, a power cut, and the three versions of the payment | `python3 -m app` shows them |
 | [two-servers.json](two-servers.json) | Speed on two servers, and three power cuts | `scripts/test-lost-server.sh`, and the page |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
@@ -71,6 +72,20 @@ Every case was also run by starting a new cluster. **Both ways gave the same ans
 | 128 | 97 s, 202 s | 152 s, 540 s | [run](https://github.com/shritej6/team-spirit/actions/runs/53059418212) |
 
 Copies were about 1.3 times faster than the best setting of restarts (median 105 s against 134 s), with about 60% of its processor time. That is a small gain. The best setting of restarts was run once. The time of the copies does not count the one start of the cluster that they share. Each method ran on a runner of its own.
+
+## When copies are worth it
+Copies cost something too, so for a program that starts fast, starting again is better. To find the limit we ran the same program with starts of four lengths, 200 futures each, both ways on one GitHub runner with 4 CPUs (`scripts/test-start.sh`). The rival is the cheapest one we know: a plain process for each case, 4 at once. Three runs, each on its own runner, and the second with the restarts first. The table has the medians of [this run](https://github.com/shritej6/team-spirit/actions/runs/53081996153).
+
+| The program is ready after | Copies, 8 at once | Restarts | Processor time, copies and restarts |
+|---|---|---|---|
+| 0.1 s | 16.2 s | **8.2 s** | 49 s and 33 s |
+| 0.3 s | **16.4 s** | 24.3 s | 49 s and 97 s |
+| 1 s | **16.5 s** | 80.9 s | 50 s and 323 s |
+| 3 s | **19.1 s** | 243.3 s | 53 s and 971 s |
+
+**Copies win from a start of about 0.2 seconds**, by a straight line between the first two rows. Both ways gave the same answer in every case. The time of the copies includes the start of the one machine that they share.
+
+What this does not show: the start is pure computing. A start that mostly waits can be restarted many times at once, and then copies win later, as with Valkey above. A program with much memory makes each copy dearer. And a plain process is not a whole machine: where each case needs a new machine, restarts cost more than here.
 
 ## Two servers, and one that loses its power
 1,000 futures of one machine on two boxd servers with 8 CPUs each ([numbers](two-servers.json), `scripts/test-lost-server.sh`). The servers share one disk, and Virtax places each copy by itself.
