@@ -13,8 +13,12 @@ jobs:
       - uses: actions/checkout@v7
       - run: scripts/check.sh --all
   engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
-      - run: scripts/test-engine.sh
+      - run: scripts/test-engine.sh ${{ matrix.part }} ${{ strategy.job-total }}
