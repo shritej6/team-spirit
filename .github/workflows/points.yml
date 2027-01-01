@@ -1,0 +1,60 @@
+name: points
+# How many saved points one Virtax keeps at the same time, by the size of its pool.
+# A whole run that stands still fails here; one that stops with its reason does not.
+on:
+  push:
+    branches: [quality/points]
+    paths: [scripts/test-points.sh, .github/workflows/points.yml, engine/*.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run: { shell: bash }
+jobs:
+  monitor:
+    uses: ./.github/workflows/build-monitor.yml
+  driver:
+    uses: ./.github/workflows/build-driver.yml
+  points:
+    needs: [monitor, driver]
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { pool: 12, try: 1 }
+          - { pool: 24, try: 1 }
+          - { pool: 24, try: 2 }
+          - { pool: 48, try: 1 }
+    runs-on: ubuntu-26.04
+    timeout-minutes: 55
+    env:
+      POOL_SIZE: ${{ matrix.pool }}GiB
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - run: |
+          mkdir out
+          jq -nc --arg cpu "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)" --arg kernel "$(uname -r)" --arg pool "$POOL_SIZE" \
+            '{cpu: $cpu, kernel: $kernel, pool: $pool}' | tee out/runner.json
+      - name: Many points of one machine after another
+        run: scripts/test-points.sh out built/qpu.ko one
+      - name: A deep tree, as the engine makes it
+        if: always()
+        run: scripts/test-points.sh out built/qpu.ko deep
+      - name: A wide tree
+        if: always()
+        run: scripts/test-points.sh out built/qpu.ko wide
+      - name: What was found
+        if: always()
+        run: |
+          for shape in one deep wide; do
+            echo "== $shape"; cat "out/$shape.end" "out/$shape.point" 2>/dev/null || true
+            tail -n 4 "out/$shape.saves" || true; sed -n '1p;$p' "out/$shape.host" || true
+            head -n 30 "out/$shape.virtax" || true; head -n 20 "out/$shape.engine" 2>/dev/null || true
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "points-${{ matrix.pool }}-${{ matrix.try }}", path: out }
