@@ -11,7 +11,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [chip-weights.jsonl](chip-weights.jsonl) | Which answer is likelier where it differs from Google's | `python3 -m chip.explain weights` |
 | [chip-old-pymatching.jsonl](chip-old-pymatching.jsonl) | The same shots with the decoder of 2022 | `python3 -m chip.explain old` |
 | [valkey-211.json](valkey-211.json), [copies](valkey-211-copies.jsonl), [restarts](valkey-211-restarts.jsonl) | A Valkey cluster whose links break during an election, by copies and by restarts | `split.yml` with `cases=211` |
-| [app](app) | Three recorded runs on two servers, for the page: the upgrade before and after its fix, and a power cut | `python3 -m app` shows them |
+| [app](app) | Six recorded runs on two servers, for the page: the upgrade before and after its fix, a power cut, and the three versions of the payment | `python3 -m app` shows them |
 | [two-servers.json](two-servers.json) | Speed on two servers, and three power cuts | `scripts/test-lost-server.sh`, and the page |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
 | [planner-claude.json](planner-claude.json) | Six upgrade plans from real Claude, each equal to the plan from the fixed rules | `scripts/try-planner.sh` |
@@ -85,6 +85,19 @@ Copies were about 1.3 times faster than the best setting of restarts (median 105
 It took three tries to pass. In the first, all futures had run, but the record was thrown away because of a disk that the lost server still held. In the second, one future never got a result, and the test called that a pass because it compared files that were not there. Both faults are fixed and have tests. The two runs from the page came after that, and passed.
 
 Two servers are not twice as fast. Before the fixes, the best setting of one server gave 1,174 futures a minute and the best of both 1,691, which is 1.4 times as many. With 32 at a time, two of four runs of that kind failed. After the fixes, three runs of three ended well, with 1,754 to 1,899 a minute.
+
+## A payment whose messages get lost
+Three customers pay in a shop: two real processes, with a database on disk, in one machine. A request is lost with a chance of 1/100, an answer with 1/100, and the payment service is killed just after it took the money with 1/1000. **These chances are assumed, not measured.** A customer without an answer tries again, three times at most. Each version ran the same 150 futures, 16 at a time, on two servers ([recordings](app)).
+
+| Version | Failed futures | Chance of a wrong payment | By hand | Time |
+|---|---|---|---|---|
+| No fix | 130 of 150 | 3.2596% to 3.2609% | 3.2609% | 67.5 s |
+| A receipt number, the usual fix | 27 of 150 | 0.0020% to 0.0034% | 0.0024%, or 1 in 41,000 | 62.6 s |
+| Also "not known yet" when no answer came | 0 of 150 | 0% to 0.0013% | 0% | 63.2 s |
+
+Without a fix, customers are charged twice. With the usual fix nobody is, but after three lost answers a customer hears that the payment failed, and it did not. The last version removes that too. We put these faults into our own example: they are well known, and no product is meant.
+
+The checker calculated the totals again and agrees. It did not repeat these futures without Virtax.
 
 ## When this method helps, and when not
 **Helps: rare failures.** Random tests must wait for a failure to happen. This engine runs the likeliest futures once each, and the smaller the chance of an error, the fewer futures matter. The files give a calculated number of random shots that would make a range as narrow. It comes from the usual 95% formula. We did not run those shots, and special methods for rare events need fewer.

@@ -12,4 +12,5 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m unittest discover -t . -s app/tests
+      - run: python3 -m unittest discover -s demo/pay/tests
       - run: node --test app/tests/closing.test.mjs
