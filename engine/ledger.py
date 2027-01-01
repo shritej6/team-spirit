@@ -1,8 +1,9 @@
 """The record of every world, on disk before anything acts on it.
 
 A world is one history of random answers, of a machine or of a group of machines
-that send each other messages. `root` has had none yet; `root:1.0` had 1, then 0. A world that asks for a random answer is split: it ends,
-and a new world begins for each answer.
+that send each other messages. `root` has had none yet; `root:1.0` had 1, then 0.
+A world that asks for a random answer is split: it ends, and a new world begins
+for each answer.
 """
 
 from __future__ import annotations
@@ -12,117 +13,32 @@ import sqlite3
 import time
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from fractions import Fraction
 from pathlib import Path
 
-ROOT = "root"
+from .records import LATER, ROOT, SCHEMA, Answer, Asked, Shared, Split, Totals, Unusable, World, plain
+
 # How an export calls the states that only the engine tells apart. Neither has a
 # verdict of its own, so both count as unknown.
 EXPORTED = {"split": "running", "silent": "running"}
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS worlds (
-  name TEXT PRIMARY KEY, parent TEXT REFERENCES worlds(name), answer TEXT NOT NULL,
-  p TEXT NOT NULL, weight TEXT NOT NULL, chance REAL NOT NULL,
-  state TEXT NOT NULL CHECK (state IN
-    ('planned','running','split','passed','failed','silent','unstable')),
-  note TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
-  machines TEXT NOT NULL DEFAULT '[]',
-  runs INTEGER NOT NULL DEFAULT 0, seen TEXT,
-  UNIQUE (parent, answer));
-CREATE INDEX IF NOT EXISTS next ON worlds (state, chance DESC, name);
-CREATE TABLE IF NOT EXISTS splits (
-  world TEXT PRIMARY KEY REFERENCES worlds(name), seq INTEGER NOT NULL,
-  question TEXT NOT NULL, points TEXT NOT NULL, listed INTEGER NOT NULL,
-  whole INTEGER NOT NULL, asker INTEGER NOT NULL, shared TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS machines (
-  machine TEXT PRIMARY KEY, world TEXT NOT NULL REFERENCES worlds(name));
-CREATE TABLE IF NOT EXISTS answers (
-  machine TEXT NOT NULL, seq INTEGER NOT NULL, value TEXT NOT NULL,
-  PRIMARY KEY (machine, seq));
--- A world that is being saved. Nobody in it is answered until it is split, so
--- that no machine is saved with news that another was saved without.
-CREATE TABLE IF NOT EXISTS freezes (
-  world TEXT PRIMARY KEY REFERENCES worlds(name), machine TEXT NOT NULL);
--- Messages under way, by the machine that is to receive them.
-CREATE TABLE IF NOT EXISTS messages (
-  n INTEGER PRIMARY KEY AUTOINCREMENT, machine TEXT NOT NULL, text TEXT NOT NULL);
--- What was done to a group's register, by the group's first machine.
-CREATE TABLE IF NOT EXISTS steps (
-  n INTEGER PRIMARY KEY AUTOINCREMENT, machine TEXT NOT NULL, step TEXT NOT NULL);
--- When each world changed its state, by this computer's clock, in seconds since
--- 1970. Written with the change itself: neither is on disk without the other.
-CREATE TABLE IF NOT EXISTS moves (
-  n INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, world TEXT NOT NULL,
-  state TEXT NOT NULL);
-CREATE TRIGGER IF NOT EXISTS begun AFTER INSERT ON worlds WHEN NEW.state != 'planned' BEGIN
-  INSERT INTO moves (at, world, state)
-    VALUES ((julianday('now') - 2440587.5) * 86400, NEW.name, NEW.state); END;
-CREATE TRIGGER IF NOT EXISTS moved AFTER UPDATE OF state ON worlds
-WHEN NEW.state != OLD.state BEGIN
-  INSERT INTO moves (at, world, state)
-    VALUES ((julianday('now') - 2440587.5) * 86400, NEW.name, NEW.state); END;
--- Each time an engine ran on this ledger, and why it stopped. One that was
--- killed could not say: its `ended` and `reason` stay empty.
-CREATE TABLE IF NOT EXISTS explorations (
-  n INTEGER PRIMARY KEY AUTOINCREMENT, began REAL NOT NULL, ended REAL, reason TEXT, why TEXT);
-"""
 
 
-@dataclass(frozen=True)
-class World:
-    name: str
-    parent: str | None
-    answer: str
-    weight: Fraction
-    state: str
-    tries: int
-    machines: tuple[str, ...]  # none while it does not run
-    runs: int  # how many verdicts it has given
-    seen: str | None  # the verdict of those before, when it is to be repeated
-
-    @property
-    def run(self) -> str:
-        """A name for this run of it alone."""
-        return f"{self.name}#{self.runs}"
-
-    @property
-    def depth(self) -> int:
-        """How many random answers it has had."""
-        return self.name.count(".") + 1 if ":" in self.name else 0
-
-
-@dataclass(frozen=True)
-class Split:
-    world: str
-    seq: int
-    question: dict[str, object]
-    points: tuple[str, ...]  # one for each machine
-    listed: int
-    whole: bool
-    asker: int = 0  # which machine asked
-
-
-@dataclass(frozen=True)
-class Shared:
-    """What a group's machines share, as it was when they were saved."""
-
-    answers: list[list]  # each machine's last answer, [seq, value], or []
-    messages: list[list[str]]
-    steps: list[list]
-
-
-@dataclass(frozen=True)
-class Totals:
-    """F, P and U: what failed, what passed, and what is not known."""
-
-    failed: Fraction
-    passed: Fraction
-    counts: dict[str, int]
-
-    @property
-    def unknown(self) -> Fraction:
-        return 1 - self.failed - self.passed
+def read_only(path: Path) -> sqlite3.Connection:
+    """A ledger that is only looked at: nothing is made, moved or added, also
+    when it is from an older engine."""
+    if not path.exists():
+        raise Unusable(f"there is no ledger {path}")
+    # A ledger at rest has no side files, and a reader may not make them.
+    at_rest = not path.with_name(path.name + "-wal").exists()
+    db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro{'&immutable=1' if at_rest else ''}",
+                         uri=True, isolation_level=None)
+    try:
+        db.execute("SELECT 1 FROM worlds LIMIT 1")
+    except sqlite3.DatabaseError as error:
+        db.close()
+        raise Unusable(f"{path} is no ledger: {error}") from error
+    return db
 
 
 class Ledger:
@@ -134,7 +50,18 @@ class Ledger:
         self._db.execute("PRAGMA synchronous=FULL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
+        for table, column, kind in LATER:
+            if column not in {row[1] for row in self._db.execute(f"PRAGMA table_info({table})")}:
+                self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self._sums = {state: self._sum(state) for state in ("failed", "passed")}
+
+    @classmethod
+    def reading(cls, path: Path) -> Ledger:
+        """One to report from or to export."""
+        made = cls.__new__(cls)
+        made._db = read_only(path)
+        made._sums = {state: made._sum(state) for state in ("failed", "passed")}
+        return made
 
     def _sum(self, state: str) -> Fraction:
         rows = self._db.execute("SELECT weight FROM worlds WHERE state = ?", (state,))
@@ -207,7 +134,7 @@ class Ledger:
 
     def _worlds(self, which: str, *values: object) -> Iterator[World]:
         rows = self._db.execute(
-            "SELECT name, parent, answer, weight, state, tries, machines, runs, seen"
+            "SELECT name, parent, answer, weight, state, tries, machines, runs, seen, excused"
             f" FROM worlds WHERE {which}",
             values,
         )
@@ -215,11 +142,11 @@ class Ledger:
             yield World(name, parent, answer, Fraction(weight), state, tries,
                         tuple(json.loads(machines)), *rest)
 
-    def answer(self, machine: str, seq: int) -> str | None:
+    def answer(self, machine: str, seq: int) -> Answer | None:
         row = self._db.execute(
-            "SELECT value FROM answers WHERE machine = ? AND seq = ?", (machine, seq)
+            "SELECT value, question FROM answers WHERE machine = ? AND seq = ?", (machine, seq)
         ).fetchone()
-        return row[0] if row else None
+        return Answer(*row) if row else None
 
     def settled(self, parent: str) -> bool:
         """Whether no child of a split world is to start from its point again."""
@@ -313,15 +240,18 @@ class Ledger:
                          (json.dumps(machines), name))
         self._db.executemany("INSERT OR REPLACE INTO machines VALUES (?, ?)",
                              [(machine, name) for machine in machines])
-        self._answered(machines[split.asker], split.seq, value)
-        if "qubit" in split.question:
-            step = ["measured", split.asker, split.question["qubit"], int(value)]
+        self._answered(Asked(machines[split.asker], split.seq, split.question), value)
+        if step := split.step(value):
             self._step(machines[0], step)
 
     # What a group shares
 
-    def _answered(self, machine: str, seq: int, value: str) -> None:
-        self._db.execute("INSERT INTO answers VALUES (?, ?, ?)", (machine, seq, value))
+    def _answered(self, asked: Asked, value: str) -> None:
+        self._keep_answer(asked.machine, asked.seq, value, plain(asked.question))
+
+    def _keep_answer(self, machine: str, seq: int, value: str, question: str | None = None) -> None:
+        self._db.execute("INSERT INTO answers (machine, seq, value, question) VALUES (?, ?, ?, ?)",
+                         (machine, seq, value, question))
 
     def _step(self, first: str, step: list) -> None:
         self._db.execute("INSERT INTO steps (machine, step) VALUES (?, ?)",
@@ -331,7 +261,7 @@ class Ledger:
         self._db.execute("INSERT INTO messages (machine, text) VALUES (?, ?)", (machine, text))
 
     def _shared(self, world: World) -> Shared:
-        last = [self._db.execute("SELECT seq, value FROM answers WHERE machine = ?"
+        last = [self._db.execute("SELECT seq, value, question FROM answers WHERE machine = ?"
                                  " ORDER BY seq DESC LIMIT 1", (machine,)).fetchone()
                 for machine in world.machines]
         messages = [[text for (text,) in self._db.execute(
@@ -346,7 +276,7 @@ class Ledger:
         for machine, answer, messages in zip(machines, shared.answers, shared.messages,
                                              strict=True):
             if answer:
-                self._answered(machine, *answer)
+                self._keep_answer(machine, *answer)
             for text in messages:
                 self._send(machine, text)
         for step in shared.steps:
@@ -357,25 +287,32 @@ class Ledger:
         rows = self._db.execute("SELECT step FROM steps WHERE machine = ? ORDER BY n", (first,))
         return [json.loads(step) for (step,) in rows]
 
-    def step(self, world: World, step: list, asker: str, seq: int, value: str) -> None:
+    def step(self, world: World, step: list, asked: Asked, value: str) -> None:
         with self._whole():
             self._step(world.machines[0], step)
-            self._answered(asker, seq, value)
+            self._answered(asked, value)
 
-    def send(self, to: str, text: str, asker: str, seq: int) -> None:
+    def waiting_messages(self, world: World) -> tuple[int, int]:
+        """How many messages wait in its group, and how many bytes they have."""
+        return self._db.execute(
+            "SELECT count(*), coalesce(sum(length(CAST(text AS BLOB))), 0) FROM messages"
+            " WHERE machine IN (SELECT value FROM json_each(?))", (json.dumps(world.machines),)
+        ).fetchone()
+
+    def send(self, to: str, text: str, asked: Asked) -> None:
         with self._whole():
             self._send(to, text)
-            self._answered(asker, seq, "")
+            self._answered(asked, "")
 
-    def receive(self, machine: str, seq: int) -> str | None:
-        """The next message for `machine`, which is then its answer; none if there is none."""
+    def receive(self, asked: Asked) -> str | None:
+        """The next message for who asks, which is then its answer; none if there is none."""
         with self._whole():
             found = self._db.execute("SELECT n, text FROM messages WHERE machine = ?"
-                                     " ORDER BY n LIMIT 1", (machine,)).fetchone()
+                                     " ORDER BY n LIMIT 1", (asked.machine,)).fetchone()
             if found is None:
                 return None
             self._db.execute("DELETE FROM messages WHERE n = ?", (found[0],))
-            self._answered(machine, seq, found[1])
+            self._answered(asked, found[1])
         return found[1]
 
     def freeze(self, world: World, machine: str) -> None:
@@ -387,8 +324,7 @@ class Ledger:
             "SELECT machine FROM freezes WHERE world = ?", (world.name,)).fetchone()
         return found[0] if found else None
 
-    def verdict(self, world: World, asker: str, seq: int, passed: bool, note: str,
-                runs: int) -> None:
+    def verdict(self, world: World, asked: Asked, passed: bool, note: str, runs: int) -> None:
         """Records a verdict. It counts once `runs` runs have given the same;
         until then the world is planned again. The first world has no point to
         run from again, so its one verdict counts."""
@@ -402,10 +338,10 @@ class Ledger:
         with self._whole():
             self._db.execute(
                 "UPDATE worlds SET state = ?, note = ?, seen = ?, runs = runs + 1, tries = 0,"
-                " machines = '[]' WHERE name = ?",
+                " excused = 0, machines = '[]' WHERE name = ?",
                 (state, note, result, world.name),
             )
-            self._answered(asker, seq, "")
+            self._answered(asked, "")
         if state in self._sums:
             self._sums[state] += world.weight
 
@@ -418,12 +354,20 @@ class Ledger:
     def again(self, world: World, note: str, most: int) -> None:
         """A world that ended with no verdict is planned once more, or given up."""
         first = world.parent is None
-        state = "silent" if first or world.tries >= most else "planned"
+        state = "silent" if first or world.tries - world.excused >= most else "planned"
+        with self._whole():  # a world left frozen would never be answered again
+            self._db.execute(
+                "UPDATE worlds SET state = ?, note = ?, machines = '[]' WHERE name = ?",
+                (state, note, world.name),
+            )
+            self._db.execute("DELETE FROM freezes WHERE world = ?", (world.name,))
+
+    def postpone(self, world: World, note: str) -> None:
+        """A world that could not start through no fault of its own is planned
+        once more, and that try does not count."""
         self._db.execute(
-            "UPDATE worlds SET state = ?, note = ?, machines = '[]' WHERE name = ?",
-            (state, note, world.name),
-        )
-        self._db.execute("DELETE FROM freezes WHERE world = ?", (world.name,))
+            "UPDATE worlds SET state = 'planned', note = ?, excused = excused + 1 WHERE name = ?",
+            (note, world.name))
 
     def exploring(self) -> None:
         self._db.execute("INSERT INTO explorations (began) VALUES (?)", (time.time(),))
@@ -436,6 +380,8 @@ class Ledger:
 
     def last_stop(self) -> dict[str, str | None] | None:
         """Why the last exploration stopped; none for a ledger that did not keep it."""
+        if not self._db.execute("SELECT 1 FROM sqlite_master WHERE name = 'explorations'").fetchone():
+            return None
         row = self._db.execute(
             "SELECT reason, why FROM explorations ORDER BY n DESC LIMIT 1").fetchone()
         return dict(zip(("reason", "why"), row, strict=True)) if row else None

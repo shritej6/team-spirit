@@ -11,10 +11,13 @@ from fractions import Fraction
 from pathlib import Path
 
 from .cluster import Cluster, ClusterError
-from .conductor import Conductor, Limits
+from .conductor import Conductor
 from .convergence import convergence
 from .draws import load
 from .ledger import Ledger
+from .limits import Limits
+from .lock import alone
+from .records import Unusable
 from .server import SOCKET, Server, remove_stale
 
 
@@ -35,15 +38,33 @@ def cluster_of(options: argparse.Namespace) -> Cluster:
 
 
 def explore(options: argparse.Namespace) -> None:
-    ledger = Ledger(options.ledger)
+    if not options.machine and not options.ledger.exists():
+        raise Unusable(f"there is no ledger {options.ledger} to go on with: name a --machine to begin")
+    with alone(options.ledger):
+        ledger = Ledger(options.ledger)
+        _begin(ledger, options)
+        _explore(ledger, options)
+
+
+def _begin(ledger: Ledger, options: argparse.Namespace) -> None:
+    """Begins with the machines that were named, or sees that the ledger did."""
+    if options.machine and ledger.begin(*options.machine):
+        return
+    known = ledger.machines()
+    if not known:
+        raise Unusable(f"{options.ledger} has no machine yet: name a --machine to begin")
+    if strangers := [machine for machine in options.machine or () if machine not in known]:
+        raise Unusable(f"{options.ledger} did not begin with {', '.join(strangers)}: leave --machine"
+                       " out to go on with it, or name another ledger")
+
+
+def _explore(ledger: Ledger, options: argparse.Namespace) -> None:
     cluster = cluster_of(options)
     limits = Limits(options.parallel, options.worlds, options.unknown, options.world_seconds,
                     depth=options.depth, repeat=options.repeat, keep=options.keep_failed,
                     failed=options.most_failed, seconds=options.seconds)
     models = load(options.models) if options.models else {}
     conductor = Conductor(ledger, cluster, models, limits)
-    if options.machine:
-        ledger.begin(*options.machine)
     with Server(options.socket, conductor):
         conductor.explore()
     # A run stopped by a limit keeps its points: it can go on from them.
@@ -54,7 +75,14 @@ def explore(options: argparse.Namespace) -> None:
 
 def clear(options: argparse.Namespace) -> None:
     """The first machine has no name of ours, so the ledger tells which it was."""
-    known = Ledger(options.ledger).machines() if options.ledger.exists() else set()
+    if not options.ledger.exists():
+        _clear(options, set())
+        return
+    with alone(options.ledger):
+        _clear(options, Ledger(options.ledger).machines())
+
+
+def _clear(options: argparse.Namespace, known: set[str]) -> None:
     cluster_of(options).clear(known)
     remove_stale(options.socket)
 
@@ -100,12 +128,15 @@ def main() -> int:
         elif options.command == "clear":
             clear(options)
         elif options.command == "report":
-            print(json.dumps(summary(Ledger(options.ledger)), indent=2))
+            print(json.dumps(summary(Ledger.reading(options.ledger)), indent=2))
         elif options.command == "convergence":
             print(json.dumps(convergence(options.ledger), indent=2))
         else:
-            for line in Ledger(options.ledger).export():
+            for line in Ledger.reading(options.ledger).export():
                 print(line)
+    except Unusable as error:
+        print(f"engine: {error}", file=sys.stderr)
+        return 2
     except ClusterError as error:
         print(f"engine: {error}; run the same command to go on", file=sys.stderr)
         return 1

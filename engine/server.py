@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import socket
 import socketserver
 import struct
 import threading
+import traceback
 from pathlib import Path
 
 from .cluster import ClusterError
 from .conductor import Conductor, Refused
+from .limits import QUESTION_BYTES
+from .records import Unusable
 
 log = logging.getLogger("engine")
-LARGEST = 1 << 20
 LONGEST = 200  # of what a guest said, in the log
 SOCKET = Path("/run/virtax-quantum/engine.sock")
 
@@ -22,7 +25,7 @@ SOCKET = Path("/run/virtax-quantum/engine.sock")
 def receive(stream: socket.socket) -> dict[str, object]:
     """One message: a JSON object after its length."""
     (length,) = struct.unpack("<I", _exactly(stream, 4))
-    if length > LARGEST:
+    if length > QUESTION_BYTES:
         raise ValueError(f"a message of {length} bytes is too long")
     message = json.loads(_exactly(stream, length))
     if not isinstance(message, dict):
@@ -54,18 +57,16 @@ def send(stream: socket.socket, message: dict[str, object]) -> None:
 
 
 class _Handler(socketserver.BaseRequestHandler):
+    server: Server
+
     def handle(self) -> None:
-        conductor: Conductor = self.server.conductor  # type: ignore[attr-defined]
         try:
-            machine, seq, question = _question(self.request)
             try:
-                value = conductor.answer(machine, seq, question)
-            except Refused as refused:
-                self.server.complain(machine, f"refused {machine}'s question {seq}", refused)
-                send(self.request, {"seq": seq, "error": str(refused)})
+                asked = _question(self.request)
+            except ValueError as error:
+                self.server.complain("", "a question is not one", str(error))
                 return
-            if value is not None:
-                send(self.request, {"seq": seq, "value": value})
+            self._answer(*asked)
         except (ConnectionError, TimeoutError):
             # The usual end while a machine is saved: its device hangs up and
             # asks again once the machine goes on.
@@ -74,8 +75,23 @@ class _Handler(socketserver.BaseRequestHandler):
             # No answer, so the device asks again. A world that gets no further
             # runs out of time.
             log.warning("a machine was not saved, its device asks again: %s", error)
-        except ValueError as error:
-            self.server.complain("", "a question is not one", error)
+
+    def _answer(self, machine: str, seq: int, question: dict[str, object]) -> None:
+        try:
+            value = self.server.conductor.answer(machine, seq, question)
+        except Refused as refused:
+            self.server.complain(machine, f"refused {machine}'s question {seq}", str(refused))
+            send(self.request, {"seq": seq, "error": str(refused)})
+            return
+        except ClusterError:
+            raise
+        except Exception as error:  # noqa: BLE001 - said in the log; the world stays unknown
+            where = "".join(traceback.format_tb(error.__traceback__))
+            self.server.complain(f"engine for {machine}", f"{where}the engine failed at {machine}'s"
+                                 f" question {seq}", f"{type(error).__name__}: {error}", logging.ERROR)
+            return
+        if value is not None:
+            send(self.request, {"seq": seq, "value": value})
 
 
 def remove_stale(path: Path) -> None:
@@ -96,19 +112,24 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     request_queue_size = 128
 
     def __init__(self, path: Path, conductor: Conductor) -> None:
-        path.unlink(missing_ok=True)
-        super().__init__(str(path), _Handler)
+        remove_stale(path)
+        try:
+            super().__init__(str(path), _Handler)
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+            raise Unusable(f"another engine hears at {path}: wait until it ends, or stop it") from error
         self.conductor = conductor
         self._path = path
         self._complained: set[str] = set()
 
-    def complain(self, machine: str, what: str, why: Exception) -> None:
+    def complain(self, machine: str, what: str, why: str, level: int = logging.WARNING) -> None:
         """Logs the first fault of a machine only, short and in one line: a
         broken guest may ask wrongly for ever, and the words are its own."""
         first = machine not in self._complained
         self._complained.add(machine)
-        log.log(logging.WARNING if first else logging.DEBUG,
-                "%s: %s", what, ascii(str(why))[1:-1][:LONGEST])
+        log.log(level if first else logging.DEBUG,
+                "%s: %s", what, ascii(why)[1:-1][:LONGEST])
 
     def __enter__(self) -> "Server":
         threading.Thread(target=self.serve_forever, daemon=True).start()

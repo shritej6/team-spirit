@@ -114,7 +114,9 @@ class Cluster:
         return boot
 
     def machines(self) -> set[str]:
-        return {machine["id"] for machine in self._all("machine")}
+        """Those of any run that still are there, but for the ones kept for a person."""
+        return {machine["id"] for machine in self._all("machine")
+                if not (machine.get("name") or "").startswith(KEPT)}
 
     def remove(self, machine: str) -> None:
         """Ends `machine` and its disks; one already gone is no error, nor is
