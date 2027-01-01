@@ -56,3 +56,6 @@ At one state and one number of futures, a way **wins** if its median time is at 
 ### Faults that both ways must find
 - An upgrade that ends one worker process of nginx (`cut`), in `open-400`.
 - The older shield (`before`), which fails at 33 of its 95 steps with 20 customers, in `open-400`.
+
+## Changed after two short tries, before the measurement
+[The first try](https://github.com/shritej6/team-spirit/actions/runs/53202314493) had no plain results: our script started them beside their folder and not in it. [The second](https://github.com/shritej6/team-spirit/actions/runs/53203014489) ran a few futures both ways. The states, the rules, the model and what we expect stayed as they were. One thing changed: in the `open` states the 8 returning customers had been the first of those who stay. When such a connection is cut, the customer's own TLS library throws its session away, so the count depended on which worker process had held them. Now 8 customers come and go first, in every state.

@@ -98,6 +98,13 @@ class Customers(unittest.TestCase):
         customers.old[2].socket.shutdown(socket.SHUT_RDWR)
         self.assertEqual(customers.cut_off(), ["1 of 5 old connections cut off"])
 
+    def test_who_is_recognised_does_not_depend_on_which_connections_were_cut(self):
+        customers = self.make(5, 0)
+        for client in customers.old:
+            client.socket.shutdown(socket.SHUT_RDWR)
+        customers.cut_off()
+        self.assertEqual(customers.recognised(), busy.RETURNING)
+
     def test_a_worker_without_customers_gets_some_or_it_stops(self):
         with mock.patch.object(busy.mission, "sockets", lambda _: []), \
                 mock.patch.object(busy.mission, "MOST", 3), self.assertRaises(SystemExit):

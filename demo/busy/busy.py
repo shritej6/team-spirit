@@ -23,7 +23,7 @@ import timed  # noqa: E402
 from timed import mission  # noqa: E402
 
 STAY, PAGES = 20, 10                      # customers in past-N; pages each open one has got
-RETURNING = 8                             # customers who come back after the upgrade
+RETURNING = 8                             # who come back after the upgrade: in each state so many have left
 FILES = 65536
 
 
@@ -69,7 +69,7 @@ class Busy(mission.Customers):
         self.before, self.after, self.newly = mission.Counter(), mission.Counter(), mission.Counter()
         self.served, self.sessions = 0, []
         idle = {worker: len(mission.sockets(worker)) for worker in server.processes()[1:]}
-        for _ in range(gone):
+        for _ in range(max(gone, RETURNING)):
             self._come_and_go()
         for _ in range(staying):
             self._stay()
@@ -79,21 +79,17 @@ class Busy(mission.Customers):
         if client.fetch() != self.page:
             raise SystemExit("nginx gave a wrong page before the upgrade")
 
-    def _remember(self, client):
-        if len(self.sessions) < RETURNING:
-            self.sessions.append(client.socket.session)
-
     def _come_and_go(self):
         client = Customer(self.address)
         with client.socket:
             self._page(client)
-            self._remember(client)
+            if len(self.sessions) < RETURNING:
+                self.sessions.append(client.socket.session)
 
     def _stay(self):
         client = Customer(self.address)
         for _ in range(PAGES):
             self._page(client)
-        self._remember(client)
         self.old.append(client)
         self.ports.append(client.socket.getsockname()[1])
 
