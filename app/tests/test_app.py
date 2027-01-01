@@ -223,7 +223,10 @@ class Verifying(Case):
         self.assertTrue(totals(records, self.run_folder))
 
     def test_a_run_that_was_never_published_says_so(self) -> None:
-        self.assertEqual(published.changed(self.run_folder), ["one is not in app.sha256"])
+        known = self.folder / "app.sha256"
+        known.write_text("00  another/run.db\n")
+        with unittest.mock.patch.object(published, "LIST", known):
+            self.assertEqual(published.changed(self.run_folder), ["one is not in app.sha256"])
 
     def test_only_one_failed_result_is_changed(self) -> None:
         records = self.folder / "records"
