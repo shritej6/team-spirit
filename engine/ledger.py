@@ -177,6 +177,10 @@ class Ledger:
         return next(self._worlds(
             "name = (SELECT world FROM machines WHERE machine = ?)", machine), None)
 
+    def machines(self) -> set[str]:
+        """Every machine that ever ran a world, the one the run began with too."""
+        return {machine for (machine,) in self._db.execute("SELECT machine FROM machines")}
+
     def ended(self) -> set[str]:
         """The machines whose world has ended: they are to be removed."""
         rows = self._db.execute(
@@ -189,9 +193,10 @@ class Ledger:
         return list(self._worlds("state = 'running'"))
 
     def likeliest(self, begun: bool) -> World | None:
-        """The next world to run; with `begun`, only one that is to be repeated."""
+        """The next world to run; with `begun`, only one that is to be repeated.
+        One that was lost goes first: under a limit, no other takes its place."""
         which = "state = 'planned' AND runs > 0" if begun else "state = 'planned'"
-        return next(self._worlds(f"{which} ORDER BY chance DESC, name LIMIT 1"), None)
+        return next(self._worlds(f"{which} ORDER BY tries > 0 DESC, chance DESC, name LIMIT 1"), None)
 
     def begun(self) -> int:
         """How many worlds have run, or run now, that were not split."""

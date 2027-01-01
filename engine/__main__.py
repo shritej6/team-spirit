@@ -15,7 +15,7 @@ from .conductor import Conductor, Limits
 from .convergence import convergence
 from .draws import load
 from .ledger import Ledger
-from .server import SOCKET, Server
+from .server import SOCKET, Server, remove_stale
 
 
 def summary(ledger: Ledger) -> dict[str, object]:
@@ -52,6 +52,13 @@ def explore(options: argparse.Namespace) -> None:
     print(json.dumps(summary(ledger), indent=2))
 
 
+def clear(options: argparse.Namespace) -> None:
+    """The first machine has no name of ours, so the ledger tells which it was."""
+    known = Ledger(options.ledger).machines() if options.ledger.exists() else set()
+    cluster_of(options).clear(known)
+    remove_stale(options.socket)
+
+
 def _explore_options(command: argparse.ArgumentParser) -> None:
     command.add_argument("--machine", action="append", help="the machine to start from; not"
                          " needed to go on. Again for each machine of a group: 0, 1, ...")
@@ -72,7 +79,6 @@ def _explore_options(command: argparse.ArgumentParser) -> None:
     command.add_argument("--depth", type=int, default=Limits.depth,
                          help="random questions one history may ask")
     command.add_argument("--world-seconds", type=float, default=60.0)
-    command.add_argument("--socket", type=Path, default=SOCKET)
 
 
 def main() -> int:
@@ -85,13 +91,14 @@ def main() -> int:
             _explore_options(command)
         if name in ("explore", "clear"):
             command.add_argument("--vx", default="vx")
+            command.add_argument("--socket", type=Path, default=SOCKET)
     options = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         if options.command == "explore":
             explore(options)
         elif options.command == "clear":
-            cluster_of(options).clear()
+            clear(options)
         elif options.command == "report":
             print(json.dumps(summary(Ledger(options.ledger)), indent=2))
         elif options.command == "convergence":

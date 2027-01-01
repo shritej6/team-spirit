@@ -77,6 +77,19 @@ class _Handler(socketserver.BaseRequestHandler):
             log.warning("a question is not one: %s", error)
 
 
+def remove_stale(path: Path) -> None:
+    """Removes the socket that a killed engine left; one that hears stays."""
+    try:
+        with socket.socket(socket.AF_UNIX) as stream:
+            stream.connect(str(path))
+    except FileNotFoundError:
+        return
+    except ConnectionRefusedError:
+        path.unlink(missing_ok=True)
+    except PermissionError:
+        log.warning("%s may be left: only root can tell", path)
+
+
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
     request_queue_size = 128
@@ -85,6 +98,7 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         path.unlink(missing_ok=True)
         super().__init__(str(path), _Handler)
         self.conductor = conductor
+        self._path = path
 
     def __enter__(self) -> "Server":
         threading.Thread(target=self.serve_forever, daemon=True).start()
@@ -93,3 +107,4 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     def __exit__(self, *_: object) -> None:
         self.shutdown()
         self.server_close()
+        remove_stale(self._path)  # by now another engine may hear there
