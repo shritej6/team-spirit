@@ -139,14 +139,15 @@ def story(ledger: Path, at: float, lost: list[str]) -> dict:
         elif state == "planned" and world in ran:
             again.setdefault(world, when)
     ends = {world: when for when, world, state in moves if state in ENDED}
+    over = ends | {world: when for when, world, state in moves if state == "split"}
     marks = ",".join("?" * len(lost))
     there = {world for (world,) in rows(
         ledger, f"SELECT world FROM machines WHERE machine IN ({marks})", *lost)}
-    late = [ends[world] for world in again if world in ends]
+    late = [over[world] for world in again if world in over]
     return {
         "ended_before": sorted(world for world, when in ends.items() if when < at),
         "on_the_lost_machines": sorted(there), "started_again": sorted(again),
-        "without_result": sorted(world for world in again if world not in ends),
+        "without_result": sorted(world for world in again if world not in over),
         "seconds_until_the_first_was_planned_again": round(min(again.values()) - at, 2) if again else None,
         "seconds_until_the_last_of_them_ended": round(max(late) - at, 2) if late else None,
     }
@@ -243,7 +244,12 @@ class Lost(unittest.TestCase):
             self.assertEqual(result[part], calm[1][part])
         check = checked(run.ledger, result)
         self.assertEqual(check.returncode, 0, check.stderr)
-        return story(run.ledger, b["at"], list(b["lost"]))
+        told = story(run.ledger, b["at"], list(b["lost"]))
+        if "RECOVERY_OUT" in os.environ:  # for results/recovery-simulated.jsonl
+            with open(os.environ["RECOVERY_OUT"], "a") as out:
+                out.write(json.dumps({"simulated": True, "test": self.id().rpartition(".")[2],
+                                      "futures": len(verdicts(run.ledger)), **told}) + "\n")
+        return told
 
     def lost_at(self, loss: str, cut: str, least: int, most: int) -> None:
         """B is lost at `cut`, when from `least` to `most` of the 16 futures had
