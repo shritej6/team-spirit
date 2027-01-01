@@ -13,6 +13,9 @@ on:
       cases: { description: "Valkey: sets of broken links", default: "21" }
       copies: { description: "Valkey: copies at one time", default: "8" }
       restarts: { description: "Valkey: new clusters at one time", default: "8" }
+      starts: { description: "Start: seconds that the program needs to be ready", default: "0.1 0.3 1 3" }
+      start_futures: { description: "Start: futures of each", default: "200" }
+      start_runs: { description: "Start: runs, each on its own runner", default: "[1, 2, 3]" }
 permissions:
   contents: read
 jobs:
@@ -241,6 +244,31 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: valkey-copies, path: valkey }
+  start:
+    needs: [monitor, driver]
+    strategy:
+      matrix:
+        run: ${{ fromJSON(inputs.start_runs || '[1]') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: built, pattern: "[md]*r", merge-multiple: true }
+      - run: python3 -m unittest discover -s demo/start/tests
+      - run: scripts/ci-cluster.sh built/virtax-vmm
+      - name: The same program by copies and by starting again
+        run: |
+          [ $((RUN % 2)) = 1 ] || export COPIES_LAST=1
+          read -ra STARTS <<<"$SECONDS_TO_START"
+          scripts/test-start.sh built/qpu.ko start "$FUTURES" 8 "${STARTS[@]}" | tee "start-$RUN.jsonl"
+        shell: bash # stops when either side of the pipe fails
+        env:
+          RUN: ${{ matrix.run }}
+          SECONDS_TO_START: ${{ inputs.starts || '0.3' }}
+          FUTURES: ${{ inputs.start_futures || '20' }}
+      - uses: actions/upload-artifact@v7
+        with: { name: "start-${{ matrix.run }}", path: "start-*.jsonl" }
   bench:
     if: github.event_name == 'workflow_dispatch'
     needs: [monitor, driver]

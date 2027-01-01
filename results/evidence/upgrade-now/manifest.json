@@ -1,0 +1,62 @@
+{
+ "format": "evidence 1",
+ "run": {
+  "program": "upgrade",
+  "title": "Safe upgrade, after the fix",
+  "ended_well": true,
+  "where": "GitHub runner with 4 CPUs, nested, 4 copies at a time",
+  "link": "https://github.com/shritej6/team-spirit/actions/runs/53070070526"
+ },
+ "code": {
+  "shield/agent": "e3995020dbbe13451bfec945850e49a8703bfa52",
+  "shield/shield.py": "c68769fdc5ea8156ec87ff94ca6c2d39acd98723",
+  "shield/nginx.py": "52b8c4eb38f161676ad83ac813086c11b152ba9b",
+  "shield/probe.py": "0d3a7cf1b5181469c05b7ca7cebdafb5ae9dc3dd",
+  "scripts/build-shield.sh": "46f58d15efae72160e8b1c90d317a93bebd0e66d"
+ },
+ "totals": {
+  "failed": "0",
+  "passed": "1",
+  "unknown": "0"
+ },
+ "checks": {
+  "records": {
+   "state": "passed",
+   "why": "54 records, none double, and every parent is there"
+  },
+  "totals": {
+   "state": "passed",
+   "why": "calculated again from the records, and the same as the engine's"
+  },
+  "chances": {
+   "state": "passed",
+   "why": "every chance is the one of 'kill', which has 53 entries"
+  },
+  "steps": {
+   "state": "passed",
+   "why": "each of the 52 steps has a future that is killed there, and one is not killed"
+  },
+  "private": {
+   "state": "passed",
+   "why": "no key, address, id of a machine or memory was seen"
+  },
+  "repeated": {
+   "state": "not done",
+   "why": "give the program to run every future again without Virtax"
+  }
+ },
+ "files": {
+  "records.jsonl": {
+   "bytes": 8790,
+   "sha256": "e1ba0392ee2124ba97b5ddbc7b529c9648f3e509a8587a215625a38d4a024902"
+  },
+  "models.json": {
+   "bytes": 447,
+   "sha256": "decf3019d00e700bd81f73eec7afc6f7df9574f8cdce6f0e6ee926e639269162"
+  },
+  "steps.json": {
+   "bytes": 1637,
+   "sha256": "c16ca8817ed4bcb9051d383a60cae4f9281c3299bdffda4aa6b4f96fc11a0e73"
+  }
+ }
+}
