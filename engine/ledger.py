@@ -266,8 +266,9 @@ class Ledger:
         ).fetchone()[0]
 
     def over(self) -> bool:
-        """Whether no world is left to run, however high the limits."""
-        return not self._db.execute(
+        """Whether no world is left to run, however high the limits. With nothing
+        unknown there is none, also if nobody asked yet for a next one in vain."""
+        return sum(self._sums.values()) == 1 or not self._db.execute(
             "SELECT 1 FROM worlds WHERE state IN ('planned', 'running')"
             " UNION ALL SELECT 1 FROM splits WHERE NOT whole LIMIT 1"
         ).fetchone()

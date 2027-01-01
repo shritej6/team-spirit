@@ -55,19 +55,27 @@ def lost(things: dict) -> set[str]:
 
 def capture(things: dict, machine: str, name: str) -> dict:
     """A new point. The one of number FAKE_SLOW is still being kept when its
-    machine is removed, and has then failed."""
+    machine is removed, and has then failed. Each is ready only after it was
+    waited for FAKE_WAITS times. FAKE_UNKEPT: no copy of a machine can be saved."""
     with open(FOLDER / "captures", "a+") as captures:
         captures.write(".")
         slow = captures.tell() == int(os.environ.get("FAKE_SLOW", 0))
-    point = make(things, "point", name, of=machine, state="being kept" if slow else "ready")
+    waits = int(os.environ.get("FAKE_WAITS", 0))
+    copied = any(found["id"] == machine and "disk" in found for found in things["machine"])
+    state = ("failed" if copied and "FAKE_UNKEPT" in os.environ
+             else "being kept" if slow or waits else "ready")
+    point = make(things, "point", name, of=machine, state=state, waits=-1 if slow else waits)
     point["disks"] = [{"name": "boot", "disk": "disk_of_point"}]
     shutil.copy(memory(machine), memory(point["id"]))
     return point
 
 
 def wait_for(things: dict, point: str) -> object:
-    state = next(found for found in things["point"] if found["id"] == point)["state"]
-    return {"ready": None, "being kept": NOT_YET, "failed": UNKEPT}[state]
+    found = next(found for found in things["point"] if found["id"] == point)
+    if found["state"] == "being kept" and found["waits"] == 0:
+        found["state"] = "ready"
+    found["waits"] -= 1
+    return {"ready": None, "being kept": NOT_YET, "failed": UNKEPT}[found["state"]]
 
 
 def act(things: dict, words: list[str], name: str) -> object:
