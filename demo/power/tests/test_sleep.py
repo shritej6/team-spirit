@@ -4,8 +4,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import asleep  # noqa: E402
 import slept  # noqa: E402
 
 CLOCKS = {"before": {"uptime": 5.0, "hour": 100.0}, "after": {"uptime": 5.5, "hour": 110.0}}
@@ -15,6 +18,19 @@ def row(how, number, way, seconds, state="passed", words="finished; nobody cut o
     away = {"phase_then": "hibernated", "hibernate_s": 0.2, "wake_s": 0.1} if way == "hibernate" else {}
     return {"how": how, "number": number, "step": "x", "way": way, "seconds_away": seconds, "state": state,
             "words": words, "facts": {"end": "finished", "clocks": CLOCKS, "traffic": {"longest_s": 0.1}, **away}}
+
+
+class Traffic(unittest.TestCase):
+    def test_a_busy_customer_does_not_reach_nginx_s_own_limit(self):
+        self.assertLess((max(slept.SECONDS) + 30) / asleep.BETWEEN, 1000)
+
+    def test_customers_who_lose_their_connection_are_counted(self):
+        busy = SimpleNamespace(page="p", old=["a", "b"])
+        with mock.patch.object(asleep.mission, "Customers", return_value=busy), \
+                mock.patch.object(asleep.mission, "ask", lambda client, page: "good" if client == "a" else "cut off"):
+            said = asleep.Traffic("a server").end()
+        self.assertEqual((said["customers"], len(said["failed"])), (2, 1))
+        self.assertIn("cut off", said["failed"][0])
 
 
 class Slept(unittest.TestCase):

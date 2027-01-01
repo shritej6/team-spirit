@@ -11,17 +11,20 @@ import time
 import inside
 from inside import mission
 
-BUSY = 4                                  # customers who ask all the time
+# nginx ends a connection by itself after 1,000 requests. At this pace, a busy
+# customer stays far below that in the longest wait.
+BETWEEN = 0.2
 
 
 class Traffic:
-    """Customers who never stop asking, each on one connection."""
+    """Customers who never stop asking, each on one connection, and some on
+    every worker process of nginx."""
 
-    def __init__(self, customers):
-        self._page, self._over = customers.page, threading.Event()
+    def __init__(self, server):
+        busy = mission.Customers(server)
+        self._page, self._over, self.customers = busy.page, threading.Event(), len(busy.old)
         self.answered, self.longest, self.failed, self._lock = 0, 0.0, [], threading.Lock()
-        self._threads = [threading.Thread(target=self._ask, args=(mission.Client(customers.address),))
-                         for _ in range(BUSY)]
+        self._threads = [threading.Thread(target=self._ask, args=(client,)) for client in busy.old]
         for thread in self._threads:
             thread.start()
 
@@ -36,13 +39,13 @@ class Traffic:
                     self.failed.append(f"{came} after {took:.1f} s")
                     return
                 self.answered += 1
-            time.sleep(0.02)
+            time.sleep(BETWEEN)
 
     def end(self):
         self._over.set()
         for thread in self._threads:
             thread.join()
-        return {"answered": self.answered, "longest_s": round(self.longest, 2), "failed": self.failed}
+        return {"customers": self.customers, "answered": self.answered, "longest_s": round(self.longest, 2), "failed": self.failed}
 
 
 def clocks():
@@ -83,9 +86,9 @@ def ended(server, how, code, reply):
 
 def run(customers, master, order, known):
     how, number, seen = order["how"], order["number"], {}
-    traffic = Traffic(customers)
-    hold_at(number, seen)
     server = mission.Server(master)
+    traffic = Traffic(server)
+    hold_at(number, seen)
     names = {pid: f"worker {n}" if n else "master" for n, pid in enumerate(server.processes())}
     with open(inside.NOTES / "reply", "w+", encoding="utf-8") as reply:
         steps, code = mission.steps.run(mission.command(how, master), names, stdout=reply)
@@ -99,7 +102,7 @@ def run(customers, master, order, known):
     end, wrong = ended(server, how, code, json.loads(said or "{}"))
     wrong += customers.cut_off()
     if busy["failed"]:
-        wrong.append(f"{len(busy['failed'])} of {BUSY} busy customers: {busy['failed'][0]}")
+        wrong.append(f"{len(busy['failed'])} of {busy['customers']} busy customers: {busy['failed'][0]}")
     if end == "undone":
         wrong += mission.again(customers, master, how)
     wrong += customers.main_process()

@@ -21,3 +21,5 @@ At each step of the fixed upgrade the machine is hibernated, left for 1, 10 or 6
 1. **Hibernated:** the upgrade ends well at each step and after each time, and every connection still answers. The customers sleep with the machine, so they do not notice the time.
 2. **Plain pause** of the program that makes the change, for the same time: at the steps where it holds a process of nginx stopped, customers of that process get no answer for as long as it lasts. After 10 and 60 seconds they give up (their limit is 5 seconds).
 3. **Quantum device (simulated):** its qubits, and a question that waits for an answer, come through: teleportation stays right in all four worlds. Planted: qubits set back to 0 after the wake must fail in half.
+
+**Changed after the first run:** the busy customers asked so often that nginx ended their connections by itself, after its normal 1,000 requests on one connection. So every plain pause of 60 s looked like a failure. They also all sat on one worker process. They now ask 5 times a second, and sit on both.
