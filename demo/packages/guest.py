@@ -78,7 +78,7 @@ def wait():
     point = inside.json.loads((inside.NOTES / "points").read_text())[order["number"] - 1] if order["number"] else None
     steps, code = change(order["how"], point)
     facts = {"boot": me["boot"], "ended": code, "steps": None if steps is None else len(steps),
-             "said": SAID.read_text(errors="replace")[-600:]}
+             "said": SAID.read_text(errors="replace")[-1500:]}
     if order.get("only_steps"):
         return inside.tell("result", {**facts, "names": steps})
     facts |= {"customers": seen_by_customers(customers, download), "found": owner.packages(), "start": owner.start_again()}

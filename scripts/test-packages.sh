@@ -20,6 +20,7 @@ for part in upgrade live power packages; do
   mkdir "$FILES/$part"
   cp "demo/$part/"*.py "demo/$part/"*.sh "$FILES/$part/"
 done
+cp demo/packages/boot.sh "$FILES/power/boot.sh" # power.py starts a machine from a disk with this one
 INSTALLED=$(scripts/cached-disk.sh packages "$UBUNTU" "$FILES" 'sh /opt/packages/setup.sh')
 DISK=$(vx disk copy "$INSTALLED" --name "packages-base" --json | jq -r .id)
 vx disk wait "$DISK" >/dev/null

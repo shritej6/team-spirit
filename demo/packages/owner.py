@@ -124,7 +124,7 @@ def start_again():
     if left:
         raise SystemExit(f"nginx does not stop: {left}")
     inside.PID_FILE.unlink(missing_ok=True)
-    started = run("nginx")
+    started = run("/usr/sbin/nginx")
     return {**running(), "code": started["code"], "said": started["said"]}
 
 
