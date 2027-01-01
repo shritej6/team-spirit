@@ -185,6 +185,18 @@ class Pairs(Case):
         self.assertEqual(self.bad(said), set())
         self.assertEqual((said["first_kills"], said["two_kills"]["futures"]), ([1, 2], 4))
 
+    def test_plain_processes_are_compared(self):
+        def compared(change=lambda rows: None):
+            self.said()
+            rows = [{"number": f"{first},{again}", "passed": True, "note": "words"} for first in (1, 2) for again in (1, 2)]
+            change(rows)
+            plain = self.folder / "pairs.plain"
+            plain.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            return self.bad(summary.compare(plain, [self.folder / "pairs.worlds"]))
+        self.assertEqual(compared(), set())
+        self.assertEqual(compared(lambda rows: rows[0].update(passed=False)), {"the_same"})
+        self.assertEqual(compared(lambda rows: rows.pop()), {"all_tried"})
+
     def test_a_pair_that_fails_is_named(self):
         def change(futures):
             futures[2][1] = False

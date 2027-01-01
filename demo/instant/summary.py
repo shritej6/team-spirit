@@ -5,6 +5,8 @@ usage: summary.py walk STEPS CONTROL.worlds FILE.worlds...   every instant of on
        summary.py points FILE.worlds...                      many copies of a few instants
        summary.py pairs FILE.worlds...                       two kills in a row
        summary.py list FILE.worlds...                        those pairs, as plain.py takes them
+       summary.py compare FILE.plain FILE.worlds...          those pairs as plain processes:
+                                                             the same steps and verdicts?
        summary.py lines FILE...                              one line for each future, to publish
 Prints JSON, and ends with 1 when a check failed. Unknown is never passed.
 """
@@ -205,6 +207,19 @@ def pairs(paths):
                      as_saved=same_state(found, "first", "again"))}
 
 
+def compare(plain, paths):
+    """Each pair of kills that ran as plain processes, against its copy."""
+    copies = {(one["first"]["step"], one["again"]["step"]): one for one in read(paths)[0]
+              if one.get("again", {}).get("answer") == KILLED}
+    other, tried = [], [json.loads(line) for line in Path(plain).read_text().splitlines()]
+    for one in tried:
+        copy = copies.get(tuple(map(int, one["number"].split(","))))
+        if copy is None or (copy["passed"], copy["words"]) != (one["passed"], one["note"]):
+            other.append(f"{one['number']}: {one['note']}, and not {copy and copy['words']}")
+    return {"tried": len(tried), "the_same": len(tried) - len(other),
+            **checks(the_same=other, all_tried=[] if len(tried) == len(copies) else [f"{len(copies)} copies"])}
+
+
 def lines(paths):
     """Each future as it came, with the file that it is from."""
     for path in map(Path, paths):
@@ -227,6 +242,8 @@ def main(what, *words):
         return 0
     if what == "walk":
         said = walk(json.loads(Path(words[0]).read_text()), words[1], words[2:])
+    elif what == "compare":
+        said = compare(words[0], words[1:])
     else:
         said = {"points": points, "pairs": pairs}[what](words)
     print(json.dumps(said, indent=1))

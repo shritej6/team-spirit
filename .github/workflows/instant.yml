@@ -312,6 +312,7 @@ jobs:
             jq -sc --argjson at_once "$at_once" --argjson began "$began" --argjson ended "$(date +%s.%N)" \
               '{at_once: $at_once, seconds: ($ended - $began), futures: length, passed: (map(select(.passed)) | length)}' \
               "out/pairs-$at_once.plain" | tee -a out/pairs-times.jsonl
+            python3 demo/instant/summary.py compare "out/pairs-$at_once.plain" out/sample-*.worlds | tee "out/pairs-$at_once.compared"
           done
       - if: always() # not for everyone to read, so it would stop the upload
         run: sudo rm -rf out/root out/root-instant
