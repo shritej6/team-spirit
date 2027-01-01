@@ -123,6 +123,13 @@ Only when time is left, in this order: a fair race against normal repeated tests
 
 If mission 1 has no failure, scenes 4 and 5 show mission 2. No failure is staged as real.
 
+## Fourth round: nothing says "fine" when it does not know, 1 January
+Shritej's list for Venkata's half. Pull requests go to `shritej/integration`. Each half adds its own rows.
+
+| Id | Task | Owner | State |
+|---|---|---|---|
+| B1 | `./run verify` needs all eight recorded runs. It tells missing, invalid, not supported, disagreed and could not run apart, and a part that was asked for from the whole | Venkata + Claude | tested. Exit code 0, 1 or 2, as in `app/verify.py`. 15 tests on copies of the real runs |
+
 ## People only
 - Both members are in #virtax-hackathon on Discord.
 - Email the boxd org id for the larger servers, if it is not sent yet.
