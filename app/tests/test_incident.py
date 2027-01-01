@@ -91,6 +91,12 @@ class Small(unittest.TestCase):
             self.assertEqual(found["fixed_version"]["match"], match)
             self.assertEqual(CONFIRMED in [one["kind"] for one in found["cause"]], confirmed, problems)
 
+    def test_without_a_fixed_version_a_cause_of_a_payment_is_suspected(self) -> None:
+        run = Path(shutil.copytree(recorded("pay-before"), self.folder / "pay-before-0101-1"))
+        causes = report(run)["cause"]
+        self.assertTrue(causes)
+        self.assertEqual({one["kind"] for one in causes}, {SUSPECTED})
+
     def test_a_kill_while_nothing_is_held_has_no_known_cause(self) -> None:
         self.upgrade("new", "upgrade-now", STEPS, {})
         found = report(self.upgrade("old", "upgrade-before", STEPS, {1: NO_PROCESS}))

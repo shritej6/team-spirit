@@ -59,7 +59,7 @@ class Machine:
         command = words[-1].split("shield.py ")[1].split()[0]
         self.world.shield.append((self.name, command))
         if command == "apply":
-            self.state["key_exchange"] = NEW
+            self.state["key_exchange"] = self.world.exchange
         return SimpleNamespace(stdout=self.world.reply or json.dumps({"state": "new" if command == "apply" else "old"}), stderr="why")
 
     def log(self):
@@ -73,6 +73,7 @@ class World:
         self.folder, self.machines, self.said, self.shield = folder, [], [], []
         self.counted = {"steps": STEPS, "code": 0, "reply": [], "wrong": []}
         self.door, self.old, self.reply, self.silent = True, {"good": 9}, None, set()
+        self.exchange = NEW
         self.failing, self.checker, self.open, self.closed = {}, {"ok": True, "U": "0"}, False, 0
 
     def machine(self, name, state):
@@ -149,6 +150,14 @@ class Whole(unittest.TestCase):
         self.assertEqual(said["outcomes"], {"copy of the live machine": "passed", "fresh start from its disk": "passed"})
         self.assertTrue(said["same"])
         self.assertEqual(self.world.shares, ["1/3"] * 3)  # a kill before each step, and none
+
+    def test_it_is_upgraded_only_when_the_shield_says_so_and_customers_get_it(self):
+        for change in ({"exchange": "X25519"}, {"reply": '{"state": "half"}'}):
+            with self.subTest(change):
+                self.world.__init__(self.folder)
+                vars(self.world).update(change)
+                said = self.run_it()[1]["live"]
+                self.assertEqual((said["applied"] is None, said["upgraded"]), (False, False))
 
     def refused(self, *more):
         """The live machine was not touched. The report."""

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import gzip
 import hashlib
+import io
 import json
 import os
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -23,7 +26,7 @@ from pathlib import Path
 from app.__main__ import App
 from app import released
 from app.cluster import ROOT
-from app.export import answers, page
+from app.export import answers, main as export, page
 from app.keep import keep
 from app.programs import PROGRAMS
 from app.runs import RECORDED, NotAllowed, Runs
@@ -177,6 +180,22 @@ class OneFile(Case):
         self.assertNotIn("seen", worlds["root:0"])
 
 
+    def test_the_command_writes_it_and_says_when_it_cannot(self) -> None:
+        file = self.folder / "new/page.html"
+        with (unittest.mock.patch("app.export.page", return_value="whole") as made,
+              unittest.mock.patch("app.export.webbrowser.open", return_value=True) as opened,
+              contextlib.redirect_stdout(io.StringIO())):
+            export(str(file))
+            self.assertEqual((file.read_text(), opened.called), ("whole", False))
+            export(str(file), "--open")
+            opened.assert_called_once_with(file.resolve().as_uri())
+            with self.assertRaisesRegex(SystemExit, "cannot be written"):
+                export(str(self.folder))
+            made.side_effect = ValueError("bad")
+            with self.assertRaisesRegex(SystemExit, "damaged, so no page was made: bad"):
+                export(str(file))
+
+
 class Order(unittest.TestCase):
     """The page tells one story first: the upgrade of the web server."""
 
@@ -271,6 +290,21 @@ class Serving(Served):
         self.assertEqual(self.ask("/api/runs", Host="evil.example")[0], 403)
         self.assertEqual(self.ask("/api/runs", b"{}")[0], 403)
         self.assertEqual(self.ask("/api/runs", b"{}", X_Key="guess")[0], 403)
+
+    def test_a_refused_request_gets_the_refusal_and_nothing_after_it(self) -> None:
+        for first in ("GET / HTTP/1.0", "GET /api/runs HTTP/1.0", f"POST /api/cut HTTP/1.0\r\nX-Key: {self.app.key}"):
+            with socket.create_connection(self.app.server_address, timeout=30) as asked:
+                asked.sendall(f"{first}\r\nHost: evil.example\r\n\r\n".encode())
+                said = b"".join(iter(lambda: asked.recv(65536), b"")).decode()
+            self.assertIn(" 403 ", said.partition("\r\n")[0])
+            self.assertEqual(said.partition("\r\n\r\n")[2], '{"error": "wrong host"}', first)
+
+    def test_only_what_the_page_can_ask_for_is_answered(self) -> None:
+        for body in (None, b"{}"):
+            self.assertEqual(self.ask("/api/other", body, X_Key=self.app.key)[0], 404)
+        for body in (b"", b"no JSON", b"{}", b'{"program": "vote", "worlds": "many", "parallel": 1}', b" " * 4097):
+            status, said = self.ask("/api/runs", body, X_Key=self.app.key)
+            self.assertEqual((status, json.loads(said)["error"]), (400, "the request cannot be read"))
 
     def test_a_replay_only_app_starts_nothing(self) -> None:
         body = json.dumps({"program": "teleport", "worlds": 1, "parallel": 1}).encode()
