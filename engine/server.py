@@ -15,6 +15,7 @@ from .conductor import Conductor, Refused
 
 log = logging.getLogger("engine")
 LARGEST = 1 << 20
+LONGEST = 200  # of what a guest said, in the log
 SOCKET = Path("/run/virtax-quantum/engine.sock")
 
 
@@ -60,7 +61,7 @@ class _Handler(socketserver.BaseRequestHandler):
             try:
                 value = conductor.answer(machine, seq, question)
             except Refused as refused:
-                log.warning("refused %s's question %d: %s", machine, seq, refused)
+                self.server.complain(machine, f"refused {machine}'s question {seq}", refused)
                 send(self.request, {"seq": seq, "error": str(refused)})
                 return
             if value is not None:
@@ -74,7 +75,7 @@ class _Handler(socketserver.BaseRequestHandler):
             # runs out of time.
             log.warning("a machine was not saved, its device asks again: %s", error)
         except ValueError as error:
-            log.warning("a question is not one: %s", error)
+            self.server.complain("", "a question is not one", error)
 
 
 def remove_stale(path: Path) -> None:
@@ -99,6 +100,15 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         super().__init__(str(path), _Handler)
         self.conductor = conductor
         self._path = path
+        self._complained: set[str] = set()
+
+    def complain(self, machine: str, what: str, why: Exception) -> None:
+        """Logs the first fault of a machine only, short and in one line: a
+        broken guest may ask wrongly for ever, and the words are its own."""
+        first = machine not in self._complained
+        self._complained.add(machine)
+        log.log(logging.WARNING if first else logging.DEBUG,
+                "%s: %s", what, ascii(str(why))[1:-1][:LONGEST])
 
     def __enter__(self) -> "Server":
         threading.Thread(target=self.serve_forever, daemon=True).start()

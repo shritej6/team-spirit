@@ -3,8 +3,8 @@ name: recovery
 # however a run ends. Futures that move to a second server need two of them:
 # scripts/test-lost-server.sh, and engine/tests/test_lost.py for a simulated one.
 on:
-  push:
-    branches: [quality/recovery]
+  pull_request:
+    paths: [engine/**, scripts/test-recovery.sh, .github/workflows/recovery.yml]
   workflow_dispatch:
 permissions:
   contents: read

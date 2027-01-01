@@ -2,8 +2,7 @@ name: group
 # Three machines that send each other messages are copied together, many times.
 # What did each copy lose, double, reorder or make impossible?
 on:
-  push:
-    branches: [quality/groups]
+  pull_request:
     paths: [demo/group/**, demo/qpu.py, engine/**, scripts/test-group.sh, .github/workflows/group.yml]
   workflow_dispatch:
 permissions:

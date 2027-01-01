@@ -217,6 +217,26 @@ It took three tries to pass. In the first, all futures had run, but the record w
 
 Two servers are not twice as fast. Before the fixes, the best setting of one server gave 1,174 futures a minute and the best of both 1,691, which is 1.4 times as many. With 32 at a time, two of the six runs failed: one on the second server alone, and one on both. After the fixes, three runs of three ended well, with 1,754 to 1,899 a minute.
 
+## A server lost early, in the middle, late or for a moment
+The power cut above is real, but it came at one moment only. We do not have two servers for the other moments, so two things stand in for them.
+
+**Real machines on one server** (nested, [numbers](recovery.jsonl), `scripts/test-recovery.sh`, [run](https://github.com/shritej6/team-spirit/actions/runs/53132464586)). 60 futures, 4 at a time, each slowed to last over 2 s, and given up after 10 s of silence. Undisturbed: 33.7 s.
+
+| Loss | Ended before it: early, middle, late | Started again | Whole run |
+|---|---|---|---|
+| The monitors of all running futures killed | 3, 30, 56 | 1, 3, 3 | 36.6, 43.2, 44.1 s |
+| The same monitors stand still for 3 s | 4, 30, 56 | none | 36.2, 37.4, 37.1 s |
+| Virtax's worker stopped for 10 s | 4, 30, 56 | 4, 4, 0 | 45.3, 46.8, 45.1 s |
+| The worker stopped for 45 s near the end | 56 | none | 65.3 s |
+
+**In all ten runs each of the 60 futures ended with its undisturbed verdict, counted once, and the separate checker agreed with the totals.** After the monitors were killed, the last lost future had its result 12.0 to 12.2 s later; about 10 s of that is the wait for silence. In the last row the engine could not remove two disks and named them. `clear` removed them once the worker was back. After Ctrl-C and after a kill of the engine, `clear` removed all that was left (14 and 17 things). A machine and a disk of somebody else stayed.
+
+Two runs before this one failed and are kept. In the [first](recovery-first.jsonl), a lost future gave its place to another that was as likely, and ended without a result: a fault of the engine, now fixed. In the [second](recovery-second.jsonl), the test could not tell which machines were lost, and did not clear again after the worker was back.
+
+**Two simulated servers** ([what each loss did](recovery-simulated.jsonl), `engine/tests/test_lost.py`): power or link lost early, in the middle and late, for a moment, during a save, and with one machine of a group on the lost server. The results were the same as undisturbed. A machine that came back after it was given up was not counted. Times in that file say nothing about real servers.
+
+Not shown: futures that move to a second real server early or late in a run. If the first machine is lost before it was ever saved, all is unknown.
+
 ## A payment whose messages get lost
 Three customers pay in a shop: two real processes, with a database on disk, in one machine. A request is lost with a chance of 1/100, an answer with 1/100, and the payment service is killed just after it took the money with 1/1000. **These chances are assumed, not measured.** A customer without an answer tries again, three times at most. Each version ran the same 150 futures, 16 at a time, on two servers ([recordings](app); the time is `ended` less `began` in `about.json`).
 
