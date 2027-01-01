@@ -51,18 +51,18 @@ Every future has the same share, so 33 of 95 counts steps. It is not the chance 
 ## NVIDIA cudaq-qec #1010, 1,000 worlds for each row
 | Chance of each error | Second shot wrong, at least | At most | Control | Time | Random shots for a range as narrow, calculated |
 |---|---|---|---|---|---|
-| 1/1,000 | 0.352% | 1.116% | 0 of 1,000 worlds | 136 s | 1,900 |
-| 1/10,000 | 0.0395% | 0.0477% | 0 of 1,000 worlds | 136 s | 985,000 |
-| 1/100,000 | 0.003995% | 0.004078% | 0 of 1,000 worlds | 147 s | 898,000,000 |
+| 1/1,000 | 0.351% | 1.117% | 0 of 1,000 worlds | 136 s | 1,900 |
+| 1/10,000 | 0.0394% | 0.0478% | 0 of 1,000 worlds | 136 s | 985,000 |
+| 1/100,000 | 0.003994% | 0.004078% | 0 of 1,000 worlds | 147 s | 898,000,000 |
 
-The time is for the program with the bug, on a GitHub runner with 4 CPUs, without installing. The checker repeated all 29 failed worlds of each row without Virtax and agrees.
+"At least" is rounded down and "at most" up, here and below. The time is for the program with the bug, on a GitHub runner with 4 CPUs, without installing. The checker repeated all 29 failed worlds of each row without Virtax and agrees.
 
 Mission Control shows a later run of the second row. Its counts and both ends of its range are the same, but it was slower: 173 s with the start of the machine.
 
 ## A Valkey cluster whose links break, 211 cases
 Six unchanged Valkey 9 servers run in one machine. One primary is killed. Before the others elect a new one, some of the 20 directed links between them break: none, one or two, so 211 cases. Each link breaks with a chance of 1/100.
 
-The cluster does not heal in 74 of the 211 cases, and its failure rate is between 3.89% and 3.99%. Worked out by hand, four links matter and the rate is 3.94%. This is how an election must behave, not a fault in Valkey.
+The cluster does not heal in 74 of the 211 cases, and its failure rate is between 3.88% and 3.99%. Worked out by hand, four links matter and the rate is 3.94%. This is how an election must behave, not a fault in Valkey.
 
 Every case was also run by starting a new cluster. **Both ways gave the same answer in all 211 cases, in each of six runs.** Time and processor time of each, on GitHub runners with 4 CPUs:
 
@@ -105,16 +105,16 @@ What this does not show: the start is pure computing. A start that mostly waits 
 
 It took three tries to pass. In the first, all futures had run, but the record was thrown away because of a disk that the lost server still held. In the second, one future never got a result, and the test called that a pass because it compared files that were not there. Both faults are fixed and have tests. The two runs from the page came after that, and passed.
 
-Two servers are not twice as fast. Before the fixes, the best setting of one server gave 1,174 futures a minute and the best of both 1,691, which is 1.4 times as many. With 32 at a time, two of four runs of that kind failed. After the fixes, three runs of three ended well, with 1,754 to 1,899 a minute.
+Two servers are not twice as fast. Before the fixes, the best setting of one server gave 1,174 futures a minute and the best of both 1,691, which is 1.4 times as many. With 32 at a time, two of the six runs failed: one on the second server alone, and one on both. After the fixes, three runs of three ended well, with 1,754 to 1,899 a minute.
 
 ## A payment whose messages get lost
 Three customers pay in a shop: two real processes, with a database on disk, in one machine. A request is lost with a chance of 1/100, an answer with 1/100, and the payment service is killed just after it took the money with 1/1000. **These chances are assumed, not measured.** A customer without an answer tries again, three times at most. Each version ran the same 150 futures, 16 at a time, on two servers ([recordings](app); the time is `ended` less `began` in `about.json`).
 
 | Version | Failed futures | Chance of a wrong payment | By hand | Time with set-up |
 |---|---|---|---|---|
-| No fix | 130 of 150 | 3.2596% to 3.2609% | 3.2609% | 70.2 s |
+| No fix | 130 of 150 | 3.2595% to 3.2610% | 3.2609% | 70.2 s |
 | A receipt number, the usual fix | 27 of 150 | 0.0020% to 0.0034% | 0.0024%, or 1 in 41,000 | 69.8 s |
-| Also "not known yet" when no answer came | 0 of 150 | 0% to 0.0013% | 0% | 69.6 s |
+| Also "not known yet" when no answer came | 0 of 150 | 0% to 0.0014% | 0% | 69.6 s |
 
 Without a fix, customers are charged twice. With the usual fix nobody is, but after three lost answers a customer hears that the payment failed, and it did not. The last version removes that too. We put these faults into our own example: they are well known, and no product is meant.
 
@@ -125,7 +125,7 @@ The checker calculated the totals again and agrees. It also ran all 450 futures 
 
 **Helps: software that is slow or hard to start again.** A copy goes on from the middle, with everything loaded.
 
-**Does not help: a small program that starts fast.** The two NVIDIA shots can also be repeated as an ordinary process, which takes about 0.4 seconds each. With four at a time that is faster than copying the machine. We use this case because the bug is real and the answer can be checked in both ways.
+**Does not help: a small program that starts fast.** The two NVIDIA shots can also be repeated as an ordinary process, and that is faster than copying the machine. We use this case because the bug is real and the answer can be checked in both ways.
 
 **Does not help: errors that are frequent.** With 136 possible errors of chance 1/1000 each, the range is still wide after 1,000 worlds, and about 1,900 random shots do as well.
 

@@ -12,6 +12,7 @@ class Program:
     folder: str
     argument: str = ""
     exact: str = ""  # the failure rate known from the theory
+    caution: str = ""  # what a person could misread in the numbers
     because: str = ""  # why a future of it fails
     draw: str = "These errors happen:"
     events: dict[str, str] = field(default_factory=dict)  # a model of one error: what it is
@@ -36,6 +37,7 @@ UPGRADE = {
 }
 PAY = {"request_lost": "The customer's request was lost", "answer_lost": "The shop's answer was lost",
        "killed": "The payment service was killed just after it took the money"}
+ASSUMED = "The chances of these faults are assumed."
 LOOK_PAY = {
     "What were the customers told?": "cat /log",
     "What is in the shop's database?": "python3 -c \"import glob, sqlite3; "
@@ -53,16 +55,18 @@ PROGRAMS = {
         "Safe upgrade, after the fix",
         "The same upgrade with our fix, killed at every step again. Is any customer cut off?",
         "upgrade", "now", steps=True, means=DIED, look=UPGRADE,
-        fewer="The fixed upgrade calls into nginx once. The older one did it step by step, and left nginx halfway."),
+        fewer="The fixed upgrade calls once into each nginx process. The older one did it step by step, and left nginx halfway."),
     "pay-before": Program(
         "Online payment, no fix", "Three customers pay. Messages get lost, and the service can be killed. Is anyone charged twice?",
-        "pay", "before", exact="0.032608954824", futures=150, events=PAY, look=LOOK_PAY),
+        "pay", "before", exact="0.032608954824", futures=150, events=PAY, look=LOOK_PAY,
+        caution=f"Most failed futures are rare. {ASSUMED}"),
     "pay-usual": Program(
         "Online payment, the usual fix", "Each order has a receipt number, so nobody pays twice. Is that enough?",
-        "pay", "usual", exact="0.0000243096318061", futures=150, events=PAY, look=LOOK_PAY),
+        "pay", "usual", exact="0.0000243096318061", futures=150, events=PAY, look=LOOK_PAY,
+        caution=f"Most failed futures are rare. {ASSUMED}"),
     "pay-now": Program(
         "Online payment, the full fix", "A customer without an answer now hears \"not known yet\", and never \"failed\".",
-        "pay", "now", exact="0", futures=150, events=PAY, look=LOOK_PAY),
+        "pay", "now", exact="0", futures=150, events=PAY, look=LOOK_PAY, caution=ASSUMED),
     "vote": Program(
         "Rare memory errors", "60 bits are each kept three times. How often do two copies of a bit flip?", "vote",
         exact="0.000179864", draw="Stored copies that flip:",

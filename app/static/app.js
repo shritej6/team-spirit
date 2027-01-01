@@ -134,8 +134,8 @@ function renderRate(worlds, rem) {
   $("range").replaceChildren(...words);
   drawClosing($("closing"), steps, about.exact ? valueOf(about.exact) : 0, rem);
   $("exact").textContent = about.exact ? `The right answer, known from theory: ${percent(valueOf(about.exact))}${rare(valueOf(about.exact))}` : "";
-  $("meaning").textContent = settled ? "Every future has a result, so this is exact, not an estimate."
-    : "The true chance is always inside this range. Each new result makes it narrower.";
+  $("meaning").textContent = `${settled ? "Every future has a result, so this is exact, not an estimate."
+    : "The true chance is always inside this range. Each new result makes it narrower."} ${about.caution ?? ""}`.trim();
 }
 
 /** Each future is one step, all with the same share: a count, and no chance of failure in real life. */

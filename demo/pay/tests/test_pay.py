@@ -6,6 +6,8 @@ import os
 import socket
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import unittest.mock
 from fractions import Fraction
@@ -67,6 +69,39 @@ class Paying(unittest.TestCase):
 
     def test_a_request_that_never_arrived_takes_nothing(self):
         self.assertEqual(self.wrong("usual", *["request_lost"] * 3), [])
+
+    def test_a_killed_service_takes_no_more_customers(self):
+        """Else the next try is lost in the dying process, and no question was asked about that."""
+        sys.path.insert(0, str(self.folder))
+        self.addCleanup(sys.path.remove, str(self.folder))
+        import shop
+        script, port, open_when_killed = self.folder / "script", free_port(), []
+        script.write_text("no killed")
+
+        def killed(*_):
+            with socket.socket() as customer:
+                open_when_killed.append(customer.connect_ex(("127.0.0.1", port)) == 0)
+            raise SystemExit
+
+        with unittest.mock.patch.dict(os.environ, {"SCRIPT": str(script)}), \
+                unittest.mock.patch.object(shop.os, "kill", killed):
+            service = threading.Thread(target=shop.serve, args=(port, self.folder / "shop.db", "usual"), daemon=True)
+            service.start()
+            self.order(port)
+            service.join(10)
+        self.assertEqual(open_when_killed, [False])
+
+    def order(self, port):
+        until = time.monotonic() + 10
+        while True:
+            try:
+                with socket.create_connection(("127.0.0.1", port)) as line:
+                    line.sendall(b"order 1")
+                    return line.recv(100)
+            except ConnectionRefusedError:
+                if time.monotonic() > until:
+                    raise
+                time.sleep(0.01)
 
 
 class Exact(unittest.TestCase):

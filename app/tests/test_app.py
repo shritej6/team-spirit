@@ -135,6 +135,12 @@ class Published(unittest.TestCase):
         self.assertAlmostEqual(shown["failed"], known["wrong_at_least"], 15)
         self.assertAlmostEqual(shown["failed"] + shown["unknown"], known["wrong_at_most"], 15)
 
+    def test_each_payment_says_that_its_chances_are_assumed(self) -> None:
+        runs = [run.name for run in RECORDED.glob("pay-*")]
+        self.assertEqual(len(runs), 3)
+        for name in runs:
+            self.assertIn("are assumed", Runs(RECORDED, None).show(name)["about"]["caution"])
+
     def test_googles_data_has_the_published_rate_with_nothing_unknown(self) -> None:
         known = json.loads((ROOT / "results/chip-virtax.json").read_text())
         shown = self.show("chip")

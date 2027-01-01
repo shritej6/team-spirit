@@ -19,6 +19,8 @@ sudo scripts/install-vmm.sh ~/virtax/target/release/virtax-vmm
 export VIRTAX_API=$(cat ~/virtax-one/address) VIRTAX_API_KEY=$(cat ~/virtax-one/.virtax-state/api-key)
 scripts/test-split.sh ~/driver/qpu.ko
 ```
+To start runs from the page instead: `./run live ~/driver/qpu.ko`.
+
 The [split workflow](../.github/workflows/split.yml) does the same on a GitHub runner for each pull request.
 
 ## Parts
@@ -48,4 +50,4 @@ An engine that was stopped or killed goes on when the same `explore` is run agai
 - **The quantum device is a simulator** of up to 12 qubits. Its numbers are rounded to 1/2^40.
 - The range covers the random answers and the stated error model. It does not cover other chance in the software, such as thread timing. With `--repeat 1` each world must give its verdict twice, and one that changes it counts as unknown. Without it, each world runs once.
 - Copies start with the same memory. Virtax gives each copy's Linux a new random seed, but a program that seeded its own generator before the split keeps that seed in every copy.
-- One server, one engine for each ledger, and one run at a time.
+- One engine for each ledger, and one run at a time. Copies can run on two servers. The server with the engine and the shared disk must stay up.
