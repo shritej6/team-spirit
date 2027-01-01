@@ -26,6 +26,7 @@ DISK=$(vx disk copy "$INSTALLED" --name "power-base" --json | jq -r .id)
 vx disk wait "$DISK" >/dev/null
 BASE=$(vx machine create "$DISK" --name "power-base-$$" --cpus 1 --memory 512M --wait --json -- sh /opt/power/boot.sh | jq -r .id)
 # The customers' program lives on after this command, on its own.
+# shellcheck disable=SC2016 # $n belongs to the shell in the machine
 vx machine exec "$BASE" --no-terminal -- sh -ec '
   until [ -s /run/nginx.pid ]; do sleep 0.1; done
   setsid python3 -B /opt/power/inside.py wait >/run/power/log 2>&1 </dev/null &

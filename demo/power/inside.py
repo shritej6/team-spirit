@@ -95,10 +95,14 @@ def wait():
     me = {"marker": secrets.token_hex(8), "boot": boot_id(), "customers": len(customers.old)}
     tell("ready", me)
     order = wait_for("order")
-    extend_mission()
-    known = json.loads(steps_file(order["how"]).read_text())
-    passed, words = mission.future(customers, master, known, order["number"], order["how"])
-    tell("result", {"passed": passed, "words": words, "facts": {**me, "boot_now": boot_id()}})
+    known, more = json.loads(steps_file(order["how"]).read_text()), {}
+    if order.get("goes_on"):
+        import asleep                     # it needs this file first
+        passed, words, more = asleep.run(customers, master, order, known)
+    else:
+        extend_mission()
+        passed, words = mission.future(customers, master, known, order["number"], order["how"])
+    tell("result", {"passed": passed, "words": words, "facts": {**me, "boot_now": boot_id(), **more}})
 
 
 def main(what, *words):
@@ -112,4 +116,5 @@ def main(what, *words):
 
 
 if __name__ == "__main__":
+    sys.modules["inside"] = sys.modules["__main__"]     # asleep.py uses this one
     main(*sys.argv[1:])
