@@ -74,6 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The same repair in a container that has a network
+        shell: bash # also stops when the container fails, and not only tee
         run: |
           . scripts/images.sh
           for step in rename/libc.so.6.dpkg-new remove/libc.so.6.dpkg-tmp remove/libssl.so.3.dpkg-tmp; do
