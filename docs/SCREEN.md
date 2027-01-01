@@ -1,6 +1,18 @@
 # Mission Control: the screen
 
-A plan, not yet built. One local web page that shows a real run while it happens, and replays a recorded one. It exists to make the engine visible: each thing on it is a fact from the ledger or the cluster.
+One local web page that shows a real run while it happens, and replays a recorded one. It exists to make the engine visible: each thing on it is a fact from the ledger or the cluster.
+
+## Open it
+```sh
+python3 -m app    # then open http://127.0.0.1:7500
+```
+This shows recorded runs and needs only Python. On the first server of a cluster from `scripts/install-two-servers.sh` it also starts runs:
+```sh
+python3 -m app --driver qpu.ko --second worker-1
+```
+`--second` names the server whose power the page may cut. That restarts it at once. `scripts/rejoin-server.sh ADDRESS` brings it back, in about half a minute. The upgrade missions need the shield in `shield/build` and its older parts in `shield/build-before`, as `split.yml` makes them.
+
+The terminal runs any command, as root, but only in a failed copy that was kept. Such a machine has no network.
 
 ## What a viewer must understand
 | After | They know |
@@ -37,7 +49,7 @@ The numbers in the drawing are an example.
 | Servers | Alive or lost, and how many copies run on each | `vx node list`, `vx machine list` |
 | The chosen future | Each random answer and its chance, the program's own note, its server and machine | the ledger |
 | Step inside | A terminal in the failed machine, which is kept for this | the live cluster only |
-| Before and after | The same worlds on two versions: fixed, still failing, newly failing | two ledgers |
+| Before and after | Not built yet. Now: the upgrade before and after its fix, as two runs | two ledgers |
 | Checker | "agrees" only after the separate checker ended well | its exit code |
 
 ## Design
