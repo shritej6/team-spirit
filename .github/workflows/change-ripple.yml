@@ -107,9 +107,6 @@ jobs:
         run: time scripts/ci-cluster.sh programs
         shell: bash
         env: { RAISE_AFTER: "0", DEAD_AFTER: "10" }
-      # Else no copy finds a name: the host's check of the way back drops its question at the
-      # device for names, which has no address. Goes away when 0020 mends that.
-      - run: sudo sysctl -w net.ipv4.conf.all.rp_filter=0
       - name: The test
         run: |
           . scripts/images.sh

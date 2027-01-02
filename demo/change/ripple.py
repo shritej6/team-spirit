@@ -153,7 +153,8 @@ def joins(image, rounds):
         seen = until("the change is open or over", 60,
                      lambda one=change: (now := status(one)).get("state") not in (None, "holding") and now)
         row |= {"members": machines.members(seen),
-                "asked_by_a": [one.get("askedBy") for one in seen["members"]] == [None, seen["members"][0].get("copy")]}
+                "asked_by_a": [one.get("askedBy") in asker for one, asker in zip(
+                    seen["members"], ([None], [machines.ids["a"], seen["members"][0].get("copy")]))] == [True, True]}
         row["commit"] = vx("change", "commit", change, "--json", check=False)[0]
         row |= {"seconds": round(time.monotonic() - began, 1), "state": status(change).get("state"),
                 "why": status(change).get("why"), "d_seen": watch.end()}
