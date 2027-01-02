@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Do the tests notice when the engine, the checker, the power test or a script is wrong? Makes each small
+# Do the tests notice when the engine, the checker, the app, a test of demo/ or a script is wrong? Makes each small
 # change of test-the-tests.json in a copy of its own, and runs the tests that
 # should notice it, JOBS changes at a time (one for each processor).
 # It fails when a change survives, when one fits the code no more, or when
@@ -23,7 +23,7 @@ from pathlib import Path
 WORK, WORDS = Path(sys.argv[1]), sys.argv[2:]
 LONGEST = 120  # seconds for the tests of one change
 JOBS = int(os.environ.get("JOBS") or os.cpu_count())
-NEEDED = ("engine", "checker", "demo", "scripts", "shield", "results/app")
+NEEDED = ("app", "engine", "evidence", "checker", "demo", "scripts", "shield", "release", "results/app")
 
 
 def copied(name):

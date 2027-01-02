@@ -128,6 +128,34 @@ class Verdict(unittest.TestCase):
         self.assertEqual((said["state"], said["troubles"]), ("failed", ["silent"]))
 
 
+class Asked(unittest.TestCase):
+    """A machine that was just started is asked until it answers."""
+
+    def ask(self, *codes):
+        left, clock = list(codes), [0.0]
+
+        def run(words, **_):
+            self.words = words
+            code = left.pop(0) if len(left) > 1 else left[0]
+            return mock.Mock(returncode=code, stdout="" if code else "here", stderr="not yet")
+
+        def sleep(seconds):
+            clock[0] += seconds
+        self.clock = clock
+        with mock.patch.object(power.subprocess, "run", run), \
+                mock.patch.object(power, "time", mock.Mock(monotonic=lambda: clock[0], sleep=sleep)):
+            return power.answers("m1")
+
+    def test_it_needs_a_moment(self):
+        self.assertEqual(self.ask(1, 1, 0), "here")
+        self.assertEqual(self.words, ["vx", "machine", "exec", "m1", "--no-terminal", "--", "true"])
+
+    def test_one_that_never_answers_is_an_error_after_a_time(self):
+        with self.assertRaisesRegex(power.ClusterError, "not yet"):
+            self.ask(1)
+        self.assertAlmostEqual(self.clock[0], power.SOON, delta=0.5)
+
+
 class Summary(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -178,6 +206,11 @@ class Summary(unittest.TestCase):
                 said = self.said()
                 self.assertFalse(said["checks"][check])
                 self.assertFalse(said["ok"])
+
+    def test_two_records_of_one_machine_are_never_joined(self):
+        self.rows.append(dict(self.rows[0]))
+        with self.assertRaisesRegex(SystemExit, "two records"):
+            self.said()
 
     def test_a_missing_machine_or_control_is_seen(self):
         self.rows.pop(0)

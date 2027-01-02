@@ -5,7 +5,7 @@ import time
 import unittest
 from fractions import Fraction
 
-from engine.tests.test_explore import Run
+from engine.tests.test_explore import SILENT_IF_ONCE, Run
 
 NONE, ONE = Fraction(9, 10) ** 4, Fraction(1, 10) * Fraction(9, 10) ** 3
 
@@ -53,7 +53,7 @@ class Ends(unittest.TestCase):
         self.assertEqual(run.finish()["stopped"]["reason"], "all explored")
 
     def test_futures_that_gave_no_result(self) -> None:
-        result = self.begin("mute").finish("--world-seconds", "1")
+        result = self.begin("mute").finish(*SILENT_IF_ONCE)
         self.early("no result from some", result)
 
     def test_a_person_who_stops_it(self) -> None:

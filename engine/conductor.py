@@ -403,8 +403,9 @@ class Conductor:
         began: list[str] = []
 
         def fork(point: str, name: str, again: bool) -> str:
-            began.append(self.virtax.fork(point, name, again))
-            return began[-1]
+            machine = self.virtax.fork(point, name, again)
+            began.append(machine)  # others of the group do this at the same time
+            return machine
 
         try:
             called = names(world.run, len(split.points))

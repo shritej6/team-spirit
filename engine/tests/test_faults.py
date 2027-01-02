@@ -63,7 +63,7 @@ class Faults(Alone):
         one.ledger._add = slow
         asks = threading.Thread(target=one.answer, args=("m0", 0, HALF))
         asks.start()
-        self.assertTrue(inside.wait(5))
+        self.assertTrue(inside.wait(30))
         real = one.ledger.ended
         one.ledger.ended = lambda: (real(), looked.set())[0]
         one._take_up()

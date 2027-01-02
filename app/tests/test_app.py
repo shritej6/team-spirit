@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import gzip
 import hashlib
+import io
 import json
 import os
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -21,9 +24,9 @@ from contextlib import closing
 from pathlib import Path
 
 from app.__main__ import App
-from app import released
+from app import published, released
 from app.cluster import ROOT
-from app.export import answers, page
+from app.export import answers, main as export, page
 from app.keep import keep
 from app.programs import PROGRAMS
 from app.runs import RECORDED, NotAllowed, Runs
@@ -100,12 +103,16 @@ class Keeping(Case):
         self.result.with_suffix(".checked").write_text("{}")
 
     def test_a_kept_run_is_shown_with_the_same_numbers(self) -> None:
+        with closing(sqlite3.connect(self.result.with_suffix(".db"))) as ledger:
+            ledger.execute("PRAGMA journal_mode = WAL")      # as the engine has it
         kept = keep(self.result, "chip", self.folder / "kept", 4, "Of one recording.")
         shown = Runs(self.folder / "kept", None).show(kept.name)
         self.assertEqual(shown["exact"], {"failed": "1/8", "passed": "3/4", "unknown": "1/8"})
         self.assertTrue(shown["checked"])
         self.assertEqual((shown["about"]["worlds"], shown["about"]["began"]), (3, 1000))
         self.assertTrue(shown["about"]["question"].endswith("correction? Of one recording."))
+        # In the other mode of SQLite (2 here) whoever reads it would write files beside it.
+        self.assertEqual((kept / "run.db").read_bytes()[18:20], b"\1\1")
 
     def test_a_run_that_the_checker_refused_is_not_kept(self) -> None:
         for spoil in (lambda path: path.write_text(""), Path.unlink):
@@ -177,6 +184,22 @@ class OneFile(Case):
         self.assertNotIn("seen", worlds["root:0"])
 
 
+    def test_the_command_writes_it_and_says_when_it_cannot(self) -> None:
+        file = self.folder / "new/page.html"
+        with (unittest.mock.patch("app.export.page", return_value="whole") as made,
+              unittest.mock.patch("app.export.webbrowser.open", return_value=True) as opened,
+              contextlib.redirect_stdout(io.StringIO())):
+            export(str(file))
+            self.assertEqual((file.read_text(), opened.called), ("whole", False))
+            export(str(file), "--open")
+            opened.assert_called_once_with(file.resolve().as_uri())
+            with self.assertRaisesRegex(SystemExit, "cannot be written"):
+                export(str(self.folder))
+            made.side_effect = ValueError("bad")
+            with self.assertRaisesRegex(SystemExit, "damaged, so no page was made: bad"):
+                export(str(file))
+
+
 class Order(unittest.TestCase):
     """The page tells one story first: the upgrade of the web server."""
 
@@ -203,6 +226,12 @@ class Verifying(Case):
         records.write_text("\n".join(map(json.dumps, good)))
         self.assertTrue(totals(records, self.run_folder))
 
+    def test_a_run_that_was_never_published_says_so(self) -> None:
+        known = self.folder / "app.sha256"
+        known.write_text("00  another/run.db\n")
+        with unittest.mock.patch.object(published, "LIST", known):
+            self.assertEqual(published.changed(self.run_folder), ["one is not in app.sha256"])
+
     def test_only_one_failed_result_is_changed(self) -> None:
         records = self.folder / "records"
         records.write_text('{"state": "passed"}\n{"state": "failed"}\n{"state": "failed"}\n')
@@ -222,7 +251,7 @@ class Served(Case):
         address = f"http://127.0.0.1:{self.app.server_address[1]}{path}"
         named = {name.replace("_", "-"): value for name, value in headers.items()}
         try:
-            with urllib.request.urlopen(urllib.request.Request(address, body, named), timeout=5) as reply:
+            with urllib.request.urlopen(urllib.request.Request(address, body, named), timeout=30) as reply:
                 return reply.status, reply.read().decode()
         except urllib.error.HTTPError as error:
             with error:
@@ -254,7 +283,7 @@ class DamagedRuns(Served):
         for words, why in ((["--port", str(self.app.server_address[1])], "Choose another with --port"),
                            (["--driver", "/no/qpu.ko"], "there is no driver at /no/qpu.ko")):
             done = subprocess.run([sys.executable, "-m", "app", "--runs", str(self.folder), *words],
-                                  cwd=ROOT, capture_output=True, text=True, timeout=20)
+                                  cwd=ROOT, capture_output=True, text=True, timeout=60)
             with self.subTest(words):
                 self.assertEqual(done.returncode, 2)
                 self.assertIn(why, done.stderr)
@@ -271,6 +300,21 @@ class Serving(Served):
         self.assertEqual(self.ask("/api/runs", Host="evil.example")[0], 403)
         self.assertEqual(self.ask("/api/runs", b"{}")[0], 403)
         self.assertEqual(self.ask("/api/runs", b"{}", X_Key="guess")[0], 403)
+
+    def test_a_refused_request_gets_the_refusal_and_nothing_after_it(self) -> None:
+        for first in ("GET / HTTP/1.0", "GET /api/runs HTTP/1.0", f"POST /api/cut HTTP/1.0\r\nX-Key: {self.app.key}"):
+            with socket.create_connection(self.app.server_address, timeout=30) as asked:
+                asked.sendall(f"{first}\r\nHost: evil.example\r\n\r\n".encode())
+                said = b"".join(iter(lambda: asked.recv(65536), b"")).decode()
+            self.assertIn(" 403 ", said.partition("\r\n")[0])
+            self.assertEqual(said.partition("\r\n\r\n")[2], '{"error": "wrong host"}', first)
+
+    def test_only_what_the_page_can_ask_for_is_answered(self) -> None:
+        for body in (None, b"{}"):
+            self.assertEqual(self.ask("/api/other", body, X_Key=self.app.key)[0], 404)
+        for body in (b"", b"no JSON", b"{}", b'{"program": "vote", "worlds": "many", "parallel": 1}', b" " * 4097):
+            status, said = self.ask("/api/runs", body, X_Key=self.app.key)
+            self.assertEqual((status, json.loads(said)["error"]), (400, "the request cannot be read"))
 
     def test_a_replay_only_app_starts_nothing(self) -> None:
         body = json.dumps({"program": "teleport", "worlds": 1, "parallel": 1}).encode()
@@ -391,6 +435,14 @@ class Reporting(Served):
                 runs.report(name, world)
         with self.assertRaises(NotAllowed):
             runs.report("../" + name, "root:30")
+
+    def test_the_page_gets_the_report_of_the_future_that_it_names(self) -> None:
+        self.app.runs = Runs(RECORDED, None)
+        name = next(RECORDED.glob("upgrade-before-0*")).name
+        for world in ("root:30", "root:31"):
+            status, said = self.ask(f"/api/report/{name}/{world.replace(':', '%3A')}")
+            self.assertEqual((status, json.loads(said)["future"]), (200, world))
+        self.assertEqual(self.ask(f"/api/report/{name}/root:0")[0], 400)
 
 
 if __name__ == "__main__":

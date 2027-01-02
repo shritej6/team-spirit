@@ -1,0 +1,98 @@
+689 tests, of which these fail without any change: ['engine.tests.test_lost.Lost.test_that_test_notices_an_engine_that_counts_it', 'engine.tests.test_rules.Group.test_a_copy_that_sends_again_what_was_sent_doubles_no_message', 'engine.tests.test_rules.Group.test_a_group_that_lost_one_machine_starts_over_at_once', 'engine.tests.test_stages.Stages.test_killed_while_it_starts_a_group', 'engine.tests.test_start.Start.test_an_engine_of_another_ledger_does_not_take_the_socket', 'scripts.tests.test_ends.Explore.test_a_stopped_script_stops_its_engine_as_a_person_does']
+noticed   demo/instant/summary.py:149 left out
+noticed   demo/power/rules.py:14 negated
+noticed   app/published.py:92 turned
+noticed   engine/ledger.py:385 left out
+noticed   demo/packages/together.py:67 left out
+missed    app/runs.py:160 number
+noticed   app/incident.py:298 number
+noticed   engine/draws.py:63 off by one
+noticed   demo/live/summary.py:93 turned
+noticed   demo/packages/judge.py:87 negated
+noticed   engine/convergence.py:61 left out
+noticed   app/lineage.py:109 negated
+noticed   engine/convergence.py:47 returned
+missed    demo/power/power.py:201 left out
+noticed   demo/instant/instant.py:54 negated
+noticed   app/runs.py:157 negated
+noticed   app/reduce.py:241 left out
+noticed   engine/conductor.py:422 and/or
+noticed   demo/instant/instant.py:104 left out
+noticed   demo/upgrade/mission.py:225 left out
+noticed   demo/live/rules.py:22 returned
+noticed   engine/convergence.py:68 number
+missed    app/incident.py:320 negated
+noticed   demo/group/summary.py:44 left out
+missed    engine/server.py:40 left out
+noticed   engine/__main__.py:125 negated
+missed    demo/power/power.py:123 number
+noticed   app/incident.py:300 number
+noticed   app/reduce.py:197 negated
+noticed   app/incident.py:451 left out
+noticed   app/going.py:37 negated
+noticed   engine/register.py:153 left out
+noticed   demo/group/summary.py:115 left out
+noticed   demo/power/summary.py:67 left out
+never run engine/server.py:119 turned
+noticed   engine/register.py:74 off by one
+missed    demo/live/summary.py:30 turned
+noticed   app/incident.py:241 returned
+noticed   demo/instant/summary.py:192 turned
+noticed   app/lineage.py:60 turned
+noticed   demo/packages/points.py:41 returned
+noticed   engine/__main__.py:80 negated
+noticed   demo/packages/packages.py:105 left out
+noticed   engine/cluster.py:104 left out
+noticed   demo/live/live.py:130 left out
+missed    engine/conductor.py:181 off by one
+noticed   app/going.py:44 returned
+noticed   demo/group/summary.py:89 negated
+noticed   engine/convergence.py:45 left out
+noticed   demo/power/after.py:115 returned
+noticed   demo/instant/summary.py:190 negated
+missed    demo/upgrade/mission.py:122 left out
+noticed   app/runs.py:216 left out
+noticed   engine/__main__.py:53 left out
+noticed   engine/conductor.py:179 left out
+noticed   engine/register.py:52 left out
+noticed   demo/packages/judge.py:86 left out
+noticed   app/lineage.py:125 returned
+noticed   demo/live/live.py:114 negated
+noticed   demo/group/summary.py:72 returned
+noticed   engine/server.py:105 left out
+noticed   engine/ledger.py:31 left out
+noticed   demo/power/after.py:91 left out
+noticed   engine/conductor.py:280 and/or
+missed    demo/packages/packages.py:152 left out
+noticed   demo/instant/look.py:115 returned
+noticed   engine/ledger.py:173 number
+noticed   app/runs.py:204 negated
+missed    app/incident.py:258 negated
+noticed   app/incident.py:138 left out
+noticed   demo/instant/instant.py:227 left out
+noticed   app/__main__.py:66 left out
+noticed   engine/cluster.py:193 left out
+noticed   app/__main__.py:52 negated
+noticed   demo/packages/together.py:56 turned
+missed    demo/upgrade/mission.py:178 turned
+noticed   demo/live/summary.py:86 left out
+noticed   engine/conductor.py:325 left out
+noticed   engine/limits.py:23 left out
+noticed   app/record.py:39 number
+noticed   engine/register.py:107 turned
+noticed   demo/power/power.py:192 negated
+noticed   engine/draws.py:95 left out
+noticed   engine/conductor.py:354 negated
+noticed   demo/packages/judge.py:14 left out
+noticed   app/cluster.py:37 negated
+noticed   demo/group/summary.py:61 left out
+noticed   demo/packages/together.py:95 left out
+noticed   demo/instant/summary.py:69 negated
+noticed   app/incident.py:108 negated
+no end    engine/conductor.py:106 left out
+noticed   app/released.py:64 negated
+noticed   app/cluster.py:88 negated
+noticed   demo/power/after.py:93 negated
+missed    engine/conductor.py:355 number
+noticed   demo/instant/instant.py:207 turned
+noticed   engine/convergence.py:65 left out

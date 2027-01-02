@@ -2,6 +2,8 @@
 
 Every check is tripped here by a record that should trip it."""
 
+import contextlib
+import io
 import json
 import random
 import sys
@@ -144,6 +146,16 @@ class Points(Case):
         strata = [[(p, 20) for p in row] for row in ([9, 11, 10, 8, 12, 10], [0] * 6)]
         self.assertEqual(summary.decided(strata)["answer"], "after the save")
 
+    def test_how_often_chance_alone_does_it_is_counted_with_the_real_result(self):
+        # Two points of two futures: dealt again, they are as uneven in one of three ways.
+        shuffles = summary.SHUFFLES
+        found = summary.by_chance([[(2, 2), (0, 2)]])
+        self.assertAlmostEqual(found, 1 / 3, delta=0.05)
+        self.assertAlmostEqual(found * (shuffles + 1), round(found * (shuffles + 1)), 6)
+        # Nothing can be less uneven than this, and no number of shuffles shows a chance of zero.
+        self.assertEqual(summary.by_chance([[(1, 2), (1, 2)]]), 1)
+        self.assertEqual(summary.by_chance([[(20, 20), (0, 20), (0, 20), (0, 20)]]), 1 / (shuffles + 1))
+
     def test_too_few(self):
         self.assertEqual(summary.decided([[(1, 20), (0, 20)]])["answer"], "too few to say")
         self.assertEqual(summary.decided([[(0, 20), (0, 20)]])["answer"], "no difference seen")
@@ -209,6 +221,11 @@ class Pairs(Case):
         self.assertEqual(compared(lambda rows: rows[0].update(passed=False)), {"the_same"})
         self.assertEqual(compared(lambda rows: rows.pop()), {"all_tried"})
 
+    def test_a_first_kill_without_one_whole_second_upgrade_proves_nothing(self):
+        one = {"again_steps_killed": False}
+        self.assertEqual(summary._second(3, [one, one]), ["after step 3: 2 second upgrades ended"])
+        self.assertEqual(summary._second(3, []), ["after step 3: 0 second upgrades ended"])
+
     def test_a_pair_that_fails_is_named(self):
         def change(futures):
             futures[2][1] = False
@@ -229,6 +246,42 @@ class Pairs(Case):
         self.assertEqual(self.bad(self.said(another_step)), {"every_step"})
         self.assertEqual(self.bad(self.said(moved)), {"as_saved"})
 
+
+
+class Command(Case):
+    """Its exit code ends the whole test in run.sh."""
+
+    def main(self, *words):
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            return summary.main(*map(str, words)), said.getvalue()
+
+    def rows(self, state):
+        return [(f"w{place}.{copy}", copy < 8, "words", {"place": place, "copy": {**fact(3, STEPS, copy, place), "state": state(place, copy)}})
+                for place in range(3) for copy in range(16)]
+
+    def test_a_check_that_trips_ends_it_with_an_error(self):
+        for state, code in ((lambda place, copy: place, 0), (lambda place, copy: copy, 1)):
+            ended, said = self.main("points", self.file("1--a", self.rows(state)))
+            self.assertEqual((ended, json.loads(said)["ok"]), (code, not code))
+
+    def test_a_walk_and_a_comparison_are_given_their_files(self):
+        steps, plain = self.folder / "steps.json", self.folder / "plain"
+        steps.write_text(json.dumps(STEPS))
+        plain.write_text("")
+        control = self.file("control", [("root", True, "not killed", {"here_steps": steps_of(STEPS), "ending": END})])
+        ended, said = self.main("walk", steps, control, self.file("walk", []))
+        self.assertEqual((ended, json.loads(said)["steps"]), (1, 3))
+        ended, said = self.main("compare", plain, self.file("pairs", []))
+        self.assertEqual((ended, json.loads(said)["tried"]), (0, 0))
+
+    def test_only_pairs_with_two_kills_are_listed_to_be_tried_again(self):
+        def both(first, again, answer):
+            return {"first": fact(first, STEPS, 1, 1), "again": fact(again, STEPS, answer, 2)}
+        path = self.file("pairs", [("a", True, "w", both(1, 2, 1)), ("b", True, "w", both(3, 1, 1)), ("c", True, "w", both(1, 3, 2)),
+                                   ("d", True, "w", {"first": fact(2, STEPS, 1, 1)})])
+        self.assertEqual(self.main("list", path), (0, "1,2\n3,1\n"))
+        ended, said = self.main("lines", path)
+        self.assertEqual((ended, [json.loads(line)["world"] for line in said.splitlines()]), (0, ["a", "b", "c", "d"]))
 
 if __name__ == "__main__":
     unittest.main()

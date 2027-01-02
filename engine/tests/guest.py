@@ -146,6 +146,15 @@ def mute() -> Program:
     return True
 
 
+def patient() -> Program:
+    """After a 1 it says nothing until the test lets it: its engine is at work for
+    as long as the test needs, and not for a number of seconds."""
+    if (yield HALF) == "1":
+        while not (Path(sys.argv[1]) / "go").exists():
+            time.sleep(0.02)
+    return True
+
+
 def lost() -> Program:
     yield {"kind": "draw", "model": "no such model"}
     return True
@@ -204,7 +213,7 @@ def coins() -> Program:
 
 
 PROGRAMS = {program.__name__: program for program in (
-    two_halves, uneven, noisy, recorded, mute, lost, endless, flaky, fickle, sender, receiver,
+    two_halves, uneven, noisy, recorded, mute, patient, lost, endless, flaky, fickle, sender, receiver,
     wrong_receiver, payer, shop, careful_shop, tosser, judge, thief, forger, idle, counter,
     in_order, coins)}
 

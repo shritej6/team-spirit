@@ -36,7 +36,7 @@ if __name__ == "__main__":
 
 from engine.ledger import Ledger  # noqa: E402 - a program has no path to it before
 from engine.records import Asked, Split  # noqa: E402 - a program has no path to it before
-from engine.tests.test_explore import Run  # noqa: E402 - a program has no path to it before
+from engine.tests.test_explore import SILENT, Run  # noqa: E402 - a program has no path to it before
 
 VX = str(Path(__file__).resolve())
 GIVEN_UP = 1.0
@@ -257,7 +257,8 @@ class Lost(unittest.TestCase):
         ended, and stays away: 8 copies are made on it in an undisturbed run."""
         calm = self.calm("noisy")
         run = self.begin("noisy", CUT=cut, LOSS=loss)
-        told = self.same(calm, run, run.finish("--world-seconds", "2"))
+        run.module = "engine.tests.brief"  # other tests here wait as long as the engine does
+        told = self.same(calm, run, run.finish(*SILENT))
         self.assertGreaterEqual(len(told["ended_before"]), least)
         self.assertLessEqual(len(told["ended_before"]), most)
         self.assertTrue(told["started_again"])
@@ -301,7 +302,7 @@ class Lost(unittest.TestCase):
     def test_power_lost_for_a_moment_starts_only_its_futures_again(self) -> None:
         calm = self.calm("noisy")
         run = self.begin("noisy", CUT="copy 4", LOSS="power")
-        engine = run.engine("--world-seconds", "2")
+        engine = run.engine(*SILENT)
         run.until_lost()
         run.vx("server", "back")  # an instant restart: its machines are dead, its disks are free
         out, said = engine.communicate(timeout=60)
@@ -310,7 +311,9 @@ class Lost(unittest.TestCase):
         self.assertEqual(run.things(), [])
 
     def returned(self, **more: str) -> tuple[TwoServers, dict]:
-        """B is back with its old machines at the moment when one is started again."""
+        """B is back with its old machines at the moment when one is started again. With
+        more time for silent ones all others have ended by then, and a planted engine that
+        counts an old machine stops at its verdict, before the second one comes."""
         run = self.begin("noisy", CUT="copy 1", LOSS="link", BACK="again", FAKE_LATE="0.7", **more)
         return run, run.finish("--world-seconds", "2")
 
@@ -338,24 +341,24 @@ class Lost(unittest.TestCase):
     def test_a_server_lost_while_a_copy_is_saved(self) -> None:
         calm = self.calm("uneven")
         run = self.begin("uneven", CUT="save 1")
-        told = self.same(calm, run, run.finish("--world-seconds", "2"))
+        told = self.same(calm, run, run.finish(*SILENT))
         self.assertTrue(told["started_again"])
 
     def test_a_group_that_loses_one_of_its_machines(self) -> None:
         calm = self.calm("payer", "shop")  # each copy of the group has a machine on each server
         run = self.begin("payer", "shop", CUT="copy 2")
-        result = run.finish("--world-seconds", "3")
+        result = run.finish(*SILENT)
         self.assertTrue(self.same(calm, run, result)["started_again"])
         self.assertEqual(result["failed"], "1/3")
 
     def test_an_engine_killed_after_the_loss_goes_on_to_the_same_result(self) -> None:
         calm = self.calm("noisy")
         run = self.begin("noisy", CUT="copy 4")
-        engine = run.engine("--world-seconds", "2")
+        engine = run.engine(*SILENT)
         run.until_lost()
         engine.kill()
         engine.communicate()
-        result = run.finish("--world-seconds", "2")
+        result = run.finish(*SILENT)
         b = run.left()["b"]
         # The starts that the kill interrupted are planned again too, on either server.
         self.assertEqual([problem for problem in problems(calm[0].ledger, run.ledger, b["at"], list(b["lost"]))

@@ -79,9 +79,23 @@ class Together(unittest.TestCase):
                         self.row(how, 1, age, fate)
                 self.assertEqual(self.broken(), [name])
 
+    def test_planted_settings_must_be_found_after_a_kill_and_after_a_power_cut(self):
+        good = dict(self.rows)
+        for fate in ("kill", "power"):
+            self.rows = dict(good)
+            self.row("config", 1, 8, fate)
+            self.assertEqual(self.broken(), ["planted_settings_found"], fate)
+
     def test_parts_that_chose_other_steps_are_seen(self):
         (self.folder / "apt-2.steps").write_text('{"all": ["a"], "chosen": [["b", 1]]}')
         self.assertIn("every_part_chose_the_same_steps", self.broken())
+
+
+class Twice(unittest.TestCase):
+    def test_two_records_of_one_machine_are_never_joined(self):
+        row = {"how": "apt", "number": 1, "age": 0, "fate": "kill", "state": "passed"}
+        with self.assertRaisesRegex(SystemExit, "two records for apt 1 0 kill"):
+            together.instants([row, {**row, "state": "failed"}])
 
 
 if __name__ == "__main__":
