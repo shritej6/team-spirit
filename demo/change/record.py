@@ -27,6 +27,7 @@ TRIAL. What ran:
   target: the program or server that was hit
   ripple: whether the change had to find machine c by itself. false: the caller named a, b and
   c, and Ripple was off. null in the control
+  asleep: c was hibernated before the change, and the copies called it. null in a cut off trial
   helped: what somebody did to a server so that a known fault does not show, as the trial itself
   found it there. [] nothing, null when nobody could look. Only [] is ever counted (`counts`)
   promise: as in plan.jsonl, chosen BEFORE the trial. "memory": the moment lies inside what we promise, so every
@@ -39,6 +40,8 @@ What was seen:
   calls: each call of the callers {"who","call","t0","t1","exit"}; t1 and exit are null when killed
   state: as `vx change status` said at the end, or "unknown". "no change" in the control
   without `vx change` (stock.py)
+  because: why Virtax cancelled the change, in its own words, or null. A change that ran into
+  its time limit is told apart by this
   members: the machines that it listed then, as letters, "?" for a strange one, or null
   same_change: all begins with the one key gave one id (null when fewer than two answered)
   left_over: names of what stayed, or null when nobody could look
@@ -99,6 +102,7 @@ TRIAL = {
     "asked": lambda value: value in ("commit", "abort"), "planned": lambda value: value in KINDS,
     "kind": lambda value: value in KINDS, "aim": or_null(lambda value: value in (*STEPS, *WINDOWS, "stock: between")), "target": or_null(text),
     "ripple": or_null(lambda value: type(value) is bool),
+    "asleep": or_null(lambda value: type(value) is bool), "because": or_null(text),
     "helped": or_null(lambda value: type(value) is list and all(map(text, value))),
     "promise": lambda value: value in PROMISES, "hit_ns": or_null(moment), "step_at_hit": or_null(lambda value: value in ("before", *STEPS)),
     "began_ns": or_null(moment), "said_done_ns": or_null(moment),
@@ -235,7 +239,7 @@ def begin(folder, name, promise):
 def empty(name, why, promise="memory"):
     """The line of a trial of which nothing is known. The judge must call it unknown."""
     return {"format": FORMAT, "trial": name, "seed": None, "shape": "unknown", "asked": "commit", "planned": "none",
-            "kind": "none", "aim": None, "ripple": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
+            "kind": "none", "aim": None, "ripple": None, "asleep": None, "because": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
             "said_done_ns": None, "caller_exit": None, "calls": [], "state": "unknown", "members": None, "same_change": None,
             "left_over": None, "why": why, "verdict": None}
 

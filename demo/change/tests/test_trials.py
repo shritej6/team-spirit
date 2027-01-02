@@ -15,12 +15,15 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import borrowed  # noqa: E402
 import kill  # noqa: E402
+import quiet  # noqa: E402
 import record  # noqa: E402
+import trial  # noqa: E402
 
 KINDS = (*record.PROGRAMS, *record.SERVERS)
 
@@ -256,6 +259,41 @@ class WindowB(unittest.TestCase):
         self.assertNotIn("lose", did)
         self.assertEqual((killer.hit_ns, did[-1]), (None, "go on 0"))
         self.assertIn("decided while", killer.error)
+
+
+class LateKill(unittest.TestCase):
+    """A kill can land when the change has ended, and the trial asked already."""
+
+    def go(self, hits):
+        asked = []
+        one = object.__new__(trial.Trial)
+        one.plan = kill.Plan(2, "commit", "control", "ticket", nth=1)
+        one.killer = kill.Killer(one.plan, None, None, 0, 1, None, None)
+        one.until_ended = lambda began: asked.append(one.killer.hit_ns)
+
+        def killed():
+            one.killer.cancelled.wait(5)            # the kill is under way while the trial gives up waiting
+            one.killer.hit_ns = 7 if hits else None
+            one.killer.back.set()
+        threading.Thread(target=killed, daemon=True).start()
+        one.after_the_end(1, 1)
+        return asked
+
+    def test_it_is_asked_again_after_it(self):
+        self.assertEqual(self.go(True), [7])
+
+    def test_without_a_kill_nobody_asks_again(self):
+        self.assertEqual(self.go(False), [])
+
+
+class Quiet(unittest.TestCase):
+    def test_no_customer_wakes_machine_c(self):
+        """A call from outside starts a hibernated machine again."""
+        real = quiet.load(borrowed.part("demo/change/client.py"))
+        who = [words[1:] for words in real.Client.customers(mock.Mock(), None)]
+        calm = [words[1:] for words in quiet.calm(real.Client).customers(mock.Mock(), None)]
+        self.assertEqual((who.count(("c",)), calm.count(("c",)), calm.count(("d",))), (1, 0, 1))
+        self.assertEqual(len(calm), len(who) - 1)
 
 
 class Records(Folder):

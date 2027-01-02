@@ -10,8 +10,10 @@ A trial that went wrong in itself keeps its line, with `why`, and no number is u
 
 usage: trial.py FOLDER --place one|two [--prefix r1] [--seed 1] [--trials N] [--minutes M]
                 [--kinds caller,worker,...] [--book FILE] [--client FILE] [--image IMAGE]
-                [--all-named]
+                [--all-named | --asleep]
 With --all-named the caller names a, b and c, and Ripple is off. --kinds none kills nothing.
+With --asleep machine c is hibernated before the change, and each copy calls it and goes on
+without an answer. Such a change must be cancelled: c cannot join, and it was called.
 Exit code: 0 when every trial could be watched to its end. That is NOT a verdict. 1 when one
 could not. 2 for wrong words.
 """
@@ -46,7 +48,7 @@ class Trial:
         self.folder, self.name, self.plan, self.place, self.options = folder, name, plan, place, options
         self.row = {**record.empty(name, ""), "seed": options.seed, "shape": place.shape, "asked": plan.asked,
                     "planned": plan.kind, "aim": plan.aim, "ripple": not options.all_named,
-                    "promise": plan.promise}
+                    "promise": plan.promise, "asleep": options.asleep}
         self.work = Path(tempfile.mkdtemp(prefix="change-trial-"))
         self.why, self.machines = [], {}
         self.client = self.steps = self.killer = self.gate = None
@@ -55,7 +57,8 @@ class Trial:
 
     def start_client(self, doors):
         self.client = subprocess.Popen(
-            [*self.place.client, sys.executable, "-B", str(self.options.client), str(self.work),
+            [*self.place.client, sys.executable, "-B", *([str(HERE / "quiet.py")] if self.options.asleep else []),
+             str(self.options.client), str(self.work),
              *(doors[letter] for letter in places.OUTSIDE)], stdin=subprocess.DEVNULL)
         end = time.monotonic() + 60
         while not (self.work / "ready").exists():
@@ -126,6 +129,8 @@ class Trial:
         self.machines, doors = self.place.start(self.name, self.plan.target)
         self.steps = kill.Steps(self.place.logs(), set(self.machines.values()))
         self.start_client(doors)
+        if self.options.asleep:
+            self.place.put_to_sleep(self.machines["c"])
         self.gate = kill.Gate(self.work, self.plan)
         began = self.row["began_ns"] = time.monotonic_ns()
         self.killer = self.killer_kind(self.plan, self.steps, self.place, began, length, self.gate,
@@ -133,22 +138,26 @@ class Trial:
         self.killer.start()
         self.until_ended(began)
         took = (time.monotonic_ns() - began) / 1e9
-        if self.killer.hit_ns:
-            self.killer.back.wait(300)         # a server that was lost is back and healthy
-            self.until_ended(time.monotonic_ns())
-        elif self.plan.kind != "none":         # a moment after the end is a moment too
-            self.killer.back.wait(0.5 if self.plan.aim else max(0.0, self.plan.after * length - took) + 1)
-        self.killer.cancelled.set()
-        self.killer.back.wait(300)
+        self.after_the_end(took, length)
         last = self.status()
         letters = {machine: letter for letter, machine in self.machines.items()}
-        self.row["state"] = last.get("state") or "unknown"
+        self.row["state"], self.row["because"] = last.get("state") or "unknown", last.get("why") or None
         if "members" in last:
             self.row["members"] = sorted(letters.get(one.get("machine"), "?") for one in last["members"])
         self.stop_client()
         self.row["left_over"] = self.look_for_rest()
         self.row["helped"] = sorted({*helped, *self.place.helped()})      # also when it was done in between
         return took if self.plan.kind == "none" and self.row["state"] == "done" else None
+
+    def after_the_end(self, took, length):
+        """Lets a kill happen that is still to come: a moment after the end is a moment too.
+        After every kill it is asked again until the change has ended, also when it had."""
+        if not self.killer.hit_ns and self.plan.kind != "none":
+            self.killer.back.wait(0.5 if self.plan.aim else max(0.0, self.plan.after * length - took) + 1)
+        self.killer.cancelled.set()
+        self.killer.back.wait(300)                 # a server that was lost is back and healthy
+        if self.killer.hit_ns:
+            self.until_ended(time.monotonic_ns())
 
     def look_for_rest(self):
         """What is left over. Virtax may need a moment to remove things."""
@@ -253,7 +262,9 @@ def words(argv, names):
     parser.add_argument("--book", type=Path, default=HERE / "book.py")
     parser.add_argument("--client", type=Path, default=HERE / "client.py")
     parser.add_argument("--image")
-    parser.add_argument("--all-named", action="store_true")
+    ways = parser.add_mutually_exclusive_group()
+    ways.add_argument("--all-named", action="store_true")
+    ways.add_argument("--asleep", action="store_true")
     return parser.parse_args(argv)
 
 

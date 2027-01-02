@@ -30,7 +30,7 @@ class Cluster(place.OneServer):
             return json.dumps({f"{kind}s": [{"id": key[1], "name": name} for key, name in self.things.items() if key[0] == kind]})
         if call == "get":
             return json.dumps({"shape": {"devices": [{"kind": "block", "disk": f"disk-{more[0]}"}]}})
-        if call == "wait":
+        if call in ("wait", "hibernate"):
             return ""
         if call in ("remove", "release"):
             self.gone.append((kind, more[0]))
@@ -54,6 +54,31 @@ class Helped(unittest.TestCase):
                 self.assertEqual(bool(two.helped()), found)
         with mock.patch.object(place, "run", side_effect=place.Broken("no way there")), self.assertRaises(place.Broken):
             two.helped()
+
+
+class Asleep(unittest.TestCase):
+    def test_c_sleeps_and_b_does_not_hand_the_change_on(self):
+        """The copy itself calls c, and goes on without an answer. So only Virtax can stop the change."""
+        for asleep in (False, True):
+            cluster, said = Cluster({}), []
+            cluster.options = argparse.Namespace(all_named=False, asleep=asleep)
+            made = cluster.vx
+            cluster.vx = lambda *words, made=made, said=said, **more: (said.append(words), made(*words, **more))[1]
+            machines = cluster.begin()
+            b = next(words for words in said if words[1] == "create" and "r1-001-b" in words)
+            self.assertEqual("BOOK_PEER=c:8000" in b, not asleep)
+            if asleep:
+                with mock.patch.object(cluster, "ask", side_effect=[
+                        {"shape": {"devices": [{"kind": "block"}, {"address": "192.0.2.5"}]}}, {"phase": "hibernated"}]):
+                    cluster.put_to_sleep(machines["c"])
+                self.assertIn(("machine", "hibernate", machines["c"], "--wait"), said)
+                self.assertIn("192.0.2.5", cluster.change)
+
+    def test_a_machine_that_is_awake_is_no_such_trial(self):
+        cluster = Cluster({})
+        with mock.patch.object(cluster, "vx", return_value=""), self.assertRaises(place.Broken), \
+                mock.patch.object(cluster, "ask", side_effect=[{"shape": {"devices": [{"address": "192.0.2.5"}]}}, {"phase": "running"}]):
+            cluster.put_to_sleep("m")
 
 
 OTHERS = {("machine", "theirs"): "theirs", ("disk", "base"): "change-base"}

@@ -23,6 +23,9 @@ LISTED = ("machine", "disk", "point", "network", "port")
 PORT = 8000
 # The program in a copy loads its new version, in memory and in its file.
 CHANGE = ("python3", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/to', b'{\"v\": 2}', 110).read()")
+# The same, and before it a call to a machine at ADDRESS. The program goes on without an answer.
+CALL = ("python3", "-c", "import socket, sys\ntry: socket.create_connection((sys.argv[1], 8000), 2).close()\n"
+        "except OSError: pass\n" + CHANGE[2])
 MONITORS = ("for p in $(pgrep -x virtax-vmm); do sudo find /proc/$p/fd -ignore_readdir_race "
             "-lname anon_inode:kvm-vm 2>/dev/null | head -n 1; done | wc -l")
 # Stops the worker program, and ends with 0 only when each of its threads stands still.
@@ -109,7 +112,9 @@ class Place:
             disk = self.create("disk", "copy", self.base, "--name", f"{name}-{letter}")["id"]
             self.vx("disk", "wait", disk)
             # With all machines named, each copy is changed by the caller, and b asks nobody.
-            asks = letter in NEXT and not (letter == "b" and getattr(self.options, "all_named", False))
+            # When c sleeps, the copies call it themselves, and b does not need its answer.
+            alone = getattr(self.options, "all_named", False) or getattr(self.options, "asleep", False)
+            asks = letter in NEXT and not (letter == "b" and alone)
             peer = ("--env", f"BOOK_PEER={NEXT[letter]}:{PORT}") if asks else ()
             machines[letter] = self.create(
                 "machine", "create", disk, "--name", f"{name}-{letter}", "--cpus", "1", "--memory", "256M",
@@ -120,6 +125,15 @@ class Place:
                             "--to", f"{machines[letter]}:eth0:{PORT}")
             doors[letter] = f"{port['address'].partition('/')[0]}:{port['port']}"
         return machines, doors
+
+    def put_to_sleep(self, machine):
+        """Hibernates machine c. From now on the change calls it by its address."""
+        devices = self.ask("machine", "get", machine)["shape"]["devices"]
+        address = next(one["address"] for one in devices if one.get("address"))
+        self.vx("machine", "hibernate", machine, "--wait")
+        if (phase := self.ask("machine", "get", machine).get("phase")) != "hibernated":
+            raise Broken(f"machine c should sleep, and it is {phase}")
+        self.change = (*CALL, address)
 
     def create(self, kind, *words):
         """Makes one thing, and notes that it is ours."""
