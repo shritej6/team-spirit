@@ -42,7 +42,10 @@ for one in "$@"; do
     *) words=(--then "${plant#:}") ;;
   esac
   folder=$OUT; [ -z "$plant" ] || folder=$OUT/planted-${plant#:}
-  python3 -B demo/live/live.py "$state" "$folder" --disk "$DISK" ${words[@]+"${words[@]}"} || WORST=1
+  python3 -B demo/live/live.py "$state" "$folder" --disk "$DISK" ${words[@]+"${words[@]}"} || {
+    WORST=1
+    if command -v journalctl >/dev/null; then scripts/virtax-log.sh journal >&2 || true; fi # now: later it is gone
+  }
 done
 vx disk remove "$DISK" >/dev/null
 [ "$WORST" = 0 ] || { echo "FAIL: not every state could be tried" >&2; exit 1; }

@@ -100,6 +100,9 @@ class World:
     def remove(self, machine):
         self.machines.remove(machine)
 
+    def stopped(self):
+        return []
+
     def close(self):
         self.closed += 1
 
