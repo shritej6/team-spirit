@@ -1,6 +1,5 @@
-"""python3 -m unittest discover -s demo/instant/tests
-
-Every check is tripped here by a record that should trip it."""
+"""Every check of summary.py is tripped here by a record that should trip it.
+Run: python3 -m unittest discover -s demo/instant/tests"""
 
 import contextlib
 import io
@@ -20,23 +19,27 @@ END = {"agent_in": [True] * 3, "on": True, "files": "ff"}
 
 
 def steps_of(names):
+    """The steps of an upgrade as instant.py notes them: how many, and their hash."""
     return {"count": len(names), "hash": short_hash("\n".join(names))}
 
 
 def fact(number, names, answer, point):
+    """What instant.py notes of one save. `point` names the saved instant."""
     return {"step": number, "name": names[number - 1], "answer": answer, "marker": f"m{point}", "changed": [],
             "state": f"s{point}", "found": {"upgrade": ["S held by 7: 61", "t held by 7: 101"],
                                             "nginx": ["t held by 9: -1 0x1 0x2", "S held by 0: 232"]}}
 
 
 class Case(unittest.TestCase):
+    """A folder for records, and the names of the checks that failed."""
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
     def file(self, name, futures, more=()):
-        """`futures`: (world, passed, words, facts)"""
+        """Writes a .worlds file. `futures`: (world, passed, words, facts)"""
         rows = [{"world": "root", "parent": None, "answer": None, "state": "running", "note": ""}]
         rows += [{"world": world, "parent": "root", "state": "passed" if passed else "failed",
                   "note": f"{words}\n{json.dumps(facts)}"} for world, passed, words, facts in futures]
@@ -51,6 +54,7 @@ class Case(unittest.TestCase):
 
 class Walk(Case):
     def said(self, change=lambda futures: None, more=(), quiet=True):
+        """What summary.py says of a good walk in which `change` has changed something."""
         futures = []
         for number in range(1, len(STEPS) + 1):
             for answer in (1, 2, *([0] if number == len(STEPS) else [])):
@@ -121,6 +125,7 @@ class Walk(Case):
 
 class Points(Case):
     def strata(self, runners, places, copies, how):
+        """Made-up runners: the (passed, all) of each point. `how` says how many copies pass."""
         dice = random.Random(3)
         found = []
         for _ in range(runners):
@@ -193,6 +198,7 @@ class Pairs(Case):
     AGAIN = ["open y", "write y"]
 
     def said(self, change=lambda futures: None):
+        """What summary.py says of good pairs in which `change` has changed something."""
         futures = [["w0", True, "not killed", {"first": fact(2, STEPS, 0, 2)}]]
         for first in (1, 2):
             for again in (1, 2, 0):
@@ -249,7 +255,7 @@ class Pairs(Case):
 
 
 class Command(Case):
-    """Its exit code ends the whole test in run.sh."""
+    """The command itself: its exit code says to the scripts if the whole test is good."""
 
     def main(self, *words):
         with contextlib.redirect_stdout(io.StringIO()) as said:

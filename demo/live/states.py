@@ -1,7 +1,8 @@
 """States that a server gets into in ordinary work, and that a restart ends.
 
-They were chosen before any of them was tried. docs/LIVE.md says why each one is
-here. Every maker checks that the machine really is in the state of its name.
+They were chosen before any of them was tried. docs/LIVE.md lists them, with what we
+expected and what came. Every maker checks that the machine really is in the state of
+its name. Runs in the machine. A maker returns the downloads that go on in its state.
 """
 import hashlib
 import os
@@ -33,11 +34,12 @@ class NotThatState(SystemExit):
 
 
 def master():
+    """The number of nginx's main process."""
     return int(PID_FILE.read_text())
 
 
 def draining(pid):
-    """A worker from before a reload that still has a customer."""
+    """Whether this is a worker from before a reload that still has a customer."""
     try:
         return b"shutting down" in Path(f"/proc/{pid}/cmdline").read_bytes()
     except (FileNotFoundError, ProcessLookupError):
@@ -53,6 +55,7 @@ class Serving(Server):
 
 
 def wait_for(what, ready, seconds=30):
+    """Waits until `ready` gives true. Raises NotThatState, with `what`, if it never does."""
     until = time.monotonic() + seconds
     while not ready():
         if time.monotonic() > until:
@@ -79,6 +82,7 @@ class Download:
         self.sum, self.got, self.size = hashlib.sha256(), 0, BIG.stat().st_size
 
     def little(self):
+        """Takes the next piece of the file."""
         self._take(self.LITTLE)
 
     def _take(self, most):
@@ -100,6 +104,7 @@ class Download:
 
 
 def reload():
+    """Reloads nginx, and waits until all its workers are new."""
     before = Serving(master()).processes()[1:]
     subprocess.run(["nginx", "-s", "reload"], check=True, capture_output=True)
     wait_for("new workers after a reload", lambda: len(now := Serving(master()).processes()[1:]) == WORKERS
@@ -107,6 +112,7 @@ def reload():
 
 
 def nothing(_):
+    """For the state in which nginx has only just started."""
     return []
 
 

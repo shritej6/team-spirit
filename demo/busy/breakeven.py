@@ -1,6 +1,9 @@
 """Where copies of a busy nginx beat plain restarts: reads the lines of
 scripts/test-busy.sh, of several hosts, and prints the comparison, the model and
 its error, by the rules that docs/BUSY.md set before the first run.
+
+The model:  plain  = futures x (a + b x preparation)
+            copies = fixed + preparation + futures x (c + d x open connections)
 usage: breakeven.py FILE..."""
 import json
 import statistics
@@ -20,7 +23,8 @@ FUTURES = (6, 16, 53, 95)
 
 
 def winner(plain, copies):
-    """`plain` and `copies` map each host to its seconds."""
+    """Who wins: "plain", "copies", "tie", or "not complete" when a host has only one way.
+    `plain` and `copies` map each host to its seconds."""
     hosts = plain.keys() & copies.keys()
     if len(hosts) < len(plain.keys() | copies.keys()):
         return "not complete"
@@ -32,6 +36,7 @@ def winner(plain, copies):
 
 
 def by_host(wholes, how, way, at_once):
+    """{host: seconds} of one way at one setting."""
     return {row["run"]: row["seconds"] for row in wholes
             if (row["how"], row["way"], row["at_once"]) == (how, way, at_once)}
 
@@ -57,12 +62,13 @@ def preparations(rows):
 
 
 def line(xs, ys):
+    """The straight line through these points, by least squares: its start and its slope."""
     slope, start = statistics.linear_regression(xs, ys)
     return start, slope
 
 
 def learn(compared, rows, prepared):
-    """The model, from the points of LEARNT and no others."""
+    """The model, from the points of LEARNT and no others. All of them have 53 futures."""
     states = [how.split()[0] for how in LEARNT]
     ready, staying = [prepared[state] for state in states], [customers_of(state)[0] for state in states]
     copies = [next(row for row in rows if (row["how"], row["way"], row["at_once"]) ==
@@ -77,10 +83,12 @@ def learn(compared, rows, prepared):
 
 
 def plain_seconds(model, futures, ready):
+    """What the model says of plain restarts. `ready` is the time to prepare the state once."""
     return futures * (model["a"] + model["b"] * ready)
 
 
 def copies_seconds(model, futures, ready, staying):
+    """What the model says of copies. `staying` is the number of open connections."""
     return model["fixed"] + ready + futures * (model["c"] + model["d"] * staying)
 
 
@@ -118,6 +126,7 @@ def even_futures(model, ready, staying):
 
 
 def main(*paths):
+    """The whole comparison. The model is left out when a point of LEARNT is missing."""
     lines = [one for path in paths for one in read(path)]
     of = lambda kind: [one for one in lines if one["kind"] == kind]  # noqa: E731
     wholes, futures = of("whole"), of("future")

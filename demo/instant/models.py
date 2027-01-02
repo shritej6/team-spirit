@@ -11,10 +11,13 @@ LATER = "1/64"                            # of each copy that leaves the machine
 
 
 def equal(count):
+    """A table in which each of `count` answers has the same share."""
     return {"one_of": [f"1/{count}"] * count}
 
 
 def models(places, copies):
+    """The table for each question: `here`, `first` and `again` at a step, `place` and `copy`
+    in the test of many copies."""
     return {"here": {"one_of": ["62/64", LATER, LATER]}, "first": {"one_of": ["63/64", LATER]},
             "again": {"one_of": ["63/64", LATER]}, "place": equal(places), "copy": equal(copies)}
 

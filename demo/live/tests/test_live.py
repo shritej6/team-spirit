@@ -1,6 +1,6 @@
-"""python3 -m unittest discover -s demo/live/tests
-
-Each rule gets a planted fault, and must name it."""
+"""The rules for the live machine, and what summary.py makes of the reports. Each rule
+gets a planted fault, and must name it.
+Run: python3 -m unittest discover -s demo/live/tests"""
 import contextlib
 import copy
 import io
@@ -21,11 +21,14 @@ CHECKER = {"ok": True, "U": "0"}
 
 
 def record(number, state="passed", words="nobody cut off", **facts):
+    """One future as rules.read gives it."""
     return {"state": state, "words": words,
             "facts": {"future": number, "closed": True, "look": LOOK, **facts}}
 
 
 class MayItBeApplied(unittest.TestCase):
+    """Three good futures. Each test breaks one thing in them."""
+
     def setUp(self):
         self.found = {number: record(number) for number in range(3)}
 
@@ -100,6 +103,7 @@ class Summary(unittest.TestCase):
                                 "customers_wrong": [], "test": {"failed": []}}}
 
     def wrong(self, **live):
+        """The problems of a good report in which these values of the live machine are changed."""
         return summary.problems({**self.report, "live": {**self.report["live"], **live}})
 
     def test_all_well(self):
@@ -134,6 +138,7 @@ class Summary(unittest.TestCase):
         return Path(folder.name)
 
     def said(self, do, *words):
+        """Runs a command of summary.py. Returns its result, and what it printed."""
         with contextlib.redirect_stdout(io.StringIO()) as said:
             return do(*map(str, words)), said.getvalue()
 

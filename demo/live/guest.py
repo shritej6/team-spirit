@@ -39,18 +39,21 @@ def write(name, facts):
 
 
 def read(name):
+    """A note from the folder of this experiment, which is in memory."""
     return json.loads((RUN / name).read_text())
 
 
 def load_driver():
-    """Ubuntu's small image has no insmod: the same system call."""
+    """Loads the driver of the simulated quantum device. Ubuntu's small image has no insmod,
+    so this makes the same system call: number 313 on x86-64, finit_module."""
     libc = ctypes.CDLL(None, use_errno=True)
     if libc.syscall(313, os.open(HERE / "qpu.ko", os.O_RDONLY), b"", 0):
         raise SystemExit(f"the driver: {os.strerror(ctypes.get_errno())}")
 
 
 def on_disk():
-    """A hash over the files that a new start of nginx would use."""
+    """A hash over the files that a new start of nginx would use: their names, inode numbers,
+    sizes and times, not their contents. A file that was replaced has another inode."""
     found = []
     for name in map(Path, DISK):
         for path in sorted(name.rglob("*")) if name.is_dir() else [name.resolve()]:
@@ -83,7 +86,7 @@ def look():
 
 
 def door_is_open():
-    """Can this machine reach the one outside? The live machine can. A copy has the
+    """Whether this machine can reach the one outside. The live machine can. A copy has the
     same keys and the same connections as the live machine, so it must not."""
     host, port = read("door")
     try:
@@ -94,8 +97,8 @@ def door_is_open():
 
 
 def customers_of(master, tries=5):
-    """The processes of nginx are read one after the other, and one can end meanwhile.
-    That is no state of a server, so it is looked at again."""
+    """Connects customers to nginx. Its processes are read one after the other, and one can end
+    meanwhile. That is no state of a server, so it is looked at again."""
     for left in reversed(range(tries)):
         try:
             return upgrade.Customers(states.Serving(master))
@@ -107,7 +110,7 @@ def customers_of(master, tries=5):
 
 
 class Work:
-    """The customers of this machine, at work."""
+    """The customers of this machine, at work, in the state that was asked for."""
 
     def __init__(self, state):
         self.downloads = states.make(state)
@@ -116,6 +119,7 @@ class Work:
         self.old, self.new, self.rounds = Counter(), Counter(), 0
 
     def round(self):
+        """Every customer asks once, a new one comes, and each download gets a little further."""
         customers = self.customers
         self.old += upgrade.together(lambda one: upgrade.ask(one[0], customers.page, one[1]),
                                      zip(customers.old, customers.ports))
@@ -125,6 +129,7 @@ class Work:
         self.rounds += 1
 
     def report(self, **more):
+        """Writes down what the customers got until now."""
         write("served", {"rounds": self.rounds, "connections": len(self.customers.old),
                          "old": self.old, "new": self.new,
                          "downloaded": [download.got for download in self.downloads], **more})
@@ -153,7 +158,8 @@ def not_killed(work, steps, code, how):
 
 
 def future(work, number, how):
-    """One future, with the checks of demo/upgrade and the downloads besides."""
+    """One future, with the checks of demo/upgrade and the downloads besides. `number` is the
+    step before which the upgrade is killed, and 0 is not killed. Returns (passed, words)."""
     known = read("steps")
     if number or not known["code"]:
         passed, words = upgrade.future(work.customers, work.master, known["steps"], number, how)
@@ -164,7 +170,8 @@ def future(work, number, how):
 
 
 def question(work, how):
-    """Here the copy is copied once more, for every step of the upgrade."""
+    """What the root of the kill test does: it asks the device once. At that question the engine
+    copies the machine, once for every step of the upgrade, and each copy goes on from here."""
     from qpu import Qpu                   # only in a machine with the device
     work.customers.ask_before()
     qpu = Qpu()
@@ -175,6 +182,8 @@ def question(work, how):
 
 
 def serve(state, how):
+    """Keeps the customers at work until a file says what this machine is for: `count`, the
+    question of the kill test, or `finish` on the live machine."""
     work = Work(state)
     work.report()
     write("ready", {"state": state})

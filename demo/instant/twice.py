@@ -1,6 +1,7 @@
 """A planted fault that only a pair of kills can show: a repair that is not safe
 to kill. The first run never touches nginx. A run that finds the note of a
 killed one stops a worker process while it repairs, and lets it go on after.
+Killed in between, it leaves that worker stopped, and its customers get no answer.
 usage: twice.py apply --pid PID
 """
 import os

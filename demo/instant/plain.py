@@ -22,6 +22,7 @@ def futures(words):
 
 
 def main(what, *words):
+    """`race` runs the futures, so many at once. `given` becomes instant.py in one of them."""
     if what == "given":                   # alone.sh starts this file under another name
         program = HERE.parent / "instant" / "instant.py"
         os.execv(sys.executable, [sys.executable, "-B", str(program), "given", *words])

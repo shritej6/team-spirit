@@ -3,7 +3,8 @@ is the nearest thing to what this test does with a whole machine. At each step
 of the upgrade, while it is held there, CRIU is asked to save nginx and to
 leave it running. First and last it saves nginx with nobody holding it, and puts
 it back from that: this shows that CRIU works here.
-usage: rival.py HOW FOLDER   as root. Prints a line of JSON for each try.
+Runs in a container, as root. Prints a line of JSON for each try.
+usage: rival.py HOW FOLDER
 """
 import json
 import subprocess
@@ -31,6 +32,7 @@ def criu(what, folder, *options):
 
 
 def save(master, folder, *options):
+    """Saves nginx, all its processes, to `folder`. Without more options CRIU then ends it."""
     return criu("dump", folder, "--tree", str(master), *options)
 
 
@@ -46,6 +48,7 @@ def put_back(upgrade, folder):
 
 
 def main(how, folder):
+    """Tries a save before the upgrade, at each of its steps and after it, and then the way back."""
     folder, lines = Path(folder), []
     upgrade = Upgrade(how, None)
 

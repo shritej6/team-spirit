@@ -1,4 +1,6 @@
-"""python3 -m unittest discover -s demo/busy/tests"""
+"""The second model: made-up measurements that follow a known model must give it back, and
+the break-even must be where the faster way changes.
+Run: python3 -m unittest discover -s demo/busy/tests"""
 
 import json
 import sys

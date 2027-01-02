@@ -19,7 +19,10 @@ CUT, NO_START, ANEW = "the kill cuts customers off", "nginx does not start", "co
 
 
 class Stage(unittest.TestCase):
+    """Puts the stand-in in the place of Virtax."""
+
     def begin(self, *faults):
+        """Saves a base machine that has these faults, and returns the point."""
         self.virtax = Virtax(*faults)
         self.virtax.replace(self)
         self.base = self.virtax.begin()
@@ -79,6 +82,7 @@ class CleanUp(Stage):
     """A point that cannot be removed takes no verdict with it, and is no good end."""
 
     def whole(self, *faults):
+        """One whole run of power.py: (its rows, the error that ended it, what it said of errors)."""
         self.begin(*faults)
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()) as said:
@@ -114,6 +118,7 @@ class CleanUp(Stage):
 
 class Asleep(Stage):
     def held(self, way, *faults):
+        """One machine of sleep.py that is held for 10 seconds."""
         point = self.begin(*faults)
         return sleep.one(self.cluster, point, "a world", "now", 1, way, 10)
 

@@ -42,6 +42,7 @@ class Traffic:
             time.sleep(BETWEEN)
 
     def end(self):
+        """Stops the customers. Returns how many answers came, the longest wait, and who failed."""
         self._over.set()
         for thread in self._threads:
             thread.join()
@@ -49,11 +50,13 @@ class Traffic:
 
 
 def clocks():
+    """The two clocks of the machine: seconds since its start, and the time of day."""
     return {"uptime": inside.uptime(), "hour": time.time()}
 
 
 def hold_at(number, seen):
-    """Makes steps.run wait just before step `number`, and go on after it."""
+    """Makes steps.run wait just before step `number`, and go on after it. `seen` gets the
+    clocks from before and after the wait."""
     class Holding(mission.steps.Namer):
         count = 0
 
@@ -68,6 +71,7 @@ def hold_at(number, seen):
 
 
 def wait_here(seen):
+    """Tells the host that the step is reached, and waits for its note `go on`."""
     seen["before"] = clocks()
     inside.tell("held", seen["before"]["uptime"])
     inside.wait_for("go on")
@@ -85,6 +89,8 @@ def ended(server, how, code, reply):
 
 
 def run(customers, master, order, known):
+    """Runs the change with its wait, under traffic, to its end. Returns (passed, words, facts).
+    Raises SystemExit when the change did not take the known steps: then there is no verdict."""
     how, number, seen = order["how"], order["number"], {}
     server = mission.Server(master)
     traffic = Traffic(server)
@@ -92,7 +98,7 @@ def run(customers, master, order, known):
     names = {pid: f"worker {n}" if n else "master" for n, pid in enumerate(server.processes())}
     with open(inside.NOTES / "reply", "w+", encoding="utf-8") as reply:
         steps, code = mission.steps.run(mission.command(how, master), names, stdout=reply)
-        if number == 0:
+        if number == 0:                   # 0: the wait comes after the last step
             wait_here(seen)
         reply.seek(0)
         said = reply.read().strip()

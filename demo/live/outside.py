@@ -32,6 +32,7 @@ class Tally:
         self.now = "before"
 
     def add(self, during, answer, seconds):
+        """Counts one answer. `during` is what went on when the request began."""
         waited = round(seconds * 1000, 1)
         with self._lock:
             # A request that was under way at a change counts for both.
@@ -47,6 +48,7 @@ class Tally:
 
 
 def customer(client, page, tally):
+    """Asks for the page again and again on one connection, until it is lost."""
     port = client.socket.getsockname()[1]
     while True:
         during, began = tally.now, time.monotonic()
@@ -65,6 +67,7 @@ def door(port):
 
 
 def main(host, port, door_port):
+    """Runs the door and the customers, and writes down what they saw, again and again."""
     threading.Thread(target=door, args=(int(door_port),), daemon=True).start()
     clients = [upgrade.Client((host, int(port))) for _ in range(CONNECTIONS)]
     page, tally = clients[0].fetch(), Tally()

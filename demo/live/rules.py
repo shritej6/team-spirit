@@ -1,8 +1,9 @@
 """May the upgrade go to the live machine? Fixed rules on what the copies found.
-What is unknown is never passed."""
+What is unknown is never passed. live.py asks them on the host."""
 import json
 from collections import Counter
 
+# The parts of a look (guest.py) that must be equal in the live machine and in a copy.
 STATIC = ("kernel", "processes", "disk", "old_files", "shield_files", "key_exchange")
 
 
@@ -19,6 +20,7 @@ def read(lines):
 
 
 def same_server(one, other):
+    """Whether two looks are of the same server in the same state."""
     return all(one[name] == other[name] for name in STATIC)
 
 
@@ -32,7 +34,9 @@ def kind(words):
 
 
 def kill_test(found, counted, checker, live):
-    """What the copies say together. `why_not` is empty only when all is well."""
+    """What the copies say together. `why_not` is empty only when all is well. `live` is the
+    look at the live machine just before its save. In the word of the checker, U is the
+    share of futures without a verdict."""
     planned = range(len(counted["steps"]) + 1)
     states = Counter(one["state"] for one in found.values())
     failed = [{"future": number, "why": kind(found[number]["words"]), "words": found[number]["words"]}

@@ -1,4 +1,5 @@
-"""python3 -m unittest discover -s demo/busy/tests     needs no Virtax and no nginx"""
+"""The customers of a busy server, on a small TLS server made here in the place of nginx.
+Needs no Virtax and no nginx. Run: python3 -m unittest discover -s demo/busy/tests"""
 
 import socket
 import ssl

@@ -15,7 +15,7 @@ ORDER = ["just-started", "openssl-updated", "libc-updated", "nginx-updated", "co
 
 
 def problems(report):
-    """What must hold whatever the copies found."""
+    """What is wrong in one report, in words. These things must hold whatever the copies found."""
     if "error" in report:
         return [report["error"]]
     live, planted = report["live"], report["planted"]
@@ -43,6 +43,8 @@ def read(folders):
 
 
 def check(folder):
+    """Prints what is wrong in all reports. Returns True, exit code 1, if something is, or if
+    there is no report."""
     reports = read([folder])
     found = [f"{path.stem}: {wrong}" for path, report in reports for wrong in problems(report)]
     if not reports:
@@ -61,6 +63,8 @@ def futures(path, report):
 
 
 def join(*words):
+    """Writes all reports to one file and all futures to another. Returns True, exit code 1,
+    if a report is wrong."""
     *folders, target = words
     reports = read(folders)
     reports.sort(key=lambda one: (ORDER.index(one[1]["state"]), one[1]["how"] != "now", one[1]["planted"] or ""))
@@ -72,6 +76,7 @@ def join(*words):
 
 
 def counted(side):
+    """How many copies of one way passed, in words, and why the others failed."""
     if side.get("starts") is False:
         return "nginx does not start"
     test = side["test"]
@@ -80,6 +85,7 @@ def counted(side):
 
 
 def table(file):
+    """Prints one row for each report. Waits are in milliseconds."""
     print("| State of the live server | Copies of it | Fresh start from its disk | Same? | The live server | "
           "Longest wait outside: before, at the save, while the copies ran |")
     print("|---|---|---|---|---|---|")

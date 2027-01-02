@@ -30,16 +30,19 @@ SAID = inside.NOTES / "said"
 
 
 def told(name):
-    """The versions in the packages that apt downloaded, as the packages themselves say."""
+    """{package: version} from a list that setup.sh made of the downloaded packages.
+    "ii" is how dpkg marks a package that is wanted and installed."""
     lines = Path("/opt/packages", name).read_text().splitlines()
     return {package: f"{version} ii" for package, version in map(str.split, lines)}
 
 
 def command(how):
+    """The command of this change: a planted fault, or what the owner asks apt for."""
     return mission.python(HERE / "planted.py", how) if how in planted.TARGETS else list(owner.command(how))
 
 
 def hold():
+    """Tells the host that the step is reached, waits for the fate, and kills or goes on."""
     inside.tell("held", inside.uptime())
     if inside.wait_for("fate") == "kill":
         disk_steps.kill_followed()
@@ -57,8 +60,9 @@ def change(how, point):
 
 
 def old_customer(one):
-    """An nginx that is replaced closes connections that are idle. That is how HTTP
-    works: the customer's program connects again. Lost is who then gets nothing."""
+    """What one customer from before sees. An nginx that is replaced closes connections that
+    are idle. That is how HTTP works: the customer's program connects again. Lost is who
+    then gets nothing."""
     client, port = one
     came = mission.ask(client, owner.after.page_expected(), port)
     if came != mission.CUT:
@@ -73,6 +77,9 @@ def seen_by_customers(customers, download):
 
 
 def wait():
+    """The life of one copy: connect the customers, wait for the order, make the change, look
+    at what is there, repair it as an owner would, and leave all facts as the note `result`.
+    Raises SystemExit if the change never came to its step: then there is no verdict."""
     customers = mission.Customers(mission.Server(int(inside.PID_FILE.read_text())))
     customers.ask_before()
     download = states.Download()

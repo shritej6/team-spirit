@@ -1,4 +1,5 @@
-"""python3 -m unittest discover -s demo/busy/tests"""
+"""The rule for a win, and the first model: made-up measurements that follow a known model
+must give that model back. Run: python3 -m unittest discover -s demo/busy/tests"""
 
 import sys
 import unittest
@@ -12,6 +13,7 @@ MODEL = {"a": 0.43, "b": 0.3, "c": 0.4, "d": 0.0005, "fixed": 3.0,
 
 
 def level(seconds):
+    """A time that was the same in every run."""
     return {"median": seconds, "least": seconds, "most": seconds}
 
 

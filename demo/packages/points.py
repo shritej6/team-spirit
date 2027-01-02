@@ -2,8 +2,8 @@
 
 1. Every step on a file that nginx needs to start: the nginx program, libc, its
    loader, OpenSSL's two libraries, the loader's list, nginx's settings, and the
-   module that is added to nginx. But not
-   the steps that only set its owner, rights or time: the words in it stay the same.
+   module that is added to nginx. But not the steps that only set its owner, rights
+   or time: the words in it stay the same.
 2. From all other steps, as many as there is time for, at equal distances, with
    the first and the last. So no part of the update is left out by taste.
    If the steps of rule 1 use up the number that was asked for, there are none of these.
@@ -34,7 +34,8 @@ def even(things, count):
 
 
 def chosen(names, most):
-    """The steps to hold at, in the order of the update."""
+    """The steps to hold at, in the order of the update. `most` limits only rule 2: every
+    step of rule 1 is taken, also when there are more of them."""
     every = numbered(names)
     needed = [at for at, (name, _) in enumerate(every) if NEEDED.search(name) and not name.startswith("set ")]
     other = [at for at in range(len(every)) if at not in set(needed)]

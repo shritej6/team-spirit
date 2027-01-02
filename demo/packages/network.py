@@ -14,15 +14,19 @@ import owner
 
 
 def with_network(words):
+    """The same command, now allowed to download."""
     return [word for word in words if word != "--no-download"]
 
 
 def state():
+    """What dpkg reports, the versions, and files of neither version."""
     there = owner.packages()
     return {name: there[name] for name in ("audit", "versions", "broken")}
 
 
 def main(step):
+    """Kills the update just before the first step of this name. Then runs each command of the
+    owner in turn, and prints what it said and what was there after it."""
     subprocess.run(["apt-get", "clean"], check=True)
     try:
         disk_steps.follow(with_network(owner.UPDATE), [step, 1], disk_steps.kill_followed, stdin=subprocess.DEVNULL,

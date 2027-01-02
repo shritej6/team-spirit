@@ -1,5 +1,6 @@
 """The stepper of demo/upgrade/steps.py, with a question at each step: while the
 program is held just before it, `at` is called and says if it is killed there.
+This is the place where instant.py lets the whole machine be saved.
 """
 import os
 import signal
@@ -39,4 +40,5 @@ def run(command, names, at, **options):
 
 
 def _never(_number, _step, _processes):
+    """The answer after the kill: what is still running is not asked about."""
     return False
