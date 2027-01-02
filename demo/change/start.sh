@@ -5,6 +5,7 @@
 #   COMMIT  the candidate. It is merged, if it is not in this branch yet
 #   BUILD   what `vx cluster version` must say. The workflow refuses any other build
 #   SEED    another seed than that of the wave: for a second wave, or to replace lost trials
+# The wave "rehearse" is never counted, and the name of its run says so.
 # DRY=1 does all but the push. It refuses while a run of this branch goes on, since a push
 # would cancel it, and a seed that was used before, since no trial may be counted twice.
 set -euo pipefail
@@ -30,7 +31,9 @@ NEW=$(jq --arg build "$BUILD" --argjson seed "$SEED" '.build = $build | .seed = 
 printf '%s\n' "$NEW" >"$FILE"
 python3 -B demo/change/wave.py "$FILE" | jq -c '.[] | [.prefix, .seed, .minutes, .kinds, .how]'
 scripts/check.sh >/dev/null || { git checkout -- "$FILE"; stop "scripts/check.sh is red"; }
-git commit -qm "Start the wave $WAVE with seed $SEED
+TITLE="Start the wave $WAVE with seed $SEED"
+[ "$WAVE" != rehearse ] || TITLE="Rehearsal, not counted: lose servers, seed $SEED"
+git commit -qm "$TITLE
 
 On build $BUILD, which the workflow checks before any trial.
 

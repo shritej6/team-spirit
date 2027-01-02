@@ -1,0 +1,6 @@
+{"seed": 70, "build": "not chosen yet", "runners": [
+  {"what": "two", "how": "named", "count": 1, "minutes": 28, "kinds": "power"},
+  {"what": "two", "how": "named", "count": 1, "minutes": 28, "kinds": "cut"},
+  {"what": "two", "how": "named", "count": 1, "minutes": 28, "kinds": "freeze"},
+  {"what": "stock", "how": "named", "moment": "none", "trials": 10, "count": 1, "minutes": 20},
+  {"what": "one", "how": "named", "moment": "none", "trials": 10, "count": 1, "minutes": 20}]}
