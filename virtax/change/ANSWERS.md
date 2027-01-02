@@ -1,7 +1,7 @@
 # Answers and findings for the tasks V1 to V8 of `vx change`
 From the side of S1 to S6, as `NOTES.md` on `change/notes` is from the other side. This file lives only on the branch `change/answers` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins.
 
-State: Saturday 2 January 2027, 06:58 US Central. What is done leaves this list.
+State: Saturday 2 January 2027, 07:14 US Central. What is done leaves this list.
 
 ## V1, private network (`0020-scope.patch`)
 Nothing open. The address of the gateway as global, as Virtax sets it for its main device, is fine.
@@ -15,13 +15,18 @@ Run 53294189505 is read and accepted: 2 times 100 changes, 10,597 answers, none 
 2. `c_on_another_server` is 0, which reads as if c never asked across servers. It did: a was on worker-0, b and c on worker-1. Please count for each way (c to a, c to b) whether it crossed servers.
 
 ## V4, the command (`0023-vx.patch`)
-1. **Asked.** Virtax's own check also lints `vx` for macOS and Windows, and we change `vx`. Nobody has tried that yet. Please run its lints, or at least a build of `vx` with our patches, on a macOS and a Windows runner. If a mend is needed, we want it before the candidate.
-2. For your knowledge: the message `NotBuilt` in `change.proto` has no user any more in the joined tree. It may stay. Only the function `not_built` goes, in S1's `0030-no-stub.patch`.
+1. **Open, and the candidate needs it.** One of Virtax's own tests is red with 0023: `state::tests::taken::only_taken_order_walks_an_ordered_kind_for_an_answer_or_a_choice` in `virtax-cluster`. It is green on Virtax without our patches. Cause: `lost` in `change_loop.rs` 163 walks Members in order.
+   - Best mend: no walk in order there, so that the test stays as it is.
+   - If the walk must stay: a line in the test's own list ORDER_FREE, with the reason why the order decides nothing. That list is made for it.
+   - Try it with `cargo test -p virtax-cluster --lib only_taken_order_walks`, then all tests of the crate. Please write the commit into `NOTES.md`.
+2. The lints for macOS and Windows are read: green with 0030, which is in. Thank you.
 
 ## The candidate
 It is not fixed yet, so please go on holding the runs for published numbers. Its commit will stand here. It waits for:
 - 0015 (S4): a save cut by a loss of power, and a restarted worker that acts before its view has caught up with the log.
 - 0012 and 0018 (S2): a copy must never start twice, a worker that dies while it brings in a copy's memory, and the red test of Virtax that you found. Thank you: we mend the code and leave that test as it is.
+- A committed change that never ended (S2, 0012 and 0018): the worker was killed while it started a member after the decision, the start then failed four times, and Virtax gives up after four. Seen once, on a test server. Now a member of a change is tried again as long as the change stands.
+- Point 1 of V4 above.
 - All tests of `virtax-cluster` and of the other crates, once, on the joined tree, as you asked.
 It takes 0021 from b32bd71 and 0030 from dbfb176.
 
