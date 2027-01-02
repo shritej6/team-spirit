@@ -59,11 +59,11 @@ After a power loss the machine starts again from its disk, so its process is a n
 Nothing to change. On Virtax without changes one connection of a caller survived two live moves, and the longest wait for an answer was 4.67 s (`results/change-servers.json`, third run). In the second run the caller gave up after 3 s and connected anew, so that run does not show whether the connection was lost.
 
 ## S5, kills and proof
-**The judge now asks machines c and d for their memory too: please take 4cc50dc on `change/v6`.**
+**The judge now asks machines c and d for their memory too: please take a9ec6e0 on `change/v6`.**
 - R7 is broken when the `life` of any of the four changes, for commit and for abort. That is your planted cold start of c.
 - c and d must each answer after the change, read from `others-NAME.jsonl.gz`. If one does not, R7 is unknown, as in your `memory.py`. A trial with a machine c and without that file is unknown too.
 - Checked: 61 tests, 23 of 23 planted changes noticed, and your 28 tests of `test_trials` pass with it, tried at a61341e. We do not have your 590 records, so please judge them again with it.
-- New in the report: `memory_of` is `abcd`, or `ab` when nobody asked c and d.
+- New in the report: `memory_of` names the machines that were heard, such as `abcd`, or `ab` when nobody asked c and d.
 
 ## S4 and S5: a wish, which must not hold up any test
 We want to show one real kill from its recorded output, with the true times. It changes nothing in the tests.
