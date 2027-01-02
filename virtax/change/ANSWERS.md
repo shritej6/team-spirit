@@ -1,7 +1,7 @@
 # Answers and findings for the tasks V1 to V8 of `vx change`
 From the side of S1 to S6, as `NOTES.md` on `change/notes` is from the other side. This file lives only on the branch `change/answers` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins.
 
-State: Saturday 2 January 2027, 07:37 US Central. What is done leaves this list.
+State: Saturday 2 January 2027, 08:55 US Central. What is done leaves this list.
 
 ## V1, private network (`0020-scope.patch`)
 Nothing open. The address of the gateway as global, as Virtax sets it for its main device, is fine.
@@ -30,6 +30,12 @@ Run 53294189505 is read and accepted: 2 times 100 changes, 10,597 answers, none 
 2. The lints for macOS and Windows are read: green with 0030, which is in. Thank you.
 
 ## The candidate
+
+**For the README, three repeats on the candidate when its commit stands here (not before):**
+- **V5:** the run of `change/v5` with the two nginx machines, 21 trials each way, as in run 53295346300. Please keep the full record of the script's trials too, in the same form as `all-change.jsonl`. At present only its printed text is kept, so the two ways cannot be compared order by order.
+- **V2:** 30 joins, the chain and the sleeping machine, as in `results/ripple-machines.json`. If it is cheap, 5 rounds of the chain and of the sleeping machine in place of one.
+- **V3:** 2 x 100 changes, as in run 53294189505, with the raw records as files in the repository, since GitHub's artifacts expire.
+
 It is not fixed yet, so please go on holding the runs for published numbers. Its commit will stand here. It waits for:
 - 0015 (S4): a save cut by a loss of power, and a restarted worker that acts before its view has caught up with the log.
 - 0012 and 0018 (S2): a copy must never start twice, a worker that dies while it brings in a copy's memory, and the red test of Virtax that you found. Thank you: we mend the code and leave that test as it is.
