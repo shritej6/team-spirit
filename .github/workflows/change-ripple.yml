@@ -1,7 +1,8 @@
 name: change ripple
-# Does the kernel take our change of Virtax's network programs, and does a copy's packet to a
-# machine without a copy stay inside and leave a note? No cluster, no machine. Virtax as
-# released goes first, so a failure of this computer is not taken for ours. Limit: 30 minutes.
+# A machine that a copy reaches joins the change. Kernel: does it take our change of Virtax's
+# network programs, and does a copy's packet to a machine without a copy stay inside and leave
+# a note? Virtax as released goes first, so a failure of this computer is not taken for ours.
+# Record: the cluster's log and the worker. No cluster, no machine. Limit: 60 minutes.
 on:
   push:
     branches: [change/v2]
@@ -11,13 +12,27 @@ permissions:
 concurrency: # a newer push ends the older run
   group: change-ripple-${{ github.ref }}
   cancel-in-progress: true
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  # The patches that ours stands on, as their owners pushed them: change/s2-ticket, change/v1.
+  TICKET: d9df4512dbfb89a6136b0a6bb369e77ad037a276
+  SCOPE: 2fbf50b395f3e68a0587170d54537911d994d909
 jobs:
   kernel:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: scripts/fetch-virtax.sh ~/virtax
+      - &ours
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &virtax
+        name: Virtax, and the patches before ours
+        run: |
+          scripts/fetch-virtax.sh ~/virtax
+          git fetch -q --depth 1 origin "$TICKET" "$SCOPE"
+          git checkout -q "$TICKET" -- virtax/change/0010-seams.patch virtax/change/0011-log.patch virtax/change/0012-ticket.patch
+          git checkout -q "$SCOPE" -- virtax/change/0020-scope.patch
       - name: Tools
         run: |
           scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
@@ -30,3 +45,16 @@ jobs:
         run: scripts/test-ripple.sh ~/virtax ours
       - name: A planted fault is noticed
         run: scripts/test-ripple.sh ~/virtax fault
+  record:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - *ours
+      - *virtax
+      - name: Tools
+        run: scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+        shell: bash
+      - name: The log and the worker
+        run: scripts/test-ripple.sh ~/virtax record
+      - name: A planted fault is noticed
+        run: scripts/test-ripple.sh ~/virtax forgotten
