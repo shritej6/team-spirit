@@ -13,7 +13,7 @@ What did we choose, why, and what did it cost us? The newest decision is last. A
 | 7 | AI proposes upgrade plans, fixed rules approve | A wrong plan must cost only a rehearsal | AI cannot fix a refused plan by itself |
 | 8 | Teleportation runs in one machine first | Virtax captures one machine at a time | Two servers became a later goal. Both came: [groups of machines](GROUPS.md) and [two servers](../results/README.md#two-servers-and-one-that-loses-its-power) |
 | 9 | Forks run on x86-64 runners or boxd, never on the Mac | A start from a point crashes the Linux VM there | Slower feedback |
-| 10 | V1 moves the group table and keeps nginx's contexts (`method` is `group-table`) | Certificates, keys, callbacks and server names stay untouched | Tied to OpenSSL 3.0 |
+| 10 | The shield moves the group table and keeps nginx's contexts (`method` is `group-table`) | Certificates, keys, callbacks and server names stay untouched | Tied to OpenSSL 3.0 |
 | 11 | The engine is Python with only its standard library, not Rust | It waits on Virtax and SQLite nearly all the time. It needs no build on the server | Slower for its own arithmetic |
 | 12 | The engine tells copies apart by machine id, not by a "resumed" message | The device keeps no name to be copied wrongly, and Virtax's worker needs no change | The engine must start every copy itself |
 | 13 | An engine that cannot be reached makes the request wait, not fail | The software under test must not see our faults | A stopped engine looks like a slow device |

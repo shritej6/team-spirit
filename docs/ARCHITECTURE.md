@@ -23,16 +23,16 @@ flowchart LR
 
 Two halves share one Virtax cluster. Each calls Virtax's own `vx` program through a small client of its own (`engine/cluster.py`, `shield/virtax.py`), so neither half needs the other to run.
 
-| Component | Runs in | Language | Owner |
-|---|---|---|---|
-| Quantum device | Virtax machine monitor | Rust | Shritej + Claude |
-| Driver | Guest Linux | C | Shritej + Claude |
-| Engine: ledger and planner | Host | Python | Shritej + Claude |
-| Checker | Anywhere | Python | Venkata + Claude |
-| Shield controller | Host | Python | Venkata + Claude |
-| Shield agent | Inside the TLS server's process | C | Venkata + Claude |
+| Component | Runs in | Language |
+|---|---|---|
+| Quantum device | Virtax machine monitor | Rust |
+| Driver | Guest Linux | C |
+| Engine: ledger and planner | Host | Python |
+| Checker | Anywhere | Python |
+| Shield controller | Host | Python |
+| Shield agent | Inside the TLS server's process | C |
 
-The checker belongs to the other half on purpose: the person who wrote the engine must not also write its judge.
+Different people wrote the engine and the checker, on purpose: the author of the engine must not also write its judge.
 
 ### One page for both
 Mission Control shows both halves on one page. The engine, its ledger and the shield also work without it.
@@ -190,7 +190,7 @@ docs/            These pages
 ```
 
 ## 7. What we set out to show
-We chose these checks at the start. [STATUS.md](STATUS.md) and the [results](../results/README.md) say what came out.
+We chose these checks at the start. [VALIDATION.md](VALIDATION.md) and the [results](../results/README.md) say what came out.
 
 | Claim | Check | Target |
 |---|---|---|

@@ -10,7 +10,7 @@ MODULE=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh
-P="${AGENT:-claude}-driver-$$"
+P="${PREFIX:-quantum-ready}-driver-$$"
 M=""
 cleanup() {
   [ -n "$M" ] || return 0

@@ -89,7 +89,7 @@ class Lab:
     they run in the reverse order."""
 
     def __init__(self):
-        self.name = f"{os.environ.get('AGENT', 'claude')}-live-{os.getpid()}"
+        self.name = f"{os.environ.get('PREFIX', 'quantum-ready')}-live-{os.getpid()}"
         self._undo = []
 
     def _later(self, *words):

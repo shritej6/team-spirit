@@ -6,6 +6,6 @@
 ## Checklist
 - [ ] `scripts/check.sh` passes
 - [ ] Tests added, or not needed because:
-- [ ] `docs/STATUS.md` updated
-- [ ] Interface changes agreed by both halves
-- [ ] No keys, org ids or private notes
+- [ ] Documents and `CHANGELOG.md` updated
+- [ ] No change to `docs/INTERFACES.md`, or both maintainers agree
+- [ ] No keys, organization ids or private data

@@ -17,7 +17,7 @@ ARCH=$(vx node list --json | jq -r '[.. | .architecture? // empty] | map(select(
 if [ "$FORK_TEST" = yes ] && [ "$ARCH" = arm64 ] && [ "${ALLOW_ARM64_FORK:-no}" != yes ]; then
   echo "refused: this arm64 cluster may be nested on a Mac; use --no-fork" >&2; exit 2
 fi
-P="${AGENT:-claude}-smoke-$$"
+P="${PREFIX:-quantum-ready}-smoke-$$"
 MACHINES=(); POINT=""; DISKS=(); NET=""
 
 cleanup() {
