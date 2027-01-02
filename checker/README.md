@@ -107,6 +107,7 @@ A bad request gets `{"error": "EINVAL"}`. [teleport.py](tests/teleport.py) is a 
 | `qsim.py` | The exact simulator of quantum gates |
 | `run.py` | Starts PROGRAM, serves it, and tries the orders of a group |
 | `upgrade.py` | One future of the killed upgrade, as a PROGRAM |
+| `whole.py` | The judge of `vx change`. It uses none of the files above |
 
 ## The upgrade that is killed
 [upgrade.py](upgrade.py) lets the checker run the futures of the killed upgrade again, on a plain x86-64 Linux computer without Virtax. Each run gets a fresh nginx, with its own files, processes and network, and nothing is left behind.
@@ -123,3 +124,14 @@ sudo python3 -m checker --models M RECORDS -- python3 -B checker/upgrade.py now 
 
 ## Where it runs
 `./run verify` needs no server: the checker calculates every recorded run again that is in `results/app`, and repeats the 450 payment futures. `scripts/explore.sh` has it calculate every engine run on real machines again. `scripts/test-nvidia.sh` can also have it repeat each failed world, and `scripts/test-chip.sh` has it repeat every world.
+
+## The judge of `vx change`
+`vx change` changes several machines, all of them or none. [whole.py](whole.py) reads the records of its trials and looks for nine broken rules, such as an answered request that is missing, or a "done" that is not true. The top of the file lists the rules and what the records must have.
+
+```bash
+python3 -m checker.whole FOLDER                    # every trial, as JSON
+python3 -m checker.whole FOLDER --trial r3-017     # one trial
+```
+- Exit code 0: every trial passed. 1: a rule is broken. 2: no rule is broken, but something is unknown, or there is no trial.
+- **Unknown is never a pass.** A missing file, field or last read makes the trial unknown, and so does a trial that left files but no line in `trials.jsonl`, or a gap in the numbers.
+- It believes the records. An answer that the client did not write down cannot be missed, unless the add is found in a member at the end.
