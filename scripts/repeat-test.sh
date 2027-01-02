@@ -17,7 +17,7 @@ echo "patches: ${#FILES[@]}"; printf '%s\n' "${FILES[@]##*/}"
 PROGRAM=$(cargo test --locked -p virtax-worker --bin virtax-worker --no-run --message-format=json |
   jq -r 'select(.profile.test? and .executable) | .executable')
 cd worker/bin
-"$PROGRAM" --exact "$TEST" --list | grep -q ': test$' || { echo "there is no test $TEST" >&2; exit 1; }
+[ "$("$PROGRAM" --exact "$TEST" --list | grep -c ': test$')" = 1 ] || { echo "there is no test $TEST" >&2; exit 1; }
 rounds() { # name, how many
   local red=0 round start
   for round in $(seq "$2"); do
