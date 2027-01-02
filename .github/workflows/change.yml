@@ -37,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Parts of others that are not joined with this branch yet
-        run: python3 demo/change/tests/borrowed.py demo/hold/cluster.sh demo/change/servers.sh demo/change/lose.sh checker/whole.py
+        run: python3 demo/change/tests/borrowed.py demo/hold/cluster.sh demo/change/servers.sh demo/change/lose.sh checker/whole.py demo/change/book.py demo/change/client.py
       - if: matrix.run.what == 'two'
         run: demo/change/servers.sh up
       - if: matrix.run.what != 'two'

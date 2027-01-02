@@ -14,7 +14,8 @@ A FOLDER has, for each trial NAME (a word, "-" and a number, without gaps):
                            worker and control logged it, with machine ids made into letters
   others-NAME.jsonl.gz     optional. What machines c and d answered: {"m","t0","t1","ok","v","life","seq"}
 
-Times are whole nanoseconds of one clock, time.time_ns() of the runner. Version 1 is old,
+Times are time.monotonic_ns(), one clock for all programs since the runner started. The time
+of day can be set back during a test, and is refused here. Version 1 is old,
 2 is new. No machine id, address or key is in a kept file.
 
 TRIAL. What ran:
@@ -59,6 +60,14 @@ STEP_LINE = re.compile(r"\d+ change step=(\w+) id=[\w-]+ member=([abcd])(?: side
 MEMBER = {"va": "version", "vb": "version", "life": "text", "life_b": "text", "seq": "number", "seq_b": "number"}
 
 
+TIME_OF_DAY = 10 ** 17      # a clock since the start of a computer needs three years for this many ns
+
+
+def moment(value):
+    """A time of the one clock. The time of day is far above it."""
+    return number(value) and 0 <= value < TIME_OF_DAY
+
+
 def number(value):
     """A whole number. True is none."""
     return type(value) is int
@@ -75,7 +84,7 @@ def or_null(check):
 def calls(value):
     """The calls that the callers made, in order."""
     return type(value) is list and all(
-        type(one) is dict and text(one.get("call")) and number(one.get("t0"))
+        type(one) is dict and text(one.get("call")) and moment(one.get("t0")) and or_null(moment)(one.get("t1"))
         and number(one.get("t1")) == number(one.get("exit")) for one in value)
 
 
@@ -84,8 +93,8 @@ TRIAL = {
     "seed": or_null(number), "shape": lambda value: value in ("1 server", "2 servers", "fake", "unknown"),
     "asked": lambda value: value in ("commit", "abort"), "planned": lambda value: value in KINDS,
     "kind": lambda value: value in KINDS, "aim": or_null(lambda value: value in (*STEPS, *WINDOWS, "stock: between")), "target": or_null(text),
-    "promise": lambda value: value in PROMISES, "hit_ns": or_null(number), "step_at_hit": or_null(lambda value: value in ("before", *STEPS)),
-    "began_ns": or_null(number), "said_done_ns": or_null(number),
+    "promise": lambda value: value in PROMISES, "hit_ns": or_null(moment), "step_at_hit": or_null(lambda value: value in ("before", *STEPS)),
+    "began_ns": or_null(moment), "said_done_ns": or_null(moment),
     "caller_exit": or_null(lambda value: number(value) and value in (0, 1, 2)), "calls": calls, "state": text,
     "members": or_null(lambda value: type(value) is list and all(one in tuple("abcd?") for one in value)),
     "same_change": or_null(lambda value: type(value) is bool),
@@ -116,7 +125,7 @@ def plan_problems(row, planned):
     if plan is None:
         return ["it has no line in plan.jsonl"]
     found = [] if plan.get("promise") == row.get("promise") else ["its promise is not the one of plan.jsonl"]
-    if number(row.get("began_ns")) and not (number(plan.get("at_ns")) and plan["at_ns"] < row["began_ns"]):
+    if number(row.get("began_ns")) and not (moment(plan.get("at_ns")) and plan["at_ns"] < row["began_ns"]):
         found.append("the plan was not written before it began")
     return found
 
@@ -125,7 +134,7 @@ def answer_problem(line):
     """What is not as agreed in one request of the client, or None."""
     if line.get("op") not in ("add", "all") or type(line.get("ok")) is not bool:
         return "no op or ok"
-    if not all(number(line.get(field)) for field in ("c", "t0", "t1")) or line["t0"] > line["t1"]:
+    if not number(line.get("c")) or not all(moment(line.get(field)) for field in ("t0", "t1")) or line["t0"] > line["t1"]:
         return "no connection or times"
     if line["op"] == "add" and not number(line.get("n")):
         return "an add without a number"
@@ -207,7 +216,7 @@ def begin(folder, name, promise):
     path = Path(folder) / "plan.jsonl"
     if path.exists() and name in (row["trial"] for row in read(path)):
         raise ValueError(f"trial {name} has begun before")
-    append(path, {"trial": name, "promise": promise, "at_ns": time.time_ns()})
+    append(path, {"trial": name, "promise": promise, "at_ns": time.monotonic_ns()})
 
 
 def empty(name, why, promise="memory"):

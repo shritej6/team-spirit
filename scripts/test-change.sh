@@ -4,7 +4,8 @@
 # stock: the control. A script upgrades two machines on Virtax as it is, and is killed.
 # usage: test-change.sh stock|one|two DIRECTORY [words of demo/change/trial.py]
 # one needs the cluster of demo/hold/cluster.sh, two that of demo/change/servers.sh.
-# BOOK and CLIENT name other programs for the machines and for the client outside.
+# BOOK and CLIENT name other programs for the machines and for the client outside. Without
+# them it is the order book with its customers, demo/change/book.py and client.py.
 # Exit code for one and two: that of the judge. 0 only when every trial passed: unknown is no
 # pass. For stock: 0 when each trial was watched and at least one killed script left a mix.
 set -euo pipefail
@@ -14,8 +15,8 @@ cd "$(dirname "$0")/.."
 . scripts/images.sh
 WHAT=$1 OUT=$2; shift 2
 [ "$(uname -m)" = x86_64 ] || { echo "refused: starting a machine from a point crashes the Linux VM on a Mac" >&2; exit 2; }
-WORDS=(--image "$PYTHON_SLIM" --book "${BOOK:-demo/change/tests/small_book.py}"
-  --client "${CLIENT:-demo/change/tests/small_client.py}" "$@")
+WORDS=(--image "$PYTHON_SLIM" --book "${BOOK:-demo/change/book.py}"
+  --client "${CLIENT:-demo/change/client.py}" "$@")
 case $WHAT in
 stock)
   python3 -B demo/change/stock.py "$OUT" --place one "${WORDS[@]}"

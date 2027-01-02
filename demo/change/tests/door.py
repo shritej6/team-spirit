@@ -56,10 +56,10 @@ def ask(address, port, name=None):
                 if answer.status != 200:
                     raise ValueError(f"status {answer.status}")
                 json.loads(text)
-                print(json.dumps({"c": number, "t": time.time()}), flush=True)
+                print(json.dumps({"c": number, "t": time.monotonic()}), flush=True)
                 time.sleep(0.02)
         except LOST as error:
-            print(json.dumps({"c": number, "t": time.time(), "lost": f"{type(error).__name__} {error}"}), flush=True)
+            print(json.dumps({"c": number, "t": time.monotonic(), "lost": f"{type(error).__name__} {error}"}), flush=True)
             line.close()
             time.sleep(0.05)
 
@@ -116,15 +116,15 @@ def watch(door, words, folder):
     try:
         for _ in range(KILLS if until(file, lambda one: "lost" not in one, 60) else 0):
             before = [one for one in notes(file) if "lost" not in one][-1]["c"]
-            killed = time.time()
+            killed = time.monotonic()
             door.hit_ingress(0)
             time.sleep(6)                     # systemd starts it again after 2 s
             after = [one for one in notes(file) if one["t"] > killed]
             lost = next((one["lost"] for one in after if "lost" in one and one["c"] == before), None)
-            good = [killed, *(one["t"] for one in after if "lost" not in one), time.time()]
+            good = [killed, *(one["t"] for one in after if "lost" not in one), time.monotonic()]
             rows.append({"connection_lived": lost is None and any(one["c"] == before for one in after), "lost": lost,
                          "longest_wait_s": round(max(b - a for a, b in zip(good, good[1:], strict=False)), 2)})
-            until(file, lambda one: "lost" not in one and one["t"] > time.time() - 1, 30)
+            until(file, lambda one: "lost" not in one and one["t"] > time.monotonic() - 1, 30)
     finally:
         door.stop_outside(customer)
     return rows

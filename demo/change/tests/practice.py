@@ -68,7 +68,7 @@ class Door(BaseHTTPRequestHandler):
     asked = 0                            # requests on this connection
 
     def answer(self, body):
-        letter, self.came = self.server.letter, time.time()
+        letter, self.came = self.server.letter, time.monotonic()
         self.asked += 1
         while True:
             with Cluster(self.server.cluster) as cluster:
@@ -99,7 +99,7 @@ class Door(BaseHTTPRequestHandler):
         # A request that came clearly after the first new answer had left.
         later = bool(self.news) and self.came > self.news[0][0] + 0.05 and not self.lied
         if new:
-            self.news.append((time.time(), said["seq"], said["seq_b"]))
+            self.news.append((time.monotonic(), said["seq"], said["seq_b"]))
         if LIE == "R1" and "a" in said:
             said["a"] = said["a"][1:]
         elif LIE == "R2" and new and "a" in said:
@@ -268,5 +268,5 @@ if __name__ == "__main__":
     else:
         os.environ.setdefault("VX", str(borrowed.part("demo/change/fake_vx.py")))
         trial.kill.AWAY = (1.0, 2.0)
-        sys.exit(trial.main([*sys.argv[1:], "--place", "practice", "--client", str(HERE / "small_client.py")],
+        sys.exit(trial.main(["--client", str(HERE / "small_client.py"), *sys.argv[1:], "--place", "practice"],
                             {"practice": Practice}))

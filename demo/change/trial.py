@@ -100,11 +100,11 @@ class Trial:
         """Asks again with the same key until the change has ended, or the time is over."""
         end, number = began / 1e9 + self.place.deadline, 1
         while True:
-            self.call(f"caller-{number}", end - time.time())
+            self.call(f"caller-{number}", end - time.monotonic())
             number += 1
             if self.status().get("ended"):
                 return
-            if time.time() > end:
+            if time.monotonic() > end:
                 self.why.append("the change has not ended in time")
                 return
             time.sleep(self.plan.wait if number == 2 else 0.5)
@@ -122,15 +122,15 @@ class Trial:
         self.steps = kill.Steps(self.place.logs())
         self.start_client(doors)
         self.gate = kill.Gate(self.work, self.plan)
-        began = self.row["began_ns"] = time.time_ns()
+        began = self.row["began_ns"] = time.monotonic_ns()
         self.killer = self.killer_kind(self.plan, self.steps, self.place, began, length, self.gate,
                                        self.status)
         self.killer.start()
         self.until_ended(began)
-        took = (time.time_ns() - began) / 1e9
+        took = (time.monotonic_ns() - began) / 1e9
         if self.killer.hit_ns:
             self.killer.back.wait(300)         # a server that was lost is back and healthy
-            self.until_ended(time.time_ns())
+            self.until_ended(time.monotonic_ns())
         elif self.plan.kind != "none":         # a moment after the end is a moment too
             self.killer.back.wait(0.5 if self.plan.aim else max(0.0, self.plan.after * length - took) + 1)
         self.killer.cancelled.set()

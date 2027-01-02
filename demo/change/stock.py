@@ -66,7 +66,7 @@ class Stock(trial.Trial):
         if self.place.caller is None:
             self.call("script", self.place.deadline)
             # The length of an upgrade is without the time in which the clients go on.
-            self.took = (time.time_ns() - began) / 1e9
+            self.took = (time.monotonic_ns() - began) / 1e9
         time.sleep(STAYS)
 
     def status(self):

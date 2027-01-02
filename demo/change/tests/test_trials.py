@@ -76,6 +76,16 @@ class Trials(Folder):
                 self.assertIn(rule, judged(self.folder / rule)["each"][0]["broken"])
                 self.assertEqual(record.problems(self.folder / rule), [])
 
+    def test_the_real_client_fits(self):
+        """Its times and its last read, with our times and the judge."""
+        code, said = practice(self.folder / "t", "--trials", "2", "--client", str(borrowed.part("demo/change/client.py")))
+        self.assertEqual(code, 0, said)
+        self.assertEqual(record.problems(self.folder / "t"), [])
+        self.assertEqual(judged(self.folder / "t")["passed"], 2)
+        # The small client leaves `err` out of a good line. So it was not that one that ran.
+        others = record.read(next((self.folder / "t").glob("others-*")))
+        self.assertTrue(any(row["ok"] and "err" in row for row in others))
+
     def test_a_false_done_is_in_the_record(self):
         """The planted fault of the fake: success while a server is silent."""
         seed = first_seed(lambda plan: plan.aim == "window B", kinds=("power",))
@@ -207,6 +217,15 @@ class Records(Folder):
     def test_a_kill_that_did_not_happen_is_not_counted(self):
         self.assertTrue(record.trial_problems(self.good() | {"planned": "worker", "kind": "worker"}))
         self.assertTrue(record.trial_problems(self.good() | {"hit_ns": 5, "step_at_hit": "held"}))
+
+    def test_the_time_of_day_is_refused(self):
+        """It can be set back during a test. A record with it is not counted."""
+        now = time.time_ns()
+        for field in ("began_ns", "hit_ns", "said_done_ns"):
+            self.assertTrue(any(field in problem for problem in record.trial_problems(self.good() | {field: now})), field)
+        call = {"who": "x", "call": "begin", "t0": now, "t1": now, "exit": 0}
+        self.assertTrue(any("calls" in problem for problem in record.trial_problems(self.good() | {"calls": [call]})))
+        self.assertIsNotNone(record.answer_problem({"c": 1, "n": 1, "op": "add", "t0": now, "t1": now, "ok": False, "err": "x"}))
 
     def test_no_name_is_used_twice(self):
         record.begin(self.folder, "r1-001", "memory")

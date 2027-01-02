@@ -39,7 +39,7 @@ class Client:
     def ask(self, connection, op, number=None):
         """One request to machine a. Returns the line for the record, which is not written yet."""
         name, line = connection
-        row = {"c": name, "n": number, "op": op, "t0": time.time_ns()}
+        row = {"c": name, "n": number, "op": op, "t0": time.monotonic_ns()}
         try:
             line.request(*(("GET", "/all") if op == "all" else ("POST", "/add", json.dumps({"n": number}))))
             answer = line.getresponse()
@@ -49,7 +49,7 @@ class Client:
             row |= {"ok": True, **said, "err": None}
         except LOST as error:
             row |= {"ok": False, "err": f"{type(error).__name__} {error}"}
-        return row | {"t1": time.time_ns()}
+        return row | {"t1": time.monotonic_ns()}
 
     def add(self, connection):
         with self.lock:
@@ -85,14 +85,14 @@ class Client:
             time.sleep(0.05)
 
     def look(self, machine, connection):
-        row = {"m": machine, "t0": time.time_ns()}
+        row = {"m": machine, "t0": time.monotonic_ns()}
         try:
             connection[1].request("GET", "/who")
             row |= {"ok": True, **json.loads(connection[1].getresponse().read())}
         except LOST as error:
             connection[1].close()           # http.client opens it again for the next request
             row |= {"ok": False, "err": f"{type(error).__name__} {error}"}
-        self.write("others", row | {"t1": time.time_ns()})
+        self.write("others", row | {"t1": time.monotonic_ns()})
         return row
 
     def run(self):

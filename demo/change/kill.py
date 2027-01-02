@@ -100,7 +100,7 @@ class Steps:
             with self.news:
                 # A log that is read again after a cut gives the same lines. They are kept once.
                 if line not in (one[1] for one in self.seen):
-                    self.seen.append((time.time_ns(), line, *found.groups()))
+                    self.seen.append((time.monotonic_ns(), line, *found.groups()))
                     self.news.notify_all()
 
     def wait_for(self, step, nth, since, stop):
@@ -211,14 +211,14 @@ class Killer(threading.Thread):
         if aim:
             return self.steps.wait_for(aim, self.plan.nth, self.began, self.cancelled)
         due = self.began / 1e9 + self.plan.after * self.length
-        return not self.cancelled.wait(max(0.0, due - time.time()))
+        return not self.cancelled.wait(max(0.0, due - time.monotonic()))
 
     def _hit(self):
         plan = self.plan
         # hit() returns the name of what it hit, or None when there was nothing to hit.
         target = self.place.hit(plan.kind, plan.target)
         if target:
-            self.hit_ns, self.target = time.time_ns(), target
+            self.hit_ns, self.target = time.monotonic_ns(), target
             self.step = self.steps.last(self.hit_ns, self.began)
             self.gate.release()
             if plan.kind in record.SERVERS:

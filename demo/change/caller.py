@@ -32,7 +32,7 @@ class Caller:
 
     def vx(self, call, *words, seconds=100):
         """One call of `vx change`. Returns its exit code and the JSON that it printed, or {}."""
-        begun = time.time_ns()
+        begun = time.monotonic_ns()
         self.note(call=call, t0=begun)
         try:
             done = subprocess.run([VX, "change", call, *words], stdout=subprocess.PIPE, text=True, timeout=seconds,
@@ -45,7 +45,7 @@ class Caller:
         except ValueError:
             row = {}
         row = row if isinstance(row, dict) else {}
-        self.note(call=call, t0=begun, t1=time.time_ns(), exit=code, state=row.get("state"), id=row.get("id"))
+        self.note(call=call, t0=begun, t1=time.monotonic_ns(), exit=code, state=row.get("state"), id=row.get("id"))
         return code, row
 
     def until_open(self, change):
