@@ -1,0 +1,32 @@
+name: change enforced
+# Does a server say that a change is in force only when its kernel holds it? No cluster, no
+# machine. Then with a planted fault, which the tests must notice. Limit: 40 minutes.
+on:
+  push:
+    branches: [change/v3]
+    paths: [virtax/change/0010-seams.patch, virtax/change/0022-enforced.patch, scripts/test-enforced.sh, .github/workflows/change-enforced.yml]
+permissions:
+  contents: read
+concurrency: # a newer push ends the older run
+  group: change-enforced-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+jobs:
+  kernel:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/fetch-virtax.sh ~/virtax
+      - name: Tools
+        run: |
+          scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+          sudo apt-get install -y -qq nftables iproute2 >/dev/null
+        shell: bash # stops when either side of the pipe fails
+      - name: With our change
+        run: scripts/test-enforced.sh ~/virtax ours
+      - name: A planted fault is noticed
+        run: scripts/test-enforced.sh ~/virtax fault
