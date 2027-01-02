@@ -5,7 +5,8 @@
 #   cut     its network cable is pulled, and it runs on
 #   freeze  it stands still with its memory, as a computer that hangs, and then runs on
 #   worker  only Virtax's worker program on it stands still. Its machines run on. To lose a
-#           server in the middle of a change: worker 1 off, wait for the moment, power 1 20
+#           server in the middle of a change: worker 1 off once its copies are safe (saved, and
+#           let go by the old server), wait for the decision, power 1 20
 # SECONDS is how long it stays away, 20 when left out. It then waits until the server is
 # healthy again, and prints a line of JSON: when Virtax called it dead (null if it never
 # did), when it was given back and when it was healthy, in seconds from the loss.
