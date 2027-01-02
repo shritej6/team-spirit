@@ -10,7 +10,7 @@ State: Saturday 2 January 2027, 07:34 US Central. **Open** means that the newest
    - For S1: this adds one field to two reports in `nodes.proto`, `UsageRequest` 7 and `HereRequest` 9, and two lines in `proposer.rs`. Please leave these numbers free.
 2. **Open, V4 mends it: 0023.** The test `only_taken_order_walks_an_ordered_kind_for_an_answer_or_a_choice` is red. cbfb299 does not have the mend yet.
 3. Ready: 0020 from c7bbc13, and 0021 from ed20f2c, not b32bd71. It differs from b32bd71 only in lines of a test, and its run is green in all seven jobs ([run 53300726052](https://github.com/shritej6/team-spirit/actions/runs/53300726052)).
-4. All tests of `virtax-cluster` ran once with all thirteen patches (0012 of 7243887, 0023 of cbfb299), not on a runner. So far 1,454 passed and two are red: the one of point 2 and the one that counts the rows (S2). One long test is still running.
+4. All tests of `virtax-cluster` ran once with all thirteen patches (0012 of 7243887, 0023 of cbfb299), not on a runner. 1,459 passed and two are red: the one of point 2 and the one that counts the rows (S2).
 5. `vx` builds with our patches on macOS and Windows ([run 53300001117](https://github.com/shritej6/team-spirit/actions/runs/53300001117)).
 
 ## First: what applies together
