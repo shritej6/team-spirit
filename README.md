@@ -14,10 +14,10 @@
 
 <table>
 <tr>
-<td align="center" width="25%"><a href="results/README.md#1000-live-upgrades"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-3000-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-3000-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-3000-dark.svg"><img src="docs/images/readme/num-3000-light.svg" alt="3,000" width="223"></picture></a><br><sub><b>upgrades passed without a stop</b></sub></td>
-<td align="center" width="25%"><a href="results/README.md#the-upgrade-killed-at-each-of-its-steps"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-33-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-33-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-33-dark.svg"><img src="docs/images/readme/num-33-light.svg" alt="33 of 95" width="223"></picture></a><br><sub><b>failed when we interrupted each step</b></sub></td>
-<td align="center" width="25%"><a href="results/README.md#the-upgrade-killed-at-each-of-its-steps"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-0-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-0-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-0-dark.svg"><img src="docs/images/readme/num-0-light.svg" alt="0 of 53" width="223"></picture></a><br><sub><b>failed after our correction</b></sub></td>
-<td align="center" width="25%"><a href="results/README.md#two-servers-and-one-that-loses-its-power"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-1000-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-1000-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-1000-dark.svg"><img src="docs/images/readme/num-1000-light.svg" alt="1,000" width="223"></picture></a><br><sub><b>futures ran in 32 s on two servers</b></sub></td>
+<td align="center" width="25%"><a href="results/README.md#1000-live-upgrades"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-3000-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-3000-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-3000-dark.svg"><img src="docs/images/readme/num-3000-light.svg" alt="3,000" width="225"></picture></a><br><sub><b>upgrades passed without a stop</b></sub></td>
+<td align="center" width="25%"><a href="results/README.md#the-upgrade-killed-at-each-of-its-steps"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-33-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-33-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-33-dark.svg"><img src="docs/images/readme/num-33-light.svg" alt="33 of 95" width="225"></picture></a><br><sub><b>failed when stopped at each step</b></sub></td>
+<td align="center" width="25%"><a href="results/README.md#the-upgrade-killed-at-each-of-its-steps"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-0-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-0-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-0-dark.svg"><img src="docs/images/readme/num-0-light.svg" alt="0 of 53" width="225"></picture></a><br><sub><b>failed after our fix</b></sub></td>
+<td align="center" width="25%"><a href="results/README.md#two-servers-and-one-that-loses-its-power"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-1000-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-1000-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-1000-dark.svg"><img src="docs/images/readme/num-1000-light.svg" alt="1,000" width="225"></picture></a><br><sub><b>futures ran in 32 s on two servers</b></sub></td>
 </tr>
 </table>
 
@@ -236,27 +236,16 @@ Three thousand upgrades on plain Linux had succeeded, and none of them had been 
 
 <table>
 <tr>
-<td width="33%" valign="top">
-
-**Steps 30 to 40**<br><sub>11 failures</sub>
-
-nginx's main process died. Pages still loaded, but the upgrade could not run again.
-
-</td>
-<td width="33%" valign="top">
-
-**Steps 54 to 64**<br><sub>11 failures</sub>
-
-Worker 1 crashed, and its customers were cut off.
-
-</td>
-<td width="33%" valign="top">
-
-**Steps 78 to 88**<br><sub>11 failures</sub>
-
-Worker 2 crashed, and its customers were cut off.
-
-</td>
+<td width="24%" valign="top"><b>Steps 30 to 40</b><br><sub>11 failures</sub></td>
+<td>nginx's main process died. Pages still loaded, but the upgrade could not run again.</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Steps 54 to 64</b><br><sub>11 failures</sub></td>
+<td>Worker 1 crashed, and its customers were cut off in the middle of their connections.</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Steps 78 to 88</b><br><sub>11 failures</sub></td>
+<td>Worker 2 crashed, and its customers were cut off in the middle of their connections.</td>
 </tr>
 </table>
 
@@ -355,8 +344,8 @@ A running server also lives in its memory, processes, loaded libraries and open 
 <table>
 <tr><th>Fresh start</th><th>Copies of the running server</th></tr>
 <tr>
-<td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/word-fresh-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/word-fresh-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/word-fresh-dark.svg"><img src="docs/images/readme/word-fresh-light.svg" alt="Did not start" width="470"></picture><br><sub><b>So the upgrade could not be tested at all</b></sub></td>
-<td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/word-copy-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/word-copy-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/word-copy-dark.svg"><img src="docs/images/readme/word-copy-light.svg" alt="53 of 53 passed" width="470"></picture><br><sub><b>The live server was then upgraded, with its customers connected</b></sub></td>
+<td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/word-fresh-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/word-fresh-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/word-fresh-dark.svg"><img src="docs/images/readme/word-fresh-light.svg" alt="Did not start" width="478"></picture><br><sub><b>So the upgrade could not be tested at all</b></sub></td>
+<td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/word-copy-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/word-copy-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/word-copy-dark.svg"><img src="docs/images/readme/word-copy-light.svg" alt="53 of 53 passed" width="478"></picture><br><sub><b>The live server was then upgraded, with its customers connected</b></sub></td>
 </tr>
 </table>
 
@@ -373,10 +362,10 @@ Plain restarts also find all 33 failures, and for a small server they are often 
 <table>
 <tr><th colspan="2">20 open connections</th><th colspan="2">400 open connections</th></tr>
 <tr>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-copies-20-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-copies-20-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-copies-20-dark.svg"><img src="docs/images/readme/num-copies-20-light.svg" alt="22.9 seconds" width="223"></picture><br><sub><b>copies</b></sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-restarts-20-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-restarts-20-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-restarts-20-dark.svg"><img src="docs/images/readme/num-restarts-20-light.svg" alt="15.3 seconds" width="223"></picture><br><sub><b>restarts</b></sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-copies-400-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-copies-400-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-copies-400-dark.svg"><img src="docs/images/readme/num-copies-400-light.svg" alt="29.5 seconds" width="223"></picture><br><sub><b>copies</b></sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-restarts-400-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-restarts-400-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-restarts-400-dark.svg"><img src="docs/images/readme/num-restarts-400-light.svg" alt="37.8 seconds" width="223"></picture><br><sub><b>restarts</b></sub></td>
+<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-copies-20-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-copies-20-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-copies-20-dark.svg"><img src="docs/images/readme/num-copies-20-light.svg" alt="22.9 seconds" width="225"></picture><br><sub><b>copies</b></sub></td>
+<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-restarts-20-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-restarts-20-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-restarts-20-dark.svg"><img src="docs/images/readme/num-restarts-20-light.svg" alt="15.3 seconds" width="225"></picture><br><sub><b>restarts</b></sub></td>
+<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-copies-400-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-copies-400-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-copies-400-dark.svg"><img src="docs/images/readme/num-copies-400-light.svg" alt="29.5 seconds" width="225"></picture><br><sub><b>copies</b></sub></td>
+<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-restarts-400-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-restarts-400-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-restarts-400-dark.svg"><img src="docs/images/readme/num-restarts-400-light.svg" alt="37.8 seconds" width="225"></picture><br><sub><b>restarts</b></sub></td>
 </tr>
 </table>
 
