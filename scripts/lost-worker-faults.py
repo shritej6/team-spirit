@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 
 WORK = "worker/bin/src/work/change.rs"
+RUN = "worker/bin/src/work.rs"
+GATE = "        if self.parts.cluster.follows_now() {\n            return Some("
 SAFE = "cluster/src/apply/change/safe.rs"
 
 # name, test that must fail, [(file, rule, its broken form)]
@@ -21,8 +23,25 @@ FAULTS = [
        "pub fn safe(state: &State, machine: &str) -> Result<(), Unsafe> {\n"
        "    if !machine.is_empty() {\n        return Ok(());\n    }")]),
     ("a save that died with its server counts as saved", "a_worker_lost_in_the_hold_gives_the_change_up",
-     [("worker/bin/src/work.rs", "let gone = self.lost_before_saved(state, &own)?;",
-       "let gone = self.lost_before_saved(state, &own)? && own.is_empty();")]),
+     [(RUN, "let gone = self.lost_before_saved(&now, &own, &unwritten)?;",
+       "let gone = self.lost_before_saved(&now, &own, &unwritten)? && own.is_empty();")]),
+    ("a state that died with its server is waited for", "a_worker_lost_before_the_state_is_kept",
+     [(RUN, "if !memory && !self.lacks_state(name, point, unwritten) {", "if !memory {")]),
+    ("a late view may say that memory is lost", "a_worker_that_sees_the_log_late_throws",
+     [(RUN, GATE, GATE.replace("self.parts.cluster.follows_now()", "true"))]),
+    ("a second point is taken from a late view", "a_worker_that_sees_the_log_late_takes_no_second_point",
+     [(RUN, GATE, GATE.replace("self.parts.cluster.follows_now()", "true"))]),
+    ("a point cut in the middle is not finished", "a_point_cut_in_the_middle_is_finished",
+     [(RUN, "                self.save(&taken);\n                taken\n", "                taken\n")]),
+    ("memory is lost before the storage server is heard", "a_storage_server_that_is_heard_late",
+     [(RUN, "missing.iter().any(|layer| unwritten.contains(layer))", "!missing.is_empty()")]),
+    ("a wait counts as a failed try", "a_view_that_comes_very_late",
+     [(RUN, "        let Some(now) = self.cluster_of_now(id).await else {\n            return Ok(());",
+       "        let Some(now) = self.cluster_of_now(id).await else {\n            bail!(\"it waits\");")]),
+    ("memory that the host still has counts as lost", "a_worker_whose_program_alone_dies",
+     [(RUN, "if !whole && !self.parts.memory.knows(layer)? {", "if !whole {")]),
+    ("a machine without its memory is called hibernated", "a_worker_lost_in_the_hold_gives_the_change_up",
+     [(RUN, "if point.kept_in_pool && self.missing(now, point)?.is_empty() {", "if point.kept_in_pool {")]),
 ]
 
 

@@ -1,0 +1,19 @@
+diff --git a/cluster/src/apply/change.rs b/cluster/src/apply/change.rs
+index e9d9802..12c1977 100644
+--- a/cluster/src/apply/change.rs
++++ b/cluster/src/apply/change.rs
+@@ -56,14 +56,6 @@ pub fn change_at<'s>(state: &'s State, id: &str) -> Result<&'s proto::WholeChang
+         })
+ }
+ 
+-/// The refusal of a part that is not written yet: it changes nothing.
+-pub(crate) fn not_built(what: &str) -> Refusal {
+-    proto::NotBuilt {
+-        what: String::from(what),
+-    }
+-    .into()
+-}
+-
+ /// The refusal of something that is not so yet, or cannot be.
+ pub(crate) fn not_ready(change: &str, machine: &str, why: impl Into<String>) -> Refusal {
+     proto::ChangeNotReady {
