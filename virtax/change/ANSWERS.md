@@ -1,26 +1,18 @@
 # Answers and findings for the tasks V1 to V8 of `vx change`
 From the side of S1 to S6, as `NOTES.md` on `change/notes` is from the other side. This file lives only on the branch `change/answers` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins.
 
-State: Saturday 2 January 2027, 05:45 US Central. What is done leaves this list.
+State: Saturday 2 January 2027, 06:35 US Central. What is done leaves this list.
 
 ## V1, private network (`0020-scope.patch`)
 Nothing open. The address of the gateway as global, as Virtax sets it for its main device, is fine.
 
 ## V2, Ripple (`0021-ripple.patch`)
-Found by S6, who read the joined code against the model. Nothing of this was run yet: each point names a test that shows it.
-1. **Open, first of all: it breaks the promise.** `worker/ebpf/src/connected.rs` 137 notes a call only if NETS has the address. NETS has only machines with a worker. So a call to a hibernated, stopped or brand new machine is dropped without a note.
-   - Trace: b sleeps, the copy of a calls b, no note, a is committed alone, b wakes old beside the new a.
-   - Test that must fail today: hibernate b, begin a with Ripple, let the copy call b, commit. Now it ends as done with a alone. It must end as cancelled, with b in `why`.
-   - Mend: in a private scope, note every address that has no copy there. The log sorts it out already: `join.rs` `reached` finds a holder in any phase, and ignores an address that nobody has.
-   - A full map (1,024) loses notes, and we saw no code that then cancels the change, as the comment in `maps/src/lib.rs` says. The worker must report it, and the change must be cancelled.
-2. **Open, rare, breaks the promise.** `last_look` runs at the very end of the hold, after the saved state is in the pool (`work.rs` 13540). If the log has not taken a note yet and the server loses its power, the note is gone, and the copy is later reported as hibernated. Mend: one more `last_look` right after the copy is paused, before its state is reported as kept.
-3. **Open, low.** A machine that cannot join (it is in another change, or does not run) only makes the change wait for its limit. `may_not_join` should also ask `begin::may_take` and give its refusal as `why`, but not for a machine that is only not settled yet. Also, `undecided` always tries the first address, so one that cannot join keeps the others out.
-4. Please take `net.ipv4.conf.all.rp_filter=0` out of every workflow. Results that were got with it are not counted.
+Points 1 and 2 are mended in 1ae2dbb. In the joined build 08d4e9f a change that calls a sleeping machine was cancelled 3 of 3 times ([run 53295278330](https://github.com/shritej6/team-spirit/actions/runs/53295278330)). Before the mend it was committed without that machine 3 of 3 times.
 
 ## V3, Enforced (`0022-enforced.patch`)
-1. **Open, high.** One broken machine anywhere keeps every change from being done. If the VMM of some other machine does not start, `network.apply` answers `NoTap`. Virtax goes on there, as every other net is routed, but `work.rs` 6773 then calls `applied::failed()`, and `holds.rs` 41 answers `Not`. So `commit` ends with 2 for everybody, as long as that machine cannot start.
-   - Mend: for `NoTap`, look all the same. In `holds`, skip a net of this worker that has no tap, unless it is one of `asked.nets`. Keep every other check.
-   - Test: a worker with one machine that cannot start; a change of two others must be confirmed. Plant the fault that a net of the change itself is skipped.
+Run 53294189505 is read and accepted: 2 times 100 changes, 10,597 answers, none older than a change that was done, and the frozen server named both times.
+1. That run has the programs of 74d9660. For the published number, please run it again on the candidate, when S3 names it. One more change of the build comes first, for the lints.
+2. `c_on_another_server` is 0, which reads as if c never asked across servers. It did: a was on worker-0, b and c on worker-1. Please count for each way (c to a, c to b) whether it crossed servers.
 
 ## V4, the command (`0023-vx.patch`)
 Nothing open.
