@@ -322,10 +322,10 @@ index 0000000..6e8754e
 +    assert_eq!(*machine_now(&state), before);
 +}
 diff --git a/cluster/src/apply/change/steps.rs b/cluster/src/apply/change/steps.rs
-index 856b165..0e6a1c1 100644
+index 856b165..0bfe6f3 100644
 --- a/cluster/src/apply/change/steps.rs
 +++ b/cluster/src/apply/change/steps.rs
-@@ -1,2 +1,152 @@
+@@ -1,2 +1,156 @@
 -//! The lines that say how far each machine of a change came. Not built: none
 -//! is written yet.
 +//! The lines that say how far each machine of a change came, for whoever
@@ -411,7 +411,11 @@ index 856b165..0e6a1c1 100644
 +/// The steps of `member` that `state` shows.
 +fn shown(state: &State, change: &proto::WholeChange, member: &proto::ChangeMember) -> Vec<Step> {
 +    let at = change.state();
-+    let committed = at == ChangeState::Committed;
++    // A node may see the change first when it is over: only one that was given
++    // up has a reason.
++    let over = at == ChangeState::Done;
++    let committed = at == ChangeState::Committed || (over && change.why.is_empty());
++    let given_up = at == ChangeState::Aborted || (over && !change.why.is_empty());
 +    let undecided = matches!(
 +        at,
 +        ChangeState::Holding | ChangeState::Open | ChangeState::Closing
@@ -433,10 +437,10 @@ index 856b165..0e6a1c1 100644
 +        (Step::Joined, member.asked_by.is_some()),
 +        (Step::Closed, closed || committed),
 +        (Step::DecidedNew, committed),
-+        (Step::DecidedOld, at == ChangeState::Aborted),
++        (Step::DecidedOld, given_up),
 +        (
 +            Step::Ended,
-+            at == ChangeState::Done && copy.is_none_or(|copy| machine_at(state, copy).is_err()),
++            over && copy.is_none_or(|copy| machine_at(state, copy).is_err()),
 +        ),
 +    ];
 +    facts
@@ -482,11 +486,12 @@ index 856b165..0e6a1c1 100644
 +mod steps_tests;
 diff --git a/cluster/src/apply/change/steps_tests.rs b/cluster/src/apply/change/steps_tests.rs
 new file mode 100644
-index 0000000..481f21d
+index 0000000..3c36007
 --- /dev/null
 +++ b/cluster/src/apply/change/steps_tests.rs
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,119 @@
 +use super::*;
++use crate::state::Machines;
 +
 +/// The judge reads these lines: their text is fixed.
 +#[test]
@@ -527,22 +532,23 @@ index 0000000..481f21d
 +            placed("c1-m1", Phase::Hibernated),
 +        ],
 +    };
-+    State::from(proto::State {
-+        rules: crate::rules::SEVENTEENTH,
-+        machines,
-+        changes: vec![proto::WholeChange {
-+            id: String::from("c1"),
-+            state: at.into(),
-+            members: vec![proto::ChangeMember {
-+                machine: String::from("m1"),
-+                copy: Some(String::from("c1-m1")),
-+                asked_by: Some(String::from("c1-m0")),
-+                ..Default::default()
-+            }],
++    let mut state = State::default();
++    state.set_rules(crate::rules::SEVENTEENTH);
++    for machine in machines {
++        assert!(state.put::<Machines>(machine).is_ok());
++    }
++    let Ok(_) = state.put::<Changes>(proto::WholeChange {
++        id: String::from("c1"),
++        state: at.into(),
++        members: vec![proto::ChangeMember {
++            machine: String::from("m1"),
++            copy: Some(String::from("c1-m1")),
++            asked_by: Some(String::from("c1-m0")),
 +            ..Default::default()
 +        }],
 +        ..Default::default()
-+    })
++    });
++    state
 +}
 +
 +fn steps(said: &mut Said, state: &State) -> Vec<Step> {
@@ -575,6 +581,23 @@ index 0000000..481f21d
 +    assert_eq!(
 +        steps(&mut said, &at(ChangeState::Aborted)),
 +        [Step::Joined, Step::DecidedOld]
++    );
++}
++
++/// A node that was away while the change was decided still says which side
++/// won, by the reason that only a change given up has.
++#[test]
++fn a_change_seen_only_when_it_is_over_still_says_its_side() {
++    let done = at(ChangeState::Done);
++    let steps_of = |state: &State| steps(&mut Said::default(), state);
++    assert!(steps_of(&done).contains(&Step::DecidedNew));
++    let mut given_up = done;
++    given_up.update::<Changes, _>(&String::from("c1"), |change| {
++        change.why = String::from("it took too long");
++    });
++    assert_eq!(
++        steps_of(&given_up),
++        [Step::Joined, Step::DecidedOld, Step::Ended]
 +    );
 +}
 +
@@ -739,10 +762,10 @@ index 162e8c0..8dd38d1 100644
 +mod takeover_tests;
 diff --git a/cluster/src/apply/change/takeover_tests.rs b/cluster/src/apply/change/takeover_tests.rs
 new file mode 100644
-index 0000000..c2326b5
+index 0000000..489d62e
 --- /dev/null
 +++ b/cluster/src/apply/change/takeover_tests.rs
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,172 @@
 +use super::super::ticket_rig::*;
 +use super::*;
 +use crate::state::Regions;
@@ -903,6 +926,17 @@ index 0000000..c2326b5
 +    let mut state = let_run();
 +    state.update::<Taken, _>(&String::from(SAVED), |taken| taken.kept = false);
 +    nothing_changes(state, take("w1", "d1-live-2"), NOT_YOURS);
++}
++
++/// Whoever shows the change reads a reason as a change given up, and
++/// `opened` as a ticket: a takeover is neither.
++#[test]
++fn a_takeover_writes_no_reason_and_opens_nothing() {
++    let mut state = let_run();
++    done(apply(&mut state, take("w1", "d1-live-2")));
++    let change = super::super::change_at(&state, CHANGE).expect("known");
++    assert_eq!(change.why, "");
++    assert_eq!(change.members[0].opened, None);
 +}
 diff --git a/cluster/src/apply/change/ticket_model_tests.rs b/cluster/src/apply/change/ticket_model_tests.rs
 new file mode 100644
@@ -1592,3 +1626,1306 @@ index 0000000..64f778f
 +        why: String::from("it is silent"),
 +    })
 +}
+diff --git a/control/bin/src/change_watch.rs b/control/bin/src/change_watch.rs
+index 9bcc806..09215f8 100644
+--- a/control/bin/src/change_watch.rs
++++ b/control/bin/src/change_watch.rs
+@@ -1,8 +1,256 @@
+ //! What the leader does for a machine of a decided change whose worker is
+-//! silent: has another worker take it. Not built: it ends at once.
++//! silent before its ticket: has another worker take it.
++//!
++//! No proof is needed that the worker is dead, so this waits for much less
++//! than the time after which a worker is found dead. A worker that only was
++//! slow holds the machine paused, and its ask for the ticket is refused. After
++//! the ticket nobody takes the machine this way.
++
++use std::collections::BTreeMap;
++use std::time::{Duration, Instant};
+ 
+ use tokio_util::sync::CancellationToken;
++use virtax_cluster::apply::change::steps::{self, Step};
++use virtax_cluster::proto::{LiveName, Placed, TakeOver, change::Change};
++use virtax_cluster::state::{Machines, State};
++
++use crate::api::{Api, random_hex};
++use crate::health::Judging;
++
++const EVERY: Duration = Duration::from_secs(1);
++
++/// The longest a worker may be silent before a machine that waits for its
++/// ticket there is taken from it.
++const SILENT: Duration = Duration::from_secs(3);
++
++/// The longest between two tries to take one machine.
++const SELDOM: Duration = Duration::from_secs(30);
++
++/// A machine to take, and the worker to take it from.
++#[derive(Debug, Clone, PartialEq, Eq)]
++struct Due {
++    change: String,
++    machine: String,
++    from: String,
++    disks: Vec<String>,
++}
++
++/// The machines of decided changes without a ticket whose worker the leader
++/// has not heard for [`SILENT`] at `now`. Silence counts from `since`, when it
++/// began to lead, at the earliest: what it did not hear before says nothing.
++fn due(
++    state: &State,
++    heard: &BTreeMap<String, Instant>,
++    since: Instant,
++    now: Instant,
++) -> Vec<Due> {
++    let silent = |worker: &str| {
++        let last = heard.get(worker).copied().unwrap_or(since).max(since);
++        now.saturating_duration_since(last) > SILENT
++    };
++    state
++        .table::<Machines>()
++        .in_order()
++        .filter_map(|machine| {
++            let opening = machine.opening.as_ref()?;
++            let from = machine.on.as_ref()?;
++            (opening.by.is_none() && silent(from)).then(|| Due {
++                change: opening.change.clone(),
++                machine: machine.id.clone(),
++                from: from.clone(),
++                disks: disks(machine),
++            })
++        })
++        .collect()
++}
++
++fn disks(machine: &Placed) -> Vec<String> {
++    let blocks = machine.shape.iter().flat_map(|shape| &shape.blocks);
++    blocks.map(|block| block.disk.clone()).collect()
++}
++
++/// How often each machine was tried in vain, and when it is tried again: a
++/// cluster without room is asked less and less often, and never given up on.
++#[derive(Debug, Default)]
++struct Tries(BTreeMap<String, (u32, Instant)>);
++
++impl Tries {
++    fn may(&self, machine: &str, now: Instant) -> bool {
++        self.0.get(machine).is_none_or(|(_, again)| now >= *again)
++    }
++
++    fn failed(&mut self, machine: &str, now: Instant) {
++        let times = self.0.get(machine).map_or(0, |(times, _)| *times);
++        let wait = EVERY.saturating_mul(1 << times.min(5)).min(SELDOM);
++        self.0
++            .insert(String::from(machine), (times + 1, now + wait));
++    }
++
++    fn done(&mut self, machine: &str) {
++        self.0.remove(machine);
++    }
++}
++
++fn take_over(due: &Due) -> Result<Change, tonic::Status> {
++    let named = |disk: &String| {
++        Ok::<_, tonic::Status>(LiveName {
++            disk: disk.clone(),
++            live: format!("{disk}.live.{}", random_hex(8)?),
++        })
++    };
++    Ok(Change::TakeOver(TakeOver {
++        id: due.change.clone(),
++        machine: due.machine.clone(),
++        from: due.from.clone(),
++        lives: due.disks.iter().map(named).collect::<Result<_, _>>()?,
++        why: format!("nothing was heard of {} for {} s", due.from, SILENT.as_secs()),
++    }))
++}
++
++async fn take(api: &Api, due: &Due) -> Result<Placed, tonic::Status> {
++    let placed = api.propose::<Placed>(take_over(due)?).await?;
++    steps::write(Step::Taken, &due.change, &due.machine);
++    Ok(placed)
++}
++
++pub async fn watch(api: Api, stop: CancellationToken) {
++    let mut judging = Judging::default();
++    let mut tries = Tries::default();
++    loop {
++        tokio::select! {
++            () = stop.cancelled() => return,
++            () = tokio::time::sleep(EVERY) => {}
++        }
++        if !api.cluster.is_leader() {
++            judging = Judging::default();
++            tries = Tries::default();
++            continue;
++        }
++        let since = judging.begins(Instant::now());
++        let heard: BTreeMap<String, Instant> = api
++            .cluster
++            .seen()
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner)
++            .iter()
++            .map(|(name, at)| (name.clone(), *at))
++            .collect();
++        for due in due(&api.state(), &heard, since, Instant::now()) {
++            if !tries.may(&due.machine, Instant::now()) {
++                continue;
++            }
++            match take(&api, &due).await {
++                Ok(placed) => {
++                    tries.done(&due.machine);
++                    tracing::warn!(machine = due.machine, from = due.from, to = ?placed.on, "a machine that waits for its ticket was taken from a silent worker");
++                }
++                Err(status) => {
++                    tries.failed(&due.machine, Instant::now());
++                    tracing::warn!(%status, machine = due.machine, from = due.from, "a machine that waits for its ticket could not be taken from a silent worker, and is tried again");
++                }
++            }
++        }
++        judging.ended(Instant::now());
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use virtax_cluster::proto;
++
++    use super::*;
++
++    fn waiting(ticket: Option<&str>) -> State {
++        let mut state = State::default();
++        let put = state.put::<Machines>(Placed {
++            id: String::from("m1"),
++            on: Some(String::from("w1")),
++            opening: Some(proto::Opening {
++                change: String::from("c1"),
++                by: ticket.map(String::from),
++                ..Default::default()
++            }),
++            ..Default::default()
++        });
++        assert!(put.is_ok());
++        state
++    }
++
++    fn after(since: Instant, seconds: u64) -> Instant {
++        since + Duration::from_secs(seconds)
++    }
++
++    #[test]
++    fn a_machine_is_taken_once_its_worker_was_silent_for_the_time() {
++        let since = Instant::now();
++        let heard = BTreeMap::from([(String::from("w1"), after(since, 10))]);
++        let state = waiting(None);
++        assert_eq!(due(&state, &heard, since, after(since, 13)), []);
++        let found = due(&state, &heard, since, after(since, 14));
++        assert_eq!(found.len(), 1);
++        assert_eq!((found[0].machine.as_str(), found[0].from.as_str()), ("m1", "w1"));
++    }
++
++    /// What a new leader did not hear before it led is no silence.
++    #[test]
++    fn silence_counts_from_when_this_leader_began_to_lead() {
++        let long_ago = Instant::now();
++        let since = after(long_ago, 600);
++        let state = waiting(None);
++        for heard in [
++            BTreeMap::new(),
++            BTreeMap::from([(String::from("w1"), long_ago)]),
++        ] {
++            assert_eq!(due(&state, &heard, since, after(since, 2)), []);
++            assert_eq!(due(&state, &heard, since, after(since, 4)).len(), 1);
++        }
++    }
++
++    #[test]
++    fn a_machine_with_its_ticket_is_left_alone_however_long_the_silence() {
++        let since = Instant::now();
++        let state = waiting(Some("w1"));
++        assert_eq!(due(&state, &BTreeMap::new(), since, after(since, 600)), []);
++    }
+ 
+-use crate::api::Api;
++    #[test]
++    fn a_machine_nobody_can_take_is_tried_less_often_and_never_given_up() {
++        let mut tries = Tries::default();
++        let mut now = Instant::now();
++        let mut waits = Vec::new();
++        for _ in 0..7 {
++            assert!(tries.may("m1", now));
++            tries.failed("m1", now);
++            let before = now;
++            while !tries.may("m1", now) {
++                now += EVERY;
++            }
++            waits.push((now - before).as_secs());
++        }
++        assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30]);
++        tries.failed("m1", now);
++        tries.done("m1");
++        assert!(tries.may("m1", now));
++    }
+ 
+-pub async fn watch(_api: Api, _stop: CancellationToken) {}
++    #[test]
++    fn each_disk_gets_a_new_name_of_its_own() {
++        let asked = Due {
++            change: String::from("c1"),
++            machine: String::from("m1"),
++            from: String::from("w1"),
++            disks: vec![String::from("d1"), String::from("d2")],
++        };
++        let lives = |change: Change| match change {
++            Change::TakeOver(take) => take.lives,
++            other => panic!("another change: {other:?}"),
++        };
++        let first = lives(take_over(&asked).expect("names are made"));
++        let second = lives(take_over(&asked).expect("names are made"));
++        let names: std::collections::BTreeSet<_> =
++            first.iter().chain(&second).map(|live| &live.live).collect();
++        assert_eq!(names.len(), 4, "{first:?} {second:?}");
++        assert_eq!(first[0].disk, "d1");
++        assert_eq!(first[1].disk, "d2");
++    }
++}
+diff --git a/control/bin/src/health.rs b/control/bin/src/health.rs
+index 1743106..34cd254 100644
+--- a/control/bin/src/health.rs
++++ b/control/bin/src/health.rs
+@@ -16,7 +16,7 @@ const STILL: Duration = Duration::from_secs(3);
+ /// Since when the leader's own checks have run without standing still: a
+ /// node's silence counts only from then, as after a change of leader.
+ #[derive(Debug, Default)]
+-struct Judging {
++pub struct Judging {
+     since: Option<Instant>,
+     /// When the last check ended.
+     ended: Option<Instant>,
+@@ -24,7 +24,7 @@ struct Judging {
+ 
+ impl Judging {
+     /// A check begins at `now`: the time silence counts from.
+-    fn begins(&mut self, now: Instant) -> Instant {
++    pub fn begins(&mut self, now: Instant) -> Instant {
+         let stood_still = self
+             .ended
+             .is_some_and(|ended| now.saturating_duration_since(ended) > STILL);
+@@ -35,7 +35,7 @@ impl Judging {
+     }
+ 
+     /// The check ended at `now`.
+-    fn ended(&mut self, now: Instant) {
++    pub fn ended(&mut self, now: Instant) {
+         self.ended = Some(now);
+     }
+ }
+diff --git a/worker/bin/src/change_steps.rs b/worker/bin/src/change_steps.rs
+new file mode 100644
+index 0000000..47efe07
+--- /dev/null
++++ b/worker/bin/src/change_steps.rs
+@@ -0,0 +1,28 @@
++//! Writes the steps of every change of several machines that this worker's
++//! own view shows: the record as it was agreed, without this worker's reports
++//! that are still on their way.
++
++use std::sync::Arc;
++use std::time::Duration;
++
++use tokio_util::sync::CancellationToken;
++use virtax_cluster::Repository;
++use virtax_cluster::apply::change::steps::Said;
++
++const EVERY: Duration = Duration::from_millis(100);
++
++pub async fn write(repository: Arc<Repository>, stop: CancellationToken) {
++    let mut said = Said::default();
++    let mut seen = None;
++    while !stop.is_cancelled() {
++        let (at, state) = repository.agreed();
++        if seen != Some(at) {
++            said.write(&state);
++            seen = Some(at);
++        }
++        tokio::select! {
++            () = stop.cancelled() => return,
++            () = tokio::time::sleep(EVERY) => {}
++        }
++    }
++}
+diff --git a/worker/bin/src/cluster.rs b/worker/bin/src/cluster.rs
+index 24906ee..e0761e9 100644
+--- a/worker/bin/src/cluster.rs
++++ b/worker/bin/src/cluster.rs
+@@ -367,6 +367,17 @@ pub trait Cluster: Send + Sync + 'static {
+         }
+     }
+ 
++    /// Asks the cluster for the ticket of a machine that a change of several
++    /// machines lets run. Whatever this answers, only this worker's own view
++    /// says whether the ticket was given.
++    fn open_member(
++        &self,
++        ask: &crate::state::AskTicket,
++    ) -> impl Future<Output = anyhow::Result<()>> + Send {
++        let machine = ask.machine.clone();
++        async move { anyhow::bail!("no change of several machines lets {machine} run here") }
++    }
++
+     fn grant(&self, layer: &AnyLayer) -> impl Future<Output = Result<Placed, Refused>> + Send;
+ 
+     /// Lends live layer `layer`, at a short pool, up to `count` places out of
+diff --git a/worker/bin/src/control.rs b/worker/bin/src/control.rs
+index e1be6af..d6c262d 100644
+--- a/worker/bin/src/control.rs
++++ b/worker/bin/src/control.rs
+@@ -200,6 +200,7 @@ pub(crate) async fn answer(local: &Local, request: Request) -> anyhow::Result<Ve
+                         held_still_at_most: None,
+                         ended: None,
+                         arriving: None,
++                        change: None,
+                         begin,
+                     },
+                 );
+@@ -437,6 +438,7 @@ pub(crate) async fn answer(local: &Local, request: Request) -> anyhow::Result<Ve
+                         held_still_at_most: None,
+                         ended: None,
+                         arriving: None,
++                        change: None,
+                         begin,
+                     },
+                 );
+diff --git a/worker/bin/src/hibernated.rs b/worker/bin/src/hibernated.rs
+index 1878d16..c525e8d 100644
+--- a/worker/bin/src/hibernated.rs
++++ b/worker/bin/src/hibernated.rs
+@@ -155,6 +155,22 @@ pub fn at_wake(
+     Some(aged(connections, slept, lasts))
+ }
+ 
++/// `state` with the connections that can go on from the worker whose card
++/// has the address `card`, wherever the machine slept, and how many cannot;
++/// none when it keeps none. A public flow comes through the ingress node,
++/// which sends it on to wherever the machine runs. An outside flow left under
++/// the address of one worker's card, and its answers come back there.
++pub fn to_go_on_at(state: &Saved, card: Option<std::net::Ipv4Addr>) -> Option<(Saved, usize)> {
++    let (mut connections, at) = kept(state)?;
++    let before = connections.outside.len();
++    connections
++        .outside
++        .retain(|outside| Some(outside.card_of) == card);
++    let lost = before - connections.outside.len();
++    let here = with_connections(&without_connections(state), &connections, at)?;
++    Some((here, lost))
++}
++
+ /// What of `connections` is still the machine's own at its wake, and how
+ /// many were left out: the flows of `addresses` alone, which it has now; and
+ /// of its public flows those whose port still points at it there
+@@ -342,6 +358,34 @@ mod tests {
+     /// Only what is still the machine's own is put back: a flow of an
+     /// address it no longer has, or a public flow whose port no longer points
+     /// at it, is left out and counted.
++    /// After a change the clients' connections go on wherever the machine
++    /// runs; of those it opened, the ones that left through this worker's own
++    /// card go on and the others are counted as lost. The vmm's own part and
++    /// the time of the sleep stay as they were.
++    #[test]
++    fn after_a_change_the_public_flows_go_on_anywhere_and_the_others_at_their_card() {
++        let (_, state) = a_vmms_state();
++        let at = SystemTime::UNIX_EPOCH + Duration::from_secs(1000);
++        let all = connections();
++        let saved = with_connections(&state, &all, at).expect("they are kept");
++        let card = all.outside[0].card_of;
++        let elsewhere = Ipv4Addr::new(192, 168, 0, 99);
++        for (card, outside) in [
++            (Some(card), vec![all.outside[0]]),
++            (Some(elsewhere), Vec::new()),
++            (None, Vec::new()),
++        ] {
++            let (here, lost) = to_go_on_at(&saved, card).expect("it keeps some");
++            assert_eq!(lost, all.outside.len() - outside.len(), "{card:?}");
++            let (kept_now, then) = kept(&here).expect("it keeps the public ones");
++            assert_eq!(kept_now.public, all.public, "{card:?}");
++            assert_eq!(kept_now.outside, outside, "{card:?}");
++            assert_eq!(then, at);
++            assert_eq!(without_connections(&here), state);
++        }
++        assert_eq!(to_go_on_at(&state, Some(card)), None);
++    }
++
+     #[test]
+     fn only_the_flows_of_its_addresses_now_and_its_ports_now_are_put_back() {
+         let x = Ipv4Addr::new(10, 64, 0, 8);
+diff --git a/worker/bin/src/link/waiting_tests.rs b/worker/bin/src/link/waiting_tests.rs
+index 1b2155f..40b6a12 100644
+--- a/worker/bin/src/link/waiting_tests.rs
++++ b/worker/bin/src/link/waiting_tests.rs
+@@ -46,6 +46,7 @@ fn machine(volume: &str) -> crate::state::Machine {
+         held_still_at_most: None,
+         ended: None,
+         arriving: None,
++        change: None,
+         begin: None,
+     }
+ }
+diff --git a/worker/bin/src/main.rs b/worker/bin/src/main.rs
+index 1b4b452..0ca1af6 100644
+--- a/worker/bin/src/main.rs
++++ b/worker/bin/src/main.rs
+@@ -1,5 +1,6 @@
+ mod applied;
+ mod away;
++mod change_steps;
+ mod cluster;
+ mod config;
+ mod console;
+@@ -1182,6 +1183,10 @@ async fn serve<C: cluster::Cluster>(
+         SocketAddr::new(own.listen, ports::REPLICA),
+         stop.clone(),
+     ));
++    tokio::spawn(change_steps::write(
++        Arc::clone(nodes.repository()),
++        stop.clone(),
++    ));
+     let made = {
+         let (node, own, pools, scratch) = (
+             cluster.node().clone(),
+diff --git a/worker/bin/src/real.rs b/worker/bin/src/real.rs
+index 4c5ffc1..374c0fc 100644
+--- a/worker/bin/src/real.rs
++++ b/worker/bin/src/real.rs
+@@ -2480,6 +2480,31 @@ impl Cluster for Real {
+         )
+     }
+ 
++    async fn open_member(&self, ask: &state::AskTicket) -> anyhow::Result<()> {
++        let change = cluster::Change {
++            change: Some(cluster::change::Change::OpenMember(cluster::OpenMember {
++                id: ask.change.clone(),
++                machine: ask.machine.0.clone(),
++                on: self.node.0.clone(),
++                token: ask.token.clone(),
++                turn: ask.turn,
++            })),
++        };
++        let (at, outcome) = self.cluster.proposer().propose(change).await?;
++        self.cluster
++            .repository()
++            .reached(at)
++            .await
++            .map_err(|held| anyhow::anyhow!("this worker is held up: {held}"))?;
++        self.changed.send_modify(|generation| *generation += 1);
++        match outcome {
++            Some(virtax_cluster::apply::Outcome::Refused(refusal)) => {
++                anyhow::bail!("the cluster refuses it: {}", refusal.reason)
++            }
++            Some(virtax_cluster::apply::Outcome::Done(_)) | None => Ok(()),
++        }
++    }
++
+     async fn switch(
+         &self,
+         switch: crate::state::Switch,
+@@ -3588,7 +3613,7 @@ fn machine_of(
+         on: placed.on.as_deref().map(NodeName::from),
+         phase: phase(placed.phase),
+         wanted: phase(placed.wanted),
+-        from: placed.from.as_deref().map(PointId::from),
++        from: saved_state(placed),
+         moving: placed.moving.as_deref().map(NodeName::from),
+         gently: placed.gently.map(Duration::from_secs),
+         held_still_at_most: placed.held_still_at_most.map(Duration::from_millis),
+@@ -3600,6 +3625,7 @@ fn machine_of(
+             .arriving
+             .as_ref()
+             .map(|arriving| NodeName::from(arriving.from.as_str())),
++        change: in_change(agreed, placed),
+         begin: begun.map(|begun| begun.bytes),
+         regions: agreed
+             .table::<virtax_cluster::state::Regions>()
+@@ -3611,6 +3637,46 @@ fn machine_of(
+     (machine, unfilled)
+ }
+ 
++/// The point `placed` starts from. A ticket uses it up: the machine may have
++/// run from it, so whoever starts it after that starts it from its disks.
++fn saved_state(placed: &cluster::Placed) -> Option<PointId> {
++    let used_up = placed
++        .opening
++        .as_ref()
++        .is_some_and(|opening| opening.by.is_some());
++    placed
++        .from
++        .as_deref()
++        .filter(|_| !used_up)
++        .map(PointId::from)
++}
++
++/// The part of `placed` in a change of several machines.
++fn in_change(agreed: &Agreed, placed: &cluster::Placed) -> Option<state::InChange> {
++    let id = placed.change.clone()?;
++    let original = agreed
++        .table::<virtax_cluster::state::Changes>()
++        .get(&id)
++        .is_some_and(|change| {
++            let mut members = change.members.iter();
++            members.any(|member| member.machine == placed.id)
++        });
++    Some(state::InChange {
++        id,
++        copy: !original,
++        opening: placed.opening.as_ref().map(|opening| state::Opening {
++            connections_from: PointId::from(opening.connections_from.as_str()),
++            ticket: opening.by.as_deref().zip(opening.token.as_ref()).map(
++                |(by, token)| state::Ticket {
++                    by: NodeName::from(by),
++                    token: token.clone(),
++                },
++            ),
++            turn: opening.tries,
++        }),
++    })
++}
++
+ /// Puts the machine in `state` as [`machine_of`] has it.
+ fn put_machine(state: &mut State, id: MachineId, (machine, unfilled): (Machine, Option<String>)) {
+     match unfilled {
+diff --git a/worker/bin/src/state.rs b/worker/bin/src/state.rs
+index 36c397b..d10dc98 100644
+--- a/worker/bin/src/state.rs
++++ b/worker/bin/src/state.rs
+@@ -269,6 +269,9 @@ pub struct Machine {
+     /// workers: moved here, not yet run or paused on the worker it is on.
+     #[serde(default)]
+     pub arriving: Option<NodeName>,
++    /// Its part in a change of several machines, while there is one.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub change: Option<InChange>,
+     /// An arm64 machine's interrupt controller, from what it needs of a
+     /// worker (the cluster's Needs): gic-v3 unless it needs a gic-v2, and
+     /// gic-v3 for an x86-64 machine, whose vmm takes no other.
+@@ -276,6 +279,43 @@ pub struct Machine {
+     pub interrupt_controller: InterruptController,
+ }
+ 
++/// A machine's part in a change of several machines.
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++pub struct InChange {
++    pub id: String,
++    /// Whether it is the copy of a machine of the change, and not one itself.
++    pub copy: bool,
++    /// There from the change's decision until the machine runs again.
++    pub opening: Option<Opening>,
++}
++
++/// The ticket a machine waits for or was given: only the worker that has it
++/// lets the machine run from its saved state.
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++pub struct Opening {
++    /// The point that has the connections of the machine's clients.
++    pub connections_from: PointId,
++    pub ticket: Option<Ticket>,
++    /// How many times it was taken from a silent worker.
++    pub turn: u32,
++}
++
++/// Who may let the machine run: the worker, and its vmm by its name.
++#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++pub struct Ticket {
++    pub by: NodeName,
++    pub token: String,
++}
++
++/// A worker's question for the ticket of a machine it holds paused.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct AskTicket {
++    pub change: String,
++    pub machine: MachineId,
++    pub token: String,
++    pub turn: u32,
++}
++
+ /// An arm64 machine's interrupt controller, fixed for its life.
+ #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+ pub enum InterruptController {
+@@ -2468,6 +2508,7 @@ mod tests {
+             held_still_at_most: None,
+             ended: None,
+             arriving: None,
++            change: None,
+             begin: None,
+         }
+     }
+diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
+index ab2b776..fb48a39 100644
+--- a/worker/bin/src/work.rs
++++ b/worker/bin/src/work.rs
+@@ -10355,6 +10355,9 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+         if local.is_some() {
+             lock(&self.ended_unseen).remove(id);
+         }
++        if wanted.change.is_some() && self.change_step(id, wanted).await? {
++            return Ok(());
++        }
+         if local == Some(Phase::Running) && wanted.on.as_ref() == Some(&self.node()) {
+             self.resume_held(id).await;
+         }
+@@ -11179,6 +11182,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+ 
+     async fn order(&mut self, id: &MachineId, order: Steer) -> anyhow::Result<()> {
+         if matches!(order, Steer::Resume) {
++            self.may_open(id)?;
+             runs::may_start(&self.shared.runs, id, self.toward_here(id))?;
+         }
+         let resuming = matches!(order, Steer::Resume);
+@@ -12000,7 +12004,9 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+         // A wake on the worker the machine slept on puts back the
+         // connections its hibernation kept, before its vmm runs; a wake on
+         // another forgets them, as before this build.
+-        if let (Some(taken), Some(saved), Some(point)) = (&from, carried, &wanted.from)
++        if change::waits(wanted) {
++            self.carry_back_of(id, wanted, carried).await;
++        } else if let (Some(taken), Some(saved), Some(point)) = (&from, carried, &wanted.from)
+             && taken.on == self.shared.node()
+             && state
+                 .points
+@@ -15297,11 +15303,13 @@ fn failed_again(
+ /// the machine is not wanted stopped: a paused vmm of it here is its still
+ /// copy, whatever else it is wanted as (a hibernation waits on the worker it
+ /// moved to until it runs there); a machine wanted stopped is stopped on both.
++/// One that waits for its ticket did not move: it was taken from this worker,
++/// and its vmm here is left over.
+ fn still_elsewhere(state: &State, id: &MachineId, node: &NodeName) -> Option<NodeName> {
+     state
+         .machines
+         .get(id)
+-        .filter(|machine| machine.wanted != Phase::Stopped)
++        .filter(|machine| machine.wanted != Phase::Stopped && !change::waits(machine))
+         .and_then(|machine| machine.on.clone())
+         .filter(|on| on != node)
+ }
+diff --git a/worker/bin/src/work/alter.rs b/worker/bin/src/work/alter.rs
+index 0df8185..6fb709c 100644
+--- a/worker/bin/src/work/alter.rs
++++ b/worker/bin/src/work/alter.rs
+@@ -996,6 +996,7 @@ mod moving_tests {
+             held_still_at_most: None,
+             ended: None,
+             arriving: None,
++            change: None,
+             begin: None,
+         };
+         assert_eq!(resizing_waits(&machine), None);
+diff --git a/worker/bin/src/work/change.rs b/worker/bin/src/work/change.rs
+index d17836d..f60926e 100644
+--- a/worker/bin/src/work/change.rs
++++ b/worker/bin/src/work/change.rs
+@@ -1,3 +1,372 @@
+-//! The worker's side of a change of several machines: a machine is taken
+-//! paused and runs only once the record has this worker's own ticket. Not
+-//! built: no machine waits for a ticket yet.
++//! The worker's side of a change of several machines.
++//!
++//! After the decision a machine is taken from its saved state paused, and
++//! runs only once this worker's own view of the record shows the ticket with
++//! the name of the very vmm that holds it. An answer that is lost, late or
++//! not understood therefore changes nothing: the machine stays paused and the
++//! ticket is asked for again. A ticket uses the saved state up, so a worker
++//! that finds one given and no such vmm starts the machine from its disks.
++//!
++//! The name of the vmm outlives this program, and so does the turn it was
++//! taken in, kept in a file beside its socket: a worker started again between
++//! the ticket and the resume still knows the ticket as its own.
++
++use std::path::Path;
++use std::time::{Duration, Instant};
++
++use anyhow::{Context as _, bail};
++use virtax_cluster::apply::change::steps::{self, Step};
++
++use super::{
++    Cluster, Hand, Leaving, MachineId, Phase, Processes, Steer, VmmLog, durable, unless_stopped,
++};
++use crate::state::{AskTicket, InChange, Kept, Machine, Opening, Saved};
++use crate::waiting;
++
++/// How long an ask for the ticket has before it is made again.
++const AGAIN: Duration = Duration::from_millis(200);
++
++/// Whether a change of several machines lets `machine` run and its first run
++/// after it is not known yet.
++pub(super) fn waits(machine: &Machine) -> bool {
++    opening(machine).is_some()
++}
++
++fn opening(machine: &Machine) -> Option<(&InChange, &Opening)> {
++    let change = machine.change.as_ref()?;
++    Some((change, change.opening.as_ref()?))
++}
++
++/// The vmm a worker has of a machine that waits for its ticket.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++struct Vmm<'v> {
++    phase: Phase,
++    token: &'v str,
++    /// The turn it was taken in, when that is known.
++    turn: Option<u32>,
++}
++
++/// What a worker does next for a machine on it that a change lets run.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++enum Next {
++    /// Takes its saved state, paused.
++    Take,
++    /// Asks for the ticket of the vmm that holds it paused.
++    Ask,
++    /// Lets that vmm run: the ticket is its own.
++    Resume,
++    /// Ends its vmm: it may not run, and never may.
++    GiveUp,
++    /// What is done for every other machine. The ticket was given and is used
++    /// up: without a vmm the machine starts from its disks.
++    Ordinary,
++}
++
++fn next(opening: &Opening, node: &crate::names::NodeName, vmm: Option<Vmm<'_>>) -> Next {
++    match (vmm, &opening.ticket) {
++        (None, None) => Next::Take,
++        (None, Some(_)) => Next::Ordinary,
++        (Some(vmm), None) if vmm.phase == Phase::Paused && vmm.turn == Some(opening.turn) => {
++            Next::Ask
++        }
++        (Some(_), None) => Next::GiveUp,
++        (Some(vmm), Some(_)) if vmm.phase != Phase::Paused => Next::Ordinary,
++        (Some(vmm), Some(ticket)) if ticket.by == *node && ticket.token == vmm.token => {
++            Next::Resume
++        }
++        (Some(_), Some(_)) => Next::GiveUp,
++    }
++}
++
++/// The name of the vmm behind `socket`, its token in the cluster's record.
++fn token(socket: &Path) -> &str {
++    socket
++        .file_stem()
++        .and_then(|name| name.to_str())
++        .unwrap_or_default()
++}
++
++fn turn_file(socket: &Path) -> std::path::PathBuf {
++    socket.with_extension("turn")
++}
++
++/// The turn the vmm behind `socket` was taken in; none when that was not
++/// kept, and then no ticket was asked for it either.
++fn turn_of(socket: &Path) -> Option<u32> {
++    std::fs::read_to_string(turn_file(socket))
++        .ok()?
++        .parse()
++        .ok()
++}
++
++impl<C: Cluster, P: Processes> Hand<C, P> {
++    /// What a change of several machines asks of this worker for `id`, and
++    /// whether that was all there is to do in this pass.
++    pub(super) async fn change_step(
++        &mut self,
++        id: &MachineId,
++        wanted: &Machine,
++    ) -> anyhow::Result<bool> {
++        let here = wanted.on.as_ref() == Some(&self.node());
++        match &wanted.change {
++            Some(change) if here && change.copy => self.copy_lost(id, wanted).await,
++            Some(change) if here && change.opening.is_some() => self.let_run(id, wanted).await,
++            _ => Ok(false),
++        }
++    }
++
++    /// Waits for news of the cluster, for a moment at most.
++    async fn a_moment(&self) {
++        let mut changes = self.parts.cluster.changes();
++        let _ = tokio::time::timeout(AGAIN, changes.changed()).await;
++    }
++
++    /// A copy whose vmm is gone is said to have stopped, which gives the
++    /// change up. It is never started from its disks: it would not be the
++    /// machine the others of the change talked to.
++    async fn copy_lost(&mut self, id: &MachineId, wanted: &Machine) -> anyhow::Result<bool> {
++        let ran = matches!(wanted.phase, Phase::Running | Phase::Paused);
++        if self.running.is_some() || !ran {
++            return Ok(false);
++        }
++        if !self.parts.cluster.follows_now() {
++            self.a_moment().await;
++            bail!(
++                "this worker does not follow the cluster yet, so it does not say that the copy is gone"
++            );
++        }
++        tracing::warn!(%id, "the vmm of a change's copy is gone: the copy is said to have stopped, and is not started again");
++        self.let_disks_go(id, wanted).await?;
++        self.report(id, Phase::Stopped);
++        Ok(true)
++    }
++
++    /// Takes `id` from its saved state to its first run, with its ticket.
++    /// Whether that is done, or is left to a later pass.
++    async fn let_run(&mut self, id: &MachineId, wanted: &Machine) -> anyhow::Result<bool> {
++        let stopping = self.stopping.clone();
++        let mut asked: Option<Instant> = None;
++        loop {
++            if stopping.is_cancelled() {
++                return Ok(true);
++            }
++            let Some(now) = self.still_mine(id) else {
++                return Ok(true);
++            };
++            if !self.parts.cluster.follows_now() {
++                // What it sees may be long past: nothing is taken, let run or
++                // started from it.
++                let why = String::from("this worker does not follow the cluster yet");
++                waiting::says(id, waiting::Source::Worker, why);
++                self.a_moment().await;
++                continue;
++            }
++            match self.next_of(&now) {
++                // A pass that began with an older view goes on with the next.
++                Next::Ordinary => {
++                    return Ok(now.change != wanted.change || now.from != wanted.from);
++                }
++                Next::Take => {
++                    if !self.take_paused(id, &now).await? {
++                        return Ok(true);
++                    }
++                }
++                Next::Ask => self.ask(id, &now, &mut asked).await,
++                Next::Resume => {
++                    self.let_go_on(id, &now).await?;
++                    return Ok(true);
++                }
++                Next::GiveUp => self.give_up_taken(id, &now).await?,
++            }
++        }
++    }
++
++    /// `id` as this worker's view has it now, while it is this worker's to
++    /// let run.
++    fn still_mine(&self, id: &MachineId) -> Option<Machine> {
++        let state = self.parts.cluster.state();
++        let now = state.machines.get(id)?;
++        let mine = now.on.as_ref() == Some(&self.node()) && now.wanted == Phase::Running;
++        (mine && waits(now)).then(|| now.clone())
++    }
++
++    fn next_of(&self, now: &Machine) -> Next {
++        let Some((_, opening)) = opening(now) else {
++            return Next::Ordinary;
++        };
++        let vmm = self.running.as_ref().map(|running| Vmm {
++            phase: running.phase,
++            token: token(&running.socket),
++            turn: turn_of(&running.socket),
++        });
++        next(opening, &self.node(), vmm)
++    }
++
++    /// Takes the saved state of `id` in a vmm that stays paused, and keeps the
++    /// turn it was taken in before any ticket is asked for it. Whether a vmm
++    /// has it now: a host with too little room for it waits.
++    async fn take_paused(&mut self, id: &MachineId, now: &Machine) -> anyhow::Result<bool> {
++        let Some((_, opening)) = opening(now) else {
++            return Ok(false);
++        };
++        let paused = Machine {
++            wanted: Phase::Paused,
++            ..now.clone()
++        };
++        let state = self.parts.cluster.state();
++        let stopping = self.stopping.clone();
++        unless_stopped(&stopping, self.start(&state, id, &paused)).await?;
++        let Some(running) = &self.running else {
++            return Ok(false);
++        };
++        durable::replace(
++            &*self.shared.steps,
++            &turn_file(&running.socket),
++            opening.turn.to_string().as_bytes(),
++            durable::Keeping::Synced,
++        )
++        .map_err(|error| anyhow::anyhow!("{error}"))
++        .context("the turn the machine was taken in is not kept")?;
++        Ok(true)
++    }
++
++    /// Asks for the ticket, and waits a moment for it in this worker's view.
++    /// What the ask itself answers is only said: it may be lost or late.
++    async fn ask(&self, id: &MachineId, now: &Machine, asked: &mut Option<Instant>) {
++        let (Some((change, opening)), Some(running)) = (opening(now), &self.running) else {
++            return;
++        };
++        if asked.is_none_or(|asked| asked.elapsed() >= AGAIN) {
++            *asked = Some(Instant::now());
++            let ask = AskTicket {
++                change: change.id.clone(),
++                machine: id.clone(),
++                token: String::from(token(&running.socket)),
++                turn: opening.turn,
++            };
++            let answer = self.parts.cluster.open_member(&ask);
++            match tokio::time::timeout(AGAIN * 10, answer).await {
++                Ok(Ok(())) => return,
++                Ok(Err(error)) => {
++                    tracing::warn!(%id, change = ask.change, "the ticket of a machine held paused is not given yet, and is asked for again: {error:#}");
++                }
++                Err(_) => {
++                    tracing::warn!(%id, change = ask.change, "the ask for a machine's ticket is not answered, and is made again");
++                }
++            }
++        }
++        self.a_moment().await;
++    }
++
++    /// Lets the vmm that has the ticket run.
++    async fn let_go_on(&mut self, id: &MachineId, now: &Machine) -> anyhow::Result<()> {
++        let change = now.change.as_ref().map_or("", |change| change.id.as_str());
++        steps::write(Step::Ticket, change, &id.0);
++        self.warm(id, &now.disks)
++            .await
++            .context("its disks are not ready to be let run on")?;
++        self.order(id, Steer::Resume).await?;
++        let running = self.running.as_ref();
++        if running.is_none_or(|running| running.phase != Phase::Running) {
++            bail!("its vmm has the ticket and does not say that it runs");
++        }
++        steps::write(Step::Opened, change, &id.0);
++        let state = self.parts.cluster.state();
++        self.alter(&state, id, now).await;
++        self.tell(id, now);
++        self.ask_ends(id, now);
++        if self.reached(now) {
++            self.report(id, Phase::Running);
++        }
++        Ok(())
++    }
++
++    /// Ends the vmm that holds `id` and may never let it run.
++    async fn give_up_taken(&mut self, id: &MachineId, now: &Machine) -> anyhow::Result<()> {
++        tracing::warn!(%id, "a vmm holds the machine without a right to its ticket: it is ended, never let run");
++        let kept = self
++            .running
++            .as_ref()
++            .map(|running| turn_file(&running.socket));
++        self.give_up_machine(id, Leaving::Stays, VmmLog::Kept)
++            .await?;
++        self.let_disks_go(id, now).await?;
++        if let Some(kept) = kept {
++            durable::remove(&*self.shared.steps, &kept, durable::Keeping::Synced)
++                .map_err(|error| anyhow::anyhow!("{error}"))
++                .context("the turn of a vmm that is gone is not removed")?;
++        }
++        Ok(())
++    }
++
++    /// The last look before any resume, whoever orders it: a machine that
++    /// waits for its ticket is let run by the vmm the ticket names, and by no
++    /// other.
++    pub(super) fn may_open(&self, id: &MachineId) -> anyhow::Result<()> {
++        let state = self.parts.cluster.state();
++        let Some(now) = state.machines.get(id).filter(|machine| waits(machine)) else {
++            return Ok(());
++        };
++        let here = now.on.as_ref() == Some(&self.node());
++        if here && self.parts.cluster.follows_now() && self.next_of(now) == Next::Resume {
++            return Ok(());
++        }
++        bail!("the change it is part of has not given this vmm its ticket: it stays paused")
++    }
++
++    /// Puts back the connections the clients of `id` had when the change held
++    /// it: always those of the machine itself, never of its copy, and on
++    /// whichever worker opens it. Those the machine opened through the card of
++    /// another worker cannot go on here, and how many were lost is said. The
++    /// record does not say where the machine slept, so each connection's own
++    /// card decides.
++    pub(super) async fn carry_back_of(
++        &self,
++        id: &MachineId,
++        wanted: &Machine,
++        carried: Option<&Saved>,
++    ) {
++        let Some((_, opening)) = opening(wanted) else {
++            return;
++        };
++        let point = &opening.connections_from;
++        let state = self.parts.cluster.state();
++        let found = state.points.get(point);
++        if found.is_none_or(|found| found.kept != Kept::ForTheMachineAlone) {
++            tracing::warn!(%id, %point, "the point with the connections of the machine's clients is gone: none is put back");
++            return;
++        }
++        let fetched;
++        let saved = match carried.filter(|_| wanted.from.as_ref() == Some(point)) {
++            Some(saved) => saved,
++            None => match self.fetch_whole(Some(id), point).await {
++                Ok(read) => {
++                    fetched = read;
++                    &fetched
++                }
++                Err(error) => {
++                    tracing::warn!(%id, %point, "the connections of the machine's clients are not read, so none is put back: {error:#}");
++                    return;
++                }
++            },
++        };
++        let Some((saved, lost)) = crate::hibernated::to_go_on_at(saved, self.card()) else {
++            return;
++        };
++        if lost > 0 {
++            tracing::warn!(%id, lost, "connections the machine opened through the card of another worker are lost");
++        }
++        self.carry_back(id, wanted, &saved).await;
++    }
++
++    /// The address of this worker's own card, when it has a network.
++    fn card(&self) -> Option<std::net::Ipv4Addr> {
++        let network = self.parts.network.as_ref()?;
++        let network = network.lock().expect("the network is not poisoned");
++        Some(network.card())
++    }
++}
++
++#[cfg(test)]
++#[path = "change_tests.rs"]
++mod change_tests;
+diff --git a/worker/bin/src/work/change_tests.rs b/worker/bin/src/work/change_tests.rs
+new file mode 100644
+index 0000000..b2b2304
+--- /dev/null
++++ b/worker/bin/src/work/change_tests.rs
+@@ -0,0 +1,103 @@
++use super::*;
++use crate::names::NodeName;
++use crate::state::Ticket;
++
++fn here() -> NodeName {
++    NodeName::from("w1")
++}
++
++fn waiting(ticket: Option<(&str, &str)>, turn: u32) -> Opening {
++    Opening {
++        connections_from: crate::names::PointId::from("m1.hibernate.1"),
++        ticket: ticket.map(|(by, token)| Ticket {
++            by: NodeName::from(by),
++            token: String::from(token),
++        }),
++        turn,
++    }
++}
++
++fn paused(token: &str, turn: Option<u32>) -> Option<Vmm<'_>> {
++    Some(Vmm {
++        phase: Phase::Paused,
++        token,
++        turn,
++    })
++}
++
++/// Before the ticket nothing lets the machine run: its saved state is taken
++/// paused, and then the ticket is asked for, and asked for again.
++#[test]
++fn before_its_ticket_a_machine_is_only_held_paused() {
++    let opening = waiting(None, 0);
++    assert_eq!(next(&opening, &here(), None), Next::Take);
++    assert_eq!(next(&opening, &here(), paused("vmm.a", Some(0))), Next::Ask);
++    for phase in [Phase::Running, Phase::Stopped, Phase::Hibernated] {
++        let vmm = Vmm {
++            phase,
++            token: "vmm.a",
++            turn: Some(0),
++        };
++        assert_eq!(next(&opening, &here(), Some(vmm)), Next::GiveUp, "{phase}");
++    }
++}
++
++/// The ticket names a worker and a vmm: only that vmm on that worker is let
++/// run, also by a worker that started again and knows nothing but the vmm.
++#[test]
++fn only_the_vmm_that_the_ticket_names_is_let_run() {
++    let opening = waiting(Some(("w1", "vmm.a")), 0);
++    for turn in [Some(0), None] {
++        assert_eq!(next(&opening, &here(), paused("vmm.a", turn)), Next::Resume);
++    }
++    let other_vmm = paused("vmm.b", Some(0));
++    assert_eq!(next(&opening, &here(), other_vmm), Next::GiveUp);
++    let other_worker = waiting(Some(("w2", "vmm.a")), 0);
++    let same_name = paused("vmm.a", Some(0));
++    assert_eq!(next(&other_worker, &here(), same_name), Next::GiveUp);
++}
++
++/// What was taken before the machine was placed anew has the live layers of
++/// then open: it asks for nothing, as does one whose turn is not known.
++#[test]
++fn a_vmm_of_an_earlier_turn_is_given_up_without_asking() {
++    let opening = waiting(None, 2);
++    for turn in [Some(0), Some(1), None] {
++        assert_eq!(next(&opening, &here(), paused("vmm.a", turn)), Next::GiveUp);
++    }
++    assert_eq!(next(&opening, &here(), paused("vmm.a", Some(2))), Next::Ask);
++}
++
++/// A ticket uses the saved state up: with no vmm left the machine is started
++/// as every other, from its disks, and so runs on once it does.
++#[test]
++fn after_a_ticket_the_saved_state_is_never_taken_again() {
++    let opening = waiting(Some(("w1", "vmm.a")), 0);
++    assert_eq!(next(&opening, &here(), None), Next::Ordinary);
++    let from_its_disks = Vmm {
++        phase: Phase::Running,
++        token: "vmm.b",
++        turn: None,
++    };
++    assert_eq!(next(&opening, &here(), Some(from_its_disks)), Next::Ordinary);
++}
++
++/// The turn is kept beside the socket of the vmm, so a program started again
++/// reads what the one before it kept, and nothing where it kept none.
++#[test]
++fn the_turn_outlives_the_program_and_the_token_is_the_vmms_name() {
++    let vmms = tempfile::tempdir().expect("a directory");
++    let socket = vmms.path().join("vmm.18f0a.sock");
++    assert_eq!(token(&socket), "vmm.18f0a");
++    assert_eq!(turn_of(&socket), None);
++    durable::replace(
++        &durable::Disk,
++        &turn_file(&socket),
++        b"3",
++        durable::Keeping::Synced,
++    )
++    .expect("it is kept");
++    assert_eq!(turn_of(&socket), Some(3));
++    let other = vmms.path().join("vmm.18f0b.sock");
++    assert_eq!(turn_of(&other), None, "another vmm has its own");
++}
+diff --git a/worker/bin/src/work/tests.rs b/worker/bin/src/work/tests.rs
+index 0220989..b316978 100644
+--- a/worker/bin/src/work/tests.rs
++++ b/worker/bin/src/work/tests.rs
+@@ -4658,6 +4658,7 @@ async fn init_is_told_the_nets_after_each_start_and_again_only_when_what_it_is_t
+                     held_still_at_most: None,
+                     ended: None,
+                     arriving: None,
++                    change: None,
+                     begin: Some(begin_of("n", &[])),
+                 },
+             );
+@@ -4917,6 +4918,7 @@ fn a_running_machine_the_state_places_elsewhere_by_mistake_is_kept() {
+         held_still_at_most: None,
+         ended: None,
+         arriving: None,
++        change: None,
+     };
+     state
+         .machines
+@@ -8233,6 +8235,7 @@ fn a_move_carries_each_net_with_its_own_scope_and_never_guesses_one() {
+         held_still_at_most: None,
+         ended: None,
+         arriving: None,
++        change: None,
+     };
+     let id = MachineId::from("m");
+     let nets = crate::work::nets_with_scopes(&crate::taps::Taps::from("vx-"), &id, &machine);
+@@ -9182,6 +9185,7 @@ fn a_point_ready_before_it_is_taken_holds_up_no_freeze_and_no_move() {
+             held_still_at_most: None,
+             ended: None,
+             arriving: None,
++            change: None,
+         },
+     );
+     state.volumes.insert(
+diff --git a/worker/bin/src/work/tests/ended.rs b/worker/bin/src/work/tests/ended.rs
+index 4f3282d..e8619d9 100644
+--- a/worker/bin/src/work/tests/ended.rs
++++ b/worker/bin/src/work/tests/ended.rs
+@@ -328,6 +328,7 @@ fn an_end_and_the_machine_stopping_in_either_order_end_as_the_record_has_it() {
+                         held_still_at_most: None,
+                         ended: None,
+                         arriving: None,
++                        change: None,
+                     },
+                 );
+             })
+diff --git a/worker/bin/src/work/tests/giving_up.rs b/worker/bin/src/work/tests/giving_up.rs
+index 5fb55bf..97d1c2c 100644
+--- a/worker/bin/src/work/tests/giving_up.rs
++++ b/worker/bin/src/work/tests/giving_up.rs
+@@ -457,6 +457,7 @@ async fn a_layer_a_coming_machine_needs_is_not_forgotten_while_its_regions_are_m
+                     held_still_at_most: None,
+                     ended: None,
+                     arriving: None,
++                    change: None,
+                 },
+             );
+         })
+diff --git a/worker/bin/src/work/tests/let_go.rs b/worker/bin/src/work/tests/let_go.rs
+index 6771d21..a9535fd 100644
+--- a/worker/bin/src/work/tests/let_go.rs
++++ b/worker/bin/src/work/tests/let_go.rs
+@@ -115,6 +115,7 @@ impl Alone {
+                         held_still_at_most: None,
+                         ended: None,
+                         arriving: None,
++                        change: None,
+                     },
+                 );
+             })
+diff --git a/worker/bin/src/work/tests/machines.rs b/worker/bin/src/work/tests/machines.rs
+index 96f93f3..f1ff633 100644
+--- a/worker/bin/src/work/tests/machines.rs
++++ b/worker/bin/src/work/tests/machines.rs
+@@ -824,6 +824,7 @@ fn lone_machine(state: &mut State, id: &str, point: Option<&str>) {
+             held_still_at_most: None,
+             ended: None,
+             arriving: None,
++            change: None,
+         },
+     );
+ }
+@@ -894,6 +895,7 @@ fn the_same_begin_encoded_in_another_order_is_the_same_thing_asked() {
+         held_still_at_most: None,
+         ended: None,
+         arriving: None,
++        change: None,
+     };
+     assert_eq!(
+         super::super::asked(&machine(one)),
+diff --git a/worker/bin/src/work/tests/one_place.rs b/worker/bin/src/work/tests/one_place.rs
+index 0f21a7b..f35ed97 100644
+--- a/worker/bin/src/work/tests/one_place.rs
++++ b/worker/bin/src/work/tests/one_place.rs
+@@ -348,6 +348,7 @@ fn on_a_worker(regions: Vec<Region>) -> crate::state::Machine {
+         held_still_at_most: None,
+         ended: None,
+         arriving: None,
++        change: None,
+         begin: None,
+     }
+ }
+diff --git a/worker/network/src/network.rs b/worker/network/src/network.rs
+index c000c33..cb55694 100644
+--- a/worker/network/src/network.rs
++++ b/worker/network/src/network.rs
+@@ -2404,6 +2404,12 @@ impl Network {
+         self.owners.get(&address).map(String::as_str)
+     }
+ 
++    /// The address this worker's own card has, under which the connections of
++    /// its machines to the outside leave.
++    pub fn card(&self) -> Ipv4Addr {
++        self.settings.underlay
++    }
++
+     pub fn carry(&mut self, connections: &Connections, left_behind: Duration) -> Result<(), Error> {
+         self.carry_for(&[], connections, left_behind).map(drop)
+     }
