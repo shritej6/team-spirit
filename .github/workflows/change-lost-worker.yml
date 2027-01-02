@@ -1,0 +1,39 @@
+name: change lost worker
+# Two real workers with one shared pool, and one of them dies at each step of a change. Then one
+# rule at a time is broken, and the test must see it. No virtual machine. Limit: 90 minutes.
+on:
+  push:
+    branches: [change/s4-proof]
+    paths: [virtax/change/**, scripts/lost-worker-faults.py, .github/workflows/change-lost-worker.yml]
+permissions:
+  contents: read
+concurrency: { group: "change-lost-worker-${{ github.ref }}", cancel-in-progress: true }
+defaults:
+  run: { shell: bash }
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+jobs:
+  workers:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          scripts/fetch-virtax.sh ~/virtax
+          git -C ~/virtax apply --index "$PWD"/virtax/patches/*.patch "$PWD"/virtax/change/*.patch
+      - name: Tools
+        run: scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+      - name: One worker dies at each step
+        run: |
+          cd ~/virtax
+          cargo test --locked -p virtax-worker --no-run
+          cargo test --locked -p virtax-worker two_workers::lost -- --test-threads 1 2>&1 | grep -aE '^test |panicked' -A2
+      - name: Virtax's own tests of a hibernation
+        run: cd ~/virtax && cargo test --locked -p virtax-worker hibernat 2>&1 | grep -aE '^test result|FAILED|panicked' -A2
+      - name: Each planted fault is seen
+        run: scripts/lost-worker-faults.py ~/virtax
+      - name: Lints
+        if: success() || failure()
+        run: cd ~/virtax && CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p virtax-worker --all-targets

@@ -2088,7 +2088,7 @@ index e1be6af..d6c262d 100644
                      },
                  );
 diff --git a/worker/bin/src/hibernated.rs b/worker/bin/src/hibernated.rs
-index 1878d16..c525e8d 100644
+index 1878d16..05aed2a 100644
 --- a/worker/bin/src/hibernated.rs
 +++ b/worker/bin/src/hibernated.rs
 @@ -155,6 +155,22 @@ pub fn at_wake(
@@ -2114,10 +2114,10 @@ index 1878d16..c525e8d 100644
  /// What of `connections` is still the machine's own at its wake, and how
  /// many were left out: the flows of `addresses` alone, which it has now; and
  /// of its public flows those whose port still points at it there
-@@ -342,6 +358,34 @@ mod tests {
-     /// Only what is still the machine's own is put back: a flow of an
-     /// address it no longer has, or a public flow whose port no longer points
-     /// at it, is left out and counted.
+@@ -339,6 +355,34 @@ mod tests {
+         assert_eq!(at_wake(&saved, at, lasts), None, "nothing kept");
+     }
+ 
 +    /// After a change the clients' connections go on wherever the machine
 +    /// runs; of those it opened, the ones that left through this worker's own
 +    /// card go on and the others are counted as lost. The vmm's own part and
@@ -2146,9 +2146,9 @@ index 1878d16..c525e8d 100644
 +        assert_eq!(to_go_on_at(&state, Some(card)), None);
 +    }
 +
-     #[test]
-     fn only_the_flows_of_its_addresses_now_and_its_ports_now_are_put_back() {
-         let x = Ipv4Addr::new(10, 64, 0, 8);
+     /// Only what is still the machine's own is put back: a flow of an
+     /// address it no longer has, or a public flow whose port no longer points
+     /// at it, is left out and counted.
 diff --git a/worker/bin/src/link/waiting_tests.rs b/worker/bin/src/link/waiting_tests.rs
 index 1b2155f..40b6a12 100644
 --- a/worker/bin/src/link/waiting_tests.rs
@@ -2184,10 +2184,30 @@ index 1b4b452..0ca1af6 100644
          let (node, own, pools, scratch) = (
              cluster.node().clone(),
 diff --git a/worker/bin/src/real.rs b/worker/bin/src/real.rs
-index 4c5ffc1..3ac185f 100644
+index 4c5ffc1..acee43f 100644
 --- a/worker/bin/src/real.rs
 +++ b/worker/bin/src/real.rs
-@@ -2480,6 +2480,31 @@ impl Cluster for Real {
+@@ -186,6 +186,10 @@ pub struct Real {
+     /// For tests: where the loop of this worker's reports stands.
+     #[cfg(test)]
+     reports_seen: ReportsSeen,
++    /// While set, this program is as one just started: no report of its own
++    /// is agreed yet, so it cannot know whether its view is the last word.
++    #[cfg(test)]
++    pub(crate) just_started: std::sync::atomic::AtomicBool,
+ }
+ 
+ /// For tests: where this worker's loop of reports stands, and the batch it
+@@ -676,6 +680,8 @@ impl Real {
+             unsure_once: std::sync::atomic::AtomicBool::new(false),
+             #[cfg(test)]
+             reports_seen,
++            #[cfg(test)]
++            just_started: std::sync::atomic::AtomicBool::new(false),
+             proof: proof.clone(),
+             triggers,
+             resolved: Arc::default(),
+@@ -2480,6 +2486,31 @@ impl Cluster for Real {
          )
      }
  
@@ -2219,7 +2239,18 @@ index 4c5ffc1..3ac185f 100644
      async fn switch(
          &self,
          switch: crate::state::Switch,
-@@ -3588,7 +3613,7 @@ fn machine_of(
+@@ -2867,6 +2898,10 @@ impl Cluster for Real {
+     }
+ 
+     fn follows_now(&self) -> bool {
++        #[cfg(test)]
++        if self.just_started.load(std::sync::atomic::Ordering::SeqCst) {
++            return false;
++        }
+         self.agreed_reports().0 == self.incarnation && self.held().is_none()
+     }
+ 
+@@ -3588,7 +3623,7 @@ fn machine_of(
          on: placed.on.as_deref().map(NodeName::from),
          phase: phase(placed.phase),
          wanted: phase(placed.wanted),
@@ -2228,7 +2259,7 @@ index 4c5ffc1..3ac185f 100644
          moving: placed.moving.as_deref().map(NodeName::from),
          gently: placed.gently.map(Duration::from_secs),
          held_still_at_most: placed.held_still_at_most.map(Duration::from_millis),
-@@ -3600,6 +3625,7 @@ fn machine_of(
+@@ -3600,6 +3635,7 @@ fn machine_of(
              .arriving
              .as_ref()
              .map(|arriving| NodeName::from(arriving.from.as_str())),
@@ -2236,7 +2267,7 @@ index 4c5ffc1..3ac185f 100644
          begin: begun.map(|begun| begun.bytes),
          regions: agreed
              .table::<virtax_cluster::state::Regions>()
-@@ -3611,6 +3637,48 @@ fn machine_of(
+@@ -3611,6 +3647,48 @@ fn machine_of(
      (machine, unfilled)
  }
  
@@ -2429,10 +2460,10 @@ index 0df8185..6fb709c 100644
          };
          assert_eq!(resizing_waits(&machine), None);
 diff --git a/worker/bin/src/work/change.rs b/worker/bin/src/work/change.rs
-index d17836d..8bb7dd3 100644
+index d17836d..f4c3a27 100644
 --- a/worker/bin/src/work/change.rs
 +++ b/worker/bin/src/work/change.rs
-@@ -1,3 +1,395 @@
+@@ -1,3 +1,402 @@
 -//! The worker's side of a change of several machines: a machine is taken
 -//! paused and runs only once the record has this worker's own ticket. Not
 -//! built: no machine waits for a ticket yet.
@@ -2732,6 +2763,12 @@ index d17836d..8bb7dd3 100644
 +            bail!("its vmm has the ticket and does not say that it runs");
 +        }
 +        self.shared.changes.write(Step::Opened, now, id);
++        // A vmm that runs is never asked for its turn again.
++        if let Some(kept) = running.map(|running| turn_file(&running.socket))
++            && let Err(error) = self.forget_turn(&kept)
++        {
++            tracing::warn!(%id, "{error:#}");
++        }
 +        let state = self.parts.cluster.state();
 +        self.alter(&state, id, now).await;
 +        self.tell(id, now);
@@ -2752,12 +2789,13 @@ index d17836d..8bb7dd3 100644
 +        self.give_up_machine(id, Leaving::Stays, VmmLog::Kept)
 +            .await?;
 +        self.let_disks_go(id, now).await?;
-+        if let Some(kept) = kept {
-+            durable::remove(&*self.shared.steps, &kept, durable::Keeping::Synced)
-+                .map_err(|error| anyhow::anyhow!("{error}"))
-+                .context("the turn of a vmm that is gone is not removed")?;
-+        }
-+        Ok(())
++        kept.map_or(Ok(()), |kept| self.forget_turn(&kept))
++    }
++
++    fn forget_turn(&self, kept: &Path) -> anyhow::Result<()> {
++        durable::remove(&*self.shared.steps, kept, durable::Keeping::Synced)
++            .map_err(|error| anyhow::anyhow!("{error}"))
++            .context("the turn of a vmm is not removed")
 +    }
 +
 +    /// The last look before any resume, whoever orders it: a machine that
@@ -3049,10 +3087,10 @@ index e3eef2c..b6b8972 100644
  mod no_room;
 diff --git a/worker/bin/src/work/tests/hibernation/change.rs b/worker/bin/src/work/tests/hibernation/change.rs
 new file mode 100644
-index 0000000..0ab1ba3
+index 0000000..0a7d3c9
 --- /dev/null
 +++ b/worker/bin/src/work/tests/hibernation/change.rs
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,362 @@
 +//! A machine on its way out of a change of several machines, on the real
 +//! parts: it is taken from its saved state paused and runs only with its
 +//! ticket, whatever comes between. The change is given up in these trials,
@@ -3067,6 +3105,10 @@ index 0000000..0ab1ba3
 +/// gives the change up; the machine then waits for its ticket.
 +async fn given_up(staged: &Staged, id: &str, machine: &str) {
 +    begun(staged, id, machine).await;
++    given_up_now(staged, id).await;
++}
++
++async fn given_up_now(staged: &Staged, id: &str) {
 +    staged
 +        .propose(cluster::change::Change::AbortChange(cluster::AbortChange {
 +            id: id.into(),
@@ -3130,15 +3172,14 @@ index 0000000..0ab1ba3
 +
 +/// The position of the entry that lets the machine run, which the worker is
 +/// let see while everything after it, its ticket first, is held back.
-+async fn released_and_ticket_unseen(staged: &Staged, id: &str, machine: &str) -> Held {
++async fn released_and_ticket_unseen(
++    staged: &Staged,
++    id: &str,
++    machine: &str,
++) -> virtax_cluster::apply_held::Held {
 +    begun(staged, id, machine).await;
 +    let held = hold_node(staged);
-+    staged
-+        .propose(cluster::change::Change::AbortChange(cluster::AbortChange {
-+            id: id.into(),
-+            why: "the trial gives it up".into(),
-+        }))
-+        .await;
++    given_up_now(staged, id).await;
 +    until("the machine waits for its ticket", || {
 +        staged
 +            .placed(machine)
@@ -3148,11 +3189,7 @@ index 0000000..0ab1ba3
 +    let released = staged.control.repository().agreed().0.0;
 +    held.let_through(released + 1);
 +    until("a vmm holds the machine paused", || paused(staged, machine)).await;
-+    Held { node: held }
-+}
-+
-+struct Held {
-+    node: virtax_cluster::apply_held::Held,
++    held
 +}
 +
 +/// With nothing in the way the machine runs again once, from its last state.
@@ -3194,7 +3231,7 @@ index 0000000..0ab1ba3
 +        );
 +        tokio::time::sleep(Duration::from_millis(10)).await;
 +    }
-+    drop(held.node);
++    drop(held);
 +    staged.until_phase(machine, model::Phase::Running).await;
 +    staged.down().await;
 +}
@@ -3218,7 +3255,7 @@ index 0000000..0ab1ba3
 +        paused(&staged, machine),
 +        "its vmm goes on without the worker"
 +    );
-+    drop(held.node);
++    drop(held);
 +    staged.start_worker();
 +    staged.until_phase(machine, model::Phase::Running).await;
 +    assert_eq!(
@@ -3245,7 +3282,7 @@ index 0000000..0ab1ba3
 +    let taken = staged.states.restored_of(machine).len();
 +    staged.stop_worker().await;
 +    kill_vmm(&staged, machine).await;
-+    drop(held.node);
++    drop(held);
 +    staged.start_worker();
 +    staged.until_phase(machine, model::Phase::Running).await;
 +    assert_eq!(
@@ -3341,6 +3378,81 @@ index 0000000..0ab1ba3
 +    staged.until_phase(machine, model::Phase::Running).await;
 +    staged.down().await;
 +}
++
++async fn stays(staged: &Staged, machine: &str, phase: Option<machine::Phase>) {
++    until("the worker says why it waits", || {
++        worker_says(machine).is_some_and(|why| why.contains("does not follow the cluster"))
++    })
++    .await;
++    for _ in 0..100 {
++        assert_eq!(vmm_phase(staged, machine), phase.map(i32::from));
++        tokio::time::sleep(Duration::from_millis(10)).await;
++    }
++}
++
++async fn follows_again(staged: &Staged, machine: &str) {
++    staged.real.just_started.store(false, Ordering::SeqCst);
++    staged.until_phase(machine, model::Phase::Running).await;
++}
++
++/// A program that does not follow the cluster takes no saved state: what it
++/// sees may be long past.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_worker_that_does_not_follow_takes_nothing() {
++    let mut staged = Staged::up(19).await;
++    let machine = "mch-behind-take";
++    staged.machine(machine, SMALL).await;
++    begun(&staged, "chg-behind-take", machine).await;
++    staged.stop_worker().await;
++    staged.real.just_started.store(true, Ordering::SeqCst);
++    given_up_now(&staged, "chg-behind-take").await;
++    staged.start_worker();
++    stays(&staged, machine, None).await;
++    follows_again(&staged, machine).await;
++    staged.down().await;
++}
++
++/// Nor does it let a vmm run, though the ticket it sees names that vmm.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_worker_that_does_not_follow_lets_nothing_run() {
++    let mut staged = Staged::up(20).await;
++    let machine = "mch-behind-resume";
++    staged.machine(machine, SMALL).await;
++    let held = released_and_ticket_unseen(&staged, "chg-behind-resume", machine).await;
++    until("the cluster gives the ticket", || {
++        ticket(&staged, machine).is_some()
++    })
++    .await;
++    staged.stop_worker().await;
++    drop(held);
++    staged.real.just_started.store(true, Ordering::SeqCst);
++    staged.start_worker();
++    stays(&staged, machine, Some(machine::Phase::Paused)).await;
++    follows_again(&staged, machine).await;
++    staged.down().await;
++}
++
++/// Nor does it start a machine from its disks, though the ticket was given
++/// and the vmm it names is gone.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_worker_that_does_not_follow_starts_nothing_from_its_disks() {
++    let mut staged = Staged::up(21).await;
++    let machine = "mch-behind-start";
++    staged.machine(machine, SMALL).await;
++    let held = released_and_ticket_unseen(&staged, "chg-behind-start", machine).await;
++    until("the cluster gives the ticket", || {
++        ticket(&staged, machine).is_some()
++    })
++    .await;
++    staged.stop_worker().await;
++    kill_vmm(&staged, machine).await;
++    drop(held);
++    staged.real.just_started.store(true, Ordering::SeqCst);
++    staged.start_worker();
++    stays(&staged, machine, None).await;
++    follows_again(&staged, machine).await;
++    staged.down().await;
++}
 diff --git a/worker/bin/src/work/tests/let_go.rs b/worker/bin/src/work/tests/let_go.rs
 index 6771d21..a9535fd 100644
 --- a/worker/bin/src/work/tests/let_go.rs
@@ -3385,6 +3497,179 @@ index 0f21a7b..f35ed97 100644
          begin: None,
      }
  }
+diff --git a/worker/bin/src/work/tests/two_workers.rs b/worker/bin/src/work/tests/two_workers.rs
+index 67bcffb..27e523a 100644
+--- a/worker/bin/src/work/tests/two_workers.rs
++++ b/worker/bin/src/work/tests/two_workers.rs
+@@ -18,6 +18,7 @@ use super::hibernation::{
+ use super::*;
+ use crate::real::{Fitted, Real};
+ 
++mod changed;
+ mod guest;
+ mod record;
+ use guest::Guest;
+@@ -2138,6 +2139,13 @@ mod slowed {
+             self.0.decide_placing(change, machine)
+         }
+ 
++        fn open_member(
++            &self,
++            ask: &crate::state::AskTicket,
++        ) -> impl Future<Output = anyhow::Result<()>> + Send {
++            self.0.open_member(ask)
++        }
++
+         async fn switch(&self, switch: Switch, by: std::time::Instant) -> Result<u64, Unswitched> {
+             let shown = switch.clone();
+             self.3.around(&shown, self.0.switch(switch, by)).await
+diff --git a/worker/bin/src/work/tests/two_workers/changed.rs b/worker/bin/src/work/tests/two_workers/changed.rs
+new file mode 100644
+index 0000000..71decd1
+--- /dev/null
++++ b/worker/bin/src/work/tests/two_workers/changed.rs
+@@ -0,0 +1,141 @@
++//! A machine of a change of several machines whose worker is silent before
++//! its ticket: the other worker takes it over, and it runs once.
++
++use virtax_cluster::apply::change::{safe, takeover};
++
++use super::*;
++
++impl Bench {
++    /// Stops the program of side `side`, as a server that goes silent: its
++    /// node no longer follows the cluster either.
++    async fn silence(&mut self, side: usize) {
++        if let Some(running) = self.sides[side].worker.take() {
++            running.stop.cancel();
++            let _ = running.working.await;
++            running.runtime.shutdown_background();
++        }
++    }
++
++    async fn until(&self, what: &str, done: impl Fn(&Self) -> bool) {
++        tokio::time::timeout(PATIENCE, async {
++            while !done(self) {
++                tokio::time::sleep(Duration::from_millis(5)).await;
++            }
++        })
++        .await
++        .unwrap_or_else(|_| panic!("in time: {what}"));
++    }
++
++    fn opening(&self, machine: &str) -> Option<cluster::Opening> {
++        self.placed(machine)?.opening
++    }
++
++    /// Has `machine` held by a change that is then given up, while no worker
++    /// runs: the side it waits on for its ticket, which nobody asked for yet.
++    async fn waits_on_a_silent_worker(&mut self, machine: &str) -> usize {
++        let id = format!("chg-{machine}");
++        let begin = cluster::BeginChange {
++            id: id.clone(),
++            machines: vec![machine.into()],
++            limit_ms: 60_000,
++            most: 8,
++            ..Default::default()
++        };
++        self.propose(cluster::change::Change::BeginChange(begin))
++            .await;
++        self.until("the machine is held and let go", |bench| {
++            safe(&bench.agreed(), machine).is_ok()
++        })
++        .await;
++        self.silence(0).await;
++        self.silence(1).await;
++        let abort = cluster::AbortChange {
++            id,
++            why: "the trial gives it up".into(),
++        };
++        self.propose(cluster::change::Change::AbortChange(abort))
++            .await;
++        self.until("the machine waits for its ticket", |bench| {
++            bench.opening(machine).is_some()
++        })
++        .await;
++        let on = self.placed(machine).and_then(|placed| placed.on);
++        usize::from(on.as_deref() == Some("worker-1"))
++    }
++
++    /// The takeover of `machine` from side `from`, as the control node asks it.
++    fn takeover(&self, machine: &str, from: usize) -> cluster::change::Change {
++        let placed = self.placed(machine).expect("it is there");
++        let lives = takeover::lives_of(&placed).into_iter();
++        cluster::change::Change::TakeOver(cluster::TakeOver {
++            id: format!("chg-{machine}"),
++            machine: machine.into(),
++            from: format!("worker-{from}"),
++            lives: lives
++                .map(|disk| cluster::LiveName {
++                    live: format!("{disk}-taken"),
++                    disk,
++                })
++                .collect(),
++            why: "its worker is silent".into(),
++        })
++    }
++
++    fn vmms_of(&self, side: usize, machine: &str) -> bool {
++        runs_it(&self.sides[side].processes, machine)
++    }
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_machine_of_a_silent_worker_runs_once_on_the_other_and_never_on_the_first_again() {
++    let mut bench = Bench::up(8, None).await;
++    let machine = "mch-taken";
++    bench.machine(machine, "worker-0").await;
++    let silent = bench.waits_on_a_silent_worker(machine).await;
++    let other = 1 - silent;
++    bench.propose(bench.takeover(machine, silent)).await;
++    bench.restart_worker(other).await;
++    bench
++        .until_on(machine, &format!("worker-{other}"), model::Phase::Running)
++        .await;
++    assert!(bench.vmms_of(other, machine));
++    assert_eq!(bench.opening(machine), None);
++    // The silent one is back: it finds the machine elsewhere.
++    bench.restart_worker(silent).await;
++    for _ in 0..100 {
++        assert!(!bench.vmms_of(silent, machine), "it runs a second time");
++        tokio::time::sleep(Duration::from_millis(10)).await;
++    }
++    assert!(bench.vmms_of(other, machine));
++    bench.down().await;
++}
++
++/// Once the ticket is given nobody may take the machine, however long its
++/// worker is silent: it may have run.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_machine_with_its_ticket_waits_for_its_own_worker() {
++    let mut bench = Bench::up(9, None).await;
++    let machine = "mch-ticketed";
++    bench.machine(machine, "worker-0").await;
++    let silent = bench.waits_on_a_silent_worker(machine).await;
++    let opening = bench.opening(machine).expect("it waits");
++    let ticket = cluster::OpenMember {
++        id: opening.change,
++        machine: machine.into(),
++        on: format!("worker-{silent}"),
++        token: "a-vmm-that-is-gone".into(),
++        turn: opening.tries,
++    };
++    bench
++        .propose(cluster::change::Change::OpenMember(ticket))
++        .await;
++    bench
++        .try_propose(bench.takeover(machine, silent))
++        .await
++        .expect_err("a machine that may have run is not taken over");
++    bench.restart_worker(silent).await;
++    bench
++        .until_on(machine, &format!("worker-{silent}"), model::Phase::Running)
++        .await;
++    bench.down().await;
++}
 diff --git a/worker/network/src/network.rs b/worker/network/src/network.rs
 index c000c33..cb55694 100644
 --- a/worker/network/src/network.rs
