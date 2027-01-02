@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import linux
 from bench import HOME, SHIELD
 
 ROOT = SHIELD.parent
@@ -15,6 +16,7 @@ PACKAGE = ROOT / "results/evidence/upgrade-now"
 PROGRAM = ROOT / "checker/upgrade.py"
 
 
+@linux.only
 class Repeat(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
