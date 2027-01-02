@@ -21,7 +21,7 @@
 </tr>
 <tr>
 <td width="24%" valign="top"><b>Why Virtax</b></td>
-<td>Virtax saves a whole running machine, with its memory and open connections, and starts copies from that exact moment. We call each copy a <b>future</b>: one way in which the same machine can go on.</td>
+<td>Virtax saves a whole running machine, with its memory and open connections, and starts copies from that exact moment. We call each way in which the machine can go on a <b>future</b>.</td>
 </tr>
 <tr>
 <td width="24%" valign="top"><b>What we built</b></td>
@@ -45,7 +45,7 @@
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-i-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-i-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-i-dark.svg"><img src="docs/images/readme/title-i-light.svg" alt="Chapter I. The Cost of Standing Still. Security demands change. The connected world demands continuity."></picture>
 
-Encrypted data that is recorded today can be decrypted later, once quantum computers are strong enough. [CISA, the NSA and NIST](https://www.nccoe.nist.gov/sites/default/files/2023-08/quantum-readiness-fact-sheet.pdf) warned of this in 2023. In October 2026, NIST set the dates at which its own standards give up the RSA and elliptic-curve methods behind most secure connections.
+Encrypted data that is recorded today can be decrypted later, once quantum computers are strong enough. [CISA, the NSA and NIST](https://www.nccoe.nist.gov/sites/default/files/2023-08/quantum-readiness-fact-sheet.pdf) warned of this in 2023. In October 2026, NIST set the dates after which its standards deprecate, and then disallow, the RSA and elliptic-curve methods behind most secure connections.
 
 <p align="center"><a href="https://csrc.nist.gov/pubs/ir/8547/final"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-scale-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-scale-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-scale-dark.svg"><img src="docs/images/readme/band-scale-light.svg" alt="29.2% of websites run nginx. RSA and elliptic curves are deprecated after 2030 and disallowed after 2035." width="100%"></picture></a><br><sub>Sources: <a href="https://csrc.nist.gov/pubs/ir/8547/final">NIST IR 8547</a>, and <a href="https://w3techs.com/technologies/details/ws-nginx">W3Techs</a> on 2 January 2027, of websites whose web server is known.</sub></p>
 
@@ -61,13 +61,13 @@ So running servers need a new key exchange, while visitors are connected. A test
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-ii-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-ii-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-ii-dark.svg"><img src="docs/images/readme/title-ii-light.svg" alt="Chapter II. The Future Is No Longer Singular. One running machine. One preserved moment. Ninety-five possible futures."></picture>
 
-Virtax captures a running virtual machine while a device request remains pending. Each restored copy receives a different answer, so we can examine many execution paths from the same initial state.
+Virtax captures a running virtual machine while a device request remains pending. Each restored copy receives a different answer, so we can examine many execution paths from one initial state.
 
 1. **Ask.** A test program in the machine asks `/dev/qpu0` at which step to kill the nginx upgrade.
 2. **Save.** Before any answer, Virtax saves the machine: memory, processes, 20 open connections, disk and the open request.
-3. **Copy.** Virtax starts isolated copies from that moment. Each one asks the request again.
-4. **Answer.** Each future gets its own answer: one of 94 steps, or no kill. That makes 95.
-5. **Record.** Each future reports whether its customers stayed connected. Failed ones can be kept and examined.
+3. **Copy.** Virtax starts 94 isolated copies from that moment, and each copy sends the request again.
+4. **Answer.** Each copy is told a different one of the 94 steps. The saved machine goes on without a kill. That makes 95 futures.
+5. **Record.** Each future reports whether nginx and its connections survived, and whether the upgrade can still be finished.
 
 <p align="center"><a href="https://shritej6.github.io/team-spirit/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/readme/film-still.webp"><img src="docs/images/readme/film.webp" alt="Animation. One running server is saved at a golden point. 95 futures unfold from that point, and 33 of them fail. The view returns to the saved moment." width="90%"></picture></a><br><sub>Each line leads to one recorded future. Select the film to explore the run.</sub></p>
 
@@ -83,11 +83,11 @@ Virtax could save the machine before each of the 52 steps of our corrected upgra
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-iii-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-iii-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-iii-dark.svg"><img src="docs/images/readme/title-iii-light.svg" alt="Chapter III. Engineering the Possible. From the Linux kernel to independently verified futures."></picture>
 
-<p align="center"><a href="docs/images/readme/pipeline-4k.webp"><img src="docs/images/readme/pipeline.webp" alt="One request in eight stages: program, Linux driver, device in the machine monitor, saved machine, copies on two servers, ledger, independent checker, release decision. We built the driver, the device, the ledger, the checker and the release decision." width="90%"></a><br><sub>One request, from a program to a decision. Gold marks what we built.</sub></p>
+<p align="center"><a href="docs/images/readme/pipeline-4k.webp"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/pipeline-phone.webp"><img src="docs/images/readme/pipeline.webp" alt="One request in eight stages: program, Linux driver, device in the machine monitor, saved machine, copies on two servers, ledger, independent checker, release decision. We built the driver, the device, the ledger, the checker and the release decision." width="90%"></picture></a><br><sub>One request, from a program to a decision. Gold marks what we built.</sub></p>
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-contributions-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-contributions-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-contributions-dark.svg"><img src="docs/images/readme/sub-contributions-light.svg" alt="Our Contributions to Virtax" align="top"></picture>
 
-Virtax already saves running machines, starts copies and places them on servers. We wrote three patches for its machine monitor, version 0.1.29, and built the rest around it.
+Virtax already saves running machines, starts copies and places them on servers. We wrote two main patches for its machine monitor, version 0.1.29, and a [small third one](virtax/patches/0003-log-a-refusal-once.patch) for its log. The rest is built around them.
 
 <table>
 <tr>
@@ -95,7 +95,7 @@ Virtax already saves running machines, starts copies and places them on servers.
 <td><b>A device whose question has more than one answer.</b> A machine can be saved while the question is open.<br><a href="virtax/patches/0001-give-machines-a-quantum-device.patch">Patch 1</a> | <a href="docs/VALIDATION.md#a-machine-copied-with-its-question-open">Test</a></td>
 </tr>
 <tr>
-<td><b>Less work in every copy.</b> Later copies get the memory pages that they will write before they run. Our runs of 53 and 95 futures took 19 to 34% less time; runs of 6 gained almost nothing.<br><a href="virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch">Patch 2</a> | <a href="results/README.md#why-were-copies-slow-and-what-did-we-change">Benchmark</a></td>
+<td><b>Less work in later copies.</b> They get the memory pages that they will write before they run. On six runners, 53 and 95 futures took 19 to 34% less time; 6 futures gained almost nothing.<br><a href="virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch">Patch 2</a> | <a href="results/README.md#why-were-copies-slow-and-what-did-we-change">Benchmark</a></td>
 </tr>
 <tr>
 <td width="20%" valign="top" rowspan="1"><b>Linux kernel</b><br><sub>C</sub></td>
@@ -106,7 +106,7 @@ Virtax already saves running machines, starts copies and places them on servers.
 <td><b>A ledger written before any answer is given.</b> Killed six times at random, the engine lost no future.<br><a href="engine/README.md">Source</a> | <a href="docs/VALIDATION.md#the-engine-killed-at-random">Kill test</a></td>
 </tr>
 <tr>
-<td><b>One run across two servers.</b> One server was restarted without warning: 1,000 futures took 62.5 seconds in place of 32.3, with the same verdicts.<br><a href="scripts/install-two-servers.sh">Setup</a> | <a href="results/README.md#two-servers-and-one-that-loses-its-power">Loss of a server</a></td>
+<td><b>One run across two servers.</b> When one server was restarted without warning, 1,000 futures took 62.5 seconds instead of 32.3, with the same verdicts. The server with the engine and the shared disk must stay.<br><a href="scripts/install-two-servers.sh">Setup</a> | <a href="results/README.md#two-servers-and-one-that-loses-its-power">Loss of a server</a></td>
 </tr>
 <tr>
 <td><b>A kill and a power cut, from one instant.</b> One copy keeps its memory, another has only the disk. The corrected upgrade passed both at all 159 instants.<br><a href="docs/POWER.md">1,103 machines</a></td>
@@ -120,7 +120,7 @@ Virtax already saves running machines, starts copies and places them on servers.
 </tr>
 <tr>
 <td width="20%" valign="top" rowspan="1"><b>Web server</b><br><sub>C, Python</sub></td>
-<td><b>The shield.</b> It gives a running nginx a post-quantum key exchange for new connections, without a restart. Certificates do not change.<br><a href="shield/README.md">Source</a> | <a href="results/README.md#1000-live-upgrades">1,000 upgrades</a></td>
+<td><b>The shield.</b> It gives a running nginx a post-quantum key exchange for new connections, without a restart. Certificates stay as they are, so authentication is not yet post-quantum.<br><a href="shield/README.md">Source</a> | <a href="results/README.md#1000-live-upgrades">1,000 upgrades with each of four versions</a></td>
 </tr>
 </table>
 
@@ -135,7 +135,7 @@ Virtax, Linux, nginx and OpenSSL are not ours. The post-quantum algorithm comes 
 </tr>
 <tr>
 <td width="24%" valign="top"><b>Change the key exchange of a live process</b></td>
-<td>OpenSSL 3.0 reads its list of methods only when nginx loads its configuration. Our library, loaded into the running nginx, exchanges that list. It looks for the list in a test copy first, and refuses unless it finds exactly one match.</td>
+<td>OpenSSL 3.0 reads its list of methods only when nginx loads its configuration. Our library, loaded into the running nginx, exchanges that list. It first looks for the list in an OpenSSL context of its own, and refuses unless exactly one place matches.</td>
 </tr>
 <tr>
 <td width="24%" valign="top"><b>Survive a kill at any step</b></td>
@@ -173,7 +173,7 @@ return qpu_settle(qpu);
 ```
 [Complete driver](https://github.com/shritej6/team-spirit/blob/main/driver/qpu.c?plain=1#L98-L103)
 
-**C, in the shield.** One call sends nginx into our routine. Before it, nginx runs as it did. After it, nginx needs no help from us.
+**C, in the shield.** One call sends nginx into our routine. Before it, nginx runs as it did. After it, nginx finishes and returns by itself.
 ```c
 r.rip = libc->room; r.rbx = at; r.rsp = at; r.orig_rax = -1; r.eflags = 0x202;
 if (ptrace(PTRACE_SETREGS, pid, 0, &r)) return "could not set its registers";
@@ -190,9 +190,9 @@ ptrace(PTRACE_CONT, pid, 0, 0);
 
 <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/line-flaw-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/line-flaw-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/line-flaw-dark.svg"><img src="docs/images/readme/line-flaw-light.svg" alt="The flaw was in our own upgrade." width="100%"></picture>
 
-Three versions of our upgrade had each passed 1,000 uninterrupted runs on plain Linux. We then killed it before each of its 94 steps, every time in its own copy of one running machine.
+Three versions of our upgrade had each passed 1,000 uninterrupted runs on plain Linux. We then killed the upgrade before each of its 94 steps, each time in a separate copy of one running machine. A step is one action of the upgrade, such as writing a file or setting the registers of a process.
 
-<p align="center"><a href="docs/images/readme/anatomy-4k.webp"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/anatomy-phone.webp"><img src="docs/images/readme/anatomy.webp" alt="The anatomy of a failure. 95 futures in order. Steps 30 to 40, 54 to 64 and 78 to 88 failed. Below, the corrected upgrade: 53 futures, none failed." width="90%"></picture></a><br><sub>Every bar is one recorded future: <a href="results/upgrade-killed-before.jsonl">before</a> and <a href="results/upgrade-killed-now.jsonl">after</a>.</sub></p>
+<p align="center"><a href="docs/images/readme/anatomy-4k.webp"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/anatomy-phone.webp"><img src="docs/images/readme/anatomy.webp" alt="The anatomy of a failure. 95 futures in order. Steps 30 to 40, 54 to 64 and 78 to 88 failed. Below, the corrected upgrade: 53 futures, none failed." width="90%"></picture></a><br><sub>Every solid bar is one recorded future, <a href="results/upgrade-killed-before.jsonl">before</a> and <a href="results/upgrade-killed-now.jsonl">after</a>. Outlines and dots mark steps that no longer exist.</sub></p>
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-windows-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-windows-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-windows-dark.svg"><img src="docs/images/readme/sub-windows-light.svg" alt="Three Failure Windows" align="top"></picture>
 
@@ -203,7 +203,7 @@ Three versions of our upgrade had each passed 1,000 uninterrupted runs on plain 
 <tr><td><b>78 to 88</b></td><td>The second worker crashed, and its customers were cut off.</td></tr>
 </table>
 
-One design mistake caused all 33. The original tool steered each nginx process through three calls. If the tool was killed in between, the process returned to address 0 and crashed.
+One design mistake caused all 33. The original tool used <code>ptrace</code>, the debugger interface of Linux, to make each nginx process run three calls. If the tool was killed in between, the process returned to address 0 and crashed.
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-correction-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-correction-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-correction-dark.svg"><img src="docs/images/readme/sub-correction-light.svg" alt="The Correction" align="top"></picture>
 
@@ -219,7 +219,7 @@ The number 33 of 95 counts tested futures. It is not the chance of a failure in 
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-v-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-v-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-v-dark.svg"><img src="docs/images/readme/title-v-light.svg" alt="Chapter V. The Convergence of Two Computing Worlds. 12,288 physical measurements. 26 distinct circuit outcomes. One execution engine."></picture>
 
-A quantum measurement is a request with more than one possible answer, and our engine was built for such requests. For nginx, we choose the answers. Here they come from real quantum hardware.
+A quantum measurement can have more than one outcome, and our engine was built to follow each one. In the nginx test, we chose the answers. Here, they are results recorded on a real quantum computer.
 
 <table>
 <tr>
@@ -254,9 +254,9 @@ A quantum measurement is a request with more than one possible answer, and our e
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-replay-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-replay-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-replay-dark.svg"><img src="docs/images/readme/sub-replay-light.svg" alt="How the Replay Works" align="top"></picture>
 
-The 12,288 measurements hold only 26 different outcomes. Each is judged once, in its own Virtax machine, and counts as often as IBM measured it. The sums give exactly the recorded rates.
+The 12,288 measurements hold only 26 different outcomes. Each is judged once, in its own Virtax machine, and counts as often as IBM measured it. Added up, they give exactly the recorded rates, as they must if the engine loses nothing.
 
-This tests our engine with real measured data. It shows no quantum advantage: a laptop could read the same records. The quantum computer was not cloned, and it neither found nor repaired the nginx flaw. Each qubit was read in one basis only, which is no proof of entanglement.
+This tests our engine with real measured data. It shows no quantum advantage: a laptop could read the same records. The quantum computer was not cloned, and it neither found nor repaired the nginx flaw. Each qubit was read in only one basis, so the results do not prove entanglement.
 
 <br>
 
@@ -268,7 +268,7 @@ This tests our engine with real measured data. It shows no quantum advantage: a 
 
 <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/quote-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/quote-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/quote-dark.svg"><img src="docs/images/readme/quote-light.svg" alt="A fresh machine reproduces the configuration. Virtax reproduces the moment." width="100%"></picture>
 
-A running server also lives in its memory, its loaded libraries and its open connections. We compared copies with a fresh start in 13 states of a live server. Two states differed at first, one of them through a fault of our own tool. After its correction, one remains, in which a change of the configuration was not finished:
+A running server also lives in its memory, its loaded libraries and its open connections. We compared copies with a fresh start in 13 states of a live server. Two states differed at first, one of them through a limit of our own tool, which we removed. One difference remains: a server whose configuration was only half changed.
 
 <a href="docs/LIVE.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-moment-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-moment-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-moment-dark.svg"><img src="docs/images/readme/band-moment-light.svg" alt="Fresh start from the same disk: did not start. Copies of the running server: 53 of 53 passed." width="100%"></picture></a>
 
@@ -288,7 +288,7 @@ Plain restarts also find all 33 failures, and are faster for a server that is re
 
 <p align="center"><a href="docs/BUSY.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-speed-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-speed-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-speed-dark.svg"><img src="docs/images/readme/band-speed-light.svg" alt="20 connections: copies 22.9 seconds, restarts 15.3 seconds. 400 connections: copies 29.5 seconds, restarts 37.8 seconds." width="100%"></picture></a><br><sub>Time for 53 futures of nginx, medians of three runners. Gold is the faster way.</sub></p>
 
-Most of the preparation is work of our own test customers; faster ones would help the restarts. Copies always used more memory. [Measurement and limits](docs/BUSY.md)
+About two thirds of the preparation is work of our own test customers, and faster customers would favour restarts. In this test, copies also used more memory. [Measurement and limits](docs/BUSY.md)
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-safety-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-safety-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-safety-dark.svg"><img src="docs/images/readme/sub-safety-light.svg" alt="Safety by Design" align="top"></picture>
 
@@ -296,10 +296,10 @@ Most of the preparation is work of our own test customers; faster ones would hel
 
 - **Isolated.** The copies have no way out to the real network.
 - **Unknown means no.** In the live test, one failed or unknown future stops the change, and so does a checker that disagrees.
-- **Looked at again.** If the live server changed after the copy, nothing is applied. In `rehearse.py`, about 0.2 seconds remain between this last look and the change.
+- **Checked again.** If the live server changed after the copy, nothing is applied. In `rehearse.py`, about 0.2 seconds remain between this last look and the change.
 - **Reversible.** New connections are tested after the change. If a test fails, the shield switches back.
 
-During the save, each outside customer waited once, for 105 to 195 milliseconds. This is a prototype for one kind of nginx, and not ready for production. [Known limits](docs/STATUS.md#known-limits)
+During the save, each outside customer waited once, for 105 to 195 milliseconds. This is a prototype for nginx 1.24 with OpenSSL 3.0 on x86-64, and not ready for production. Almost all our Virtax runs were nested in the virtual machines of GitHub. [Known limits](docs/STATUS.md#known-limits)
 
 <br>
 
@@ -307,7 +307,7 @@ During the save, each outside customer waited once, for 105 to 195 milliseconds.
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-vii-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-vii-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-vii-dark.svg"><img src="docs/images/readme/title-vii-light.svg" alt="Chapter VII. Do Not Trust Us. Verify. Every recorded outcome can be independently checked."></picture>
 
-<p align="center"><a href="https://shritej6.github.io/team-spirit/"><img src="docs/images/readme/demo.webp" alt="Mission Control in the browser: 95 recorded futures as dots, 33 of them red. The release decision is BLOCK." width="90%"></a><br><sub>Mission Control with a recorded run: 33 of 95 futures failed, so the release is blocked.</sub></p>
+<p align="center"><a href="https://shritej6.github.io/team-spirit/"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/demo-phone.webp"><img src="docs/images/readme/demo.webp" alt="Mission Control in the browser: 95 recorded futures as dots, 33 of them red. The release decision is BLOCK." width="90%"></picture></a><br><sub>Mission Control with a recorded run: 33 of 95 futures failed, so the release is blocked.</sub></p>
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-levels-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-levels-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-levels-dark.svg"><img src="docs/images/readme/sub-levels-light.svg" alt="Three Levels of Verification" align="top"></picture>
 
