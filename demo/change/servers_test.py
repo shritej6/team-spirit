@@ -46,12 +46,14 @@ while True: threading.Thread(target=serve, args=(door.accept()[0],), daemon=True
 
 
 def call(address, port):
-    """One caller. Prints a line for each answer: when, on which connection, life, number."""
+    """One caller. Prints a line for each answer: when, on which connection, life, number.
+    It waits 30 s for an answer, so that a slow move does not look like a lost connection."""
     connection = 0
     while True:
         try:
             with socket.create_connection((address, port), timeout=3) as line:
                 connection += 1
+                line.settimeout(30)
                 answers = line.makefile("r")
                 while True:
                     line.sendall(b"next\n")

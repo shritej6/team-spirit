@@ -52,7 +52,9 @@ on() {
   esac
 }
 
-now() { date +%s%3N; }
+now() { # milliseconds since the start of this computer: the time of day was once set back during a test
+  local up; read -r up _ </proc/uptime; echo "$((10#${up/./} * 10))"
+}
 health() { timeout 5 vx node list --json | jq -r --arg n "worker-$NUMBER" '[.. | objects | select(.name? == $n and .health?)][0].health'; }
 
 case $HOW in
