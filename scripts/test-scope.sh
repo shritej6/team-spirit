@@ -27,6 +27,14 @@ run() { # package, then arguments of cargo test. Fails too when no test ran.
 }
 cluster() { run virtax-cluster --lib fabric_tests; }
 worker() { run virtax-worker --bin virtax-worker private_tests; }
+kernel() { # a copy's packets and its names, and the stock tests of the devices for names
+  local test all
+  test=$(cargo test --locked -p virtax-network --lib --no-run --message-format=json-render-diagnostics |
+    jq -r 'select(.executable != null) | .executable' | tail -1)
+  all=$("$test" --list --ignored)
+  grep -q "boundary::private::.*: test" <<<"$all" && grep -q "naming::private::.*: test" <<<"$all" || return 1
+  sudo -n "$test" --ignored boundary::private naming::
+}
 fault() { # what, file, from, to, the tests that must notice
   [ "$(grep -cF -- "$3" "$2")" = 1 ] || { echo "$1: the line is not where it was" >&2; exit 1; }
   FROM=$3 TO=$4 perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/' "$2"
@@ -38,14 +46,7 @@ fault() { # what, file, from, to, the tests that must notice
 
 case "$2" in
 ours) fresh; cluster; worker ;;
-kernel)
-  fresh
-  TEST=$(cargo test --locked -p virtax-network --lib --no-run --message-format=json-render-diagnostics |
-    jq -r 'select(.executable != null) | .executable' | tail -1)
-  SAID=$(sudo -n "$TEST" --ignored boundary::private)
-  echo "$SAID"
-  grep -q "test result: ok. 1 passed" <<<"$SAID"
-  ;;
+kernel) fresh; kernel ;;
 faults)
   fresh
   fault "the gate is open at the start" worker/bin/src/net.rs \
@@ -60,6 +61,8 @@ faults)
     "true => Self::Private," "true => Self::Fabric," cluster
   fault "a network takes a number kept for copies" cluster/src/apply.rs \
     "fabric::not_private(state, evpn)?;" "" cluster
+  fault "the device for a copy's names has no address" worker/network/src/naming.rs \
+    "netlink.add_address(index, gateway)?;" "let _ = gateway;" kernel
   ;;
 *) grep -om1 "usage: .*" "$0" >&2; exit 2 ;;
 esac
