@@ -2,10 +2,12 @@ name: change command
 # The real `vx change` on a cluster of one server, by the same tests as the fake: what a caller
 # may rely on, and a caller that is killed in each of its calls. The programs are those that
 # `change build` made of all owners' patches, from one commit of change/joined.
-# Runs for a push to its own branch. Limit: 45 minutes.
+# Runs for a push to its own branch that changes the tests or this file, as a new patch is in
+# the programs only after the next build. Limit: 45 minutes.
 on:
   push:
     branches: [change/v4]
+    paths: [demo/change/**, .github/workflows/change-command.yml]
 permissions:
   contents: read
   actions: read # to fetch what another run built
