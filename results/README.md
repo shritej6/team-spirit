@@ -27,6 +27,7 @@ Some words: a **future**, or world, is one way that a program can go on, and eac
 | [app](app) | Eight recorded runs, for the page. On two servers: the upgrade before and after its fix, a power cut, and the three versions of the payment. On a GitHub runner: NVIDIA's fault and the data of Google's chip | `python3 -m app` shows them |
 | [NVIDIA](app/nvidia-0101-022610), [Google](app/chip-0101-021852) | Two recorded runs on a GitHub runner (nested), for the page: NVIDIA's fault at an error chance of 1/10,000, and Google's recorded chip data ([run](https://github.com/shritej6/team-spirit/actions/runs/53074419789)) | `KEEP=FOLDER` with `scripts/test-nvidia.sh` and `scripts/test-chip.sh` |
 | [two-servers.json](two-servers.json) | Speed on two servers, and three power cuts | `scripts/test-lost-server.sh`, and the page |
+| [change-connections.jsonl.gz](change-connections.jsonl.gz) | Open connections of a machine through 80 changes, one line for each change | `scripts/test-hold.sh` in the workflow `hold ours`, [run 53293006502](https://github.com/shritej6/team-spirit/actions/runs/53293006502) |
 | [cudaq-qec-1010.json](cudaq-qec-1010.json) | The same bug without Virtax, by random shots | `repro/cudaq-qec-1010/reproduce.py` |
 | [planner-claude.json](planner-claude.json) | Six upgrade plans from real Claude, each equal to the plan from the fixed rules | `scripts/try-planner.sh` |
 | [upgrade-killed.json](upgrade-killed.json), [older shield](upgrade-killed-before.jsonl), [fixed shield](upgrade-killed-now.jsonl), [planted fault](upgrade-killed-cut.jsonl) | The upgrade killed at each of its steps, each in its own copy of a machine | `scripts/test-upgrade.sh` |
@@ -360,6 +361,23 @@ Three customers pay in a shop: two real processes, with a database on disk, in o
 Without a fix, customers are charged twice. With the usual fix nobody is, but after three lost answers a customer hears that the payment failed, and it did not. The last version removes that too. We put these faults into our own example: they are well known, and no product is meant.
 
 The checker calculated the totals again and agrees. It also ran all 450 futures again without Virtax, as normal processes on a Mac, and each ended as it did in its machine. `./run verify` does both.
+
+## Open connections through a change
+
+One machine with 64 MiB was changed 80 times with `vx change`, on GitHub runners. It stood still for 1, 3, 10 or 30 seconds, and the changes were committed and given up in turn. In each change one client only listened, while the machine sent it a line now and then ([all changes](change-connections.jsonl.gz)).
+
+| Build | Where the machine ended | It goes on without a word from the client |
+|---|---|---|
+| With our patch | the same server | 24 of 24 |
+| With our patch | the other server | 24 of 24 |
+| Without its part in the worker | both | 0 of 16 |
+| Without its part at the ingress | both | 0 of 16 |
+
+No connection was reset during a change. The machine's memory was right in all.
+
+It does not go on at once. After a change that was given up it took at most 1.4 seconds. After a commit it took up to 3.1 seconds when the machine had stood still for 10 seconds or less, and 20.8 to 24.0 seconds when it had stood still for 30. The reason is TCP, which waits longer after each try. So a short stop is what counts.
+
+Not tested here: a server that dies meanwhile, several machines in one change, and connections that the machine itself opened.
 
 ## When this method helps, and when not
 **Helps: rare failures.** Random tests must wait for a failure to happen. This engine runs the likeliest futures once each, and the smaller the chance of an error, the fewer futures matter. The files give a calculated number of random shots that would make a range as narrow. It comes from the usual 95% formula. We did not run those shots, and special methods for rare events need fewer.

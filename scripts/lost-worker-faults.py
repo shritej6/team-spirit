@@ -2,7 +2,9 @@
 """Breaks one rule of the change at a time in a checkout of Virtax with our patches, and checks
 that the test with two workers, one of which dies, sees it. A fault that does not compile counts
 for nothing, and neither does a test that is red without any fault.
-usage: lost-worker-faults.py VIRTAX_CHECKOUT"""
+usage: lost-worker-faults.py VIRTAX_CHECKOUT [PART/PARTS]
+
+With 2/4 it does the second of four equal parts, so that several machines can share the work."""
 import re
 import subprocess
 import sys
@@ -10,7 +12,7 @@ from pathlib import Path
 
 WORK = "worker/bin/src/work/change.rs"
 RUN = "worker/bin/src/work.rs"
-GATE = "        if self.parts.cluster.follows_now() {\n            return Some("
+GATE = "        if self.parts.cluster.follows_now() {\n            let now = self.parts.cluster.state();\n"
 SAFE = "cluster/src/apply/change/safe.rs"
 
 # name, test that must fail, [(file, rule, its broken form)]
@@ -36,19 +38,25 @@ FAULTS = [
     ("memory is lost before the storage server is heard", "a_storage_server_that_is_heard_late",
      [(RUN, "missing.iter().any(|layer| unwritten.contains(layer))", "!missing.is_empty()")]),
     ("a wait counts as a failed try", "a_view_that_comes_very_late",
-     [(RUN, "        let Some(now) = self.cluster_of_now(id).await else {\n            return Ok(());",
-       "        let Some(now) = self.cluster_of_now(id).await else {\n            bail!(\"it waits\");")]),
+     [(RUN, "before the save was whole.\n        let Some(now) = self.cluster_of_now(id).await else {\n            return Ok(());",
+       "before the save was whole.\n        let Some(now) = self.cluster_of_now(id).await else {\n            bail!(\"it waits\");")]),
     ("memory that the host still has counts as lost", "a_worker_whose_program_alone_dies",
-     [(RUN, "if !whole && !self.parts.memory.knows(layer)? {", "if !whole {")]),
+     [(RUN, "if !is_whole(now, layer) && !self.parts.memory.knows(layer)? {", "if !is_whole(now, layer) {")]),
     ("a machine without its memory is called hibernated", "a_worker_lost_in_the_hold_gives_the_change_up",
-     [(RUN, "if point.kept_in_pool && self.missing(now, point)?.is_empty() {", "if point.kept_in_pool {")]),
+     [(RUN, "point.kept_in_pool && whole(point))", "point.kept_in_pool && (true || whole(point)))")]),
+    ("a worker speaks of a machine that runs elsewhere", "a_worker_that_is_back_stops_no_machine_that_runs_elsewhere",
+     [(RUN, "return here.then_some(now);", "return (here || true).then_some(now);")]),
+    ("hibernated is said while the save goes on", "a_save_that_died_with_its_storage_server_is_ordered_again",
+     [(RUN, "point.kept_in_pool && whole(point))", "point.kept_in_pool && (true || whole(point)))")]),
+    ("a dead save is not ordered again", "a_save_that_died_with_its_storage_server_is_ordered_again",
+     [(RUN, "            self.save_what_is_here(&now, &own)?;\n", "")]),
 ]
 
 
 def test(checkout: Path, word: str) -> str:
     """passed, failed, or what went wrong before any test ran"""
     done = subprocess.run(
-        ["cargo", "test", "--locked", "-p", "virtax-worker", "--", word],
+        ["cargo", "test", "--locked", "-p", "virtax-worker", "--bin", "virtax-worker", "--", word],
         cwd=checkout, capture_output=True, text=True, timeout=1800)
     results = re.findall(r"test result: \w+\. (\d+) passed; (\d+) failed", done.stdout)
     if not any(int(passed) + int(failed) for passed, failed in results):
@@ -70,23 +78,25 @@ def plant(checkout: Path, changes: list[tuple[str, str, str]]) -> dict[Path, str
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         raise SystemExit(__doc__)
     checkout, missed = Path(sys.argv[1]).expanduser(), 0
-    for name, word, changes in FAULTS:
-        sound = test(checkout, word)
+    part, parts = map(int, (sys.argv[2] if len(sys.argv) == 3 else "1/1").split("/"))
+    faults = FAULTS[part - 1::parts]
+    sound = {word: test(checkout, word) for _, word, _ in faults}
+    for name, word, changes in faults:
         before = plant(checkout, changes)
         try:
             broken = test(checkout, word)
         finally:
             for path, text in before.items():
                 path.write_text(text)
-        found = sound == "passed" and broken == "failed"
+        found = sound[word] == "passed" and broken == "failed"
         missed += not found
         print(f"{'FOUND ' if found else 'MISSED'} {name} ({word})", flush=True)
         if not found:
-            print(f"  without the fault: {sound}\n  with it: {broken}", flush=True)
-    print(f"{len(FAULTS) - missed} of {len(FAULTS)} planted faults found")
+            print(f"  without the fault: {sound[word]}\n  with it: {broken}", flush=True)
+    print(f"{len(faults) - missed} of {len(faults)} planted faults found")
     sys.exit(missed != 0)
 
 
