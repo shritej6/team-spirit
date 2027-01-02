@@ -135,5 +135,5 @@ python3 -m checker.whole FOLDER --trial r3-017     # one trial
 - Exit code 0: every trial passed. 1: a rule is broken. 2: no rule is broken, but something is unknown, or there is no trial.
 - **Unknown is never a pass.** A missing file, field or last read makes the trial unknown, and so does a trial that left files but no line in `trials.jsonl`, or a gap in the numbers.
 - Each trial says before it begins what it promises. `memory`: the fault comes at a moment for which we promise that memory and connections are kept, and all rules are judged. `no mix`: the moment is random, and lost memory and connections are counted but not judged. The two are reported apart.
-- The memory of all four machines is judged, also that of c and d. `memory_of` in the report says who was asked: `ab` when a trial without a machine c has no `others-NAME.jsonl.gz`.
+- The memory of all four machines is judged, also that of c and d. `memory_of` in the report names the machines that were heard: only `ab` when a trial without a machine c has no `others-NAME.jsonl.gz`.
 - It believes the records. An answer that the client did not write down cannot be missed, unless the add is found in a member at the end.

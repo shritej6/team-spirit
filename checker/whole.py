@@ -383,7 +383,8 @@ def judge(trial, folder, planned):
     r9_the_right_machines(trial, last, found)
     if trial.get("promise") == "no mix":
         found.only_count(NOT_JUDGED["no mix"])
-    return found, {**measured(trial, lines, last), "memory_of": "ab" if others is None else "abcd"}
+    heard = "".join(sorted({line["m"] for line in others or ()}))
+    return found, {**measured(trial, lines, last), "memory_of": "ab" + heard}
 
 
 def measured(trial, lines, last):

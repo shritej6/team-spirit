@@ -108,13 +108,14 @@ class Passes(Case):
     def test_a_committed_change(self):
         each = self.passes()
         self.assertEqual((each["answered"], each["unanswered"], each["longest_wait_ms"]), (9, 0, 0.00081))
+        self.assertEqual(each["memory_of"], "abcd")
 
     def test_a_change_of_two_machines_without_a_machine_c(self):
         self.records.trial["members"].remove("c")
         del self.records.last["vc"]
         self.records.others = [each for each in self.records.others if each["m"] == "d"]
         each = self.passes()
-        self.assertEqual((each["has_c"], each["memory_of"]), (False, "abcd"))
+        self.assertEqual((each["has_c"], each["memory_of"]), (False, "abd"))
 
     def test_without_a_machine_c_nobody_need_ask_the_others(self):
         self.records.trial["members"].remove("c")
