@@ -1,6 +1,7 @@
 """Starts NVIDIA's decoding server and asks it for corrections over UDP.
 
-The messages are those of MESSAGE_FORMAT.md in NVIDIA/cudaq-qec 0.9.1.
+The messages are those of MESSAGE_FORMAT.md in NVIDIA/cudaq-qec 0.9.1. No answer, a late
+one or a damaged one raises ServerError. It is never replaced by a guess.
 """
 
 from __future__ import annotations
@@ -17,15 +18,19 @@ import time
 from pathlib import Path
 from types import TracebackType
 
+# Numbers of NVIDIA's format. The first two begin each request and each reply.
 ASK, REPLY = 0x43555152, 0x43555153
 ENQUEUE, CORRECTIONS, RESET = 0x7ED8BE82, 0x882D5BA1, 0x977A59CF
+# First number, function (in a reply: status), size of the body, number of the request, and one that we leave 0.
 HEADER = struct.Struct("<IIIIQ")
-NOT_READY = 4
-TRIES = 50
+NOT_READY = 4  # the status while the decoder still works
+TRIES = 50  # times to ask again, 1 ms apart
 PROC = Path("/proc")  # a Mac has none
 
 
 class ServerError(RuntimeError):
+    """The server did not start, did not answer, or said that something is wrong."""
+
     pass
 
 
@@ -42,6 +47,7 @@ class Client:
         self._socket.close()
 
     def _ask(self, function: int, payload: bytes) -> tuple[int, bytes]:
+        """Sends one request and returns the status and the body of its reply."""
         self._number += 1
         self._socket.send(HEADER.pack(ASK, function, len(payload), self._number, 0) + payload)
         try:
@@ -59,13 +65,18 @@ class Client:
         return status, body
 
     def _do(self, what: str, function: int, payload: bytes) -> None:
+        """Sends a request whose reply has no body. Raises ServerError unless the status is 0."""
         status, _ = self._ask(function, payload)
         if status:
             raise ServerError(f"{what} failed with status {status}")
 
     def decode(self, detectors: str) -> int:
-        """1 if the logical value flipped, says the decoder. Never a guess."""
+        """Returns 1 if the decoder says that the logical value flipped, else 0.
+
+        The reset first makes the decoder forget the shot before."""
         self._do("reset", RESET, struct.pack("<Q", 0))
+        # Eight detectors in each byte, detector 0 in the lowest bit. The last of the four
+        # numbers before them says how many there are.
         bits = int(detectors[::-1], 2).to_bytes((len(detectors) + 7) // 8, "little")
         self._do("sending a shot", ENQUEUE, struct.pack("<4Q", 0, 0, 0, len(detectors)) + bits)
         for _ in range(TRIES):
@@ -83,6 +94,7 @@ class Server:
 
     def __init__(self, program: str, config: Path, log: Path) -> None:
         started = time.monotonic()
+        # Port 0 lets the system choose a free one. The log says which.
         libraries = Path(program).resolve().parent.parent / "lib"
         with log.open("w") as output:
             self._process = subprocess.Popen(
@@ -98,6 +110,7 @@ class Server:
         self.start_seconds = time.monotonic() - started
 
     def _wait(self, log: Path) -> int:
+        """Waits up to 60 seconds for the line in the log that names the port."""
         end = time.monotonic() + 60
         while time.monotonic() < end:
             ready = re.search(r"^QEC_DECODING_SERVER_READY port=(\d+) .*\n", log.read_text(), re.M)
@@ -110,7 +123,9 @@ class Server:
 
     def peak_memory(self) -> int:
         """The most memory it has held so far, in bytes, shared libraries included.
-        Ask this last: where there is no /proc, only its end tells, so this stops it."""
+
+        Call this last. Without /proc, the system tells it only when a process ends, so the
+        server is stopped."""
         if self._process.poll() is not None:
             raise ServerError("the decoding server has stopped")
         if not PROC.is_dir():
@@ -122,7 +137,7 @@ class Server:
         return int(found[1]) * 1024
 
     def _memory_at_end(self) -> int:
-        """Stops the server, and gives what the system counted for this one process."""
+        """Stops the server, and returns what the system counted for this one process."""
         number = self._process.pid
         os.kill(number, signal.SIGTERM)
         late = threading.Timer(5, os.kill, (number, signal.SIGKILL))
@@ -135,6 +150,7 @@ class Server:
         return used.ru_maxrss * (1 if sys.platform == "darwin" else 1024)  # a Mac counts in bytes
 
     def stop(self) -> None:
+        """Asks the server to end, and kills it after 5 seconds."""
         self._process.terminate()
         try:
             self._process.wait(5)
@@ -151,5 +167,6 @@ class Server:
 
 
 def program() -> str:
+    """The path of the server: DECODING_SERVER, or what scripts/build-decoder.sh built."""
     built = Path(__file__).with_name("build") / "bin/decoding_server"
     return os.environ.get("DECODING_SERVER", str(built))
