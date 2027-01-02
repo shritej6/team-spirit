@@ -61,6 +61,7 @@ def ask(client, page, port=None):
 
 
 def ask_new(address, page):
+    """What a new customer sees."""
     try:
         client = Client(address)
     except LOST:
@@ -92,6 +93,7 @@ def alive(pid):
 
 
 def sockets(pid):
+    """The sockets that a process holds now, by the names that Linux gives them."""
     found = set()
     for fd in Path(f"/proc/{pid}/fd").iterdir():
         try:
@@ -159,6 +161,7 @@ class Customers:
 
 
 def command(how, master):
+    """The command of one upgrade. An unknown `how` is a KeyError."""
     if how == "cut":
         return python(HERE / "cut.py", "apply", "--pid", master)
     build = {"now": "build", "before": "build-before"}[how]
@@ -205,6 +208,7 @@ def future(customers, master, known, number, how, late=0):
 
 
 def main(what, *words):
+    """Does what the usage says. Without a verdict it ends with the reason."""
     master, file, more = int(Path(words[0]).read_text()), Path(words[1]), list(words[2:])
     number = int(more.pop(0)) if what == "given" else None
     how, late = (more + ["now", "0"][len(more):])[:2]

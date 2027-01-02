@@ -20,6 +20,7 @@ from group import KINDS, unpack
 
 
 def short(identity):
+    """The same id always gives the same short hash, so that lines can be compared."""
     return hashlib.sha256(identity.encode()).hexdigest()[:12]
 
 
@@ -78,6 +79,8 @@ def times(points, calls):
 
 
 def describe(save, children, ended, calls):
+    """One save of the group: when each machine was saved, how many messages were under
+    way, how many copies came of it, and whether they began equal."""
     world, points, asker, shared = save
     waiting = [[[int(number) for number in text.split()[1:]] for text in texts if text.startswith("message ")]
                for texts in shared["messages"][:2]]
@@ -90,6 +93,8 @@ def describe(save, children, ended, calls):
 
 
 def totals(run, worlds, ended, copies, calls, link):
+    """The counts of a whole run. A world that was saved went on as its children, so it
+    counts neither as one with a verdict nor as one without."""
     apart = sorted(copy["apart_ms"] for copy in copies if copy["apart_ms"] is not None)
     equal = [copy["began_equal"] for copy in copies]
     return {"run": run, "link": link, "where": "nested: a GitHub runner", "group_saves": len(copies),
@@ -107,6 +112,7 @@ def totals(run, worlds, ended, copies, calls, link):
 
 
 def main(folder, run, expected, link=None):
+    """Writes both files and prints the totals. Returns the exit code."""
     folder = Path(folder)
     worlds = [json.loads(line) for line in (folder / f"{run}.worlds").read_text().splitlines()]
     calls = [json.loads(line) for line in (folder / f"{run}.calls").read_text().splitlines()]

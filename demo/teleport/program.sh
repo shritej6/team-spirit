@@ -1,4 +1,5 @@
-# Quantum teleportation, run by the shell of a machine that has /dev/qpu0.
+# Quantum teleportation (simulated), run by the shell of a machine that has
+# /dev/qpu0. Its right answer is known, so it tests the engine.
 # usage: sh program.sh [right|wrong]
 #
 # Qubit 0 is given a state, which is moved to qubit 2 by a shared pair (1, 2)
@@ -6,7 +7,7 @@
 # "wrong" leaves out the correction for the second bit: the last measurement is
 # 1 in half of the worlds where that bit is 1, a quarter of all.
 #
-# All it knows is in its memory, so a copy that goes on proves it was copied.
+# All that it knows is in its memory. So a copy that goes on has that memory.
 # shellcheck shell=busybox
 RESET=1 GATE=2 MEASURE=3 VERDICT=5
 H=0 X=1 Z=3 S=4 T=5 CX=6

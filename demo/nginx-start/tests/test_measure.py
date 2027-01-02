@@ -1,4 +1,5 @@
-"""python3 -m unittest discover -s demo/nginx-start/tests"""
+"""Tests of race.py, record.py and timed.py, with made-up times, calls and worlds.
+Run: python3 -m unittest discover -s demo/nginx-start/tests"""
 
 import hashlib
 import sys
@@ -79,9 +80,11 @@ class Race(unittest.TestCase):
 
 
 def name(world):
+    """The name that the engine gives to the copy of a world, for its first run."""
     return "qf-12345678-" + hashlib.sha256(f"{world}#0".encode()).hexdigest()[:20]
 
 
+# What timed-vx.sh notes: began, ended, exit code, id, words. One copy, m1, of machine m0.
 CALLS = "\n".join("\t".join(line) for line in [
     ("10", "10.5", "0", "", "machine capture m0 --name point --json"),
     ("10.5", "11", "0", "", "point wait p --json"),

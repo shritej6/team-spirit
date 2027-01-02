@@ -53,6 +53,7 @@ def models(plan):
 
 
 def read(before, now, which):
+    """The futures, from the two files of steps that the machine wrote."""
     return futures(*(json.loads(Path(file).read_text()) for file in (before, now)), which)
 
 

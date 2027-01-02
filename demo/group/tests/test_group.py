@@ -58,6 +58,8 @@ class Group(test_explore.Run):
 
 
 class Counting(unittest.TestCase):
+    """The count itself, by hand-made logs."""
+
     def test_each_kind_of_fault_is_counted(self):
         sent = [[0, 10], [1, 20], [2, 30]]
         for got, kind in (([[0, 10], [1, 20], [2, 30]], None), ([[0, 10], [2, 30]], "lost"),
@@ -80,6 +82,8 @@ class Counting(unittest.TestCase):
 
 
 class Summary(unittest.TestCase):
+    """What summary.py says of a run, and of runs that are broken on purpose."""
+
     def summarise(self, module, expected, **trouble):
         run = Group(1, **trouble)
         self.addCleanup(run.close)
@@ -144,6 +148,8 @@ class Summary(unittest.TestCase):
 
 
 class Copies(unittest.TestCase):
+    """Whole runs of the engine on the simulated cluster."""
+
     def begin(self, cuts=2, **trouble):
         run = Group(cuts, **trouble)
         self.addCleanup(run.close)

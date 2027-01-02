@@ -1,4 +1,5 @@
 """Makes the lines of one measurement: one for each future, and one for the whole.
+scripts/test-nginx-start.sh runs it after each measurement, and summary.py reads them.
 
 usage: record.py WAY HOW AT_ONCE RUN FOLDER BEGAN ENDED [MACHINE]
 FOLDER has `cost` (scripts/cpu-seconds.sh), `watch` (watch.py), and `futures`
@@ -23,6 +24,7 @@ def without_times(note):
 
 
 def parse(calls):
+    """Each call to `vx` that timed-vx.sh noted: times, success, id and words."""
     for line in calls.splitlines():
         began, ended, code, ident, words = line.split("\t")
         yield {"began": float(began), "ended": float(ended), "good": code == "0",
@@ -30,7 +32,8 @@ def parse(calls):
 
 
 def _copy_times(calls, suffix):
-    """The parts before the verdict, of the copy whose name ends with `suffix`."""
+    """The machine of the copy whose name ends with `suffix`, when it had started, the
+    seconds of its parts so far, and when it began. The last try counts."""
     named = [one for one in calls if one["good"] and "--name" in one["words"]
              and one["words"][one["words"].index("--name") + 1].endswith(suffix)]
     disk = [one for one in named if one["words"][:2] == ["disk", "copy"]][-1]
@@ -101,6 +104,7 @@ def differences(futures):
 
 
 def main(way, how, at_once, run, folder, began, ended, machine=None):
+    """Prints the lines. Only copies have marks: the save, its end and the last verdict."""
     folder, began, ended = Path(folder), float(began), float(ended)
     marks = {}
     if way == "copies":

@@ -7,6 +7,8 @@ import os
 
 
 class Qpu:
+    """Only `draw` and `verdict`: the other requests cannot be played here."""
+
     def _ask(self, **request):
         os.write(1, json.dumps(request).encode() + b"\n")
         if request["cmd"] == "VERDICT":

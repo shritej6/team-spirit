@@ -1,4 +1,6 @@
-"""python3 -m unittest discover -s demo/same/tests"""
+"""Tests of the plan of futures, the note on the disk, and summary.py with made-up
+records. Each planted fault must fail its own check and no other.
+Run: python3 -m unittest discover -s demo/same/tests"""
 
 import copy
 import json
@@ -57,6 +59,7 @@ class Summary(unittest.TestCase):
         self.run_of("fresh", "fresh", {**STATE, "marker": "dd", "kernel": "ee"})
 
     def run_of(self, name, which, state=STATE, change=lambda notes: None, points=("point-id",)):
+        """Writes the files of one run. `change` can plant a fault in its notes."""
         plan = futures.futures(OLD, NEW, which)
         notes = []
         for number, one in enumerate(plan):
@@ -81,6 +84,7 @@ class Summary(unittest.TestCase):
         db.close()
 
     def failed(self, **how):
+        """The names of the checks that failed in a run with this fault, and the result."""
         self.run_of("all", "all", **how)
         said = summary.summarize(self.folder, "all", 4)
         self.assertEqual(said["ok"], all(one["state"] == "passed" for one in said["checks"].values()))

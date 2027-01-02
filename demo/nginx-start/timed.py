@@ -17,16 +17,17 @@ import mission  # noqa: E402
 
 PID_FILE = Path("/run/nginx.pid")
 PROCESSES = 3                             # the main one and two workers, as setup.sh sets it
-PATIENCE = 30
+PATIENCE = 30                             # seconds for nginx to start
 
 
 def with_times(note, times):
+    """The times go behind the note as JSON: a verdict has no other place for them."""
     return f"{note} {json.dumps(times)}"
 
 
 def one(customers, master, known, number, how):
     """One future: (passed, note, the seconds of the killed upgrade and of the checks)."""
-    ended, upgrade = [], mission.upgrade
+    ended, upgrade = [], mission.upgrade  # `future` calls it, so a stand-in can take the time
 
     def watched(*words):
         try:
@@ -44,6 +45,7 @@ def one(customers, master, known, number, how):
 
 
 def start_nginx():
+    """Starts nginx, and waits for its workers. The process number of the main one."""
     subprocess.run(["nginx"], check=True)
     until = time.monotonic() + PATIENCE
     while time.monotonic() < until:

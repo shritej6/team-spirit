@@ -1,4 +1,6 @@
-"""The requests of /dev/qpu0, as docs/INTERFACES.md describes them."""
+"""The quantum device of a machine, for programs in Python. It is simulated. The class
+sends the requests of /dev/qpu0, as docs/INTERFACES.md describes them. Each request
+waits for its answer, and the machine can be copied during this wait."""
 
 import os
 import struct
@@ -13,11 +15,13 @@ class Qpu:
         self._file = os.open(path, os.O_RDWR)
 
     def _ask(self, what, n1=0, n2=0, n3=0, text=""):
+        """One request: five numbers and a text. Returns the answer as text."""
         data = text.encode()
         os.write(self._file, struct.pack("<5I", what, n1, n2, n3, len(data)) + data)
         return os.read(self._file, 4096).decode()
 
     def reset(self, qubits):
+        """Sets up a register of so many qubits, all 0."""
         self._ask(1, qubits)
 
     def gate(self, name, *qubits):
@@ -32,4 +36,5 @@ class Qpu:
         return [] if text == "none" else [int(number) for number in text.split(",")]
 
     def verdict(self, passed, note):
+        """Says whether this world passed, with a short note. Nothing can be asked after it."""
         self._ask(5, int(passed), text=note)

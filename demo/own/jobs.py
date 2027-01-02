@@ -67,6 +67,7 @@ def problems(database):
 
 
 def main(how):
+    """Runs the queue once, and gives the verdict."""
     device = Qpu()
     with tempfile.TemporaryDirectory(prefix="jobs-") as folder:
         database = str(Path(folder) / "shelf.db")
