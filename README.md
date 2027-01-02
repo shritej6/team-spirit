@@ -12,7 +12,7 @@
 
 <br>
 
-<a href="results/README.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-results-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-results-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-results-dark.svg"><img src="docs/images/readme/band-results-light.svg" alt="3,000 upgrades passed without a stop. 33 of 95 failed when stopped at each step. 0 of 53 failed after our fix. 1,000 futures ran in 32 seconds on two servers." width="100%"></picture></a>
+<a href="results/README.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-results-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-results-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-results-dark.svg"><img src="docs/images/readme/band-results-light.svg" alt="3,000 upgrades passed without a stop. 33 of 95 failed when interrupted. 0 of 53 failed after our fix. 1,000 futures ran in 32 seconds on two servers." width="100%"></picture></a>
 
 </div>
 
@@ -253,7 +253,7 @@ Plain restarts also find all 33 failures, and for a small server they are often 
 
 <a href="docs/BUSY.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-speed-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-speed-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-speed-dark.svg"><img src="docs/images/readme/band-speed-light.svg" alt="20 connections: copies 22.9 seconds, restarts 15.3 seconds. 400 connections: copies 29.5 seconds, restarts 37.8 seconds." width="100%"></picture></a>
 
-<p align="center"><sub>Time for 53 futures of nginx, medians of three runners. Gold is the faster way.<br>Preparing the server with 400 connections takes about one second. Most of this is work of our own test customers, and faster ones would help the restarts.<br><a href="docs/BUSY.md">Measurement and limits</a>.</sub></p>
+<p align="center"><sub>Time for 53 futures of nginx, medians of three runners. Gold is the faster way.<br>Preparing the server with 400 connections takes about one second. <br>Most of this is work of our own test customers, and faster ones would help the restarts.<br><a href="docs/BUSY.md">Measurement and limits</a>.</sub></p>
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-safety-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-safety-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-safety-dark.svg"><img src="docs/images/readme/sub-safety-light.svg" alt="Safety by Design"></picture>
 
@@ -359,24 +359,13 @@ We copied no code from any of them. We read their descriptions and not all of th
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-resources-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-resources-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-resources-dark.svg"><img src="docs/images/readme/sub-resources-light.svg" alt="Resources"></picture>
 
-<table>
-<tr>
-<td width="24%" valign="top"><b>Understand it</b></td>
-<td><a href="docs/ARCHITECTURE.md">Architecture</a> | <a href="docs/INTERFACES.md">Interfaces</a> | <a href="docs/DECISIONS.md">Decisions</a> | <a href="docs/SCREEN.md">Mission Control</a></td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Use it</b></td>
-<td><a href="engine/README.md">Engine</a> | <a href="shield/README.md">Shield</a> | <a href="docs/OWN_PROGRAM.md">Test your own program</a> | <a href="demo/README.md">Examples</a> | <a href="scripts/README.md">Scripts</a></td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Check it</b></td>
-<td><a href="results/README.md">Results</a> | <a href="docs/VALIDATION.md">Validation</a> | <a href="checker/README.md">Checker</a> | <a href="evidence/README.md">Evidence</a> | <a href="release/README.md">Release check</a> | <a href="docs/STATUS.md#known-limits">Known limits</a></td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Project</b></td>
-<td><a href="CONTRIBUTING.md">Contributing</a> | <a href="SECURITY.md">Security</a> | <a href="CHANGELOG.md">Changelog</a> | <a href="docs/LICENSING.md">Licences</a></td>
-</tr>
-</table>
+<b>Understand it</b><br><a href="docs/ARCHITECTURE.md">Architecture</a> | <a href="docs/INTERFACES.md">Interfaces</a> | <a href="docs/DECISIONS.md">Decisions</a> | <a href="docs/SCREEN.md">Mission Control</a>
+
+<b>Use it</b><br><a href="engine/README.md">Engine</a> | <a href="shield/README.md">Shield</a> | <a href="docs/OWN_PROGRAM.md">Test your own program</a> | <a href="demo/README.md">Examples</a> | <a href="scripts/README.md">Scripts</a>
+
+<b>Check it</b><br><a href="results/README.md">Results</a> | <a href="docs/VALIDATION.md">Validation</a> | <a href="checker/README.md">Checker</a> | <a href="evidence/README.md">Evidence</a> | <a href="release/README.md">Release check</a> | <a href="docs/STATUS.md#known-limits">Known limits</a>
+
+<b>Project</b><br><a href="CONTRIBUTING.md">Contributing</a> | <a href="SECURITY.md">Security</a> | <a href="CHANGELOG.md">Changelog</a> | <a href="docs/LICENSING.md">Licences</a>
 
 <br>
 
