@@ -3,6 +3,7 @@ Run: python3 -m unittest discover -s demo/change/tests"""
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -63,6 +64,26 @@ class Rest(unittest.TestCase):
                 enforced.call("c:1", "a", str(hold))
             self.assertFalse(hold.with_name("a.rests").exists())
         self.assertEqual(asked, [False] * 3, "it never asks while the hold is there")
+
+
+class Caller(unittest.TestCase):
+    """The program as the site starts it, with a machine of its own on this computer."""
+
+    def test_it_notes_the_answers_of_a_machine_and_of_the_one_behind_it(self):
+        enforced_py = str(Path(enforced.__file__))
+        with (subprocess.Popen([sys.executable, "-c", enforced.PROGRAM], stderr=subprocess.DEVNULL) as machine,
+              tempfile.TemporaryDirectory() as folder):
+            try:
+                for more in ([""], ["localhost", f"{folder}/hold"]):
+                    with subprocess.Popen([sys.executable, "-B", enforced_py, "call", "127.0.0.1:8000", *more],
+                                          stdout=subprocess.PIPE, text=True) as caller:
+                        try:
+                            row = json.loads(caller.stdout.readline())
+                        finally:
+                            caller.terminate()
+                    self.assertEqual(row[1], 1)
+            finally:
+                machine.terminate()
 
 
 class Practice:

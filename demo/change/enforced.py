@@ -140,8 +140,13 @@ class Site:
         end = time.monotonic() + seconds
         while silent := [way for way, notes in self.notes.items() if not any(row[0] > since for row in notes.read()[-50:])]:
             if time.monotonic() > end:
-                raise Broken(f"no answer to {silent} in {seconds} s")
+                raise Broken(f"no answer to {silent} in {seconds} s. Asked inside the machines: {self.inside()}")
             time.sleep(0.05)
+
+    def inside(self):
+        """What each machine answers to itself: is it the machine that is silent, or the way to it?"""
+        words = ("--", "python3", "-c", "import urllib.request as r; print(r.urlopen('http://127.0.0.1:8000/', timeout=5).read().decode())")
+        return {letter: vx("machine", "exec", one, *words, codes=range(256)) for letter, one in self.ids.items()}
 
     def on(self, machine):
         """The server that a machine is on."""
@@ -242,7 +247,7 @@ def changes(site, rounds):
 
 def main(words):
     tests = {"frozen": frozen, "changes": changes}
-    if len(words) == 3 and words[0] == "call":
+    if words[:1] == ["call"]:
         call(*words[1:])
     if len(words) not in (3, 4) or words[0] not in tests:
         print(__doc__[__doc__.index("usage:"):].split("\n", 1)[0], file=sys.stderr)

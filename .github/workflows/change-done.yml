@@ -14,8 +14,8 @@ concurrency: # a newer push ends the older run
   group: change-done-${{ github.ref }}
   cancel-in-progress: true
 env:
-  BUILD: "53288294404" # the run of `change build` on change/joined that made the programs
-  SCRIPTS: dd5bc160ff1df68e4f948083a23ed32fbd9cfc0d # change/joined, the commit of that run
+  BUILD: "53292469078" # the run of `change build` on change/next that made the programs
+  SCRIPTS: 74d966059d44d85356c91181ecc266271c46e69b # change/next, the commit of that run
 defaults:
   run: { shell: bash } # so that a check that fails before a pipe stops the job
 jobs:
