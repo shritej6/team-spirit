@@ -113,8 +113,9 @@ def change_copy(change, machine, version, out):
 
 
 def begin(machine, key, limit):
+    """Begins a change that other machines may join, and returns its id."""
     return vx("change", "begin", machine, "--ripple", "--key", key, "--limit", str(limit),
-              "--most", str(MOST), "--json", check=False)[1]
+              "--most", str(MOST), "--json")[1]["id"]
 
 
 class Watch(threading.Thread):
@@ -147,7 +148,7 @@ def joins(image, rounds):
         watch = Watch(machines.ids["d"])
         watch.start()
         began = time.monotonic()
-        change = begin(machines.ids["a"], f"joins-{os.getpid()}-{number}", 100)["id"]
+        change = begin(machines.ids["a"], f"joins-{os.getpid()}-{number}", 100)
         change_copy(change, machines.ids["a"], version, out := {})
         seen = until("the change is open or over", 60,
                      lambda one=change: (now := status(one)).get("state") not in (None, "holding") and now)
@@ -179,6 +180,7 @@ def undone(machines, before, change):
                   lambda: all((found := machines.lives()).values()) and found)
     return seen, {"state": seen["state"], "why": seen.get("why"), "members": machines.members(seen),
                   "commit": vx("change", "commit", change, "--json", check=False)[0],
+                  "versions": {one: life["v"] for one, life in lives.items()},
                   "all_old": all(life["v"] == 1 for life in lives.values()),
                   "lives_kept": all(life["life"] == before[one]["life"] for one, life in lives.items())}
 
@@ -188,7 +190,7 @@ def chain(image, _):
     names = [f"m{number}" for number in range(10)]
     machines = Machines(image, f"chain-{os.getpid()}", dict(zip(names, [*names[1:], None])))
     before, began = machines.lives(), time.monotonic()
-    change = begin(machines.ids["m0"], f"chain-{os.getpid()}", 300)["id"]
+    change = begin(machines.ids["m0"], f"chain-{os.getpid()}", 300)
     change_copy(change, machines.ids["m0"], 2, out := {})
     _, row = undone(machines, before, change)
     row |= {"test": "chain", "seconds": round(time.monotonic() - began, 1), "copy": out}
@@ -202,7 +204,7 @@ def ignored(image, _):
     """Nobody acts on what the copy reached, and its caller asks for the commit all the same."""
     machines = Machines(image, f"ignored-{os.getpid()}", {"b": None, "a": "b", "d": None})
     before, limit = machines.lives(), 20
-    change = begin(machines.ids["a"], f"ignored-{os.getpid()}", limit)["id"]
+    change = begin(machines.ids["a"], f"ignored-{os.getpid()}", limit)
     asks = threading.Thread(target=change_copy, args=(change, machines.ids["a"], 2, out := {}), daemon=True)
     asks.start()
     time.sleep(5)                  # the copy has tried to reach b by now
