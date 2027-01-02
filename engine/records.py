@@ -1,4 +1,9 @@
-"""What a ledger holds: its tables, and what is read from them."""
+"""What a ledger holds: its tables, and the objects that are made from their rows.
+
+`worlds` has each history with its exact chance. `splits` has each question that
+split a world, with the saved points. The other tables let an engine go on after a
+crash: who runs what, each answer, and the messages and register of each group.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +12,7 @@ import json
 from dataclasses import dataclass
 from fractions import Fraction
 
-ROOT = "root"
+ROOT = "root"  # the world that the run begins with
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS worlds (
   name TEXT PRIMARY KEY, parent TEXT REFERENCES worlds(name), answer TEXT NOT NULL,
@@ -59,14 +64,15 @@ WHEN NEW.state != OLD.state BEGIN
 CREATE TABLE IF NOT EXISTS explorations (
   n INTEGER PRIMARY KEY AUTOINCREMENT, began REAL NOT NULL, ended REAL, reason TEXT, why TEXT);
 """
-# Columns that ledgers from before lack: (table, column, what it holds).
+# Columns that the ledger of an older engine lacks: (table, column, type).
 LATER = (("answers", "question", "TEXT"), ("worlds", "excused", "INTEGER NOT NULL DEFAULT 0"))
-PLAIN = 200  # a longer question is kept as its SHA-256
+PLAIN = 200  # letters. Of a longer question only the SHA-256 is kept
 
 
 def plain(question: dict[str, object]) -> str:
-    """A question without who asks it: the same text each time it is asked. On a
-    shared register the engine works the chances out, so they are left out too."""
+    """A question as text, the same each time it is asked. The machine and the number
+    are left out. So are the chances of a measurement on a shared register: the engine
+    adds them itself, and the device asks without them."""
     if "qubit" in question:
         question = {"kind": "register", "step": ["measure", question["qubit"]]}
     text = json.dumps({word: said for word, said in question.items() if word not in ("machine", "seq")},
@@ -75,16 +81,16 @@ def plain(question: dict[str, object]) -> str:
 
 
 class Refused(Exception):
-    """A question that will not be answered, however often it is asked."""
+    """A question that gets an error as its reply, each time it is asked."""
 
 
 class Unusable(Exception):
-    """The engine cannot work on what it was given; the words say why."""
+    """The engine cannot begin with what it was given. The text says why."""
 
 
 @dataclass(frozen=True)
 class Asked:
-    """A machine's question, by the number that its device gave it."""
+    """A question of a machine. `seq` is the number that its device gave it."""
 
     machine: str
     seq: int
@@ -93,8 +99,10 @@ class Asked:
 
 @dataclass(frozen=True)
 class Answer:
+    """An answer in the ledger, with the question that it belongs to."""
+
     value: str
-    question: str | None  # as `plain` has it; none when it was not kept
+    question: str | None  # as `plain` writes it. `None` from an older engine
 
     def is_to(self, question: dict[str, object]) -> bool:
         return self.question in (None, plain(question))
@@ -102,40 +110,45 @@ class Answer:
 
 @dataclass(frozen=True)
 class World:
+    """One row of `worlds`: a history of random answers, and how far it has come."""
+
     name: str
     parent: str | None
-    answer: str
-    weight: Fraction
+    answer: str  # the last one of its history
+    weight: Fraction  # the exact chance of the whole history
     state: str
-    tries: int
-    machines: tuple[str, ...]  # none while it does not run
+    tries: int  # starts since its last verdict
+    machines: tuple[str, ...]  # empty while it does not run
     runs: int  # how many verdicts it has given
-    seen: str | None  # the verdict of those before, when it is to be repeated
-    excused: int = 0  # how many of its tries count for nothing
+    seen: str | None  # its last verdict, which the next run must repeat
+    excused: int = 0  # how many of its tries do not count
 
     @property
     def run(self) -> str:
-        """A name for this run of it alone."""
+        """A name for this run alone. A repeated world gets new machines, with new names."""
         return f"{self.name}#{self.runs}"
 
     @property
     def depth(self) -> int:
-        """How many random answers it has had."""
+        """How many random answers it has had. The name has one part for each."""
         return self.name.count(".") + 1 if ":" in self.name else 0
 
 
 @dataclass(frozen=True)
 class Split:
+    """The random question at which a world was split, and what its copies start from."""
+
     world: str
-    seq: int
+    seq: int  # the number of the question, which each copy asks again
     question: dict[str, object]
     points: tuple[str, ...]  # one for each machine
-    listed: int
-    whole: bool
+    listed: int  # how many answers are worlds by now
+    whole: bool  # whether these are all
     asker: int = 0  # which machine asked
 
     def step(self, value: str) -> list | None:
-        """What an answer does to the group's register, if it was measured."""
+        """What the answer `value` does to the shared register. `None` when the question
+        was not a measurement on it."""
         if "qubit" not in self.question:
             return None
         return ["measured", self.asker, self.question["qubit"], int(value)]
@@ -143,16 +156,16 @@ class Split:
 
 @dataclass(frozen=True)
 class Shared:
-    """What a group's machines share, as it was when they were saved."""
+    """What the machines of a group shared when they were saved."""
 
     answers: list[list]  # each machine's last answer, [seq, value, question], or []
-    messages: list[list[str]]
-    steps: list[list]
+    messages: list[list[str]]  # those that wait, for each machine
+    steps: list[list]  # all that was done to the register
 
 
 @dataclass(frozen=True)
 class Totals:
-    """F, P and U: what failed, what passed, and what is not known."""
+    """F, P and U: the chance of what failed, of what passed, and of what is not known."""
 
     failed: Fraction
     passed: Fraction
@@ -164,5 +177,5 @@ class Totals:
 
 
 def names(world: str, count: int) -> list[str]:
-    """What the points or copies of a world's machines are named after."""
+    """One name for each machine of a world: `world`, `world/1`, `world/2` and so on."""
     return [world, *(f"{world}/{number}" for number in range(1, count))]
