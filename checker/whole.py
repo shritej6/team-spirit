@@ -15,7 +15,8 @@ R2  Both members of an answer have one version, and end on the side that was dec
 R3  No old answer begins after a new one ended.
 R4  No count of a member comes twice or goes back: only one world answers.
 R5  No connection that was open at the begin is lost.
-R6  "Done" is true: no old answer begins after it, and it is not said of a cancelled change.
+R6  "Done" is true: no old answer begins after it. And no command says "done" of a cancelled
+    change, or "cancelled" of one that was committed.
 R7  The memory of a member is kept: its `life` stays the same.
 R8  Nothing of the change is left over.
 R9  Machine c, in a trial that has one, is a member of a committed change. Machine d is never
@@ -36,7 +37,8 @@ What the records must have:
   ids in each member, `a` and `b`, and the version of machine d, `vd`. A trial with a machine c,
   which nobody named in the change, has `vc` there too, null when c gave no answer.
 - `caller_exit` is the exit code of `vx change commit`: 0 done, 1 cancelled, 2 not known yet.
-  It is null when that command was killed or not used.
+  It is null when that command was killed or not used. `calls`, when it is there, has the
+  `call` and the `exit` of each command. An `abort` that ends with 0 says "cancelled".
 - `members` are the machines in the change at its end, as `vx change status` lists them, with
   the names a, b, c and d.
 The lines in a steps file (`change step=STEP id=ID member=MACHINE`) decide nothing. They are
@@ -223,9 +225,13 @@ def r5_connections_live(trial, good, lines, last, found):
 
 
 def r6_done_is_true(trial, good, lines, last, found):
-    done, state, code = trial.get("said_done_ns"), trial["state"], trial.get("caller_exit")
-    if state == "aborted":
-        if done is not None or code == 0:
+    done, side = trial.get("said_done_ns"), SIDES.get(trial["state"])
+    said = [("commit", trial.get("caller_exit"))]
+    said += [(call.get("call"), call.get("exit")) for call in trial.get("calls") or ()]
+    if side == NEW and (("commit", 1) in said or ("abort", 0) in said):
+        found.breaks("R6", "a command said cancelled, but the change was committed")
+    if side == OLD:
+        if done is not None or ("commit", 0) in said:
             found.breaks("R6", "done was said, but the change was cancelled")
         return
     if done is None:
@@ -288,6 +294,8 @@ def check_trial(trial):
     for field in ("hit_ns", "said_done_ns", "caller_exit"):
         need(trial.get(field) is None or whole(trial[field]), f"{field} is no whole number")
     need(type(trial.get("state")) is str, "no state")
+    calls = trial.get("calls") or []
+    need(type(calls) is list and all(type(call) is dict for call in calls), "calls is no list of calls")
     done = trial.get("said_done_ns")
     need(done is None or done >= trial["began_ns"], "done was said before the begin")
 

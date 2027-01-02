@@ -109,6 +109,14 @@ class Passes(Case):
         del self.records.last["vc"]
         self.assertIs(self.passes()["has_c"], False)
 
+    def test_commands_that_say_the_truth_or_nothing(self):
+        self.records.trial["calls"] = [{"call": call, "exit": code} for call, code in
+                                       (("begin", 0), ("commit", None), ("commit", 2), ("abort", 4), ("commit", 0))]
+        self.passes()
+        self.setUp()
+        self.records.cancelled().trial["calls"] = [{"call": "abort", "exit": 0}, {"call": "commit", "exit": 1}]
+        self.passes()
+
     def test_a_cancelled_change(self):
         self.records.cancelled()
         self.passes()
@@ -187,10 +195,18 @@ class Broken(Case):
         self.breaks("R6")
 
     def test_r6_done_is_said_of_a_cancelled_change(self):
-        for wrong in ({"said_done_ns": DONE}, {"caller_exit": 0}):
+        for wrong in ({"said_done_ns": DONE}, {"caller_exit": 0}, {"calls": [{"call": "commit", "exit": 0}]}):
             with self.subTest(wrong):
                 self.setUp()
                 self.records.cancelled().trial.update(wrong)
+                self.breaks("R6")
+
+    def test_r6_cancelled_is_said_of_a_committed_change(self):
+        for wrong in ({"caller_exit": 1}, {"calls": [{"call": "commit", "exit": 1}]},
+                      {"calls": [{"call": "abort", "exit": 0}]}):
+            with self.subTest(wrong):
+                self.setUp()
+                self.records.trial.update(wrong)
                 self.breaks("R6")
 
     def test_r7_a_member_starts_again_without_its_memory(self):
