@@ -1,11 +1,11 @@
-// A terminal in a failed machine that was kept. Each command is one request.
+// The terminal in a failed machine. While the machine still runs, each command is one request to the
+// app. Once it is gone, the terminal shows the answers that were recorded.
 
 const node = (kind, text, name = "") => Object.assign(document.createElement(kind), { textContent: text, className: name });
 const $ = (id) => document.getElementById(id);
 
 export class Terminal {
-  /** What a failed machine said is shown again with `seen`, once it is gone: {title: output}.
-   *  `send` asks the app to run a command: {run, world, command, folder} gives {output, code, folder}. */
+  /** `send` asks the app to run a command: {run, world, command, folder} gives {output, code, folder}. */
   constructor(send) {
     Object.assign(this, { send, at: null, folder: "/", said: [], busy: false });
     $("leave").addEventListener("click", () => this.close());
@@ -19,6 +19,8 @@ export class Terminal {
     });
   }
 
+  /** `where` names the server. `look` holds the questions of the mission with their commands. `seen` is
+   *  null for a machine that runs, or else its recorded answers: {question: output}. */
   open(run, world, where, look, seen) {
     this.at = { run, world }; this.seen = seen; this.folder = "/"; this.past = [];
     $("where").textContent = `Inside the failed machine${where ? ` on ${where}` : ""}`;
@@ -39,7 +41,8 @@ export class Terminal {
 
   prompt() { $("folder").textContent = `${this.folder} #`; }
 
-  /** With a title, the command stands behind a question in plain words. */
+  /** Runs one command, or shows its recorded answer. With a `title` the screen shows that question, and
+   *  not the command. */
   async run(command, title) {
     if (this.busy || !this.at) return;
     this.busy = true;
@@ -49,8 +52,9 @@ export class Terminal {
     try {
       const { output, code, folder } = this.seen
         ? { output: this.seen[title] ?? "This was not recorded.", code: 0, folder: "/" } : await this.send({ ...at, command, folder: this.folder });
-      if (this.at !== at) return;
+      if (this.at !== at) return; // closed, or open in another machine by now
       screen.append(node("pre", output.trimEnd() || (code ? "" : "(nothing was written)")));
+      // 137 means that signal 9 stopped the program. The page takes that for the time limit of a command.
       if (code) screen.append(node("p", code === 137 ? "Ended after 10 seconds" : `Ended with code ${code}`, "code"));
       this.folder = folder;
     } catch (error) {
