@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One instant of Ubuntu's own update of libc, OpenSSL and nginx on a running web
 # server, and its fates: apt is killed, the power goes, or the update goes on.
+# The machine is saved at that instant, and each fate gets a copy of it.
 # Leaves HOW-PART.jsonl in DIRECTORY, one line for each machine.
 # demo/packages/together.py judges all of them together.
 # usage: test-packages.sh DIRECTORY HOW:MOST[:PART/OF]... (apt, unsafe, module, module-unsafe, config, page, status)

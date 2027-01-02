@@ -6,7 +6,8 @@
 # that was started anew. Leaves same-state-first.json and same-state.json, and the
 # records of each run, in DIRECTORY.
 # usage: test-same-state.sh PATH_TO_QPU_KO DIRECTORY [PARALLEL]
-# Needs the shield in shield/build and its older parts in shield/build-before.
+# Needs the shield in shield/build and its older parts in shield/build-before, and a
+# cluster on x86-64 with our monitor.
 # LINK is a web address of this run, for the summaries.
 set -euo pipefail
 [ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }

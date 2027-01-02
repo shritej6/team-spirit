@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Prints the id of a boot disk with nginx, the shield, its older parts and the
-# upgrade missions (demo/upgrade, demo/same). A disk made before from the same files is used again.
+# upgrade missions (demo/upgrade, demo/same). A disk made before from the same files is
+# used again, so copy it before use. Needs a cluster.
 # Needs the shield in shield/build and its older parts in shield/build-before.
 # usage: upgrade-disk.sh
 set -euo pipefail

@@ -7,6 +7,7 @@
 # CHECK_PYTHON, a Python with cudaq-qec, has the checker repeat each failed
 # world as an ordinary process, without Virtax.
 # KEEP, a folder, gets each run with the bug in the form that the app shows.
+# Needs a cluster on x86-64 with our monitor, and 2 GB of memory for each world.
 set -euo pipefail
 [ $# -ge 4 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."

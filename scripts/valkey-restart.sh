@@ -2,6 +2,7 @@
 # The rival of our method: a new Valkey cluster for each case, in containers and
 # without Virtax. The cases are the likeliest ones, the same that the engine
 # picks. Prints one JSON line a case. usage: valkey-restart.sh CASES PARALLEL
+# Needs Linux with Docker and sudo. OUT, a folder, gets restart-cost.json.
 set -euo pipefail
 [ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."

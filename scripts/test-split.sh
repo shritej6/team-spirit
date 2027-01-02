@@ -4,6 +4,7 @@
 # given another answer. Each world runs twice and must give the same verdict.
 # Done right it never fails; with one correction left out it fails in exactly a
 # quarter of the worlds, by weight. Then the same between two machines.
+# The quantum device is simulated. The results are exact fractions, not estimates.
 # usage: test-split.sh PATH_TO_QPU_KO
 # Needs the patched monitor (install-vmm.sh). Never run it on a Mac's cluster:
 # starting a machine from a point crashes the Linux VM there.

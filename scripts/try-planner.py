@@ -21,12 +21,14 @@ import planner  # noqa: E402
 from probe import CLASSIC, NEW  # noqa: E402
 
 KEYS = ("sk-ant-api", "sk-ant-usr")  # the Console makes both kinds
+# What was measured on the two servers: the key exchange chosen, those accepted, and OpenSSL.
 CASES = {
     "Ubuntu's own settings":
         {"chosen": "X25519", "accepted": list(CLASSIC), "openssl": "3.0.13"},
     "ssl_ecdh_curve secp384r1:X25519":
         {"chosen": "X25519", "accepted": ["X25519", "P-384"], "openssl": "3.0.13"},
 }
+# What a person can do about each error of the Claude library, by the name of the error.
 HINTS = {
     "AuthenticationError": "Claude refused the key. Copy it again and rerun.",
     "PermissionDeniedError": "This key may not use the model.",
@@ -85,6 +87,7 @@ def key():
 
 
 def save(path, answers, secret):
+    """Writes the answers with the version of the shield that asked. Refuses when the key is in them."""
     code = subprocess.run(["git", "rev-parse", "HEAD:shield"], cwd=ROOT,
                           capture_output=True, text=True, check=True).stdout.strip()
     text = json.dumps({"shield_code": code, "asked_model": planner.MODEL,

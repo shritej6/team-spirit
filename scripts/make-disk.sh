@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes a boot disk from an image, with FOLDER's files in /opt and what
 # COMMAND installs, and prints its id. Only the machine that does this has a
-# network. If it fails or is stopped, nothing of it stays.
+# network. If it fails or is stopped, nothing of it stays. Needs an x86-64 cluster.
 # usage: make-disk.sh NAME IMAGE FOLDER COMMAND
 set -euo pipefail
 [ $# -ge 4 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
@@ -20,6 +20,7 @@ M=$(vx machine create "$DISK" --name "$P" "${MINE[@]}" --cpus 4 --memory 4G --ne
 vx machine fs write "$M" /opt/files.tgz --input "$FILES" >/dev/null
 vx machine exec "$M" -- sh -ec 'tar -xzf /opt/files.tgz -C /opt; rm /opt/files.tgz' >&2
 vx machine exec "$M" -- sh -ec "$COMMAND" >&2
+# What was written must be on the disk before the machine stops.
 vx machine exec "$M" -- sync
 vx machine stop "$M" --wait >/dev/null
 vx machine remove "$M" >/dev/null

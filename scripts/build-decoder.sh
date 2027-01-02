@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Builds NVIDIA's decoding server 0.9.1 for the CPU into chip/build, from its
-# public source. NVIDIA ships it only in a container of several GB.
+# public source. NVIDIA ships it only in a container of several GB. The server finds
+# the likely error in the measured results of a quantum chip.
 # Needs Linux x86-64, git, curl and 8 GB of disk. No graphics card.
+# A finished download has a file .ready, so a second call does not repeat it.
+# The log is chip/build/build.log. Remove chip/build to start again.
 set -euo pipefail
 cd "$(dirname "$0")/../chip"
 QEC=83e53fdf06335728a86a39638a7bc6d646c8bacc        # cudaq-qec, tag 0.9.1
@@ -33,6 +36,7 @@ fetch() { # NAME COMMIT [FOLDER...]: a commit id cannot be moved, unlike a tag
   touch "$WORK/$1/.ready"
 }
 
+# The realtime library comes first, because the decoding server links to it.
 build() {
   local prefix=$WORK/realtime
   cmake -G Ninja -S "$WORK/cuda-quantum/realtime" -B "$WORK/build-realtime" \
@@ -60,6 +64,7 @@ mkdir -p "$WORK"
   tools
   fetch cudaq-qec "$QEC"
   fetch cuda-quantum "$CUDAQ" realtime runtime/cudaq/realtime
+  # The script of micromamba reads names that are not set, which `set -u` would refuse.
   set +u; eval "$("$WORK/micromamba" shell activate -s bash -p "$WORK/tools")"; set -u
   export CUDAHOSTCXX=$CXX
   build

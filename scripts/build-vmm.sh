@@ -3,7 +3,8 @@
 # usage: build-vmm.sh VIRTAX_CHECKOUT [MORE_PATCHES...]   more: for trials alone
 # PATCHES is another folder of patches, for a comparison.
 # Needs Rust 1.100, Zig 0.17.1 and the headers of the running kernel. The
-# checkout is reset: keep no work of your own in it.
+# checkout is reset: keep no work of your own in it. Prints the path of the
+# built monitor as its last line.
 set -euo pipefail
 CHECKOUT=$(cd "${1:?usage: build-vmm.sh VIRTAX_CHECKOUT}" && pwd); shift
 MORE=(); for patch; do MORE+=("$(realpath "$patch")"); done

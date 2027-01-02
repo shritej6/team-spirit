@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Loads a built driver in a fresh Virtax machine, checks that Linux registered
 # it, and unloads it. A damaged copy of the driver must be refused.
+# Starts no machine from a point, so it also works on the cluster of a Mac.
+# Removes its machine and disk at the end.
 # usage: test-driver.sh PATH_TO_QPU_KO
 set -euo pipefail
 [ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
@@ -21,6 +23,7 @@ ARCH=$(vx node list --json | jq -r '[.. | .architecture? // empty] | map(select(
 DISK=$(vx disk from-image "$BUSYBOX" --architecture "$ARCH" --name "$P" --json | jq -r .id)
 vx disk wait "$DISK" >/dev/null
 M=$(vx machine create "$DISK" --name "$P" --cpus 1 --memory 256M --wait --json -- sleep 600 | jq -r .id)
+# An argument of a command has a limit in length, so the file goes over in pieces.
 ENCODED=$(base64 <"$MODULE" | tr -d '\n')
 for ((i = 0; i < ${#ENCODED}; i += 60000)); do
   # shellcheck disable=SC2016 # $1 belongs to the shell in the machine

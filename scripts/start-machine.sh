@@ -4,7 +4,8 @@
 # usage: start-machine.sh NAME PATH_TO_QPU_KO PROGRAM [ARGUMENT]
 # BOOT_DISK is a disk to start from in place of a new one of BusyBox, and is
 # the machine's from then on. MEMORY is the machine's, 128M unless given.
-# If it fails or is stopped, what it made is removed.
+# If it fails or is stopped, what it made is removed. Without the patched monitor
+# there is no /dev/qpu0, and that is a failure.
 set -euo pipefail
 [ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
@@ -17,6 +18,7 @@ NAME=${1:?name}; MODULE=${2:?driver}; PROGRAM=${3:?program}; ARGUMENT=${4:-}
 [ -f "$PROGRAM" ] || { echo "there is no program at $PROGRAM" >&2; exit 2; }
 
 put() { # machine, file here, file there
+  # An argument of a command has a limit in length, so the file goes over in pieces.
   local text; text=$(base64 <"$2" | tr -d '\n')
   local i; for ((i = 0; i < ${#text}; i += 60000)); do
     # shellcheck disable=SC2016 # $1 and $2 belong to the shell in the machine

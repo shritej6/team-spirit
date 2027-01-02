@@ -11,6 +11,7 @@ bad() { printf 'missing  %s\n         %s\n' "$1" "$2"; }
 
 GET="Get it from https://www.python.org/downloads, or set PYTHON to a newer one"
 echo "For ./run demo and ./run verify"
+# Code 0: new enough for all. 1: enough for the demo alone. Any other: too old, or no Python.
 VERSION=$("${PYTHON:-python3}" -c 'import sys; print("%d.%d" % sys.version_info[:2]); sys.exit(0 if sys.version_info >= (3, 11) else 1 if sys.version_info >= (3, 9) else 2)' 2>/dev/null)
 case $? in
   0) good "Python $VERSION" ;;
@@ -25,6 +26,7 @@ if [ "$(uname -sm)" = "Linux x86_64" ]; then good "Linux on x86-64"
 else LIVE=no; bad "Linux on x86-64 (this is $(uname -sm))" "On a Mac, starting a saved machine crashes the Linux VM: https://github.com/boxd-sh/virtax/issues/2030"; fi
 if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then good "/dev/kvm"
 else LIVE=no; bad "/dev/kvm that you may use" "Turn on nested virtualization, or add yourself to the group kvm"; fi
+# 15 and not 16: Linux keeps a part of the memory for itself and does not count it.
 if [ -f /proc/meminfo ] && [ "$(awk '/MemTotal/ { print int($2 / 1048576) }' /proc/meminfo)" -lt 15 ]; then
   LIVE=no; bad "16 GB of memory" "Fewer machines at once may still work"; fi
 if command -v virtax >/dev/null || [ -x "$HOME/virtax-one/bin/virtax" ]; then good "Virtax"
