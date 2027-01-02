@@ -57,7 +57,8 @@ class Place:
     def __init__(self, options):
         self.name, self.options = os.environ.get("VX", "vx"), options
         self.caller = self.base = None
-        self.before, self.mine = {}, {}
+        # Nothing is removed or judged to be left over while there is no first list.
+        self.name_of_trial, self.before, self.made = None, None, set()
 
     def vx(self, *words, seconds=120):
         return run([self.name, *words], seconds)
@@ -68,14 +69,16 @@ class Place:
 
     def status(self, change):
         """What `vx change status` prints. Its exit code says whether the change is done, and
-        so it is no error here. {} when there was no answer."""
+        so it is no error here. {} when there was no answer. The copies that it names are ours."""
         try:
             done = subprocess.run([self.name, "change", "status", change, "--json"], capture_output=True, text=True,
                                   timeout=20, check=False, stdin=subprocess.DEVNULL)
             row = json.loads(done.stdout)
         except (subprocess.TimeoutExpired, ValueError):
             return {}
-        return row if isinstance(row, dict) else {}
+        row = row if isinstance(row, dict) else {}
+        self.made |= {("machine", one["copy"]) for one in row.get("members", []) if one.get("copy")}
+        return row
 
     def listed(self):
         """All that the cluster has: kind and id, with its name."""
@@ -98,50 +101,81 @@ class Place:
 
     def start(self, name, target):
         """Machines a to d on one network, and a public port for those that the client asks."""
+        self.name_of_trial, self.before, self.made = name, None, set()
         self.before = self.listed()
-        network = self.ask("network", "create", "--name", name)["id"]
+        network = self.create("network", "create", "--name", name)["id"]
         machines, doors = {}, {}
         for letter in LETTERS:
-            disk = self.ask("disk", "copy", self.base, "--name", f"{name}-{letter}")["id"]
+            disk = self.create("disk", "copy", self.base, "--name", f"{name}-{letter}")["id"]
             self.vx("disk", "wait", disk)
             peer = ("--env", f"BOOK_PEER={NEXT[letter]}:{PORT}") if letter in NEXT else ()
-            machines[letter] = self.ask(
+            machines[letter] = self.create(
                 "machine", "create", disk, "--name", f"{name}-{letter}", "--cpus", "1", "--memory", "256M",
                 *self.on(letter, target), "--net", f"eth0={network}", "--known-as", f"eth0={letter}", *peer, "--wait",
                 "--", "python3", "-u", "-c", self.book, letter)["id"]
         for letter in OUTSIDE:
-            port = self.ask("port", "allocate", "ports", "tcp", "--name", f"{name}-{letter}",
+            port = self.create("port", "allocate", "ports", "tcp", "--name", f"{name}-{letter}",
                             "--to", f"{machines[letter]}:eth0:{PORT}")
             doors[letter] = f"{port['address'].partition('/')[0]}:{port['port']}"
-        self.mine = {key: value for key, value in self.listed().items() if key not in self.before}
         return machines, doors
 
+    def create(self, kind, *words):
+        """Makes one thing, and notes that it is ours."""
+        made = self.ask(kind, *words)
+        self.made.add((kind, made["id"]))
+        return made
+
+    def disks_of(self, machine):
+        """The disks that a machine has now. After a change these are those of its copy."""
+        devices = self.ask("machine", "get", machine).get("shape", {}).get("devices", [])
+        return {("disk", one["disk"]) for one in devices if one.get("disk")}
+
+    def new(self):
+        """What came since the trial began, ours or not. Broken when there was no first list."""
+        if self.before is None:
+            raise Broken("there is no first list of the cluster, so nobody can say what is new")
+        return {key: name for key, name in self.listed().items() if key not in self.before}
+
     def left_over(self, machines):
-        """Names of what is there now beside the four machines and what they use."""
+        """Names of what came since the begin, beside the four machines and what they use. A copy
+        and its disks have no name in Virtax. Also a thing of somebody else is told here."""
+        new = self.new()
         used = {("machine", machine) for machine in machines.values()}
         for machine in machines.values():
-            devices = self.ask("machine", "get", machine).get("shape", {}).get("devices", [])
-            used |= {("disk", one["disk"]) for one in devices if one.get("disk")}
+            used |= self.disks_of(machine)
         # Networks and ports of this trial stay. Its first disks may have been swapped away.
-        used |= {key for key in self.mine if key[0] in ("network", "port")}
-        now = self.listed()
-        left = [f"{key[0]}: {name}" for key, name in now.items() if key not in used and key not in self.before]
+        used |= {key for key in self.made if key[0] in ("network", "port")}
+        left = [f"{key[0]}: {name}" for key, name in new.items() if key not in used]
         more = sum(int(run([*server, MONITORS] if server else ["sh", "-c", MONITORS])) for server in self.servers())
-        more -= sum(key[0] == "machine" for key in now)
+        more -= sum(key[0] == "machine" for key in self.listed())
         return sorted(left) + ([f"{more} machine monitors more than machines"] if more > 0 else [])
+
+    def stop_outside(self, process):
+        """Stops a program of the client outside, by its own number. It runs below `sudo`,
+        which hands the signal on to it."""
+        if self.client:
+            subprocess.run(["sudo", "kill", "-TERM", str(process.pid)], check=False)
+        else:
+            process.terminate()
+        process.wait(10)
 
     def servers(self):
         """Words that lead to each server that runs machines. None: it is this computer."""
         return [()]
 
     def clean(self):
-        """Removes all that came since start(). What cannot be removed is said, not hidden."""
-        stuck = []
+        """Removes what this trial made, and nothing else: that a thing is new does not make it
+        ours. Returns what is new and still there. Broken, with nothing removed, without a first list."""
+        new = self.new()
+        ours = self.made | {key for key, name in new.items() if name.startswith(f"{self.name_of_trial}-")}
+        for key in list(ours):
+            if key[0] == "machine" and key in new:
+                ours |= self.disks_of(key[1])
         for kind in ("port", "machine", "point", "disk", "network"):
-            for key, name in self.listed().items():
-                if key[0] == kind and key not in self.before and not self.removed(*key):
-                    stuck.append(f"{kind}: {name}")
-        return stuck
+            for key in new:
+                if key[0] == kind and key in ours:
+                    self.removed(*key)
+        return sorted(f"{key[0]}: {name}" for key, name in self.new().items())
 
     def removed(self, kind, one):
         """Removes one thing. It may still be in use for a moment, so there are five tries."""

@@ -65,9 +65,11 @@ class Door(BaseHTTPRequestHandler):
     """Machine a, c or d, by the port. A machine that does not run makes the caller wait."""
     protocol_version = "HTTP/1.1"
     lied, news = set(), []
+    asked = 0                            # requests on this connection
 
     def answer(self, body):
-        letter = self.server.letter
+        letter, self.came = self.server.letter, time.time()
+        self.asked += 1
         while True:
             with Cluster(self.server.cluster) as cluster:
                 found = {one: cluster.machine(one) for one in ("ab" if letter == "a" else letter)}
@@ -94,23 +96,27 @@ class Door(BaseHTTPRequestHandler):
     def lie(self, said):
         """Breaks the rule that PRACTICE_LIE names, and no other when that is possible."""
         new = said["va"] == 2
-        if new and "a" not in said:
-            self.news.append(said)
+        # A request that came clearly after the first new answer had left.
+        later = bool(self.news) and self.came > self.news[0][0] + 0.05 and not self.lied
+        if new:
+            self.news.append((time.time(), said["seq"], said["seq_b"]))
         if LIE == "R1" and "a" in said:
             said["a"] = said["a"][1:]
         elif LIE == "R2" and new and "a" in said:
             said["vb"] = 1
-        elif LIE in ("R3", "R6") and len(self.news) == (20 if LIE == "R3" else 40) and "a" not in said:
+        elif LIE == "R3" and later or LIE == "R6" and "a" in said:
+            self.lied.add(LIE)
             said |= {"va": 1, "vb": 1}
-        elif LIE == "R4" and len(self.news) == 20 and "a" not in said:
-            said |= {key: self.news[0][key] for key in ("seq", "seq_b")}
+        elif LIE == "R4" and later:
+            self.lied.add(LIE)
+            said |= {"seq": self.news[0][1], "seq_b": self.news[0][2]}
         elif LIE == "R7" and new:
             said["life"] = "another"
         return said
 
     def reply(self, body):
         said = json.dumps(self.answer(body))
-        if LIE == "R5" and len(self.news) > 8 and not self.lied:
+        if LIE == "R5" and self.news and self.asked > 2 and not self.lied:   # a connection from before
             self.lied.add("R5")
             self.close_connection = True          # the connection ends without an answer
             return

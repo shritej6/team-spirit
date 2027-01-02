@@ -79,15 +79,15 @@ class Door(place.OneServer):
         return json.loads(self.vx("certificate", "import", f"{store}/paper", f"{store}/key", "--json"))["id"]
 
     def machine(self):
-        disk = self.ask("disk", "copy", self.base, "--name", "door")["id"]
+        disk = self.create("disk", "copy", self.base, "--name", "door")["id"]
         self.vx("disk", "wait", disk)
-        network = self.ask("network", "create", "--name", "door")["id"]
-        return self.ask("machine", "create", disk, "--name", "door", "--memory", "256M", "--net", f"eth0={network}", "--wait",
+        network = self.create("network", "create", "--name", "door")["id"]
+        return self.create("machine", "create", disk, "--name", "door", "--memory", "256M", "--net", f"eth0={network}", "--wait",
                         "--", "python3", "-u", "-c", self.book, "d")["id"]
 
     def ways(self, machine):
         """The words for the customer of each way in."""
-        port = self.ask("port", "allocate", "ports", "tcp", "--to", f"{machine}:eth0:{place.PORT}")
+        port = self.create("port", "allocate", "ports", "tcp", "--to", f"{machine}:eth0:{place.PORT}")
         address = port["address"].partition("/")[0]
         self.vx("host", "create", NAME, "--to", f"{machine}:{place.PORT}", "--certificate", self.certificate())
         return {"public port": [address, str(port["port"])], "host": [address, "443", NAME]}
@@ -126,21 +126,20 @@ def watch(door, words, folder):
                          "longest_wait_s": round(max(b - a for a, b in zip(good, good[1:], strict=False)), 2)})
             until(file, lambda one: "lost" not in one and one["t"] > time.time() - 1, 30)
     finally:
-        subprocess.run(["sudo", "pkill", "-f", f"door.py ask {' '.join(words)}"], check=False)
-        customer.wait(10)
+        door.stop_outside(customer)
     return rows
 
 
 def main(file, image):
     door, found = Door(argparse.Namespace(book=HERE / "small_book.py", image=image)), {}
     door.prepare()
-    door.before = door.listed()
+    door.name_of_trial, door.before = "door", door.listed()
     try:
         with tempfile.TemporaryDirectory() as folder:
             for way, words in door.ways(door.machine()).items():
                 found[way] = watch(door, words, folder)
     finally:
-        print(f"could not be removed: {door.clean() or 'nothing'}")
+        print(f"new, and still there: {door.clean() or 'nothing'}")
     Path(file).write_text(json.dumps(found, indent=1) + "\n")
     print(json.dumps(found))
     return 0 if found and all(len(rows) == KILLS for rows in found.values()) else 1

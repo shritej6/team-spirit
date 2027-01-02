@@ -6,10 +6,10 @@ below, unchanged. Nothing of them is committed on this branch.
 
 usage: borrowed.py PATH...     puts each where it will be in this tree (for a runner)
 """
+import os
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -21,23 +21,34 @@ PARTS = {  # from claude/project-thread-zlubjk, change/v6, change/s4-proof and c
 }
 
 
+def git(*words):
+    """What git prints for this repository, as bytes."""
+    return subprocess.run(["git", "-C", str(ROOT), *words], capture_output=True, check=True).stdout
+
+
+def cache():
+    """A folder in the home of this user, where nobody else can write."""
+    folder = Path.home() / ".cache" / "team-spirit-borrowed"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    folder.chmod(0o700)
+    return folder
+
+
 def part(path):
-    """Where this file is now."""
+    """Where this file is now. A kept one is used only if it is exactly that of the commit."""
     here = ROOT / path
     if here.exists():
         return here
     commit = PARTS[path]
-    there = Path(tempfile.gettempdir()) / f"borrowed-{commit[:12]}" / path
-    if not there.exists():
-        git = ["git", "-C", str(ROOT)]
-        if subprocess.run([*git, "cat-file", "-e", commit], capture_output=True, check=False).returncode:
-            subprocess.run([*git, "fetch", "--quiet", "--depth", "1", "origin", commit], check=True)
-        text = subprocess.run([*git, "show", f"{commit}:{path}"], capture_output=True, check=True).stdout
+    if subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", commit], capture_output=True, check=False).returncode:
+        git("fetch", "--quiet", "--depth", "1", "origin", commit)
+    there, want = cache() / commit / path, git("rev-parse", f"{commit}:{path}")
+    if not there.is_file() or there.is_symlink() or git("hash-object", "--no-filters", str(there)) != want:
         there.parent.mkdir(parents=True, exist_ok=True)
-        new = there.with_suffix(f".{id(text)}")
-        new.write_bytes(text)
-        new.chmod(0o755)
-        new.rename(there)
+        new = there.with_name(f"{there.name}.{os.getpid()}")
+        new.write_bytes(git("show", f"{commit}:{path}"))
+        new.chmod(0o700)
+        new.replace(there)
     return there
 
 

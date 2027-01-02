@@ -68,8 +68,7 @@ class Trial:
                 self.why.append("the client ended with an error")
         except subprocess.TimeoutExpired:
             self.why.append("the client did not end: answers are still due")
-            subprocess.run(["sudo", "pkill", "-KILL", "-f", str(self.work)] if self.place.client else
-                           ["kill", "-KILL", str(self.client.pid)], check=False)
+            self.place.stop_outside(self.client)
 
     # The callers
 
@@ -211,8 +210,11 @@ def one(folder, name, plan, place, options, length, made=Trial):
     print(f"{name}: {row['asked']}, planned {row['planned']}{f' at {plan.aim}' if plan.aim else ''}, hit {row['target']} "
           f"after {row['step_at_hit']}, state {row['state']}, calls {len(row['calls'])}, left {row['left_over']}"
           f"{', ' + row['why'] if row['why'] else ''}", flush=True)
-    if stuck := place.clean():
-        print(f"{name}: could not be removed: {stuck}", flush=True)
+    try:
+        if still := place.clean():
+            print(f"{name}: new, and still there: {still}", flush=True)
+    except (places.Broken, ValueError, KeyError) as error:
+        print(f"{name}: nothing more was removed: {error}", flush=True)
     return took, good
 
 
