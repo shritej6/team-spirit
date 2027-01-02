@@ -17,10 +17,11 @@ from urllib.parse import quote
 
 from .programs import PROGRAMS
 from .runs import RECORDED, NotAllowed, Runs
+from .tested import tests
 
 STATIC = Path(__file__).resolve().parent / "static"
 # The modules that app.js imports.
-PARTS = ("closing.js", "compare.js", "draw.js", "report.js", "terminal.js")
+PARTS = ("closing.js", "compare.js", "draw.js", "report.js", "terminal.js", "tested.js")
 
 
 def reports(runs: Runs, name: str) -> dict[str, object]:
@@ -41,6 +42,7 @@ def answers(runs: Runs) -> dict[str, object]:
     order = list(PROGRAMS)
     names = sorted(runs.names(), key=lambda run: order.index(runs.show(run["name"])["about"]["program"]))
     return {"/api/runs": {"runs": names, "active": None, "can_start": False, "second": None, "programs": {}},
+            "/api/tests": tests(),
             **{f"/api/runs/{run['name']}": runs.show(run["name"]) for run in names},
             **{f"/api/compare/{run['name']}": runs.compare(run["name"]) for run in names
                if runs.show(run["name"])["comparable"]},

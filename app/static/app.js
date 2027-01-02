@@ -7,6 +7,7 @@ import { Comparison } from "/compare.js";
 import { MANY, Picture, colours, layout, mark, nearest } from "/draw.js";
 import { Report } from "/report.js";
 import { Terminal } from "/terminal.js";
+import { Tested } from "/tested.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("canvas"), picture = new Picture(canvas);
@@ -41,6 +42,7 @@ const terminal = new Terminal((asked) => post("/api/inside", asked));
 const comparison = new Comparison((name) => get(`/api/compare/${encodeURIComponent(name)}`));
 const reportOf = (run, world) => `/api/report/${encodeURIComponent(run)}/${encodeURIComponent(world)}`;
 const report = new Report((run, world) => get(reportOf(run, world)));
+const tested = new Tested(() => get("/api/tests"), watch);
 const node = (kind, text, name = "") => Object.assign(document.createElement(kind), { textContent: text, className: name });
 const count = (value) => value.toLocaleString("en");
 const remOf = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -341,6 +343,11 @@ function replay() {
   state.replay = -1; render(); requestAnimationFrame(step);
 }
 
+/** Opens a recorded run and replays it, from the window "What is this?". */
+async function watch(name) {
+  try { $("runs").value = name; await open(name); if (!state.run.active) replay(); } catch (error) { $("said").textContent = error.message; }
+}
+
 /** Reads a live run again 0.4 seconds after each answer, until it has ended. */
 async function follow() {
   try {
@@ -373,6 +380,9 @@ $("runs").addEventListener("change", (event) => open(event.target.value));
 $("replay").addEventListener("click", replay);
 $("versions").addEventListener("click", async () => {
   try { await comparison.toggle(state.run.name, state.run.about); } catch (error) { $("said").textContent = error.message; }
+});
+$("tests").addEventListener("click", async () => {
+  try { await tested.open([...$("runs").options].map(({ value }) => value)); } catch (error) { $("said").textContent = error.message; }
 });
 canvas.addEventListener("keydown", walk);
 canvas.addEventListener("click", (event) => { state.chosen = nearest(state.view, event.offsetX, event.offsetY, remOf()); render(); });

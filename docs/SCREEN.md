@@ -30,6 +30,11 @@ When a run ends, the app asks these machines the questions of the mission and re
 
 "Full report" opens the report of a failed future. Each statement in it says how well it is known: in the records, worked out from them, suspected, or confirmed by a fix. `python3 -m app.incident RUN FUTURE` prints the same report. The file of `./run demo` holds the report of every failed upgrade, and of one failed future in each other mission.
 
+## What is this?
+The top line says the idea of the project. Its button opens a window for somebody who sees it for the first time: the idea, which runs to watch and in which order, how it works inside Virtax, what is simulated, and how to check it.
+
+The window also lists the tests that have no picture on the page, such as the live server, the power cut and CRIU. `app/tested.py` reads each of their numbers from [results/](../results/README.md). If a result no longer fits its sentence, no page is made.
+
 ## Before and after
 This button is there when two versions of one program have a finished run. It puts the same futures in the same places on both sides.
 

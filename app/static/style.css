@@ -91,13 +91,25 @@ h2 { font-size: 1.125rem; font-weight: 600; }
 #basis a { color: inherit; }
 #alone { color: var(--quiet); margin-top: .5rem; }
 #alone b { color: var(--running); font-weight: 600; }
-#report { margin: auto; width: min(62rem, 92vw); max-height: 88vh; padding: 0; border: 1px solid var(--line); background: #000; color: var(--text); }
-#report[open] { display: flex; flex-direction: column; }
-#report::backdrop { background: rgb(0 0 0 / .7); }
-#top { display: flex; justify-content: space-between; align-items: center; gap: 2rem; padding: 1.25rem 2rem; border-bottom: 1px solid var(--line); }
-#whole { overflow: auto; padding: .5rem 2rem 2rem; }
-#whole h3 { font-size: 1.125rem; font-weight: 600; margin: 1.5rem 0 .25rem; }
-#whole p { max-width: 75ch; margin-top: .4rem; overflow-wrap: anywhere; }
+#report, #tested { margin: auto; width: min(62rem, 92vw); max-height: 88vh; padding: 0; border: 1px solid var(--line); background: #000; color: var(--text); }
+#report[open], #tested[open] { display: flex; flex-direction: column; }
+#report::backdrop, #tested::backdrop { background: rgb(0 0 0 / .7); }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 2rem; padding: 1.25rem 2rem; border-bottom: 1px solid var(--line); }
+#whole, #each { overflow: auto; padding: .5rem 2rem 2rem; }
+#whole h3, #each h4 { font-size: 1.125rem; font-weight: 600; margin: 1.5rem 0 .25rem; }
+#whole p, #each p { max-width: 75ch; margin-top: .4rem; overflow-wrap: anywhere; }
+/* The idea of the project, above everything. */
+#idea { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
+#idea span { color: var(--quiet); }
+#idea button { margin-left: auto; border-color: var(--text); font-weight: 600; }
+#each :is(ol, ul) { max-width: 75ch; padding-left: 1.25rem; }
+#each li { margin-top: .5rem; }
+#each #tour { list-style: none; padding: 0; }
+#tour button { display: block; font-weight: 600; margin: .9rem 0 .25rem; }
+#each pre { font-size: 1rem; color: var(--text); }
+#each h3 { font-size: 1rem; font-weight: 600; color: var(--quiet); margin-top: 1.75rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+#each h3:first-of-type { border-top: 0; padding-top: 0; margin-top: 1rem; }
+#each a { color: var(--quiet); }
 .kind { display: block; font-size: .875rem; color: var(--quiet); }
 .kind.suspected { color: var(--running); }
 /* The buttons stay in sight when the column is longer than the screen. */
@@ -130,7 +142,9 @@ footer dd { font-weight: 600; }
 @media (max-width: 1000px) {
   body { display: block; }
   main { display: block; }
-  #picture { height: 70vh; }
+  #picture { height: 70vh; margin-bottom: 7rem; }
+  #legend { top: 100%; bottom: auto; flex-wrap: wrap; gap: .25rem 1.25rem; }
+  #record, #runs { max-width: 100%; }
   aside { padding: 1.5rem; }
   header, footer { padding-inline: 1.5rem; }
   form, #record { flex-wrap: wrap; }

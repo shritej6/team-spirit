@@ -14,6 +14,8 @@
 <body>
 <!-- What is shown, and the forms to start or choose a run. The first form is only for a live app. -->
 <header>
+  <p id="idea"><b>Quantum-ready cloud</b> <span>Copy a running server, break every copy in a different way, and change the real one only when all copies pass.</span>
+    <button id="tests" type="button">What is this?</button></p>
   <div id="mission"><p id="mode"></p><h1 id="title">Mission Control</h1><p id="about"></p></div>
   <form id="start" hidden>
     <label>Mission <select name="program"></select></label>
@@ -83,8 +85,41 @@
 </main>
 <!-- The full report of the chosen failed future. -->
 <dialog id="report" aria-labelledby="about-report">
-  <div id="top"><h2 id="about-report"></h2><button id="shut" type="button">Close</button></div>
+  <div class="top"><h2 id="about-report"></h2><button id="shut" type="button">Close</button></div>
   <div id="whole" tabindex="0"></div>
+</dialog>
+<!-- The whole project for somebody who sees it for the first time. tested.js fills in the other tests. -->
+<dialog id="tested" aria-labelledby="about-tested">
+  <div class="top"><h2 id="about-tested">What is this?</h2><button id="done" type="button">Close</button></div>
+  <div id="each" tabindex="0">
+    <h3>The idea</h3>
+    <p>A web server runs, and customers are connected. It needs new encryption, built to resist quantum computers. Nobody may be cut off. What if the change stops halfway?</p>
+    <ol>
+      <li><b>Copy.</b> Virtax, a platform for virtual machines, saves the whole running machine at one instant: memory, programs, open connections and disk.</li>
+      <li><b>Break.</b> Each copy stops the change at another step. One copy completes it. We call each copy with its own outcome a future, and each is a dot on this page.</li>
+      <li><b>Judge.</b> A second program, which shares no code with the first, calculates the result again.</li>
+      <li><b>Change the real server</b>, only if every copy passed.</li>
+    </ol>
+    <h3>What to watch, in this order</h3>
+    <ul id="tour">
+      <li data-run="upgrade-before"><button type="button">The change before our fix</button> The copies appear, and some fail. The fault was in our own code. Click a red dot to see why, and look inside that machine.</li>
+      <li data-run="upgrade-now"><button type="button">The same change after the fix</button> No copy fails. "Before and after" puts both side by side.</li>
+      <li data-run="vote"><button type="button">A server loses its power</button> 1,000 futures run on two servers, and one is cut off halfway. The other one completes the work.</li>
+      <li data-run="nvidia"><button type="button">A known fault in NVIDIA's software</button> Others reported it. We measured how often it strikes.</li>
+      <li data-run="chip"><button type="button">Recorded data of Google's quantum chip</button> The failure rate comes out the same as from Google's published answers.</li>
+      <li data-run="pay-before"><button type="button">A payment whose messages get lost</button> Is a customer charged twice? Two more runs show the usual fix and the full one.</li>
+    </ul>
+    <h3>How it works inside</h3>
+    <p>We gave Virtax a new device, written in Rust, and wrote the Linux driver for it in C. A program asks the device an open question, such as "at which step am I killed?". The machine is saved while that question is open. Each copy then gets another answer and goes on. The program does not notice the split. <a href="https://github.com/shritej6/team-spirit/blob/main/docs/ARCHITECTURE.md">Details</a></p>
+    <div id="others"></div>
+    <h3>What is real, and what is simulated</h3>
+    <p>The machines, their copies, Linux, the web server and the encryption are real. The quantum device and all customers are simulated. The data of Google and IBM are records of real quantum computers.</p>
+    <h3>Check it yourself</h3>
+    <p>You need Python 3.11. This calculates every total of the recorded runs again, in about a minute:</p>
+    <pre>git clone https://github.com/shritej6/team-spirit &amp;&amp; cd team-spirit
+./run verify</pre>
+    <p><a href="https://github.com/shritej6/team-spirit">The code</a>, and <a href="https://github.com/shritej6/team-spirit/blob/main/results/README.md">every number with the run that made it</a></p>
+  </div>
 </dialog>
 <footer><dl id="facts"></dl><p>The quantum device is simulated. The machines and their copies are real. <a href="https://github.com/shritej6/team-spirit">Code, and how to check it</a></p></footer>
 </body>

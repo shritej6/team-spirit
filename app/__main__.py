@@ -20,11 +20,13 @@ from urllib.parse import unquote
 from .cluster import ROOT, servers
 from .programs import PROGRAMS
 from .runs import NotAllowed, Runs
+from .tested import tests
 
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/draw.js": ("draw.js", "text/javascript"), "/closing.js": ("closing.js", "text/javascript"),
-         "/terminal.js": ("terminal.js", "text/javascript"), "/report.js": ("report.js", "text/javascript"), "/compare.js": ("compare.js", "text/javascript"),
+         "/terminal.js": ("terminal.js", "text/javascript"), "/report.js": ("report.js", "text/javascript"), "/tested.js": ("tested.js", "text/javascript"),
+         "/compare.js": ("compare.js", "text/javascript"),
          "/style.css": ("style.css", "text/css")}
 MOST_BYTES = 4096  # of one request's body
 
@@ -59,6 +61,8 @@ class Handler(BaseHTTPRequestHandler):
                         "programs": {key: {"title": program.title, "question": program.question, "steps": program.steps,
                                            "futures": program.futures, "main": program.main}
                                      for key, program in PROGRAMS.items() if not program.recorded}})
+        elif self.path == "/api/tests":
+            self._try(tests)
         elif self.path == "/api/servers":
             self._json(servers() if self.server.runs.module else [])
         elif self.path.startswith("/api/compare/"):
