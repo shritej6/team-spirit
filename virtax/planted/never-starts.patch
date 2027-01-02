@@ -1,0 +1,18 @@
+diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
+index 4b494a6..4968654 100644
+--- a/worker/bin/src/work.rs
++++ b/worker/bin/src/work.rs
+@@ -11606,6 +11606,13 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+         id: &MachineId,
+         wanted: &Machine,
+     ) -> anyhow::Result<()> {
++        // PLANTED, for one test only: a machine that this file names never starts here.
++        if std::path::Path::new("/run/virtax-never-starts")
++            .join(id.to_string())
++            .exists()
++        {
++            bail!("planted: it never starts here");
++        }
+         let expected = lock(&self.expecting).contains_key(id);
+         let window = self
+             .window_of(id)

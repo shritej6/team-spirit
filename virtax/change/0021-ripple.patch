@@ -2,19 +2,23 @@ Ripple: a machine that a copy of a change tries to reach joins the change
 
 For Virtax v0.1.29 (Apache-2.0), after virtax/patches/*, 0010, 0011, 0012 and 0020. Part V2.
 
-Kernel (worker/ebpf, worker/network): a packet of a copy to a machine of its network that has no
-copy is dropped and noted in the map VIRTAX_WANTED, each address once. Any other packet that
-would leave the change is dropped too. Two new reasons of a drop, 34 and 35, tell them apart.
+Kernel (worker/ebpf, worker/network): a packet of a copy to an address of the cluster's machines
+that has no copy is dropped and noted in the map VIRTAX_WANTED, each address once, also when no
+worker has a net for it, as for a machine that sleeps. Any other packet that would leave the change
+is dropped too. Two new reasons of a drop, 34 and 35, tell them apart.
 Worker (worker/bin/src/ripple.rs): reads the notes each 5 ms while a copy is here and tells the
-cluster, and again each second until the machine has joined. A copy is reported hibernated only
-after the cluster has its last notes in the log.
-Cluster (cluster/src/apply/change/join.rs): notes the address on the change, and takes the
-machine in when the control loop asks for it. While a machine asked for has not joined, `missing`
-names its address and the change cannot be committed.
+cluster, and again each second until the machine has joined. The notes of a copy are in the log
+before its saved state is kept, and looked at once more before it is reported hibernated. When the
+map is full, every copy here tells that it reached more than can be noted.
+Cluster (cluster/src/apply/change/join.rs): notes the address on the change, and takes the machine
+in when the control loop asks for it. While a machine asked for has not joined, `missing` names its
+address and the change cannot be committed.
 
 Chosen here, where the plan leaves it open: a change is given up in the entry of the log in which
 its machines, and those asked for, come to more than it may have. Nobody has to wait for the time
-limit then. An address that no machine of the copies' networks has is noted and blocks nothing.
+limit then. So it is when a machine asked for cannot join (it does not run, or is in another
+change), and when a map was full. An address that no machine of the copies' networks has is noted
+and blocks nothing.
 ---
 diff --git a/cluster/src/apply/change.rs b/cluster/src/apply/change.rs
 index 6bd3f0b..01b6607 100644
@@ -29,11 +33,24 @@ index 6bd3f0b..01b6607 100644
  mod rig;
  #[cfg(test)]
  mod ticket_model_tests;
+diff --git a/cluster/src/apply/change/begin.rs b/cluster/src/apply/change/begin.rs
+index 545bbcd..9d4565c 100644
+--- a/cluster/src/apply/change/begin.rs
++++ b/cluster/src/apply/change/begin.rs
+@@ -128,7 +128,7 @@ pub fn hold(state: &mut State, id: &str, machine: &str) -> Result<(), Refusal> {
+ 
+ /// Whether the change `id` may have `machine`: it runs, nothing else is being
+ /// done to it, and a copy of it can be closed off from every network.
+-fn may_take(state: &State, id: &str, machine: &str) -> Result<(), Refusal> {
++pub(super) fn may_take(state: &State, id: &str, machine: &str) -> Result<(), Refusal> {
+     let placed = machine_at(state, machine)?;
+     if let Some(other) = &placed.change {
+         return Err(proto::MachineInChange {
 diff --git a/cluster/src/apply/change/join.rs b/cluster/src/apply/change/join.rs
-index 5d1a72e..c5b8a77 100644
+index 5d1a72e..25c9511 100644
 --- a/cluster/src/apply/change/join.rs
 +++ b/cluster/src/apply/change/join.rs
-@@ -1,50 +1,140 @@
+@@ -1,50 +1,165 @@
  //! A machine that a copy tried to reach joins its change.
 +//!
 +//! The kernel of the copy's worker drops the copy's first packet to a machine
@@ -45,7 +62,7 @@ index 5d1a72e..c5b8a77 100644
 -use super::super::{Applied, devices, model, proto};
 -use super::{is_private, not_built};
 -use crate::state::{Machines, State};
-+use super::super::{Answer, Applied, machine_of, nets, noted, proto};
++use super::super::{Answer, Applied, Named, machine_of, nets, noted, proto, settled};
 +use super::abort::give_up;
 +use super::{begin, change_at, not_ready};
 +use crate::state::{Changes, MachineAddress, Machines, State};
@@ -75,13 +92,17 @@ index 5d1a72e..c5b8a77 100644
 +    Ok(Answer::of(change_at(state, &join.id)?))
  }
  
++/// The address in a word of a copy whose worker has no room to note more: what
++/// it did not note is not known, so the change is given up.
++pub const MORE_THAN_NOTED: std::net::Ipv4Addr = std::net::Ipv4Addr::UNSPECIFIED;
++
  /// Notes on its change what a copy could not reach, as the worker `by` of
 -/// that copy reports it.
 -pub fn wanted(_state: &mut State, _wanted: &proto::reported::Wanted, _by: &str) -> Applied {
 -    Err(not_built("the note of what a copy could not reach"))
-+/// that copy reports it. The change is given up when that machine may not
-+/// join: when its caller wants no more, or when it would have more than it
-+/// may. One that is being committed is given up by the pass that follows every
++/// that copy reports it, again and again until that machine joined. The
++/// change is given up when it may not join: when its caller wants no more,
++/// when it would have more than it may, or when the machine cannot be taken. One that is being committed is given up by the pass that follows every
 +/// entry. A word about a copy that is not on `by`, or whose change is decided,
 +/// changes nothing. `by` is empty in a report that a worker makes past those
 +/// it has in order, as it does to learn that the word is in the record: then
@@ -96,16 +117,20 @@ index 5d1a72e..c5b8a77 100644
 +        );
 +        return noted();
 +    };
-+    if row.asked.iter().any(|one| one.address == wanted.address) {
++    let id = row.id.clone();
++    if wanted.address == MORE_THAN_NOTED.to_string() {
++        let why = format!("{} tried to reach more than can be noted", wanted.from);
++        give_up(state, &id, &why);
 +        return noted();
 +    }
-+    let id = row.id.clone();
-+    let asked = proto::ChangeAsked {
-+        scope: wanted.scope,
-+        address: wanted.address.clone(),
-+        from: wanted.from.clone(),
-+    };
-+    state.update::<Changes, _>(&id, |row| row.asked.push(asked));
++    if !row.asked.iter().any(|one| one.address == wanted.address) {
++        let asked = proto::ChangeAsked {
++            scope: wanted.scope,
++            address: wanted.address.clone(),
++            from: wanted.from.clone(),
++        };
++        state.update::<Changes, _>(&id, |row| row.asked.push(asked));
++    }
 +    if let Some(why) = may_not_join(state, change_at(state, &id)?) {
 +        let why = format!("{} tried to reach {}: {why}", wanted.from, wanted.address);
 +        give_up(state, &id, &why);
@@ -146,14 +171,6 @@ index 5d1a72e..c5b8a77 100644
 -            .in_order()
 -            .filter(|machine| !is_copy(machine))
 -            .find(|machine| has(machine, address))
--    };
--    let member = |id: &String| change.members.iter().any(|member| &member.machine == id);
--    change
--        .asked
--        .iter()
--        .map(|asked| &asked.address)
--        .find(|address| holder(address).is_some_and(|machine| !member(&machine.id)))
--        .cloned()
 +    outside(state, change)
 +        .next()
 +        .map(|asked| asked.address.clone())
@@ -169,8 +186,32 @@ index 5d1a72e..c5b8a77 100644
 +    } else if row.members.len() + waiting > row.most as usize {
 +        Some(format!("a change may have {} machines", row.most))
 +    } else {
-+        None
++        outside(state, row)
++            .filter_map(|asked| reached(state, row, &asked.address))
++            .find_map(|machine| never_taken(state, &row.id, machine))
 +    }
++}
++
++/// Why the change `id` cannot have `machine`. None when it can, and when
++/// something is being done to the machine: it is asked again once it rests.
++fn never_taken(state: &State, id: &str, machine: &str) -> Option<String> {
++    let refusal = begin::may_take(state, id, machine).err()?;
++    let free = machine_of(state, machine).is_some_and(|placed| placed.change.is_none());
++    if free && settled(state, machine).is_err() {
++        return None;
++    }
++    let why = match refusal.decode::<proto::ChangeNotReady>() {
++        Ok(unready) if refusal.detail_type == proto::ChangeNotReady::NAME => unready.why,
++        _ => refusal.reason,
+     };
+-    let member = |id: &String| change.members.iter().any(|member| &member.machine == id);
+-    change
+-        .asked
+-        .iter()
+-        .map(|asked| &asked.address)
+-        .find(|address| holder(address).is_some_and(|machine| !member(&machine.id)))
+-        .cloned()
++    Some(format!("{machine} cannot join: {why}"))
  }
  
 -/// Whether the machine lives in a private scope, where addresses are those of
@@ -211,10 +252,10 @@ index 5d1a72e..c5b8a77 100644
  }
 diff --git a/cluster/src/apply/change/join_tests.rs b/cluster/src/apply/change/join_tests.rs
 new file mode 100644
-index 0000000..d375b38
+index 0000000..b21a019
 --- /dev/null
 +++ b/cluster/src/apply/change/join_tests.rs
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,279 @@
 +use super::super::{Change, Phase, proto};
 +use super::join::missing;
 +use super::rig::{ID, Rig, abort, begun, commit, copy, copy_of, phase};
@@ -392,6 +433,62 @@ index 0000000..d375b38
 +    assert_eq!(rig.refused(join(0, 1)), "ChangeDecided");
 +}
 +
++/// The machine `id` as `turned` leaves it, without a word of its worker.
++fn turned(rig: &mut Rig, id: &str, turned: impl FnOnce(&mut proto::Placed)) {
++    super::super::change_machine(&mut rig.state, id, turned).expect("the machine is known");
++}
++
++/// Its worker routes no net for it, so the kernel cannot know that it is one.
++/// Committed without it, it would wake old among the new ones.
++#[test]
++fn a_machine_that_sleeps_or_is_in_another_change_gives_the_change_up() {
++    for phase in [Phase::Hibernated, Phase::Stopped, Phase::Paused] {
++        let mut rig = changing(|_| {});
++        turned(&mut rig, "m1", |m1| {
++            m1.phase = phase as i32;
++            m1.wanted = phase as i32;
++        });
++        reaches(&mut rig, 0, 1);
++        let change = rig.change();
++        assert_eq!(change.state(), ChangeState::Aborted, "{phase:?}");
++        assert!(change.why.contains(&address(1)), "{}", change.why);
++        assert!(change.why.contains("m1 cannot join: it does not run"));
++        assert_eq!(rig.refused(commit(1)), "ChangeDecided");
++    }
++    let mut rig = changing(|_| {});
++    turned(&mut rig, "m1", |m1| m1.change = Some(String::from("c2")));
++    reaches(&mut rig, 0, 1);
++    assert_eq!(rig.change().state(), ChangeState::Aborted);
++}
++
++/// What is being done to a machine ends: then it joins, or is refused.
++#[test]
++fn a_machine_that_is_not_settled_is_looked_at_again_with_the_next_word() {
++    let mut rig = changing(|_| {});
++    turned(&mut rig, "m1", |m1| m1.wanted = Phase::Stopped as i32);
++    reaches(&mut rig, 0, 1);
++    assert_eq!(rig.change().state(), ChangeState::Open);
++    assert_eq!(rig.refused(commit(1)), "ChangeNotReady");
++    turned(&mut rig, "m1", |m1| m1.phase = Phase::Stopped as i32);
++    reaches(&mut rig, 0, 1);
++    assert_eq!(rig.change().asked.len(), 1);
++    assert_eq!(rig.change().state(), ChangeState::Aborted);
++}
++
++#[test]
++fn a_change_whose_worker_has_no_room_for_a_note_is_given_up() {
++    for closing in [false, true] {
++        let mut rig = changing(|_| {});
++        if closing {
++            rig.done(commit(1));
++        }
++        let said = word(&rig, "m0-copy", &super::join::MORE_THAN_NOTED.to_string());
++        rig.says(said);
++        assert_eq!(rig.change().state(), ChangeState::Aborted);
++        assert!(rig.change().why.contains("more than can be noted"));
++    }
++}
++
 +/// A copy can only reach what its own networks have.
 +#[test]
 +fn a_machine_of_another_network_does_not_join() {
@@ -496,10 +593,10 @@ index 3ac185f..116681a 100644
          self.report_now(cluster::Reported {
              reported: Some(cluster::reported::Reported::RoomGiven(
 diff --git a/worker/bin/src/ripple.rs b/worker/bin/src/ripple.rs
-index b3ea017..3dc2cc4 100644
+index b3ea017..f826743 100644
 --- a/worker/bin/src/ripple.rs
 +++ b/worker/bin/src/ripple.rs
-@@ -1,2 +1,217 @@
+@@ -1,2 +1,253 @@
  //! What the copies of a change tried to reach and could not, told to the
 -//! cluster as `Reported.Wanted`. Not built: nothing is told yet.
 +//! cluster as `Reported.Wanted`.
@@ -508,7 +605,11 @@ index b3ea017..3dc2cc4 100644
 +//! notes that machine once. [`follow`] looks at the notes while a copy is
 +//! here and tells them, and [`last_look`] tells those of one copy before it is
 +//! reported hibernated: after that the change may be decided, and a machine
-+//! that nobody told of would be left out of it.
++//! that nobody told of would be left out of it. It looks once more as soon as
++//! the copy stands still, before its state is kept: a host that loses its
++//! power then loses no note of a copy whose hibernation is whole.
++//! Notes that have no room in the kernel's map are not known, so every copy
++//! here then tells that it tried to reach more than can be noted.
 +
 +use std::collections::{BTreeMap, BTreeSet};
 +use std::net::Ipv4Addr;
@@ -517,7 +618,7 @@ index b3ea017..3dc2cc4 100644
 +
 +use anyhow::Context;
 +use tokio_util::sync::CancellationToken;
-+use virtax_cluster::apply::change::is_private;
++use virtax_cluster::apply::change::{is_private, join::MORE_THAN_NOTED};
 +use virtax_cluster::proto::reported;
 +use virtax_network::{Network, Wanted};
 +
@@ -567,6 +668,18 @@ index b3ea017..3dc2cc4 100644
 +            address: noted.address.to_string(),
 +            from: from.0.clone(),
 +        })
++    }
++
++    /// The word of each copy here that not all it tried to reach is noted.
++    fn unnoted(&self) -> impl Iterator<Item = Wanted> {
++        self.all
++            .iter()
++            .filter(|(_, id)| self.here.contains(*id))
++            .map(|((scope, from), _)| Wanted {
++                scope: *scope,
++                address: MORE_THAN_NOTED,
++                from: *from,
++            })
 +    }
 +
 +    /// Whether `noted` needs no telling any more: the machine has its copy, or
@@ -646,12 +759,23 @@ index b3ea017..3dc2cc4 100644
 +            Err(TryLockError::WouldBlock) => return Ok(true),
 +            Err(TryLockError::Poisoned(_)) => anyhow::bail!("the network is poisoned"),
 +        };
-+        let (over, standing): (Vec<_>, Vec<_>) = network
++        let (mut over, mut standing): (Vec<_>, Vec<_>) = network
 +            .wanted()?
 +            .into_iter()
 +            .partition(|noted| copies.over(noted));
++        // A full map stays so until every copy here has told that it is: a
++        // last look at one of them finds it full as well.
++        if network.wanted_was_full(&[])? {
++            standing.extend(copies.unnoted());
++            if !copies.unnoted().all(|copy| told.0.contains_key(&copy)) {
++                over.clear();
++            }
++        }
 +        if !over.is_empty() {
 +            network.forget_wanted(&over)?;
++            if network.wanted_was_full(&over)? {
++                standing.extend(copies.unnoted());
++            }
 +        }
 +        (over, standing)
 +    };
@@ -678,28 +802,37 @@ index b3ea017..3dc2cc4 100644
 +    Ok(())
 +}
 +
-+/// Tells all that the copy `id`, which runs no more, could not reach, and
-+/// returns once the cluster has it in its record. Nothing to do for a machine
-+/// that is no copy of a change.
++/// Tells all that the copy `id`, which stands still or runs no more, could not
++/// reach, and returns once the cluster has it in its record. Nothing to do for
++/// a machine that is no copy of a change.
 +///
 +/// # Errors
 +///
-+/// When the notes cannot be read or the cluster does not take one: the copy
-+/// may not be reported hibernated yet.
++/// When the notes cannot be read or the cluster does not take one: the copy's
++/// state may not be kept, nor the copy reported hibernated, yet.
 +pub async fn last_look<C: Cluster>(
 +    cluster: &C,
 +    network: Option<&Arc<Mutex<Network>>>,
 +    id: &MachineId,
 +) -> anyhow::Result<()> {
 +    let state = cluster.state();
-+    let copies = Copies::of(&state, cluster.node());
-+    let Some(network) = network.filter(|_| copies.here.contains(id)) else {
++    // Asked of this machine alone first: any machine may be held still.
++    let copy = state.machines.get(id).is_some_and(|machine| {
++        let mut nets = machine.shape.nets.iter();
++        nets.any(|net| net.scope.is_some_and(is_private))
++    });
++    let Some(network) = network.filter(|_| copy) else {
 +        return Ok(());
 +    };
-+    let noted = network
-+        .lock()
-+        .expect("the network is not poisoned")
-+        .wanted()?;
++    let copies = Copies::of(&state, cluster.node());
++    let noted = {
++        let mut network = network.lock().expect("the network is not poisoned");
++        let mut noted = network.wanted()?;
++        if network.wanted_was_full(&[])? {
++            noted.extend(copies.unnoted());
++        }
++        noted
++    };
 +    for wanted in last_words(&copies, &noted, id) {
 +        tell(cluster, wanted).await?;
 +    }
@@ -720,10 +853,10 @@ index b3ea017..3dc2cc4 100644
 +mod tests;
 diff --git a/worker/bin/src/ripple/tests.rs b/worker/bin/src/ripple/tests.rs
 new file mode 100644
-index 0000000..220a5b8
+index 0000000..fa7e466
 --- /dev/null
 +++ b/worker/bin/src/ripple/tests.rs
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,152 @@
 +use super::*;
 +use crate::state::{Net, Phase, Shape};
 +
@@ -830,6 +963,19 @@ index 0000000..220a5b8
 +    assert!(told.0.is_empty(), "what is forgotten is told anew later");
 +}
 +
++/// Of the copies here alone: a note of a copy elsewhere is in the map there.
++#[test]
++fn a_full_map_is_told_by_each_copy_here() {
++    let mut state = changing();
++    place(&mut state, "far", "w2", Some(SCOPE), FORGOTTEN);
++    let copies = Copies::of(&state, &here());
++    let unnoted: Vec<Wanted> = copies.unnoted().collect();
++    assert_eq!(unnoted, [noted(Ipv4Addr::UNSPECIFIED)]);
++    assert!(!copies.over(&unnoted[0]));
++    let last = last_words(&copies, &unnoted, &MachineId::from("a-copy"));
++    assert_eq!(last[0].address, MORE_THAN_NOTED.to_string());
++}
++
 +#[test]
 +fn a_note_of_a_change_whose_copies_are_gone_is_over() {
 +    let mut state = changing();
@@ -864,10 +1010,23 @@ index 0000000..220a5b8
 +    assert!(last_words(&copies, &notes, &MachineId::from("a")).is_empty());
 +}
 diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
-index 016922d..63492d2 100644
+index 016922d..4301da9 100644
 --- a/worker/bin/src/work.rs
 +++ b/worker/bin/src/work.rs
-@@ -13531,6 +13531,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+@@ -12904,7 +12904,12 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+                 .await?;
+         }
+         let memory = self.shared.parts.memory.clone();
++        let (cluster, network) = (
++            Arc::clone(&self.shared.parts.cluster),
++            self.shared.parts.network.clone(),
++        );
+         let still = async {
++            crate::ripple::last_look(&*cluster, network.as_ref(), id).await?;
+             let saved = running
+                 .orders
+                 .save(vmm::SaveRequest {})
+@@ -13531,6 +13536,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
          }
          self.give_up_machine(id, Leaving::Leaves, VmmLog::Goes)
              .await?;
@@ -875,7 +1034,7 @@ index 016922d..63492d2 100644
          lock(&self.sent).remove(&point);
          self.report(id, Phase::Hibernated);
          Ok(())
-@@ -13564,6 +13565,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+@@ -13564,6 +13570,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
              tracing::warn!(%id, "the machine has no vmm here and its hibernation is kept in the pool: it is hibernated");
              self.give_up_machine(id, Leaving::Leaves, VmmLog::Goes)
                  .await?;
@@ -884,7 +1043,7 @@ index 016922d..63492d2 100644
              return Ok(());
          }
 diff --git a/worker/ebpf/src/connected.rs b/worker/ebpf/src/connected.rs
-index c991d6e..17e442b 100644
+index c991d6e..1614b98 100644
 --- a/worker/ebpf/src/connected.rs
 +++ b/worker/ebpf/src/connected.rs
 @@ -101,13 +101,18 @@ fn route(frame: Frame, config: &Config, tap: Scoped) -> Toward {
@@ -903,22 +1062,23 @@ index c991d6e..17e442b 100644
          return deliver::to_net(frame, config, &net, tap.vni, destination, wrapped::NORMAL).into();
      }
 +    if scope::is_private(tap.vni) {
-+        return Decision::Drop(outside_the_change(&at, sender.network, source)).into();
++        return Decision::Drop(outside_the_change(&at, config, source)).into();
 +    }
      if maps::range_of(tap.vni, destination) == Some(sender.network) {
          return Decision::Drop(Reason::NoRoute).into();
      }
-@@ -123,6 +128,19 @@ fn route(frame: Frame, config: &Config, tap: Scoped) -> Toward {
+@@ -123,6 +128,20 @@ fn route(frame: Frame, config: &Config, tap: Scoped) -> Toward {
      Toward::Fabric { destination }
  }
  
-+/// Why the copy of a change at `from`, of the network `network`, does not
-+/// reach `at`, which has no copy in its scope: nothing of a change leaves its
-+/// scope. A machine of its network is noted, so that it can join; TCP sends
-+/// the packet again.
++/// Why the copy of a change at `from` does not reach `at`, which has no copy
++/// in its scope: nothing of a change leaves its scope. Every address of the
++/// machines' is noted, also one that no net here has: its machine may sleep.
++/// The cluster knows whose it is, and lets that machine join; TCP sends the
++/// packet again.
 +#[inline(always)]
-+fn outside_the_change(at: &Scoped, network: u64, from: [u8; 4]) -> Reason {
-+    if maps::network_of(at.address) != Some(network) {
++fn outside_the_change(at: &Scoped, config: &Config, from: [u8; 4]) -> Reason {
++    if !nodes::is_of_the_machines(at.address, config) {
 +        return Reason::Private;
 +    }
 +    maps::wanted(at, from);
@@ -942,7 +1102,7 @@ index 361c0e6..ae26f4b 100644
  
  pub enum Decision {
 diff --git a/worker/ebpf/src/maps.rs b/worker/ebpf/src/maps.rs
-index b56e805..bea4112 100644
+index b56e805..228139b 100644
 --- a/worker/ebpf/src/maps.rs
 +++ b/worker/ebpf/src/maps.rs
 @@ -65,6 +65,9 @@ static SCOPED_EGRESS: HashMap<Scoped, Egress> = HashMap::pinned(most::NETS, BPF_
@@ -955,16 +1115,10 @@ index b56e805..bea4112 100644
  #[map(name = "VIRTAX_FABRIC")]
  static FABRIC: Array<Fabric> = Array::pinned(1, 0);
  
-@@ -288,6 +291,18 @@ pub fn net(address: Address) -> Option<Net> {
+@@ -288,6 +291,12 @@ pub fn net(address: Address) -> Option<Net> {
      unsafe { NETS.get(&address).copied() }
  }
  
-+/// The network of the cluster's own net at `address`, read where it lies.
-+pub fn network_of(address: Address) -> Option<u64> {
-+    // SAFETY: as in net.
-+    unsafe { NETS.get(&address).map(|net| net.network) }
-+}
-+
 +/// Notes that the copy at `from` sent to `at`, which has no copy in its
 +/// scope: the first that asked stays.
 +pub fn wanted(at: &Scoped, from: Address) {
@@ -974,8 +1128,26 @@ index b56e805..bea4112 100644
  pub fn scoped_net(at: Scoped) -> Option<Net> {
      // SAFETY: as in net.
      unsafe { SCOPED_NETS.get(&at).copied() }
+diff --git a/worker/ebpf/src/nodes.rs b/worker/ebpf/src/nodes.rs
+index eca9435..a5da6f5 100644
+--- a/worker/ebpf/src/nodes.rs
++++ b/worker/ebpf/src/nodes.rs
+@@ -77,6 +77,13 @@ pub fn reaches_many(address: [u8; 4], config: &Config) -> bool {
+     reaches_every(address) || u32::from_ne_bytes(address) == broadcast
+ }
+ 
++/// Whether `address` is in the block that the addresses of the cluster's own
++/// machines are from.
++pub fn is_of_the_machines(address: [u8; 4], config: &Config) -> bool {
++    let apart = u32::from_ne_bytes(address) ^ u32::from_ne_bytes(config.gateway);
++    apart & u32::from_ne_bytes(config.mask) == 0
++}
++
+ /// Whether `address` is one the host never sends out: its loopback, the
+ /// unspecified block, the link-local block, [`reaches_every`], and the
+ /// addresses kept back from use. Taken for the host's own, but for a host
 diff --git a/worker/network/maps/src/lib.rs b/worker/network/maps/src/lib.rs
-index 79a5371..edad473 100644
+index 79a5371..38c71a2 100644
 --- a/worker/network/maps/src/lib.rs
 +++ b/worker/network/maps/src/lib.rs
 @@ -77,6 +77,14 @@ pub const fn hardware(address: Address) -> Hardware {
@@ -997,34 +1169,35 @@ index 79a5371..edad473 100644
      /// The routed networks the cluster's networks are connected to: what
      /// arrives from the fabric under any other number is dropped.
      pub const SCOPES: &str = "VIRTAX_SCOPES";
-+    /// The machines that the copies of a change sent to and that have no copy
++    /// The addresses that the copies of a change sent to and that have no copy
 +    /// yet, each with the address of the copy that asked first.
 +    pub const WANTED: &str = "VIRTAX_WANTED";
      /// The ranges of connected networks, by [`Range`](super::Range): each
      /// one's network.
      pub const RANGES: &str = "VIRTAX_RANGES";
-@@ -527,6 +538,8 @@ pub mod most {
+@@ -527,6 +538,9 @@ pub mod most {
      pub const BY_NODES: u32 = 1_048_576;
      pub const WIDE: u32 = 1_024;
      pub const SCOPES: u32 = 4_096;
-+    /// One more is not noted, and the change that waits for it is cancelled.
++    /// One more is not noted: the worker tells of a full map, and the changes
++    /// that have a copy there are given up.
 +    pub const WANTED: u32 = 1_024;
      pub const RANGES: u32 = 4_096;
      pub const NAMES_DEVICES: u32 = 4_096;
      /// Every port of both protocols a single node's address may give out.
-@@ -616,6 +629,11 @@ pub mod reason {
+@@ -616,6 +630,11 @@ pub mod reason {
      /// bearing a machine's address at a worker off a single node: no
      /// machine's, whatever a from says.
      pub const MACHINES_ADDRESS_FROM_OUTSIDE: u32 = 33;
-+    /// A copy of a change sent to a machine of its network that has no copy
++    /// A copy of a change sent to an address of the machines' that has no copy
 +    /// yet: noted in the map of the wanted.
 +    pub const WANTED: u32 = 34;
-+    /// A copy of a change sent to anything that is no machine of its network.
++    /// A copy of a change sent to anything that is no address of the machines'.
 +    pub const PRIVATE: u32 = 35;
      /// How many reasons the drops' counts have room for.
      pub const MOST: u32 = 40;
  
-@@ -666,6 +684,8 @@ pub mod reason {
+@@ -666,6 +685,8 @@ pub mod reason {
              MACHINES_ADDRESS_FROM_OUTSIDE => "a-machines-address-from-outside",
              HANDED_ACROSS => "handed-across",
              NOT_HANDED_ACROSS => "not-handed-across",
@@ -1086,10 +1259,10 @@ index 8c6c7f8..7eba2d7 100644
          .expect("a classifier");
 diff --git a/worker/network/src/tests/wanted.rs b/worker/network/src/tests/wanted.rs
 new file mode 100644
-index 0000000..772e315
+index 0000000..3329f95
 --- /dev/null
 +++ b/worker/network/src/tests/wanted.rs
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,93 @@
 +use super::*;
 +
 +const COPY: Ipv4Addr = Ipv4Addr::new(10, 1, 2, 3);
@@ -1107,6 +1280,11 @@ index 0000000..772e315
 +#[ignore = "needs CAP_NET_ADMIN and CAP_BPF: ./check runs it with sudo"]
 +fn a_machine_forgotten_in_a_change_is_wanted_by_the_copy_that_sends_to_it() {
 +    isolated("wanted", |settings| {
++        // The machines of these tests have addresses in this block.
++        let settings = Settings {
++            addresses: "10.0.0.0/8".parse().expect("a block"),
++            ..settings
++        };
 +        let mut network = Network::open(settings).expect("the network opens");
 +        let original = tap("vx-original");
 +        let copy = tap("vx-copy");
@@ -1124,7 +1302,14 @@ index 0000000..772e315
 +
 +        let to_the_forgotten = tcp_frame((COPY, 40_000), (FORGOTTEN, 22), 0x02);
 +        let outside = tcp_frame((COPY, 40_000), (Ipv4Addr::new(192, 0, 3, 9), 443), 0x02);
-+        for frame in [&to_the_forgotten, &to_the_forgotten, &outside] {
++        let asleep = Ipv4Addr::new(10, 1, 9, 9);
++        let to_the_sleeping = tcp_frame((COPY, 40_000), (asleep, 22), 0x02);
++        for frame in [
++            &to_the_forgotten,
++            &to_the_sleeping,
++            &to_the_forgotten,
++            &outside,
++        ] {
 +            let decided = decided_by("at_the_connected_machine", &mut network, index, frame);
 +            assert_eq!(decided, SHOT);
 +        }
@@ -1133,16 +1318,31 @@ index 0000000..772e315
 +            address: FORGOTTEN,
 +            from: COPY,
 +        };
-+        assert_eq!(network.wanted().expect("the notes"), [wanted.clone()]);
++        let of_the_sleeping = crate::Wanted {
++            address: asleep,
++            ..wanted.clone()
++        };
++        let both = [wanted.clone(), of_the_sleeping.clone()];
++        assert_eq!(network.wanted().expect("the notes"), both);
++        assert!(!network.wanted_was_full(&[]).expect("the notes"));
++        let taken = vec![wanted.clone(); maps::most::WANTED as usize - 2];
++        assert!(network.wanted_was_full(&taken).expect("the notes"));
++        network
++            .forget_wanted(&[of_the_sleeping])
++            .expect("the note goes");
 +        let mut dropped = network.drops_since().dropped;
 +        dropped.sort_unstable();
 +        assert_eq!(
 +            dropped,
-+            [("outside-the-change", 1), ("wanted-by-a-copy", 2)]
++            [("outside-the-change", 1), ("wanted-by-a-copy", 3)]
 +        );
 +
 +        let again = network.wanted().expect("the notes");
-+        assert_eq!(again, [wanted.clone()], "a look takes no note away");
++        assert_eq!(
++            again,
++            std::slice::from_ref(&wanted),
++            "a look takes no note away"
++        );
 +        let over = std::slice::from_ref(&wanted);
 +        network.forget_wanted(over).expect("the note goes");
 +        assert!(network.wanted().expect("the notes").is_empty());
@@ -1157,7 +1357,7 @@ index 0000000..772e315
 +    });
 +}
 diff --git a/worker/network/src/wanted.rs b/worker/network/src/wanted.rs
-index 60b1439..195a88f 100644
+index 60b1439..b82263c 100644
 --- a/worker/network/src/wanted.rs
 +++ b/worker/network/src/wanted.rs
 @@ -1,5 +1,9 @@
@@ -1170,7 +1370,7 @@ index 60b1439..195a88f 100644
  use crate::{Error, Network};
  
  /// An address of a private scope that a machine here sent a first packet to
-@@ -13,13 +17,57 @@ pub struct Wanted {
+@@ -13,13 +17,67 @@ pub struct Wanted {
  }
  
  impl Network {
@@ -1199,6 +1399,16 @@ index 60b1439..195a88f 100644
 +            .map_err(failed)?;
 +        wanted.sort_unstable();
 +        Ok(wanted)
++    }
++
++    /// Whether the kernel's map may have been full since the notes `taken`, now
++    /// forgotten, were read: what was sent to after that was not noted.
++    ///
++    /// # Errors
++    ///
++    /// When the map cannot be read.
++    pub fn wanted_was_full(&mut self, taken: &[Wanted]) -> Result<bool, Error> {
++        Ok(taken.len() + self.wanted()?.len() >= maps::most::WANTED as usize)
 +    }
 +
 +    /// Takes the notes of `over` out of the kernel's map. A packet sent to one
@@ -1232,7 +1442,7 @@ index 60b1439..195a88f 100644
      }
  }
 diff --git a/worker/network/tests/programs.rs b/worker/network/tests/programs.rs
-index 8101e84..8aa02b5 100644
+index 8101e84..ee1b7e5 100644
 --- a/worker/network/tests/programs.rs
 +++ b/worker/network/tests/programs.rs
 @@ -12,7 +12,7 @@ use tempfile::TempDir;
@@ -1244,7 +1454,7 @@ index 8101e84..8aa02b5 100644
      wrapped,
  };
  
-@@ -3373,6 +3373,174 @@ fn a_machine_of_a_connected_network_reaches_nothing_of_the_clusters_own() {
+@@ -3373,6 +3373,185 @@ fn a_machine_of_a_connected_network_reaches_nothing_of_the_clusters_own() {
      }
  }
  
@@ -1264,6 +1474,7 @@ index 8101e84..8aa02b5 100644
 +    /// others that have no copy.
 +    fn changing() -> Self {
 +        let mut kernel = Self::new();
++        kernel.served_as([10, 0, 0, 1], [255, 192, 0, 0]);
 +        kernel.copied(SENDER, COPY_TAP);
 +        kernel.copied(MOVED, COPY_TAP);
 +        kernel
@@ -1324,6 +1535,18 @@ index 8101e84..8aa02b5 100644
 +    );
 +    assert_eq!(kernel.wanted(), [(NEIGHBOUR, SENDER), (REMOTE, SENDER)]);
 +
++    // No worker has a net for a machine that sleeps, and the kernel does not
++    // tell it from one of another network: the cluster does.
++    let asleep = [10, 0, 0, 77];
++    for noted in [asleep, FOREIGN] {
++        dropped(
++            &kernel.sent_by_the_copy_of(SENDER, &tcp_from_sender(noted, 22)),
++            reason::WANTED,
++        );
++        assert!(kernel.wanted().contains(&(noted, SENDER)));
++    }
++
++    kernel.served_as(GATEWAY, [255, 192, 0, 0]);
 +    kernel.copied(NEIGHBOUR, SCOPED_NEIGHBOUR_TAP);
 +    let run = kernel.sent_by_the_copy_of(SENDER, &packet);
 +    redirected(&run, SCOPED_NEIGHBOUR_TAP);
@@ -1333,7 +1556,7 @@ index 8101e84..8aa02b5 100644
 +/// Also where its rules let it send everything out.
 +#[test]
 +#[ignore = "needs CAP_BPF: ./check runs it with sudo"]
-+fn a_copy_reaches_nothing_outside_its_change_and_wants_only_machines_of_its_network() {
++fn a_copy_reaches_nothing_outside_its_change_and_wants_only_the_machines_addresses() {
 +    let mut kernel = Kernel::changing();
 +    let mut everything = rules(&[]);
 +    everything.verdict = verdict::EVERYTHING;
@@ -1342,8 +1565,6 @@ index 8101e84..8aa02b5 100644
 +        .insert(&in_the_change(SENDER), &everything, 0)
 +        .expect("egress");
 +    for destination in [
-+        FOREIGN,
-+        FOREIGN_REMOTE,
 +        SERVICE,
 +        CONTROL,
 +        OTHER_WORKER,

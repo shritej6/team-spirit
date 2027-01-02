@@ -12,7 +12,7 @@ What it needs of the log (S1), agreed by both:
    for all members.
 
 diff --git a/cli/src/change.rs b/cli/src/change.rs
-index 79c949c..43a4afc 100644
+index 79c949c..a23f709 100644
 --- a/cli/src/change.rs
 +++ b/cli/src/change.rs
 @@ -1,8 +1,30 @@
@@ -48,7 +48,7 @@ index 79c949c..43a4afc 100644
  
  #[derive(Args)]
  pub struct Begin {
-@@ -15,22 +37,36 @@ pub struct Begin {
+@@ -15,54 +37,331 @@ pub struct Begin {
          help = "your own name of the change: the same name answers the same change"
      )]
      key: Option<String>,
@@ -91,12 +91,15 @@ index 79c949c..43a4afc 100644
  }
  
  #[derive(Subcommand)]
-@@ -38,31 +74,292 @@ pub enum Change {
+ pub enum Change {
      #[command(about = "Hold the machines and make a copy of each, to be changed")]
      Begin(Begin),
-     #[command(about = "Run a command in the copy of a machine")]
+-    #[command(about = "Run a command in the copy of a machine")]
 -    Exec(Exec),
 -    #[command(about = "Make the change true for all of its machines")]
++    #[command(
++        about = "Run a command in the copy of a machine; ends with the command's own code, or 125 when it was not run: check it, because commit does not know that a command failed"
++    )]
 +    Exec(Inside),
 +    #[command(
 +        about = "Make the change true for all of its machines; ends with 0 when it is, 1 when it is cancelled, 2 when it is not known yet"
@@ -142,7 +145,7 @@ index 79c949c..43a4afc 100644
 +                let seen = got(cx, command.change).await?;
 +                say(cx.out, &seen);
 +                Ok(code(&seen))
-             }
++            }
 +        }
 +    }
 +}
@@ -253,7 +256,7 @@ index 79c949c..43a4afc 100644
 +            Err(failure) => {
 +                cx.out.problem(&failure);
 +                return Ok(EXEC_FAILED);
-+            }
+             }
 +        }
 +        exec.run(cx).await
 +    }
@@ -294,8 +297,8 @@ index 79c949c..43a4afc 100644
 +            .iter()
 +            .all(|member| member.state() != MemberState::Holding),
 +        State::Closing | State::Committed | State::Aborted | State::Done => true,
-+    }
-+}
+     }
+ }
 +
 +async fn got(cx: &mut Cx, id: String) -> Result<ChangeSeen, Failure> {
 +    let request = GetRequest { change: id };
@@ -377,8 +380,8 @@ index 79c949c..43a4afc 100644
 +        State::Committed => "committed",
 +        State::Aborted => "aborted",
 +        State::Done => "done",
-     }
- }
++    }
++}
 +
 +fn say(out: Out, seen: &ChangeSeen) {
 +    let machines: Vec<String> = seen
@@ -715,10 +718,10 @@ index cbfefba..1aa6b88 100644
 +  bool memory_kept = 7;
  }
 diff --git a/control/bin/src/change.rs b/control/bin/src/change.rs
-index 2dd5675..9276316 100644
+index 2dd5675..fa88e56 100644
 --- a/control/bin/src/change.rs
 +++ b/control/bin/src/change.rs
-@@ -1,8 +1,291 @@
+@@ -1,8 +1,296 @@
 -//! The service of changes of several machines. Not built: every call is
 -//! answered as one this control node does not have.
 +//! The service of changes of several machines: it hands what its caller asks
@@ -864,7 +867,12 @@ index 2dd5675..9276316 100644
 +            .unwrap_or_default(),
 +        copy: member.copy.clone().unwrap_or_default(),
 +        on: machine.and_then(|machine| machine.on.clone()),
-+        asked_by: member.asked_by.clone(),
++        // The record has the copy that asked, and the caller knows its machine.
++        asked_by: member.asked_by.as_ref().map(|asked| {
++            let of = |one: &&ChangeMember| one.copy.as_ref() == Some(asked);
++            let found = change.members.iter().find(of);
++            found.map_or(asked, |one| &one.machine).clone()
++        }),
 +        state: stands.into(),
 +        memory_kept: !member.memory_lost,
 +    }
@@ -1015,10 +1023,10 @@ index 2dd5675..9276316 100644
 +#[path = "change_tests.rs"]
 +mod tests;
 diff --git a/control/bin/src/change_loop.rs b/control/bin/src/change_loop.rs
-index a89523e..135718f 100644
+index a89523e..01de04a 100644
 --- a/control/bin/src/change_loop.rs
 +++ b/control/bin/src/change_loop.rs
-@@ -1,9 +1,238 @@
+@@ -1,9 +1,235 @@
  //! What the leader does for each change of several machines: has the copies
  //! made, lets in the machines they reach, gives a change up that takes too
 -//! long, and ends one that is decided. Not built: it ends at once.
@@ -1035,9 +1043,9 @@ index a89523e..135718f 100644
 +use virtax_cluster::apply::change as rules;
 +use virtax_cluster::proto::{
 +    AbortChange, CapturedDisk, ChangeAsked, ChangeState, CopyChange, CopyOfDisk, EndChange, Health,
-+    JoinChange, Placed, WholeChange, change::Change, learner,
++    JoinChange, Placed, WholeChange, change::Change,
 +};
-+use virtax_cluster::state::{Changes, MachineAddress, Machines, Members, State};
++use virtax_cluster::state::{Changes, MachineAddress, Machines, Members, State, is_worker};
 +use virtax_machine::proto::{Phase, device};
 +
 +use crate::api::{Api, Kind, new_id, now};
@@ -1139,22 +1147,20 @@ index a89523e..135718f 100644
 +}
 +
 +/// What is due for one change that is not decided: copies of what is safe,
-+/// and, while it is open, a machine that a copy reached. A machine that may
-+/// not join ends the change in the log itself, when the note arrives.
++/// and, while it is open, each machine that a copy reached: one that cannot
++/// join yet does not hold up the others. A machine that may not join ends the
++/// change in the log itself, when the note arrives.
 +fn undecided(state: &State, change: &WholeChange, facts: &Facts) -> Result<Vec<Change>, Status> {
 +    let room = change.ripple && change.members.len() < change.most as usize;
-+    let joins = (change.state() == ChangeState::Open && room)
-+        .then(|| {
-+            change.asked.iter().find_map(|asked| {
-+                Some(Change::JoinChange(JoinChange {
-+                    id: change.id.clone(),
-+                    machine: meant(state, change, asked)?.id.clone(),
-+                    asked_by: asked.from.clone(),
-+                    address: asked.address.clone(),
-+                }))
-+            })
-+        })
-+        .flatten();
++    let open = change.state() == ChangeState::Open && room;
++    let joins = change.asked.iter().filter(|_| open).filter_map(|asked| {
++        Some(Change::JoinChange(JoinChange {
++            id: change.id.clone(),
++            machine: meant(state, change, asked)?.id.clone(),
++            asked_by: asked.from.clone(),
++            address: asked.address.clone(),
++        }))
++    });
 +    let machines = state.table::<Machines>();
 +    let copies = change
 +        .members
@@ -1162,7 +1168,7 @@ index a89523e..135718f 100644
 +        .filter(|member| member.copy.is_none() && (facts.safe)(state, &member.machine))
 +        .filter_map(|member| machines.get(&member.machine))
 +        .map(|machine| copied(change, machine));
-+    joins.into_iter().map(Ok).chain(copies).collect()
++    joins.map(Ok).chain(copies).collect()
 +}
 +
 +/// Whether nothing is left to do for the machines of a decided change. One
@@ -1184,11 +1190,10 @@ index a89523e..135718f 100644
 +}
 +
 +fn lost(state: &State, worker: &str) -> bool {
-+    state.table::<Members>().in_order().any(|member| {
-+        let kind = member.node.as_ref().and_then(|node| node.kind.as_ref());
-+        matches!(kind, Some(learner::Kind::Worker(one)) if one.name == worker)
-+            && member.health() == Health::Dead
-+    })
++    let members = state.table::<Members>();
++    members
++        .get(&worker.to_owned())
++        .is_some_and(|member| is_worker(member) && member.health() == Health::Dead)
 +}
 +
 +/// What is due now, for every change, in the order of their ids.
@@ -1262,10 +1267,10 @@ index a89523e..135718f 100644
 +mod tests;
 diff --git a/control/bin/src/change_loop_tests.rs b/control/bin/src/change_loop_tests.rs
 new file mode 100644
-index 0000000..85e85be
+index 0000000..8139db8
 --- /dev/null
 +++ b/control/bin/src/change_loop_tests.rs
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,230 @@
 +use virtax_cluster::proto::{self, ChangeMember};
 +use virtax_machine::proto::{BlockDevice, Device, NetDevice, Shape};
 +
@@ -1328,7 +1333,11 @@ index 0000000..85e85be
 +fn cluster(change: WholeChange) -> State {
 +    let mut state = crate::machines_held::with(
 +        proto::State::default(),
-+        vec![machine("a", "10.0.0.2"), machine("b", "10.0.0.3")],
++        vec![
++            machine("a", "10.0.0.2"),
++            machine("b", "10.0.0.3"),
++            machine("c", "10.0.0.4"),
++        ],
 +    );
 +    let Ok(_) = state.put::<Changes>(change);
 +    state
@@ -1387,6 +1396,20 @@ index 0000000..85e85be
 +        panic!("one join, and not {due:?}");
 +    };
 +    assert_eq!((join.machine.as_str(), join.asked_by.as_str()), ("b", "a2"));
++}
++
++/// Which of them can join, the log alone says: one that is refused now must not
++/// keep the next from being asked for.
++#[test]
++fn each_machine_that_a_copy_reaches_is_asked_for() {
++    let mut two = asking(change(ChangeState::Open), "10.0.0.3");
++    let also = asking(change(ChangeState::Open), "10.0.0.4").asked;
++    two.asked.extend(also);
++    let due = due_now(two, &SAFE);
++    let [Change::JoinChange(one), Change::JoinChange(other)] = due.as_slice() else {
++        panic!("two joins, and not {due:?}");
++    };
++    assert_eq!((one.machine.as_str(), other.machine.as_str()), ("b", "c"));
 +}
 +
 +#[test]
@@ -1465,7 +1488,7 @@ index 0000000..85e85be
 +        };
 +        let mut member = proto::Member {
 +            node: Some(proto::Learner {
-+                kind: Some(learner::Kind::Worker(worker)),
++                kind: Some(proto::learner::Kind::Worker(worker)),
 +            }),
 +            ..Default::default()
 +        };
@@ -1480,10 +1503,10 @@ index 0000000..85e85be
 +}
 diff --git a/control/bin/src/change_tests.rs b/control/bin/src/change_tests.rs
 new file mode 100644
-index 0000000..67417bb
+index 0000000..548c6a2
 --- /dev/null
 +++ b/control/bin/src/change_tests.rs
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,154 @@
 +use virtax_cluster::proto::{self, Placed};
 +
 +use super::*;
@@ -1590,6 +1613,19 @@ index 0000000..67417bb
 +        ..Default::default()
 +    });
 +    assert_eq!(of_a(&state), MemberState::Copied);
++}
++
++#[test]
++fn a_machine_was_asked_by_the_machine_whose_copy_reached_it() {
++    let mut joined = change(ChangeState::Holding, "");
++    joined.members[1].asked_by = Some("mch_a2".to_owned());
++    let seen = shown(&joined);
++    let asked: Vec<Option<&str>> = seen
++        .members
++        .iter()
++        .map(|one| one.asked_by.as_deref())
++        .collect();
++    assert_eq!(asked, [None, Some("mch_a")]);
 +}
 +
 +#[test]

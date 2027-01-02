@@ -49,6 +49,13 @@ jobs:
       - if: github.ref == 'refs/heads/change/s3-build'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: trial-programs, path: programs-17, if-no-files-found: error }
+      - name: Build the same with a fault in the worker, for one test
+        if: github.ref != 'refs/heads/change/s3-build'
+        run: time PATCHES="$PWD/virtax/patches $PWD/virtax/change $PWD/virtax/planted" scripts/build-change.sh ~/virtax programs-planted
+        shell: bash
+      - if: github.ref != 'refs/heads/change/s3-build'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: planted-programs, path: programs-planted, if-no-files-found: error }
       # One cache for each branch, as GitHub keeps 10 GB for the whole repository. Cargo builds
       # what changed since then.
       - if: steps.kept.outputs.cache-matched-key == ''
@@ -98,13 +105,41 @@ jobs:
       - name: One whole change, and one that is given up
         if: github.ref != 'refs/heads/change/s3-build'
         run: scripts/smoke-change.sh
+      - name: A machine that nobody named joins, by Venkata's test
+        if: github.ref != 'refs/heads/change/s3-build'
+        run: . scripts/images.sh; python3 -B demo/change/ripple.py joins "$PYTHON_SLIM" 5
       - name: Teleportation in every world
         run: scripts/test-split.sh built/qpu.ko
       - name: One stock worker left in place is refused
         run: scripts/test-programs.sh programs
+      # Last, as it puts programs with a fault into the cluster.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.ref != 'refs/heads/change/s3-build'
+        with: { name: planted-programs, path: programs-planted }
+      - name: A machine that cannot start holds up its own change alone
+        if: github.ref != 'refs/heads/change/s3-build'
+        run: |
+          # The test of Ripple leaves its machines, and programs are swapped only without any.
+          for machine in $(vx machine list --json | jq -r '.. | objects | select(.name? // "" | startswith("ripple-")) | .id' | sort -u); do
+            vx machine stop "$machine" --wait; vx machine remove "$machine" --disks all
+          done
+          sudo scripts/install-programs.sh programs-planted
+          scripts/wait-programs.sh programs-planted
+          scripts/test-stuck-member.sh
       - name: Logs when it fails
         if: failure()
         run: scripts/virtax-log.sh journal
+  lint: # Virtax's own lints on all of it. It does not wait for the build, and has no kept build
+    if: github.ref != 'refs/heads/change/s3-build'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/fetch-virtax.sh ~/virtax
+      - run: scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+        shell: bash # stops when either side of the pipe fails
+      - run: time scripts/lint-change.sh ~/virtax
+        shell: bash
   servers: # the same programs on two virtual servers that can die
     needs: build
     runs-on: ubuntu-26.04
@@ -121,6 +156,20 @@ jobs:
           time demo/change/servers.sh up
         shell: bash
       - run: scripts/install-programs-servers.sh programs ubuntu@192.168.77.20 ubuntu@192.168.77.21
+      - name: One whole change across the two servers
+        if: github.ref != 'refs/heads/change/s3-build'
+        run: scripts/smoke-change.sh worker-0 worker-1
+      - name: A change that calls a sleeping machine must be cancelled
+        if: github.ref != 'refs/heads/change/s3-build'
+        run: |
+          git fetch -q --depth 1 origin "$TRIALS"
+          git checkout -q FETCH_HEAD -- demo/change scripts/test-change.sh
+          python3 demo/change/tests/borrowed.py checker/whole.py demo/change/book.py demo/change/client.py
+          scripts/test-change.sh two out/asleep --prefix asleep --seed 3301 --trials 3 --kinds none --asleep
+        env: { TRIALS: 62711712ea423bb332e0a6cf7fd19201577c134b } # change/s5-kills
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && github.ref != 'refs/heads/change/s3-build'
+        with: { name: asleep, path: out/asleep, if-no-files-found: ignore }
       - name: Logs when it fails
         if: failure()
         run: scripts/virtax-log.sh journal

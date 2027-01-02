@@ -62,7 +62,7 @@ def note(folder: Path, messages: Path, virtax: str, ours: str, patches: list[Pat
         "patches": {patch.name: sha256(patch) for patch in patches},
         "cluster_build": cluster_build(messages),
         "applies": json.loads(applies),
-        "planted": False,
+        "planted": any(patch.parent.name == "planted" for patch in patches),
         "profile": "no-lto",
         "programs": {name: sha256(folder / name) for name in PROGRAMS},
     }

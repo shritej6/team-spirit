@@ -3,7 +3,8 @@ name: change fast
 # virtax/change touch. Each branch fills its own cache once, at its first run that compiles. Limit: 45 minutes.
 on:
   push:
-    branches: ["change/**"]
+    # These three are tested whole by `change whole`.
+    branches: ["change/**", "!change/next", "!change/joined", "!change/s3-tests"]
     paths: [virtax/change/**, scripts/test-change-fast.sh, scripts/change-patches.sh, .github/workflows/change-fast.yml]
 permissions:
   contents: read

@@ -1,0 +1,46 @@
+name: change whole
+# All tests of every package that our change touches, one job for each, with root for the tests
+# that need it. On change/s3-tests also on Virtax without our patches: a test that is red
+# there too is not ours.
+on:
+  push:
+    branches: [change/next, change/s3-tests]
+permissions:
+  contents: read
+concurrency:
+  group: whole-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: ${{ matrix.tree }} ${{ matrix.crates }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120 # the log replays all logs of older versions
+    strategy:
+      fail-fast: false
+      max-parallel: 5 # others use the same runners
+      matrix:
+        tree: ${{ fromJSON(github.ref == 'refs/heads/change/s3-tests' && '["ours", "stock"]' || '["ours"]') }}
+        crates: [virtax-cluster, virtax-worker, virtax-network, virtax-ingress, virtax-control]
+        include:
+          - tree: ours
+            crates: virtax-cli virtax-control-api virtax-client virtax virtax-network-maps virtax-cluster-proto
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/fetch-virtax.sh ~/virtax
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: # kept by `change fast`, so the paths must be the same as there
+          path: |
+            ~/tools
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/go/pkg/mod
+            ~/virtax/target
+          key: fast-${{ github.run_id }}
+          restore-keys: fast-
+      - run: scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+        shell: bash # stops when either side of the pipe fails
+      - run: time scripts/test-change-fast.sh ~/virtax
+        shell: bash
+        env:
+          ONLY: ${{ matrix.crates }}
+          PATCHES: ${{ matrix.tree == 'stock' && '/none' || '' }}
