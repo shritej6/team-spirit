@@ -1,0 +1,13 @@
+diff --git a/cluster/src/lib.rs b/cluster/src/lib.rs
+index 42f7b2f..5c49a9d 100644
+--- a/cluster/src/lib.rs
++++ b/cluster/src/lib.rs
+@@ -1,7 +1,7 @@
+ pub const BUILD: &str = env!("VIRTAX_CLUSTER_BUILD");
+ 
+ /// The rules this build can apply changes by, oldest to newest.
+-pub const APPLIES: proto::Applies = proto::Applies { from: 5, to: 16 };
++pub const APPLIES: proto::Applies = proto::Applies { from: 5, to: 17 };
+ 
+ /// The rules `state` names; a state from before there were numbered rules
+ /// names none, and is at the first.

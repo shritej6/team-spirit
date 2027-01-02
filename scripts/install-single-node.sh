@@ -3,6 +3,7 @@
 # For a fresh x86-64 server: a GitHub runner or a boxd machine (region fra).
 # Needs /dev/kvm, Ubuntu's apt and sudo without a password. Changes the host: packages,
 # firewall rules, an SSH key for itself and the Virtax services.
+# RAISE_AFTER and DEAD_AFTER, in seconds, go into the cluster's file when they are set.
 # Leaves the address in CLUSTER_DIR/address and the key in .virtax-state/api-key there.
 set -euo pipefail
 VERSION="${VIRTAX_VERSION:-0.1.29}"
@@ -34,5 +35,8 @@ fetch_installer "$VERSION" "$ROOT/infra/virtax.sha256"
 # The example names an address of the documentation range. Put in this host's own.
 sed -i -e "s/ubuntu@192\.0\.2\.10/$USER@$ADDR/; s/192\.0\.2\.10/$ADDR/g" -e "s/^outside = .*/outside = \"$CARD\"/" \
   -e "s/^version = .*/version = \"$VERSION\"/" -e "s/^size = .*/size = \"$POOL_SIZE\"/" cluster.toml
+for option in RAISE_AFTER DEAD_AFTER; do
+  [ -z "${!option:-}" ] || sed -i "0,/^\[cluster\]$/s//[cluster]\n${option,,} = ${!option}/" cluster.toml
+done
 ./virtax-install up cluster.toml
 echo "$ADDR" > address

@@ -13,24 +13,9 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CHECKOUT=$(cd "$1" && pwd)
 mkdir -p "$2"; OUT=$(cd "$2" && pwd)
-PINNED=9b72aa87b587c453deee2bed14985a1e7dbb6124
 PROGRAMS=(virtax-control virtax-worker virtax-ingress virtax-vmm vx)
 
-list_patches() {
-  local folder
-  for folder in ${PATCHES:-"$ROOT/virtax/patches" "$ROOT/virtax/change"}; do
-    [ ! -d "$folder" ] || find "$folder" -name '*.patch' | LC_ALL=C sort
-  done
-}
-apply_patches() {
-  local patch
-  git cat-file -e "$PINNED^{commit}" || { echo "the checkout lacks Virtax v0.1.29 ($PINNED)" >&2; exit 1; }
-  git checkout -q --force --detach "$PINNED"
-  git clean -fdq
-  for patch; do
-    git apply --index "$patch" || { echo "$(basename "$patch") does not apply after the ones before it" >&2; exit 1; }
-  done
-}
+. "$ROOT/scripts/change-patches.sh"
 build() { # file for cargo's messages
   CARGO_INCREMENTAL=0 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
     VIRTAX_RELEASE=0.1.29 VIRTAX_COMMIT=$PINNED \
@@ -41,8 +26,10 @@ build() { # file for cargo's messages
 mapfile -t FILES < <(list_patches)
 cd "$CHECKOUT"
 apply_patches "${FILES[@]}"
+python3 "$ROOT/scripts/keep-times.py" restore "$CHECKOUT"
 MESSAGES=$(mktemp); trap 'rm -f "$MESSAGES"' EXIT
 build "$MESSAGES"
+python3 "$ROOT/scripts/keep-times.py" save "$CHECKOUT"
 for program in "${PROGRAMS[@]}"; do install -m 0755 "target/release/$program" "$OUT/$program"; done
 COMMIT=$(git -C "$ROOT" rev-parse HEAD)
 python3 "$ROOT/scripts/build-note.py" "$OUT" "$MESSAGES" "$PINNED" "$COMMIT" "${FILES[@]}"
