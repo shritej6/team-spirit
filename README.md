@@ -4,7 +4,7 @@
 
 <a href="docs/images/readme/hero-4k.webp"><img src="docs/images/readme/hero.webp" alt="One machine, ninety-five futures. A silver server stands in a dark hall. From one golden point above it, 95 machines spread in an arch. 33 of them, in three groups of eleven, are red: they failed." width="100%"></a>
 
-**Rehearse a critical change on copies of the running server, before the real one is touched.**
+<picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/line-promise-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/line-promise-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/line-promise-dark.svg"><img src="docs/images/readme/line-promise-light.svg" alt="Rehearse a critical change on copies of the running server, before the real one is touched." width="100%"></picture>
 
 <a href="https://shritej6.github.io/team-spirit/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/button-demo-dark.svg"><img src="docs/images/readme/button-demo-light.svg" alt="Watch Demo" width="242"></picture></a>
 <a href="#what-we-built"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/button-engineering-dark.svg"><img src="docs/images/readme/button-engineering-light.svg" alt="Explore Engineering" width="242"></picture></a>
@@ -12,14 +12,7 @@
 
 <br>
 
-<table>
-<tr>
-<td align="center" width="25%"><a href="results/README.md#1000-live-upgrades"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-3000-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-3000-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-3000-dark.svg"><img src="docs/images/readme/num-3000-light.svg" alt="3,000" width="225"></picture></a><br><sub><b>upgrades passed without a stop</b></sub></td>
-<td align="center" width="25%"><a href="results/README.md#the-upgrade-killed-at-each-of-its-steps"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-33-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-33-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-33-dark.svg"><img src="docs/images/readme/num-33-light.svg" alt="33 of 95" width="225"></picture></a><br><sub><b>failed when stopped at each step</b></sub></td>
-<td align="center" width="25%"><a href="results/README.md#the-upgrade-killed-at-each-of-its-steps"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-0-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-0-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-0-dark.svg"><img src="docs/images/readme/num-0-light.svg" alt="0 of 53" width="225"></picture></a><br><sub><b>failed after our fix</b></sub></td>
-<td align="center" width="25%"><a href="results/README.md#two-servers-and-one-that-loses-its-power"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-1000-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-1000-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-1000-dark.svg"><img src="docs/images/readme/num-1000-light.svg" alt="1,000" width="225"></picture></a><br><sub><b>futures ran in 32 s on two servers</b></sub></td>
-</tr>
-</table>
+<a href="results/README.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-results-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-results-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-results-dark.svg"><img src="docs/images/readme/band-results-light.svg" alt="3,000 upgrades passed without a stop. 33 of 95 failed when stopped at each step. 0 of 53 failed after our fix. 1,000 futures ran in 32 seconds on two servers." width="100%"></picture></a>
 
 </div>
 
@@ -60,7 +53,7 @@ As quantum computing advances, cloud infrastructure must prepare for a new era o
 
 <p align="center"><sub>The server that looked alive. In 11 recorded futures, the page still answered although nginx's main process was dead.</sub></p>
 
-The question is simple. **How do we secure tomorrow without disrupting today?**
+<picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/line-question-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/line-question-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/line-question-dark.svg"><img src="docs/images/readme/line-question-light.svg" alt="How do we secure tomorrow without disrupting today?" width="100%"></picture>
 
 <br>
 
@@ -68,7 +61,7 @@ The question is simple. **How do we secure tomorrow without disrupting today?**
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-ii-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-ii-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-ii-dark.svg"><img src="docs/images/readme/title-ii-light.svg" alt="Chapter II. The Future Is No Longer Singular"></picture>
 
-What if a running machine could experience tomorrow before tomorrow arrives?
+<picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/line-moment-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/line-moment-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/line-moment-dark.svg"><img src="docs/images/readme/line-moment-light.svg" alt="What if a running machine could experience tomorrow before tomorrow arrives?" width="100%"></picture>
 
 Virtax allows us to preserve an exact moment in a server's execution: its memory, processes, open connections and an unanswered device request. From that single moment, we explore 95 distinct execution scenarios, each starting from the same state and facing a different outcome.
 
@@ -92,88 +85,28 @@ At the heart of Virtax, we built a new way for running machines to explore uncer
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-contributions-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-contributions-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-contributions-dark.svg"><img src="docs/images/readme/sub-contributions-light.svg" alt="Our Contributions to Virtax"></picture>
 
-Virtax already saves running machines, starts copies from memory and places them on servers. During the hackathon, we built this:
+Virtax already saves running machines, starts copies from memory and places them on servers. We built on it at every layer, from the machine monitor to the web server:
 
 <table>
 <tr>
-<td width="50%" valign="top">
-
-**A device in the machine monitor**<br><sub>Rust</sub>
-
-A running machine can ask a question that has more than one answer.
-
-[Patch 1](virtax/patches/0001-give-machines-a-quantum-device.patch) | [Test](docs/VALIDATION.md#a-machine-copied-with-its-question-open)
-
-</td>
-<td width="50%" valign="top">
-
-**Save and restore in mid-request**<br><sub>Rust</sub>
-
-The machine is saved while its question is open, and every copy asks it again. This uses the hooks that Virtax offers to devices.
-
-[Patch 1](virtax/patches/0001-give-machines-a-quantum-device.patch) | [Test](docs/VALIDATION.md#a-machine-copied-with-its-question-open)
-
-</td>
+<td width="24%" valign="top"><b>Machine monitor</b><br><sub>Rust</sub></td>
+<td><b>A device that asks a question with more than one answer.</b> The machine is saved while the question is open, and every copy asks it again. This uses the hooks that Virtax offers to devices.<br><a href="virtax/patches/0001-give-machines-a-quantum-device.patch">Patch 1</a> | <a href="docs/VALIDATION.md#a-machine-copied-with-its-question-open">Test</a><br><br><b>Faster copies.</b> 19 to 34% less time than copies without our patch, in our two large workloads, on six runners with three types of processor.<br><a href="virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch">Patch 2</a> | <a href="results/README.md#why-were-copies-slow-and-what-did-we-change">Benchmark</a></td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-
-**A Linux driver**<br><sub>C</sub>
-
-Programs use `/dev/qpu0` like any other file.
-
-[Source](driver/qpu.c) | [Test](docs/VALIDATION.md#a-machine-that-is-copied-while-it-runs)
-
-</td>
-<td width="50%" valign="top">
-
-**The futures engine**<br><sub>Python</sub>
-
-Each copy gets another answer and goes its own way. Killed at random, the engine loses no future.
-
-[Source](engine/README.md) | [Kill test](docs/VALIDATION.md#the-engine-killed-at-random)
-
-</td>
+<td width="24%" valign="top"><b>Linux kernel</b><br><sub>C</sub></td>
+<td><b>A driver.</b> Programs use <code>/dev/qpu0</code> like any other file.<br><a href="driver/qpu.c">Source</a> | <a href="docs/VALIDATION.md#a-machine-that-is-copied-while-it-runs">Test</a></td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-
-**Faster copies**<br><sub>Rust</sub>
-
-**19 to 34% less time** than copies without it, in our two large workloads, on six runners with three types of processor.
-
-[Patch 2](virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch) | [Benchmark](results/README.md#why-were-copies-slow-and-what-did-we-change)
-
-</td>
-<td width="50%" valign="top">
-
-**One run across two servers**<br><sub>Shell and Python</sub>
-
-When one server lost its power, 1,000 futures took 62.5 seconds in place of 32.3, and every verdict stayed the same.
-
-[Setup](scripts/install-two-servers.sh) | [Power cuts](results/README.md#two-servers-and-one-that-loses-its-power)
-
-</td>
+<td width="24%" valign="top"><b>Engine</b><br><sub>Python</sub></td>
+<td><b>Every copy gets another answer and goes its own way.</b> Killed at random, the engine loses no future.<br><a href="engine/README.md">Source</a> | <a href="docs/VALIDATION.md#the-engine-killed-at-random">Kill test</a><br><br><b>One run across two servers.</b> When one server lost its power, 1,000 futures took 62.5 seconds in place of 32.3, and every verdict stayed the same.<br><a href="scripts/install-two-servers.sh">Setup</a> | <a href="results/README.md#two-servers-and-one-that-loses-its-power">Power cuts</a></td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-
-**An independent checker and a release gate**<br><sub>Python</sub>
-
-A second program calculates the result again. Missing evidence never counts as a pass.
-
-[Checker](checker/README.md) | [Gate](release/README.md) | [Evidence](results/evidence/README.md)
-
-</td>
-<td width="50%" valign="top">
-
-**The shield**<br><sub>C and Python</sub>
-
-Gives a running nginx a post-quantum key exchange, without a restart.
-
-[Source](shield/README.md) | [1,000 upgrades](results/README.md#1000-live-upgrades)
-
-</td>
+<td width="24%" valign="top"><b>Decision</b><br><sub>Python</sub></td>
+<td><b>An independent checker and a release gate.</b> A second program calculates the result again. Missing evidence never counts as a pass.<br><a href="checker/README.md">Checker</a> | <a href="release/README.md">Gate</a> | <a href="results/evidence/README.md">Evidence</a></td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Web server</b><br><sub>C and Python</sub></td>
+<td><b>The shield.</b> It gives a running nginx a post-quantum key exchange, without a restart.<br><a href="shield/README.md">Source</a> | <a href="results/README.md#1000-live-upgrades">1,000 upgrades</a></td>
 </tr>
 </table>
 
@@ -226,7 +159,7 @@ try:
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-iv-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-iv-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-iv-dark.svg"><img src="docs/images/readme/title-iv-light.svg" alt="Chapter IV. What Success Failed to Reveal"></picture>
 
-**The flaw was in our own upgrade implementation.**
+<picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/line-flaw-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/line-flaw-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/line-flaw-dark.svg"><img src="docs/images/readme/line-flaw-light.svg" alt="The flaw was in our own upgrade." width="100%"></picture>
 
 Three thousand upgrades on plain Linux had succeeded, and none of them had been interrupted. An upgrade that always runs to its end never shows what happens when it stops halfway. So we stopped it at every step, each time in its own copy of one running machine.
 
@@ -234,22 +167,7 @@ Three thousand upgrades on plain Linux had succeeded, and none of them had been 
 
 <p align="center"><sub>Every bar is one recorded scenario: <a href="results/upgrade-killed-before.jsonl">before</a> and <a href="results/upgrade-killed-now.jsonl">after</a>.<br>33 of 95 counts the steps that we tested. It is not the chance of a failure in real use: these steps last only milliseconds.</sub></p>
 
-<table>
-<tr>
-<td width="24%" valign="top"><b>Steps 30 to 40</b><br><sub>11 failures</sub></td>
-<td>nginx's main process died. Its workers still served pages, so a check that only asks for a page would have missed it. The upgrade could not run again.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Steps 54 to 64</b><br><sub>11 failures</sub></td>
-<td>Worker 1 crashed, and its customers were cut off in the middle of their connections.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Steps 78 to 88</b><br><sub>11 failures</sub></td>
-<td>Worker 2 crashed, and its customers were cut off in the middle of their connections.</td>
-</tr>
-</table>
-
-One design mistake caused all 33. They are not 33 separate bugs.
+**One design mistake caused all 33 failures.** In steps 30 to 40, nginx's main process died. Its workers still served pages, so a check that only asks for a page would have missed it. In steps 54 to 64 and 78 to 88, one worker crashed, and its customers were cut off.
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-correction-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-correction-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-correction-dark.svg"><img src="docs/images/readme/sub-correction-light.svg" alt="The Correction"></picture>
 
@@ -272,44 +190,20 @@ From the quantum processors of IBM to the running machines of Virtax, we bring p
 
 <table>
 <tr>
-<td width="50%" valign="top">
-
-**Post-quantum encryption**<br><sub>Real</sub>
-
-nginx agrees on keys with X25519 and ML-KEM-768 combined.
-
-[Shield](shield/README.md)
-
-</td>
-<td width="50%" valign="top">
-
-**Measurements on IBM's `ibm_fez`**<br><sub>Real, recorded once</sub>
-
-Bell, GHZ and repetition circuits, 4,096 shots each: 12,288 in total.
-
-[Original record](results/ibm-physical/original.json) | [Collection code](ibm/collect.py)
-
-</td>
+<td width="24%" valign="top"><b>Real</b></td>
+<td><b>Post-quantum encryption.</b> nginx agrees on keys with X25519 and ML-KEM-768 combined. <a href="shield/README.md">Shield</a></td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-
-**The device `/dev/qpu0`**<br><sub>Simulated</sub>
-
-It stands inside our machines, and hands each copy one answer.
-
-[Patch](virtax/patches/0001-give-machines-a-quantum-device.patch)
-
-</td>
-<td width="50%" valign="top">
-
-**Copies and replay in Virtax**<br><sub>Real machines, classical computing</sub>
-
-They read the recorded outcomes. They do not compute with qubits.
-
-[How it was done](ibm/README.md)
-
-</td>
+<td width="24%" valign="top"><b>Real, recorded once</b></td>
+<td><b>Measurements on IBM's <code>ibm_fez</code>.</b> Bell, GHZ and repetition circuits, 4,096 shots each: 12,288 in total. <a href="results/ibm-physical/original.json">Original record</a> | <a href="ibm/collect.py">Collection code</a></td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Simulated</b></td>
+<td><b>The device <code>/dev/qpu0</code>.</b> It stands inside our machines, and hands each copy one answer. <a href="virtax/patches/0001-give-machines-a-quantum-device.patch">Patch</a></td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Classical computing</b></td>
+<td><b>Copies and replay in Virtax.</b> These are real machines that read the recorded outcomes. They do not compute with qubits. <a href="ibm/README.md">How it was done</a></td>
 </tr>
 </table>
 
@@ -341,33 +235,23 @@ The three circuits gave 26 different outcomes. Each one is read and judged in it
 
 A running server also lives in its memory, processes, loaded libraries and open connections. We tested 13 states of a live server, each on copies and on a fresh start from the same disk. **In one state, a change of the configuration was not finished:**
 
-<table>
-<tr><th>Fresh start</th><th>Copies of the running server</th></tr>
-<tr>
-<td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/word-fresh-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/word-fresh-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/word-fresh-dark.svg"><img src="docs/images/readme/word-fresh-light.svg" alt="Did not start" width="478"></picture><br><sub><b>So the upgrade could not be tested at all</b></sub></td>
-<td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/word-copy-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/word-copy-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/word-copy-dark.svg"><img src="docs/images/readme/word-copy-light.svg" alt="53 of 53 passed" width="478"></picture><br><sub><b>The live server was then upgraded, with its customers connected</b></sub></td>
-</tr>
-</table>
+<a href="docs/LIVE.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-moment-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-moment-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-moment-dark.svg"><img src="docs/images/readme/band-moment-light.svg" alt="Fresh start from the same disk: did not start. Copies of the running server: 53 of 53 passed." width="100%"></picture></a>
 
-<p align="center"><sub><code>nginx -t</code> also finds such a configuration, but not whether the upgrade works. <a href="docs/LIVE.md">All 13 states</a>.</sub></p>
+<p align="center"><sub>The live server was then upgraded, with its customers connected.<br><code>nginx -t</code> also finds such a configuration, but not whether the upgrade works. <a href="docs/LIVE.md">All 13 states</a>.</sub></p>
+
+<details>
+<summary><b>The other state that differed, and why it was our own fault</b></summary>
+
+In our first test, after an update of the library libc on the disk, the fresh server passed and the copies refused the upgrade. The cause was a limit of our own tool, which we then removed. In the other 11 states, both ways agreed.
 
 <a href="docs/images/readme/same-disk-4k.webp"><img src="docs/images/readme/same-disk.webp" alt="Same disk, different realities. A freshly restarted server passes 53 of 53 scenarios. A copy of the running server, which still holds the older library in memory, refuses the upgrade in all 27." width="100%"></a>
-
-<p align="center"><sub>Same disk. Different realities. In our first test, after an update of the library libc on the disk, the fresh server passed and the copies refused the upgrade.<br>The cause was a limit of our own tool, which we then removed. In the other 11 states, both ways agreed.</sub></p>
+</details>
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-restarts-dark.svg"><img src="docs/images/readme/sub-restarts-light.svg" alt="Where Restarts Are Enough"></picture>
 
 Plain restarts also find all 33 failures, and for a small server they are often faster. Copies can win when there are many futures and a server takes long to prepare.
 
-<table>
-<tr><th colspan="2">20 open connections</th><th colspan="2">400 open connections</th></tr>
-<tr>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-copies-20-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-copies-20-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-copies-20-dark.svg"><img src="docs/images/readme/num-copies-20-light.svg" alt="22.9 seconds" width="225"></picture><br><sub><b>copies</b></sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-restarts-20-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-restarts-20-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-restarts-20-dark.svg"><img src="docs/images/readme/num-restarts-20-light.svg" alt="15.3 seconds" width="225"></picture><br><sub><b>restarts</b></sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-copies-400-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-copies-400-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-copies-400-dark.svg"><img src="docs/images/readme/num-copies-400-light.svg" alt="29.5 seconds" width="225"></picture><br><sub><b>copies</b></sub></td>
-<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/num-restarts-400-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/num-restarts-400-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-restarts-400-dark.svg"><img src="docs/images/readme/num-restarts-400-light.svg" alt="37.8 seconds" width="225"></picture><br><sub><b>restarts</b></sub></td>
-</tr>
-</table>
+<a href="docs/BUSY.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-speed-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-speed-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-speed-dark.svg"><img src="docs/images/readme/band-speed-light.svg" alt="20 connections: copies 22.9 seconds, restarts 15.3 seconds. 400 connections: copies 29.5 seconds, restarts 37.8 seconds." width="100%"></picture></a>
 
 <p align="center"><sub>Time for 53 futures of nginx, medians of three runners. Gold is the faster way.<br>Preparing the server with 400 connections takes about one second. Most of this is work of our own test customers, and faster ones would help the restarts.<br><a href="docs/BUSY.md">Measurement and limits</a>.</sub></p>
 
@@ -473,11 +357,26 @@ We did not invent the idea of copying a running machine to explore what can happ
 We copied no code from any of them. We read their descriptions and not all of their code, so we can have missed something.
 </details>
 
-<details>
-<summary><b>All documents</b></summary>
+### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-resources-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-resources-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-resources-dark.svg"><img src="docs/images/readme/sub-resources-light.svg" alt="Resources"></picture>
 
-[Architecture](docs/ARCHITECTURE.md) | [Interfaces](docs/INTERFACES.md) | [Decisions](docs/DECISIONS.md) | [Shield](shield/README.md) | [Checker](checker/README.md) | [Evidence](evidence/README.md) | [Release check](release/README.md) | [Mission Control](docs/SCREEN.md) | [Test your own program](docs/OWN_PROGRAM.md) | [Examples](demo/README.md) | [Scripts](scripts/README.md) | [Contributing](CONTRIBUTING.md) | [Security](SECURITY.md) | [Changelog](CHANGELOG.md)
-</details>
+<table>
+<tr>
+<td width="24%" valign="top"><b>Understand it</b></td>
+<td><a href="docs/ARCHITECTURE.md">Architecture</a> | <a href="docs/INTERFACES.md">Interfaces</a> | <a href="docs/DECISIONS.md">Decisions</a> | <a href="docs/SCREEN.md">Mission Control</a></td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Use it</b></td>
+<td><a href="engine/README.md">Engine</a> | <a href="shield/README.md">Shield</a> | <a href="docs/OWN_PROGRAM.md">Test your own program</a> | <a href="demo/README.md">Examples</a> | <a href="scripts/README.md">Scripts</a></td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Check it</b></td>
+<td><a href="results/README.md">Results</a> | <a href="docs/VALIDATION.md">Validation</a> | <a href="checker/README.md">Checker</a> | <a href="evidence/README.md">Evidence</a> | <a href="release/README.md">Release check</a> | <a href="docs/STATUS.md#known-limits">Known limits</a></td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Project</b></td>
+<td><a href="CONTRIBUTING.md">Contributing</a> | <a href="SECURITY.md">Security</a> | <a href="CHANGELOG.md">Changelog</a> | <a href="docs/LICENSING.md">Licences</a></td>
+</tr>
+</table>
 
 <br>
 
