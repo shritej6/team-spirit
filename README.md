@@ -286,7 +286,7 @@ In our first test, after an update of the library libc on the disk, the fresh se
 
 Plain restarts also find all 33 failures. They must prepare the server again for every future, while copies need it prepared only once. So restarts win when a server is ready quickly, and copies win when it has much to remember. With the sessions of 4,000 earlier customers in its memory, 53 futures took **30.0 seconds with copies and 118.5 with restarts**.
 
-<p align="center"><a href="docs/BUSY.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/chart-busy-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/chart-busy-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/chart-busy-dark.svg"><img src="docs/images/readme/chart-busy-light.svg" alt="Time for 53 futures in eight states of the server. Restarts win with 20 and 100 open connections. Two states are ties. Copies win with 400 and 1,600 connections, and with 1,000 and 4,000 earlier customers, where they take 30.0 seconds and restarts 118.5." width="100%"></picture></a><br><sub>Shorter is faster. Bars are medians of three runs, and thin lines show the fastest and the slowest. With 200 connections, or 300 earlier customers, it was a tie.</sub></p>
+<p align="center"><a href="docs/BUSY.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/chart-busy-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/chart-busy-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/chart-busy-dark.svg"><img src="docs/images/readme/chart-busy-light.svg" alt="Time for 53 futures in eight states of the server. Restarts win with 20 and 100 open connections. Two states are ties. Copies win with 400 and 1,600 connections, and with 1,000 and 4,000 earlier customers, where they take 30.0 seconds and restarts 118.5." width="100%"></picture></a><br><sub>Shorter is faster. Bars are medians of three runs; thin lines go from the fastest to the slowest. The third and fourth states are ties.</sub></p>
 
 About two thirds of the preparation is work of our own test customers, and faster customers would favour restarts. In this test, copies also used more memory. [Measurement and limits](docs/BUSY.md)
 
@@ -314,7 +314,7 @@ During the save, each outside customer waited once, for 105 to 195 milliseconds.
 <table>
 <tr>
 <td width="24%" valign="top"><b>1. Explore</b><br><sub>In the browser</sub></td>
-<td><a href="https://shritej6.github.io/team-spirit/"><b>Open the demonstration</b></a>, press <b>Replay</b>, click a red dot, then open <b>Before and after</b>. These are recorded runs.</td>
+<td><a href="https://shritej6.github.io/team-spirit/"><b>Open the demonstration</b></a> and follow its short tour. Then click a red dot, or open <b>Before and after</b>. These are recorded runs.</td>
 </tr>
 <tr>
 <td width="24%" valign="top"><b>2. Verify</b><br><sub>About a minute</sub></td>
