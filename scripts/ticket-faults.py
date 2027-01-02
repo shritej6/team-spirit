@@ -23,6 +23,8 @@ LOG = [
      [(OPEN, "if open.turn != turn {", "if open.turn > turn {")]),
     ("a phase counts before the ticket", "no_word_of_a_phase_counts_before_the_ticket",
      [(OPEN, "Some(given) if !given || to == Phase::Hibernated", "Some(_) if to == Phase::Hibernated")]),
+    ("a machine told to stop waits for ever", "a_machine_told_to_stop_before_its_ticket",
+     [(OPEN, "Some(false) if to == Phase::Stopped && wanted_stopped(state, &machine) => {}", "Some(false) if to == Phase::Stopped && !wanted_stopped(state, &machine) => {}")]),
     ("the saved state is kept after the first run", "the_first_phase_after_the_ticket_uses",
      [(OPEN, "        machine.opening = None;\n        machine.from = None;", "        machine.opening = None;")]),
     ("a takeover after the ticket", "a_machine_with_its_ticket_is_not_taken_over",
@@ -36,6 +38,8 @@ LOG = [
      [(TAKE, "if places != state", "if places < state")]),
     ("a takeover opens the machine", "a_takeover_writes_no_reason_and_opens_nothing",
      [(TAKE, "member.takeovers += 1;", "member.takeovers += 1;\n                member.opened = Some(to.clone());")]),
+    ("a change given up never tells its end", "a_change_given_up_tells_its_end_too",
+     [(STEPS, "change.ended && out_of", "at == ChangeState::Done && out_of")]),
     ("a step has another text", "each_step_has_its_exact_line",
      [(STEPS, "change step={step} id={id}", "change step={step} change={id}")]),
 ]
@@ -66,8 +70,12 @@ WORKER = [
 CONTROL = [
     ("silence from before this leader led counts", "silence_counts_from_when_this_leader_began",
      [(WATCH, ".unwrap_or(since).max(since);", ".unwrap_or(since);")]),
+    ("a worker that only was slow to settle loses its machines", "a_worker_that_gives_any_answer_keeps",
+     [(WATCH, "(heard == Heard::Silent).then_some(worker)", "(heard != Heard::Said(false)).then_some(worker)")]),
+    ("a machine that is told to stop is taken", "a_machine_that_is_wanted_stopped_is_not_taken",
+     [(WATCH, "ticket == Some(false) && machine.wanted() == Phase::Running", "ticket == Some(false)")]),
     ("a machine with its ticket is taken", "a_machine_with_its_ticket_is_left_alone",
-     [(WATCH, "opening.by.is_none() && silent(from)", "silent(from)")]),
+     [(WATCH, "ticket == Some(false) && machine", "ticket.is_some() && machine")]),
 ]
 PARTS = {
     "log": ("virtax-cluster", ["--lib"], LOG),
