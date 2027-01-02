@@ -29,9 +29,10 @@ class Records:
     """A change that is committed while connections 1 and 2 stay in use. 3 is new."""
 
     def __init__(self):
-        self.trial = {"format": "whole 1", "trial": "r1-001", "kind": "worker", "step_at_hit": "saved",
+        self.trial = {"format": "whole 1", "trial": "r1-001", "promise": "memory", "kind": "worker", "step_at_hit": "saved",
                       "hit_ns": 1500, "began_ns": BEGAN, "said_done_ns": DONE, "caller_exit": None,
                       "state": "committed", "members": ["a", "b", "c"], "left_over": []}
+        self.plan = {"trial": "r1-001", "promise": "memory", "at_ns": 50}
         self.lines = [
             line(1, 100, 110, 1, 1, 11), line(2, 105, 120, 1, 2, 21),
             line(1, 200, 210, 1, 3, 12), line(2, 205, 220, 1, 4, 22),
@@ -55,7 +56,9 @@ class Records:
         return self
 
     def write(self, folder):
-        name = self.trial["trial"]
+        name = self.plan["trial"] = self.trial["trial"]
+        with open(folder / "plan.jsonl", "a", encoding="utf-8") as file:
+            file.write(json.dumps(self.plan) + "\n")
         with open(folder / "trials.jsonl", "a", encoding="utf-8") as file:
             file.write(json.dumps(self.trial) + "\n")
         with gzip.open(folder / f"answers-{name}.jsonl.gz", "wt") as file:
@@ -274,7 +277,7 @@ class Unknown(Case):
         self.unknown("R5")
 
     def test_no_answer_before_the_begin(self):
-        self.records.trial["began_ns"] = 50
+        self.records.plan["at_ns"], self.records.trial["began_ns"] = 40, 50
         self.unknown("record", "R5")
 
     def test_the_new_version_before_the_begin(self):
@@ -311,7 +314,77 @@ class Unknown(Case):
             self.assertEqual(self.judged()[0], 2)
 
 
+class Promises(Case):
+    """Memory and connections are judged only where we promise them, and counted elsewhere."""
+
+    def lose_memory(self, promise):
+        self.records.plan["promise"] = self.records.trial["promise"] = promise
+        for each in self.records.lines[4:]:
+            each["life"] = "e0"
+        self.records.lines[5] = failed(2, 23, 1100, 1810)
+        self.records.lines[8]["c"] = 5
+
+    def test_inside_the_promise_lost_memory_is_a_failure(self):
+        self.lose_memory("memory")
+        self.breaks("R5", "R7")
+
+    def test_at_a_random_moment_it_is_counted_and_not_judged(self):
+        self.lose_memory("no mix")
+        self.assertEqual(self.passes()["counted"], {"R5": "broken", "R7": "broken"})
+
+    def test_at_a_random_moment_the_other_rules_are_judged(self):
+        self.lose_memory("no mix")
+        self.records.lines[4]["va"] = 1
+        self.breaks("R2")
+
+    def test_the_two_are_reported_apart(self):
+        self.records.write(self.folder)
+        self.records.trial["trial"] = "r1-002"
+        self.lose_memory("no mix")
+        self.records.write(self.folder)
+        said = self.judged()[1]["promises"]
+        self.assertEqual({name: (one["trials"], one["passed"], one["counted"]) for name, one in said.items()},
+                         {"memory": (1, 1, {}), "no mix": (1, 1, {"R5": {"broken": 1}, "R7": {"broken": 1}})})
+
+    def test_a_trial_without_a_promise(self):
+        for promise in (None, "all", ["memory"]):
+            with self.subTest(promise):
+                self.setUp()
+                self.records.plan["promise"] = self.records.trial["promise"] = promise
+                self.unknown("record")
+
+    def test_the_promise_changed_after_the_begin(self):
+        for said, planned in (("no mix", "memory"), ("memory", "no mix")):
+            with self.subTest(said):
+                self.setUp()
+                self.records.trial["promise"], self.records.plan["promise"] = said, planned
+                self.unknown("record")
+
+    def test_the_promise_was_not_written_down_before(self):
+        for when in (BEGAN, None):
+            with self.subTest(when):
+                self.setUp()
+                self.records.plan["at_ns"] = when
+                self.unknown("record")
+
+    def test_there_is_no_plan_or_two(self):
+        self.records.write(self.folder)
+        plan = self.folder / "plan.jsonl"
+        for text in (plan.read_text() * 2, ""):
+            plan.write_text(text)
+            self.assertEqual(self.judged()[0], 2)
+        plan.unlink()
+        self.assertEqual(self.judged()[0], 2)
+
+
 class Trials(Case):
+    def test_a_planned_trial_without_a_result_is_unknown(self):
+        self.records.write(self.folder)
+        with open(self.folder / "plan.jsonl", "a", encoding="utf-8") as file:
+            file.write(json.dumps({**self.records.plan, "trial": "r1-002"}) + "\n")
+        code, said = self.judged()
+        self.assertEqual((code, said["passed"], said["unknown"]), (2, 1, 1))
+
     def test_log_lines_are_counted_and_decide_nothing(self):
         self.records.write(self.folder)
         code, said = self.judged()

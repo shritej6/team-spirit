@@ -5,7 +5,8 @@ them, nor with Virtax. A rule is broken, kept or unknown. Unknown never counts a
 
 usage: python3 -m checker.whole FOLDER... [--trial NAME]
 
-A FOLDER holds trials.jsonl and, for each trial, answers-NAME.jsonl.gz and steps-NAME.txt.
+A FOLDER holds plan.jsonl, trials.jsonl and, for each trial, answers-NAME.jsonl.gz and
+steps-NAME.txt.
 Prints JSON. Exit code 0: every trial passed. 1: a rule is broken. 2: no rule is broken,
 but something is unknown, or there is no trial.
 
@@ -19,7 +20,14 @@ R7  The memory of a member is kept: its `life` stays the same.
 R8  Nothing of the change is left over.
 R9  Machine c is a member of a committed change, and machine d is never one and never changed.
 
+Each trial has a `promise`, and the two are reported apart:
+"memory"  The moment of the fault is inside what we promise. All rules are judged.
+"no mix"  The moment is random. R5 and R7 are counted and not judged, because a server may be
+          lost before the save is whole or after the machine runs again.
+
 What the records must have:
+- plan.jsonl gets a line before each trial begins: {"trial": NAME, "promise": PROMISE,
+  "at_ns": TIME}. The line in trials.jsonl repeats the promise. So it cannot change afterwards.
 - Times are whole nanoseconds of one clock. Version 1 is old, 2 is new.
 - An answer has `life` and `seq` of member a, and `life_b` and `seq_b` of member b.
 - `n` is another number for each add. A new connection gets a new number `c`.
@@ -46,6 +54,9 @@ OLD, NEW = 1, 2
 # The fields of each member in an answer: its version, its life and its count.
 MEMBERS = {"a": ("va", "life", "seq"), "b": ("vb", "life_b", "seq_b")}
 SIDES = {"committed": NEW, "done": NEW, "aborted": OLD}
+# What a trial promises, and the rules that are then counted but not judged.
+NOT_JUDGED = {"memory": (), "no mix": ("R5", "R7")}
+VERDICTS = ("passed", "failed", "unknown")
 
 
 class Unreadable(ValueError):
@@ -56,13 +67,19 @@ class Findings:
     """What is wrong in one trial. Keeps the first text for each rule."""
 
     def __init__(self):
-        self.broken, self.unknown = {}, {}
+        self.broken, self.unknown, self.counted = {}, {}, {}
 
     def breaks(self, rule, text):
         self.broken.setdefault(rule, text)
 
     def cannot_tell(self, rule, text):
         self.unknown.setdefault(rule, text)
+
+    def only_count(self, rules):
+        """Takes these rules out of the verdict, and keeps what was found."""
+        for rule in rules:
+            broken, unknown = self.broken.pop(rule, None), self.unknown.pop(rule, None)
+            self.counted[rule] = "broken" if broken else "unknown" if unknown else "kept"
 
     def verdict(self):
         return "failed" if self.broken else "unknown" if self.unknown else "passed"
@@ -276,6 +293,19 @@ def check_trial(trial):
     need(done is None or done >= trial["began_ns"], "done was said before the begin")
 
 
+def check_promise(trial, planned, found):
+    """The promise must be written down once, before the begin, and stay the same."""
+    promise = trial.get("promise")
+    if promise not in list(NOT_JUDGED):
+        found.cannot_tell("record", "no promise, 'memory' or 'no mix'")
+    elif len(planned) != 1:
+        found.cannot_tell("record", f"it has {len(planned)} lines in plan.jsonl, and not one")
+    elif planned[0].get("promise") != promise:
+        found.cannot_tell("record", f"the promise changed from {planned[0].get('promise')} to {promise}")
+    elif not whole(planned[0].get("at_ns")) or planned[0]["at_ns"] >= trial["began_ns"]:
+        found.cannot_tell("record", "the promise was not written down before the begin")
+
+
 def judge_answers(trial, lines, found):
     """Rules 1 to 7. Returns the last read."""
     good = [line for line in lines if line["ok"]]
@@ -290,7 +320,7 @@ def judge_answers(trial, lines, found):
     return last
 
 
-def judge(trial, folder):
+def judge(trial, folder, planned):
     """The findings for one trial, and what is only measured."""
     found, last, lines = Findings(), None, []
     try:
@@ -300,6 +330,7 @@ def judge(trial, folder):
         return found, {}
     if trial["state"] not in SIDES:
         found.cannot_tell("record", f"the change has not ended: {trial['state']}")
+    check_promise(trial, planned, found)
     r8_nothing_left(trial, found)
     try:
         lines = read_answers(folder / f"answers-{trial['trial']}.jsonl.gz")
@@ -308,6 +339,8 @@ def judge(trial, folder):
         found.cannot_tell("record", str(error))
         r6_done_is_true(trial, [], [], None, found)     # a false "done" needs no answers
     r9_the_right_machines(trial, last, found)
+    if trial.get("promise") == "no mix":
+        found.only_count(NOT_JUDGED["no mix"])
     if found.verdict() == "passed" and trial.get("verdict") not in (None, "passed"):
         found.cannot_tell("record", f"its own line says {trial['verdict']}")
     return found, measured(trial, lines, last)
@@ -324,9 +357,10 @@ def measured(trial, lines, last):
 
 # All trials
 
-def missing(names, folder):
-    """Trials that must have begun but have no line: files without one, and gaps in the numbers."""
-    files = {match[1] for path in folder.iterdir()
+def missing(names, planned, folder):
+    """Trials that must have begun but have no line: planned ones, files without a line, and gaps
+    in the numbers."""
+    files = planned | {match[1] for path in folder.iterdir()
              if (match := re.fullmatch(r"(?:answers|steps)-(.+?)\.(?:jsonl\.gz|txt)", path.name))}
     numbers = defaultdict(set)
     for name in names | files:
@@ -337,6 +371,17 @@ def missing(names, folder):
     return sorted((files | gaps) - names)
 
 
+def read_plan(folder):
+    """The lines of plan.jsonl for each trial. Without the file no trial has one."""
+    planned = defaultdict(list)
+    try:
+        for line in read_lines(folder / "plan.jsonl"):
+            planned[str(line.get("trial"))].append(line)
+    except Unreadable:
+        return defaultdict(list)
+    return planned
+
+
 def read_folder(folder, only=None):
     """Yields each trial's name, its line, and its findings with what is measured."""
     trials = read_lines(folder / "trials.jsonl")
@@ -344,40 +389,60 @@ def read_folder(folder, only=None):
          "trials.jsonl: a line without the name of a trial")
     names = Counter(trial["trial"] for trial in trials)
     need(all(count == 1 for count in names.values()), "trials.jsonl: two lines for one trial")
+    planned = read_plan(folder)
     for trial in trials:
         if only in (None, trial["trial"]):
-            yield trial["trial"], trial, *judge(trial, folder)
-    for name in missing(set(names), folder) if only is None else ():
+            yield trial["trial"], trial, *judge(trial, folder, planned.get(trial["trial"], []))
+    for name in missing(set(names), set(planned), folder) if only is None else ():
         found = Findings()
         found.cannot_tell("record", "it has no line in trials.jsonl")
         yield name, {}, found, {}
 
 
+def summary(trials):
+    """How the trials of each promise ended. They are never added together here.
+
+    `counted` has the rules that the promise leaves out: broken, kept or unknown."""
+    said = {}
+    for promise in (*NOT_JUDGED, None):
+        these = [trial for trial in trials if trial["promise"] == promise]
+        if not these and promise is None:
+            continue
+        kinds, counted = defaultdict(Counter), defaultdict(Counter)
+        for trial in these:
+            kinds[trial["kind"]][trial["verdict"]] += 1
+            for rule, found in trial["counted"].items():
+                counted[rule][found] += 1
+        ends = Counter(trial["verdict"] for trial in these)
+        said[promise or "none"] = {"trials": len(these), **{end: ends[end] for end in VERDICTS},
+                                   "kinds": kinds, "counted": counted}
+    return said
+
+
 def report(folders, only=None):
     """All that is found, ready for JSON."""
-    trials, problems, seen = [], [], Counter()
-    counts, kinds = Counter(passed=0, failed=0, unknown=0), defaultdict(Counter)
-    hits, steps = Counter(), Counter()
+    trials, problems, hits, steps = [], [], Counter(), Counter()
     for folder in map(Path, folders):
         try:
             for name, trial, found, numbers in read_folder(folder, only):
-                verdict = found.verdict()
-                trials.append({"trial": name, "verdict": verdict, "broken": sorted(found.broken),
-                               "why": found.broken, "unknown": found.unknown, **numbers})
-                seen[name] += 1
-                counts[verdict] += 1
-                kinds[str(trial.get("kind"))][verdict] += 1
+                promise = trial.get("promise")
+                trials.append({"trial": name, "promise": promise if promise in list(NOT_JUDGED) else None,
+                               "kind": str(trial.get("kind")), "verdict": found.verdict(),
+                               "broken": sorted(found.broken), "why": found.broken, "unknown": found.unknown,
+                               "counted": found.counted, **numbers})
                 hits[str(trial.get("step_at_hit"))] += 1
                 steps.update(steps_seen(folder / f"steps-{name}.txt"))
         except (Unreadable, OSError) as error:
             problems.append(f"{folder.name}: {error}")
+    seen = Counter(trial["trial"] for trial in trials)
     problems += [f"{name} is in more than one folder" for name, count in seen.items() if count > 1]
     if not trials:
         problems.append("there is no trial")
-    return {"ok": not problems and counts["passed"] == len(trials), "trials": len(trials), **counts,
+    ends = Counter(trial["verdict"] for trial in trials)
+    return {"ok": not problems and ends["passed"] == len(trials), "trials": len(trials),
+            **{end: ends[end] for end in VERDICTS}, "promises": summary(trials),
             "broken_rules": Counter(rule for trial in trials for rule in trial["broken"]),
-            "kinds": kinds, "step_at_hit": hits, "steps_seen": steps,
-            "problems": problems, "each": trials}
+            "step_at_hit": hits, "steps_seen": steps, "problems": problems, "each": trials}
 
 
 def main(argv=None):
