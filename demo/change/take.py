@@ -89,16 +89,19 @@ class Terminal:
 
 
 def machines(image):
-    """web and orders, each with a public port. Returns their doors."""
+    """web and orders on one server, and stock, which has no part in the change, on the other: a
+    copy goes to the server with more room, so stock takes the room there. Returns the doors."""
     base = vx("disk", "from-image", image, "--architecture", "x86-64", "--name", "base", "--json")[1]["id"]
     vx("disk", "wait", base, seconds=300)
     net = vx("network", "create", "--name", "shop", "--json")[1]["id"]
     doors = {}
-    for name in ("web", "orders"):
+    for name, server, memory in (("stock", 1, "2G"), ("web", 0, "256M"), ("orders", 0, "256M")):
         disk = vx("disk", "copy", base, "--name", name, "--json")[1]["id"]
         vx("disk", "wait", disk)
-        machine = vx("machine", "create", disk, "--name", name, "--on", "worker-0", "--cpus", "1", "--memory", "256M",
+        machine = vx("machine", "create", disk, "--name", name, "--on", f"worker-{server}", "--cpus", "1", "--memory", memory,
                      "--net", f"eth0={net}", "--wait", "--json", "--", "python3", "-u", "-c", PROGRAM)[1]["id"]
+        if name == "stock":
+            continue
         port = vx("port", "allocate", "ports", "tcp", "--name", name, "--to", f"{machine}:eth0:{PORT}", "--json")[1]
         doors[name] = f"{port['address'].partition('/')[0]}:{port['port']}"
     return doors
@@ -118,6 +121,7 @@ def take(folder, doors, loss, version):
         used = {vx("machine", "get", one[key], "--json")[1].get("on") for one in seen["members"] for key in ("machine", "copy")}
         free = [number for number in (0, 1) if f"worker-{number}" not in used]
         if not free:
+            print(json.dumps({"given_up": change, "members": seen["members"]}), flush=True)
             vx("change", "abort", change)
             return None
         for name in doors:
