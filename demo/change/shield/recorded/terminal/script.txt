@@ -1,0 +1,7 @@
+   1.556  $ film/kill-between.py ./switch.sh $A $B 2>/dev/null
+   1.580  begin mch_435c15ed7ea5e24b46ff
+   1.699  changed mch_435c15ed7ea5e24b46ff
+   1.699  *** killed ***
+   3.328  $ film/check.sh
+   3.486  web-a  mch_435c15ed7ea5e24b46ff  X25519MLKEM768
+   3.588  web-b  mch_843bb45426f86d3252e2  X25519

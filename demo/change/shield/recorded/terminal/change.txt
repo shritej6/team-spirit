@@ -1,0 +1,16 @@
+   2.098  $ film/kill-between.py ./together.sh film-8378 web-a web-b 2>/dev/null
+   3.430  change chg_e135b5594fb1972ac566
+   3.430  begin web-a
+   3.725  changed web-a
+   3.725  *** killed ***
+   6.144  $ vx change abort chg_e135b5594fb1972ac566
+   6.147  │ Cancelling the change…
+   6.654    Change: chg_e135b5594fb1972ac566
+   6.654     State: aborted
+   6.654       Why: asked
+   6.654  Machines: web-a on worker-0
+   6.654            web-b on worker-0
+   6.654  
+   8.278  $ film/check.sh
+   8.396  web-a  mch_435c15ed7ea5e24b46ff  X25519
+   8.509  web-b  mch_843bb45426f86d3252e2  X25519

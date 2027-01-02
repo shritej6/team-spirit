@@ -1,0 +1,21 @@
+   0.864  $ vx change begin web-a web-b
+   0.867  │ Copying the machines…
+   1.630    Change: chg_80c3f41d7dde48b53506
+   1.630     State: open
+   1.630  Machines: web-a, held
+   1.630            web-b, held
+   1.630  
+   4.537  $ vx change exec chg_80c3f41d7dde48b53506 web-a -- upgrade
+   4.881  new X25519MLKEM768
+   7.805  $ vx change exec chg_80c3f41d7dde48b53506 web-b -- upgrade
+   8.237  new X25519MLKEM768
+  10.721  $ vx change commit chg_80c3f41d7dde48b53506
+  10.724  │ Changing the machines…
+  11.483    Change: chg_80c3f41d7dde48b53506
+  11.483     State: done
+  11.483  Machines: web-a on worker-0
+  11.483            web-b on worker-0
+  11.483  
+  13.097  $ film/check.sh
+  13.218  web-a  mch_435c15ed7ea5e24b46ff  X25519MLKEM768
+  13.337  web-b  mch_843bb45426f86d3252e2  X25519MLKEM768
