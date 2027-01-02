@@ -8,6 +8,7 @@ import argparse
 import gzip
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -137,6 +138,14 @@ class Trials(Folder):
                            argparse.Namespace(all_named=True, seed=1, asleep=False, no_reset=False))
         made.machines = {"a": "1", "b": "2", "c": "3"}
         self.assertEqual(made.caller_words("me")[7:13], ["named", "120", "1", "2", "3", "--"])
+
+    def test_each_command_and_the_kill_are_printed_as_they_happen(self):
+        seed = first_seed(lambda plan: plan.aim == "copied" and plan.asked == "commit", kinds=("worker",))
+        said = practice(self.folder / "t", "--trials", "2", "--seed", seed, "--kinds", "worker")[1]
+        self.assertEqual(self.rows()[1]["kind"], "worker")
+        second = said[re.search(r"^== \S+-002 begins$", said, re.MULTILINE).end():]
+        order = [second.index(word) for word in ("$ vx change begin ", "  KILL: worker (", "$ vx change commit ")]
+        self.assertEqual(order, sorted(order))
 
     def test_another_build_is_not_counted(self):
         self.assertEqual(practice(self.folder / "t", "--trials", "1")[0], 0)

@@ -14,6 +14,7 @@ Exit code: that of `vx change commit`, or of `vx change abort`. 2: not known yet
 """
 import json
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -34,6 +35,7 @@ class Caller:
 
     def vx(self, call, *words, seconds=100):
         """One call of `vx change`. Returns its exit code and the JSON that it printed, or {}."""
+        print("$ vx change", shlex.join((call, *words)), flush=True)       # before the clock of the call
         begun = time.monotonic_ns()
         self.note(call=call, t0=begun)
         try:
@@ -48,6 +50,7 @@ class Caller:
             row = {}
         row = row if isinstance(row, dict) else {}
         self.note(call=call, t0=begun, t1=time.monotonic_ns(), exit=code, state=row.get("state"), id=row.get("id"))
+        print(f"  {self.who}: exit {code}{f', {row['state']}' if row.get('state') else ''}", flush=True)
         return code, row
 
     def until_open(self, change):

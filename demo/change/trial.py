@@ -239,6 +239,7 @@ class Trial:
 def one(folder, name, plan, place, options, length, made=Trial):
     """Runs one trial and always writes its line. Returns (length or None, whether it was watched)."""
     record.begin(folder, name, plan.promise)
+    print(f"== {name} begins", flush=True)
     trial, took, good = made(folder, name, plan, place, options), None, False
     try:
         took = trial.run(length)

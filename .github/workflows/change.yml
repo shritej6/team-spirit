@@ -71,7 +71,7 @@ jobs:
           [ -z "$KINDS" ] || WORDS+=(--kinds "$KINDS")
           read -ra MORE <<<"$HOW"
           WORDS+=("${MORE[@]}")
-          scripts/test-change.sh "$WHAT" "$OUT" "${WORDS[@]}"
+          python3 -B demo/change/take.py "$OUT/take.jsonl" scripts/test-change.sh "$WHAT" "$OUT" "${WORDS[@]}"
         env:
           PREFIX: ${{ matrix.run.prefix }}
           SEED: ${{ matrix.run.seed }}

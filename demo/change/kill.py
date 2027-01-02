@@ -251,6 +251,7 @@ class Killer(threading.Thread):
             self.hit_ns, self.target = time.monotonic_ns(), target
             self.step = self.steps.last(self.hit_ns, self.began)
             self.gate.release()
+            print(f"  KILL: {plan.kind} ({target}), the last step seen: {self.step}", flush=True)
             if plan.kind in record.SERVERS:
                 time.sleep(plan.away)
                 self.place.undo(plan.kind, plan.target)
