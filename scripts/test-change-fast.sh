@@ -38,6 +38,8 @@ if [ "${#FILES[@]}" = 0 ]; then echo "no patch in virtax/change yet: the log's o
 else mapfile -t PARTS < <(packages); fi
 echo "parts: ${PARTS[*]}"
 python3 "$ROOT/scripts/keep-times.py" restore "$CHECKOUT"
+# A test of the log reads the tree of all crates offline, also of those that these parts do not need.
+cargo fetch --locked
 cargo fmt --all --check || { echo "FAIL: cargo fmt" >&2; exit 1; }
 cargo test --locked --no-run "${PARTS[@]/#/-p}"
 python3 "$ROOT/scripts/keep-times.py" save "$CHECKOUT"

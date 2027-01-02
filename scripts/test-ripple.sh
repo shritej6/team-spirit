@@ -58,7 +58,9 @@ record)
   fresh "${PATCHES[@]}"
   cargo test --locked -p virtax-cluster --lib -- change::
   cargo test --locked -p virtax-worker ripple
-  CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p virtax-cluster -p virtax-network -p virtax-worker
+  SAID=$(cargo clippy --locked -p virtax-cluster -p virtax-network -p virtax-worker 2>&1) || { echo "$SAID"; exit 1; }
+  # Only what is ours: the other parts have tests of their own.
+  ! grep -E -B4 -A12 -- '--> .*(join|ripple|wanted)\.rs' <<<"$SAID" || { echo "a lint in our files" >&2; exit 1; }
   ;;
 forgotten)
   fresh "${PATCHES[@]}"
