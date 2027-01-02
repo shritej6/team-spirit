@@ -209,7 +209,7 @@ One design mistake caused all 33. The original tool steered each nginx process t
 
 The corrected tool gives nginx one short routine, which makes all the calls and returns by itself. Each of the three processes now needs 9 steps where it needed 23. That leaves 52 steps, and 53 futures with the one that is not killed. None failed.
 
-All 148 futures ran three more times on plain Linux, with the same verdicts. One doubt remains: of 2,400 extra tries of the original step 30, 25 passed. These are probably false passes, because a crashed process can look alive while Linux reports the crash. We corrected that check, but never caught one in the act. [Details](docs/INSTANT.md)
+All 148 futures, 95 and 53, ran three more times on plain Linux, with the same verdicts. One doubt remains: of 2,400 extra tries of the original step 30, 25 passed. These are probably false passes, because a crashed process can look alive while Linux reports the crash. We corrected that check, but never caught one in the act. [Details](docs/INSTANT.md)
 
 The number 33 of 95 counts tested futures. It is not the chance of a failure in real use, where these steps last milliseconds.
 
@@ -268,11 +268,11 @@ This tests our engine with real measured data. It shows no quantum advantage: a 
 
 <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/quote-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/quote-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/quote-dark.svg"><img src="docs/images/readme/quote-light.svg" alt="A fresh machine reproduces the configuration. Virtax reproduces the moment." width="100%"></picture>
 
-A running server also lives in its memory, its loaded libraries and its open connections. We compared copies with a fresh start in 13 states of a live server. Two states differed at first, one of them through a fault of our own tool. After its correction, one remains: an unfinished change of the configuration.
+A running server also lives in its memory, its loaded libraries and its open connections. We compared copies with a fresh start in 13 states of a live server. Two states differed at first, one of them through a fault of our own tool. After its correction, one remains, in which a change of the configuration was not finished:
 
 <a href="docs/LIVE.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-moment-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-moment-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-moment-dark.svg"><img src="docs/images/readme/band-moment-light.svg" alt="Fresh start from the same disk: did not start. Copies of the running server: 53 of 53 passed." width="100%"></picture></a>
 
-`nginx -t` also finds such a configuration, but cannot say whether the upgrade works. In no state did the copies find a lost connection that a fresh start had missed. [All 13 states](docs/LIVE.md)
+The live server was then upgraded, and no customer was cut off. `nginx -t` also finds such a configuration, but cannot say whether the upgrade works. In no state did the copies find a lost connection that a fresh start had missed. [All 13 states](docs/LIVE.md)
 
 <details>
 <summary><b>The state that was our own fault</b></summary>
@@ -296,7 +296,7 @@ Most of the preparation is work of our own test customers; faster ones would hel
 
 - **Isolated.** The copies have no way out to the real network.
 - **Unknown means no.** In the live test, one failed or unknown future stops the change, and so does a checker that disagrees.
-- **Looked at again.** If the live server changed after the copy, nothing is applied. About 0.2 seconds remain between this last look and the change.
+- **Looked at again.** If the live server changed after the copy, nothing is applied. In `rehearse.py`, about 0.2 seconds remain between this last look and the change.
 - **Reversible.** New connections are tested after the change. If a test fails, the shield switches back.
 
 During the save, each outside customer waited once, for 105 to 195 milliseconds. This is a prototype for one kind of nginx, and not ready for production. [Known limits](docs/STATUS.md#known-limits)
