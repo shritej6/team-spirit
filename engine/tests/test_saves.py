@@ -1,4 +1,8 @@
-"""A saved machine belongs to the machine it was taken of, whatever goes wrong."""
+"""Saves that are slow, fail, or were taken by an engine that was then killed.
+
+A save (a point) belongs to the machine that it was taken of. The engine must use a good
+one again, must never use a failed one, and must count each world once.
+"""
 
 import json
 import signal
@@ -19,9 +23,11 @@ class Saves(unittest.TestCase):
         return run
 
     def captures(self, run: Run) -> int:
+        """How many saves were asked for in the run."""
         return len((run.folder / "captures").read_text())
 
     def kill(self, run: Run, stage: str) -> None:
+        """Runs an engine that kills itself at `stage` (see killed.py)."""
         run.module, run.environment["KILL_AT"] = "engine.tests.killed", stage
         engine = run.engine()
         engine.communicate(timeout=60)
@@ -46,7 +52,8 @@ class Saves(unittest.TestCase):
     def test_a_copy_that_can_never_be_saved_stays_unknown(self) -> None:
         run = self.begin("two_halves", FAKE_UNKEPT="1")
         result = run.finish(*SILENT)
-        # root:0 goes on in the first machine. Only root:1 is a copy that asks.
+        # root:0 goes on in the first machine, which can be saved. Only root:1 is a copy that
+        # must be saved itself.
         self.assertEqual((result["passed"], result["failed"], result["unknown"]), ("1/2", "0", "1/2"))
         self.assertEqual(run.worlds()["root:1"]["state"], "running")
         with closing(sqlite3.connect(run.ledger)) as ledger:

@@ -1,4 +1,8 @@
-"""A machine that cannot be removed takes no result with it, and is not hidden."""
+"""A machine that cannot be removed costs no result, and the engine names it.
+
+FAKE_STUCK=N makes the first N copies stay for ever. hasty.py is the engine with short
+waits. Such a machine still runs, so the exit code is 1 although the result is whole.
+"""
 
 import json
 import unittest
@@ -15,11 +19,13 @@ class Stuck(unittest.TestCase):
         return run
 
     def ended(self, run: Run, *more: str) -> tuple[int, str, str]:
+        """The engine's exit code, its output and its log."""
         engine = run.engine(*more)
         out, said = engine.communicate(timeout=60)
         return engine.returncode, out, said
 
     def stuck(self, run: Run) -> list[str]:
+        """The machines that stayed."""
         return [machine["id"] for machine in run.left()["machine"] if machine.get("stuck")]
 
     def test_the_whole_result_is_said_and_the_machine_is_named(self) -> None:
@@ -29,7 +35,7 @@ class Stuck(unittest.TestCase):
         result = json.loads(out)
         self.assertEqual((result["unknown"], result["stopped"]["reason"]), ("0", "all explored"))
         self.assertIn(machine, result["stopped"]["why"])
-        self.assertEqual(code, 1, said)  # something of ours still runs
+        self.assertEqual(code, 1, said)  # something of the run still runs
         self.assertIn(machine, said.splitlines()[-1])
         self.assertIn(f"still holds {run.left()['disk'][0]['id']}", said)
         # All else of the run is gone; its disk cannot be, while it is there.
@@ -52,6 +58,7 @@ class Stuck(unittest.TestCase):
         _, out, _ = self.ended(run, *SILENT_IF_ONCE)
         self.assertEqual(json.loads(out)["stopped"]["reason"], "no result from some")
         self.assertEqual(json.loads(out)["worlds"], {"passed": 1, "silent": 1, "split": 1})
+        # A world that started again would have a second machine under the same name.
         names = [machine["name"] for machine in run.left()["machine"]]
         self.assertEqual(len(names), len(set(names)))
 

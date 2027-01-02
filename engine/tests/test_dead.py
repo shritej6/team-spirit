@@ -1,5 +1,8 @@
 """A machine that Virtax gives up ends its world at once, with the words of Virtax.
-The cluster is simulated (`fake_vx.py`)."""
+
+Without this the engine would wait for the whole time limit of a world, for each of
+its tries. The cluster is simulated (`fake_vx.py`, or `Saved` of test_points.py).
+"""
 
 import json
 import os
@@ -20,6 +23,7 @@ LONG = 30  # seconds that a silent world would take for each of its tries
 
 class Dead(unittest.TestCase):
     def finish(self, **environment: str) -> tuple[Run, dict]:
+        """A whole run, which must be over before the time limit of even one try."""
         run = Run("two_halves")
         self.addCleanup(run.close)
         run.environment |= environment
@@ -30,6 +34,7 @@ class Dead(unittest.TestCase):
         return run, result
 
     def tries(self, run: Run, world: str) -> tuple[str, int, str]:
+        """The state of a world, its number of tries, and the note beside it."""
         with closing(sqlite3.connect(run.ledger)) as ledger:
             return ledger.execute("SELECT state, tries, note FROM worlds WHERE name = ?", (world,)).fetchone()
 
@@ -45,6 +50,7 @@ class Dead(unittest.TestCase):
         self.assertIn("its monitor ended again and again", note)
 
     def test_a_host_short_of_memory_uses_up_no_try(self) -> None:
+        # Five starts die, and a world has three tries.
         _, result = self.finish(FAKE_DIES="1 6", FAKE_DIES_OF=MEMORY)
         self.assertEqual((result["passed"], result["unknown"]), ("1", "0"))
 

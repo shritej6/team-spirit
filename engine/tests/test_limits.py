@@ -1,4 +1,9 @@
-"""What one guest can do to its host: each limit is refused clearly, and ends only its own world."""
+"""The limits on what one guest can ask of its host, from `engine.limits`.
+
+A program in a machine may be broken or hostile. What goes over a limit is refused with
+a clear reason, and ends only the world of that program, as unknown. The other worlds
+go on. This file also tests that the shared register in memory is the one in the ledger.
+"""
 
 import random
 import unittest
@@ -12,11 +17,13 @@ from engine.tests.alone import HALF, Alone, on
 
 
 def word(text: str) -> dict:
+    """A message to machine 0."""
     return {"kind": "send", "to": 0, "text": text}
 
 
 class Messages(Alone):
     def refused(self, one: Conductor, seq: int, text: str) -> None:
+        """This message is refused, and its world ends as unknown with the reason beside it."""
         with self.assertRaisesRegex(Refused, "messages wait|bytes of messages"):
             one.answer("m0", seq, word(text))
         world = one.ledger.world("root")
@@ -68,6 +75,7 @@ class Steps(Alone):
     def test_too_many_on_one_register_are_refused(self) -> None:
         one = self.conductor()
         one.answer("m0", 0, on("reset", 1))
+        # As if 4,999 steps had been taken. To take them would be slow.
         one._registers.of(one.ledger.world("root")).steps = STEPS - 1
         one.answer("m0", 1, on("gate", "H", 0))
         with self.assertRaisesRegex(Refused, f"over {STEPS} steps"):
@@ -83,7 +91,9 @@ class Steps(Alone):
         self.assertEqual(read.call_count, 1)
 
     def test_the_register_in_memory_is_the_one_that_the_ledger_makes(self) -> None:
-        """Exactly, to the last bit: through gates, measurements, copies and a new engine."""
+        """Equal to the last bit, through gates, measurements, copies and a new engine. All
+        machines get the same questions. At some of them the worlds split, and the copies
+        start here as the engine would start them."""
         chance = random.Random(5)
         one = self.conductor()
         one.answer("m0", 0, on("reset", 4))
@@ -108,6 +118,7 @@ class Steps(Alone):
             self.assertEqual(again._registers.of(world)._state, one._registers.of(world)._state)
 
     def same(self, one: Conductor) -> None:
+        """The register of each running world is in memory, and is what its steps in the ledger make."""
         for world in one.ledger.running():
             self.assertIn(world.machines[0], one._registers._used, "it was made again")
             made = Register(one.ledger.steps(world.machines[0]))

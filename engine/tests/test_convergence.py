@@ -1,4 +1,9 @@
-"""How F, P and U moved, against ledgers whose every step is known."""
+"""Tests `engine convergence`, which tells how F, P and U moved during a run.
+
+F is the chance that is known to fail, P the chance that is known to pass, and U the
+rest, which is unknown. Most tests write a small ledger by hand, so each step is
+known. One uses a whole run, and one the recorded ledgers of an older engine.
+"""
 
 import json
 import shutil
@@ -27,7 +32,8 @@ class Convergence(unittest.TestCase):
         self.path = Path(folder.name) / "run.db"
 
     def split_in_three(self, *more: tuple[str, F]) -> Ledger:
-        """root:a has 1/2 and goes on in the first machine, root:b 1/3, root:c 1/6."""
+        """A ledger with one question and three answers. root:a has 1/2 and goes on in the
+        machine `first`. root:b has 1/3 and root:c 1/6, and neither has begun."""
         ledger = Ledger(self.path)
         self.addCleanup(ledger.close)
         ledger.begin("first")
@@ -36,10 +42,12 @@ class Convergence(unittest.TestCase):
         return ledger
 
     def start(self, ledger: Ledger, name: str, machine: str) -> None:
+        """Writes that the world `name` runs in `machine`."""
         ledger.starting(ledger.world(name))
         ledger.started(ledger.world(name), (machine,), ledger.split_of("root"))
 
     def shares(self) -> list[tuple[F, F, F]]:
+        """(failed, passed, unknown) after each step, as exact fractions."""
         points = convergence(self.path)["points"]
         return [tuple(F(point[share]) for share in ("failed", "passed", "unknown"))
                 for point in points]
@@ -61,9 +69,10 @@ class Convergence(unittest.TestCase):
         ledger = self.split_in_three()
         ledger.again(ledger.world("root:a"), "said nothing", 0)
         self.start(ledger, "root:b", "second")
-        ledger.verdict(ledger.world("root:b"), Asked("second", 1, PASS), True, "", 2)  # must come again
+        # Here a verdict counts only when two runs give the same one.
+        ledger.verdict(ledger.world("root:b"), Asked("second", 1, PASS), True, "", 2)
         self.start(ledger, "root:b", "third")
-        ledger.verdict(ledger.world("root:b"), Asked("third", 1, PASS), False, "", 2)  # and did not
+        ledger.verdict(ledger.world("root:b"), Asked("third", 1, PASS), False, "", 2)  # another
         self.assertEqual(ledger.world("root:b").state, "unstable")
         self.assertEqual(set(self.shares()), {(F(0), F(0), F(1))})
         last = convergence(self.path)["points"][-1]
@@ -97,6 +106,8 @@ class Convergence(unittest.TestCase):
         self.assertGreater(len(self.shares()), len(before["points"]))
 
     def test_a_real_run_closes_in_on_its_exact_rate(self) -> None:
+        """A run in two parts. At each step the exact rate lies in the range F to F + U, and
+        the range never grows. At the end it is that rate alone."""
         run = Run("noisy")
         self.addCleanup(run.close)
         run.finish("--worlds", "4")
@@ -118,6 +129,7 @@ class Convergence(unittest.TestCase):
                          ["futures used up", "all explored"])
 
     def test_a_ledger_from_before_has_its_last_state_and_no_time(self) -> None:
+        """Recorded ledgers that have no times. Reading one must make no file beside it."""
         for recorded in sorted((ROOT / "results/app").glob("*/run.db")):
             with self.subTest(recorded.parent.name):
                 found = convergence(recorded)

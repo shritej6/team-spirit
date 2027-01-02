@@ -1,4 +1,9 @@
-"""The simulation that compares orders of work, and what it says of the engine's own."""
+"""Tests scripts/compare-order.py, which simulates other orders of work.
+
+The engine starts the likeliest world first. The script asks whether another order
+would make the range F to F + U narrow sooner. These tests check its clock by hand, and
+that the published numbers in results/order.json come out again.
+"""
 
 import importlib.util
 import json
@@ -9,6 +14,8 @@ from itertools import accumulate
 
 from engine.tests.test_explore import ROOT
 
+# The name of the script has a hyphen, so `import` cannot load it. Its dataclasses need the
+# module to be in sys.modules before its code runs.
 spec = importlib.util.spec_from_file_location("compare_order", ROOT / "scripts/compare-order.py")
 order = importlib.util.module_from_spec(spec)
 sys.modules["compare_order"] = order
@@ -19,6 +26,7 @@ NOW = order.ORDERS["chance (now)"]
 
 class Order(unittest.TestCase):
     def test_a_schedule_worked_out_by_hand(self) -> None:
+        """Each row: answer, chance, seconds, whether it fails. One world runs at a time."""
         rows = [("0", Fraction(1, 2), 4.0, False), ("1", Fraction(1, 3), 1.0, True),
                 ("2", Fraction(1, 6), 1.0, False)]
         case = order.flat("by hand", rows, 1, "")

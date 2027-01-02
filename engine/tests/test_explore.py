@@ -1,4 +1,10 @@
-"""Whole runs, over the real socket, against machines that are processes."""
+"""Whole runs of the engine, each as the command that a person types.
+
+The engine is a real process with its real ledger and socket. The cluster is
+simulated: fake_vx.py stands for `vx`, and guest.py for the machines. The class `Run`
+is used by most other test files here. The expected rates are exact fractions, worked
+out by hand from the chances in guest.py and in NOISE and SHOTS below.
+"""
 
 import contextlib
 import hashlib
@@ -20,17 +26,26 @@ from engine.cluster import Cluster, ClusterError, NoRoom
 
 ROOT = Path(__file__).resolve().parents[2]
 VX = str(Path(__file__).with_name("fake_vx.py"))
+# The two error models that the programs draw from: four independent errors, and a table
+# of three recorded shots of which one happens.
 NOISE = [Fraction(1, 10)] * 4
 SHOTS = ["7/10", "1/5", "1/10"]
-# For an engine that is to give up silent futures, and no other. With a load of 36 on 18 processors
-# healthy ones took up to 0.94 s from their start to their verdict, and 0.39 s if they ask once.
+# Time limits for a world that never answers. They must be short, and still long enough for a
+# healthy one on a busy computer. With a load of 36 on 18 processors a healthy one took up to
+# 0.94 s from its start to its verdict, and up to 0.39 s if it asks once.
 SILENT, SILENT_IF_ONCE = ("--world-seconds", "3"), ("--world-seconds", "2")
 
 
 class Run:
+    """One run in a folder of its own: its machines, its ledger and its engine.
+
+    `module` is the engine to start. Some tests put one with a planted fault there.
+    `environment` takes the FAKE_* names of fake_vx.py."""
+
     module = "engine"
 
     def __init__(self, *programs: str, late: float = 0) -> None:
+        """Starts one machine for each program. They ask, and wait until an engine is there."""
         self._folder = tempfile.TemporaryDirectory(prefix="qf")
         self.folder = Path(self._folder.name)
         self.ledger = self.folder / "run.db"
@@ -46,6 +61,7 @@ class Run:
                               capture_output=True, text=True).stdout
 
     def engine(self, *more: str) -> subprocess.Popen:
+        """Starts the engine on this run, with `more` options. A second call goes on from the first."""
         group = [word for machine in self.machines for word in ("--machine", machine)]
         return subprocess.Popen(
             [sys.executable, "-m", self.module, "explore", "--ledger", str(self.ledger),
@@ -55,12 +71,14 @@ class Run:
             text=True)
 
     def finish(self, *more: str) -> dict:
+        """Runs the engine to its end, and returns the totals that it printed."""
         out, said = self.engine(*more).communicate(timeout=60)
         if not out:
             raise AssertionError(said)
         return json.loads(out)
 
     def worlds(self) -> dict[str, dict]:
+        """The exported record of each world, by its name."""
         lines = subprocess.run([sys.executable, "-m", "engine", "export", "--ledger",
                                 str(self.ledger)], cwd=ROOT, check=True, capture_output=True,
                                text=True).stdout.splitlines()
@@ -74,11 +92,13 @@ class Run:
             return False
 
     def report(self) -> dict:
+        """The totals as `engine report` reads them from the ledger."""
         return json.loads(subprocess.run(
             [sys.executable, "-m", "engine", "report", "--ledger", str(self.ledger)],
             cwd=ROOT, check=True, capture_output=True, text=True).stdout)
 
     def left(self) -> dict:
+        """The machines, points and disks that the simulated cluster has now."""
         return json.loads((self.folder / "things").read_text())
 
     def close(self) -> None:
@@ -110,6 +130,7 @@ class Explore(unittest.TestCase):
 
     def test_machines_of_a_lost_server_are_removed_without_its_word(self) -> None:
         run = self.begin("two_halves")
+        # Each copy is on a lost server, so `machine stop` never answers.
         run.environment["FAKE_LOST"] = "1"
         self.assertEqual(run.finish()["passed"], "1")
         self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
@@ -118,6 +139,7 @@ class Explore(unittest.TestCase):
         run = self.begin("two_halves")
         run.finish()
         things = run.left()
+        # The name that the engine gives to a disk of this ledger.
         mine = f"qf-{hashlib.sha256(str(run.ledger.resolve()).encode()).hexdigest()[:8]}-left"
         for name in (mine, "of somebody else"):
             things["disk"].append({"id": name, "name": name})
@@ -157,12 +179,13 @@ class Explore(unittest.TestCase):
 
     def test_a_world_that_starts_over_is_saved_anew(self) -> None:
         run = self.begin("two_halves")
-        run.environment["FAKE_SLOW"] = "2"  # of the first world that can start over
+        run.environment["FAKE_SLOW"] = "2"  # the save of root:1, the first world that can start over
         result = run.finish(*SILENT)
         self.assertEqual((result["passed"], result["unknown"]), ("1", "0"))
         self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
 
     def test_that_test_notices_an_engine_that_uses_the_failed_save(self) -> None:
+        """The engine with the planted fault of reused.py must lose half of the chance."""
         run = self.begin("two_halves")
         run.module = "engine.tests.reused"
         run.environment["FAKE_SLOW"] = "2"
@@ -171,7 +194,7 @@ class Explore(unittest.TestCase):
     def test_a_save_is_found_again_for_its_own_machine_only(self) -> None:
         run = self.begin("two_halves", "two_halves")
         with unittest.mock.patch.dict(os.environ, run.environment):
-            # Each has a new `Cluster`, as an engine that was killed and goes on.
+            # Each save has a new `Cluster`, as when an engine was killed and a new one goes on.
             first, again, other = (Cluster("x", VX).capture(machine, "root:1")
                                    for machine in (*run.machines[:1] * 2, run.machines[1]))
         self.assertEqual(first, again)
@@ -193,6 +216,7 @@ class Explore(unittest.TestCase):
         self.assertEqual(len(run.left()["point"]), 1)
 
     def clear(self, run: Run, **more: str) -> subprocess.CompletedProcess:
+        """Runs `engine clear`, which removes what is left of this run."""
         return subprocess.run([sys.executable, "-m", "engine", "clear", "--ledger", str(run.ledger), "--vx", VX],
                               cwd=ROOT, env=run.environment | more, capture_output=True, text=True, timeout=50)
 
@@ -261,7 +285,7 @@ class Explore(unittest.TestCase):
     def test_a_run_cut_short_goes_on_to_the_exact_answer(self) -> None:
         run = self.begin("noisy")
         run.finish("--worlds", "3")
-        # The first machine has ended, so only the saved point can bring more.
+        # The first machine has ended, so further worlds can only start from the saved point.
         result = run.finish("--worlds", "100")
         self.assertEqual(Fraction(result["failed"]), 1 - Fraction(9, 10) ** 4
                          - 4 * Fraction(1, 10) * Fraction(9, 10) ** 3)
@@ -272,6 +296,7 @@ class Explore(unittest.TestCase):
         run = self.begin("mute")
         result = run.finish(*SILENT_IF_ONCE)
         self.assertEqual((result["passed"], result["unknown"]), ("1/2", "1/2"))
+        # So an export says it: the world has no verdict.
         self.assertEqual(run.worlds()["root:1"]["state"], "running")
 
     def test_an_unknown_error_model_is_refused(self) -> None:
@@ -305,6 +330,7 @@ class Explore(unittest.TestCase):
                 self.assertEqual(run.worlds()["root:1"]["state"], "unstable")
 
     def test_an_engine_killed_at_any_moment_loses_and_repeats_no_world(self) -> None:
+        """SEED repeats the moments of the kills. With an odd seed each verdict must come twice."""
         seed = int(os.environ.get("SEED", random.randrange(1 << 32)))
         chance = random.Random(seed)
         with self.subTest(seed=seed):
@@ -318,5 +344,5 @@ class Explore(unittest.TestCase):
             self.assertEqual(result["unknown"], "0")
             self.assertEqual(Fraction(result["failed"]), 1 - Fraction(9, 10) ** 4
                              - 4 * Fraction(1, 10) * Fraction(9, 10) ** 3)
-            self.assertEqual(len(run.worlds()), 17)
+            self.assertEqual(len(run.worlds()), 17)  # the root and 16 patterns of four errors
             self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
