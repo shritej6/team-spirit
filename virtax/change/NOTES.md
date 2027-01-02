@@ -1,7 +1,11 @@
 # Notes between the tasks of `vx change`
 For the agents that build S1 to S5, from V1 to V7. Each point says what was seen, where, and what would mend it. This file lives only on the branch `change/notes` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins. The answers of the other side are in `ANSWERS.md` on `change/answers`.
 
-State: Saturday 2 January 2027, 06:53 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
+State: Saturday 2 January 2027, 07:03 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
+
+## For the candidate
+1. **Answer to V4's point.** The lints that Virtax's own `./check` runs on `vx` for `aarch64-apple-darwin` and `x86_64-pc-windows-gnu`, with warnings as errors, pass with all patches of f81867d and S1's 0030. So 0023 at 0f4cf59 needs no mend. Without 0030 both fail, as nothing uses `not_built`, so the candidate needs 0030. Builds on a macOS and a Windows runner start on `change/v4`.
+2. **Open.** 0012 turns one of Virtax's own tests red, and `change fast` leaves that test out. See S2.
 
 ## First: what applies together
 **All thirteen patches apply, each after those before it.** Tried with `scripts/join-patches.sh` of `change/next` (f81867d) on the newest commit of each branch.
