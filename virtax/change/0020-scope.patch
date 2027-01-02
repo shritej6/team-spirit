@@ -1,0 +1,913 @@
+diff --git a/cluster/src/apply.rs b/cluster/src/apply.rs
+index f3703ec..dfd7b04 100644
+--- a/cluster/src/apply.rs
++++ b/cluster/src/apply.rs
+@@ -1585,6 +1585,7 @@ fn create_network(state: &mut State, change: proto::CreateNetwork) -> Applied {
+     let scope = match fabric::connecting(extern_.as_ref())? {
+         None => fabric::Scope::Cluster,
+         Some(evpn) => {
++            fabric::not_private(state, evpn)?;
+             if change.range.is_none() {
+                 return Err(model::NoRangeGiven {}.into());
+             }
+diff --git a/cluster/src/apply/fabric.rs b/cluster/src/apply/fabric.rs
+index 1a6365b..d3108a0 100644
+--- a/cluster/src/apply/fabric.rs
++++ b/cluster/src/apply/fabric.rs
+@@ -1,6 +1,7 @@
+ //! The seventh rules: networks connected to a fabric, a worker's endpoint,
+ //! and addresses that are one net's within a scope.
+ 
++use super::change::is_private;
+ use super::{Applied, Refusal, malformed, model, noted, proto};
+ use crate::state::State;
+ 
+@@ -58,6 +59,24 @@ pub fn scope_of_row(network: &proto::KeptNetwork) -> Scope {
+ 
+ const LARGEST_VNI: u32 = virtax_fabric_names::Vni::MOST;
+ 
++/// Whether the scope a net carries is the private one of a change's copies,
++/// from the seventeenth rules: no fabric carries it, so it needs no endpoint.
++/// Below them the number is a routed network's, as any other.
++pub fn private(state: &State, number: u32) -> bool {
++    crate::rules::seventeenth(state) && is_private(number)
++}
++
++/// Refuses to connect a network under a number kept for private scopes.
++pub fn not_private(state: &State, evpn: &model::Evpn) -> Result<(), Refusal> {
++    match private(state, evpn.vni) {
++        true => Err(model::NotAVni {
++            vni: u64::from(evpn.vni),
++        }
++        .into()),
++        false => Ok(()),
++    }
++}
++
+ /// A route target as written: the one rule, the fabric's names'.
+ pub use virtax_fabric_names::is_target;
+ 
+diff --git a/cluster/src/apply/fabric_tests.rs b/cluster/src/apply/fabric_tests.rs
+index 5c92de1..c9e0d23 100644
+--- a/cluster/src/apply/fabric_tests.rs
++++ b/cluster/src/apply/fabric_tests.rs
+@@ -1,5 +1,7 @@
+ use super::*;
+ 
++mod private;
++
+ const BLOCK: &str = "10.64.0.0/10";
+ 
+ fn change(change: Change) -> proto::Change {
+diff --git a/cluster/src/apply/fabric_tests/private.rs b/cluster/src/apply/fabric_tests/private.rs
+new file mode 100644
+index 0000000..38f6e1a
+--- /dev/null
++++ b/cluster/src/apply/fabric_tests/private.rs
+@@ -0,0 +1,127 @@
++//! Private scopes: the copies of a change have their originals' addresses,
++//! in a cluster with no fabric.
++
++use super::*;
++use crate::apply::place::{MadeFrom, Need, check, pick};
++
++const SCOPE: u32 = 0x00f0_0001;
++
++/// Puts the nets of `machine` in the private scope, as a change
++/// does with a copy's.
++fn closed_in(state: &mut State, machine: &str) {
++    let moved = state.update::<Machines, _>(&String::from(machine), |machine| {
++        for device in &mut machine.shape.as_mut().expect("its shape").devices {
++            if let Some(model::device::Kind::Net(net)) = &mut device.kind {
++                net.scope = Some(SCOPE);
++            }
++        }
++    });
++    assert!(matches!(moved, Some(Ok(()))), "the machine is there");
++}
++
++fn need(state: &State, machine: &str) -> Need {
++    let machine = state.table::<Machines>().get(&String::from(machine));
++    Need::of_machine(state, machine.expect("the machine"))
++}
++
++fn why(refusal: Result<(), Refusal>) -> Option<String> {
++    let refusal = refusal.expect_err("refused");
++    assert_eq!(refusal.detail_type, "virtax.machine.NoRoom");
++    let detail: model::NoRoom = refusal.decode().expect("its detail");
++    detail.why
++}
++
++/// Two machines on `w-1`, the second in the private scope, and `w-2`.
++fn with_a_copy(rules: u32) -> State {
++    let mut state = at(7);
++    for name in ["w-1", "w-2"] {
++        worker(&mut state, name);
++        built(&mut state, name, rules);
++    }
++    state.set_rules(rules);
++    done::<model::Network>(&own(&mut state, "a", None));
++    for id in ["original", "copy"] {
++        done::<proto::Placed>(&machine(&mut state, id, vec![net("a", "")], "w-1"));
++    }
++    closed_in(&mut state, "copy");
++    state
++}
++
++#[test]
++fn a_copy_goes_on_a_worker_with_no_endpoint_in_a_fabric() {
++    let state = with_a_copy(17);
++    let need = need(&state, "copy");
++    assert!(check(&state, "w-1", &need).is_ok());
++    assert!(pick(&state, &need, None, MadeFrom::NOTHING).is_ok());
++}
++
++#[test]
++fn a_copy_has_its_originals_address_and_no_new_machine_gets_it() {
++    let mut state = with_a_copy(17);
++    let address = |state: &State, id: &str| {
++        addresses(state.table::<Machines>().get(&String::from(id)).unwrap())
++    };
++    let original = address(&state, "original")[0].1.clone();
++    let give = |state: &mut State, id: &str| {
++        state.update::<Machines, _>(&String::from(id), |machine| {
++            let shape = machine.shape.as_mut().expect("its shape");
++            for device in &mut shape.devices {
++                if let Some(model::device::Kind::Net(net)) = &mut device.kind {
++                    net.address = Some(original.clone());
++                }
++            }
++        })
++    };
++    assert!(matches!(give(&mut state, "copy"), Some(Ok(()))));
++    assert_eq!(address(&state, "original"), [(None, original.clone())]);
++    assert_eq!(address(&state, "copy"), [(Some(SCOPE), original.clone())]);
++    let next: proto::Placed = done(&machine(&mut state, "next", vec![net("a", "")], "w-1"));
++    assert_ne!(
++        addresses(&next)[0].1,
++        original,
++        "the address stays the original's for every new machine"
++    );
++}
++
++#[test]
++fn a_copy_goes_on_no_worker_whose_build_does_not_know_scopes_and_the_answer_says_so() {
++    let mut state = with_a_copy(17);
++    for name in ["w-1", "w-2"] {
++        built(&mut state, name, 6);
++    }
++    let need = need(&state, "copy");
++    assert_eq!(
++        why(check(&state, "w-1", &need)).as_deref(),
++        Some("it runs a build that does not know private scopes")
++    );
++    assert_eq!(
++        why(pick(&state, &need, None, MadeFrom::NOTHING).map(drop)).as_deref(),
++        Some("no worker that could take it runs a build that knows private scopes")
++    );
++}
++
++/// The record of an older build holds no private scope, and must read the
++/// same here: the number is a routed network's.
++#[test]
++fn below_the_seventeenth_rules_a_net_under_a_kept_number_needs_the_fabric() {
++    let mut state = with_a_copy(16);
++    let need = need(&state, "copy");
++    assert_eq!(
++        why(check(&state, "w-1", &need)).as_deref(),
++        Some("its host has no endpoint in the fabric with a session up")
++    );
++    done::<proto::Noted>(&endpoint(&mut state, "w-1", true));
++    assert!(check(&state, "w-1", &need).is_ok());
++}
++
++#[test]
++fn from_the_seventeenth_rules_no_network_is_connected_under_a_kept_number() {
++    for kept in [0x00f0_0000, 0x00ff_ffff] {
++        let mut state = at(17);
++        let outcome = connected(&mut state, "n", Some("172.16.0.0/24"), kept);
++        let refusal = refused(&outcome);
++        assert_eq!(refusal.detail_type, "virtax.machine.NotAVni");
++        done::<model::Network>(&connected(&mut state, "n", Some("172.16.0.0/24"), 10042));
++        done::<model::Network>(&connected(&mut at(16), "n", Some("172.16.0.0/24"), kept));
++    }
++}
+diff --git a/cluster/src/apply/place.rs b/cluster/src/apply/place.rs
+index 76f130d..6765e6b 100644
+--- a/cluster/src/apply/place.rs
++++ b/cluster/src/apply/place.rs
+@@ -99,23 +99,47 @@ pub enum Under {
+ }
+ 
+ /// What a machine's nets need of the worker it goes on: nothing, or an
+-/// endpoint in a fabric with a session up, for a net of a connected network.
++/// endpoint in a fabric with a session up, for a net of a connected network,
++/// or a build that knows scopes alone, for a net of a change's private scope.
+ #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+ pub enum Reach {
+     #[default]
+     Anywhere,
++    Private,
+     Fabric,
+ }
+ 
+ impl Reach {
+     pub fn of<'a>(devices: impl IntoIterator<Item = &'a model::device::Kind>) -> Self {
+-        let connected = devices.into_iter().any(|kind| match kind {
+-            model::device::Kind::Net(net) => net.scope.is_some(),
+-            model::device::Kind::Block(_) => false,
+-        });
+-        match connected {
+-            true => Self::Fabric,
+-            false => Self::Anywhere,
++        devices
++            .into_iter()
++            .filter_map(|kind| match kind {
++                model::device::Kind::Net(net) => net.scope,
++                model::device::Kind::Block(_) => None,
++            })
++            .fold(Self::Anywhere, |reach, number| {
++                match reach != Self::Fabric && super::change::is_private(number) {
++                    true => Self::Private,
++                    false => Self::Fabric,
++                }
++            })
++    }
++
++    /// The reach as `state` has it: below the seventeenth rules no scope is
++    /// private, and a net under any number needs the fabric.
++    fn within(self, state: &State) -> Self {
++        match self {
++            Self::Private if !crate::rules::seventeenth(state) => Self::Fabric,
++            reach => reach,
++        }
++    }
++
++    /// Whether `member` gives a machine this reach.
++    fn given_by(self, state: &State, member: &proto::Member) -> bool {
++        match self.within(state) {
++            Self::Anywhere => true,
++            Self::Private => super::fabric::follows_seventh(state, member),
++            Self::Fabric => super::fabric::carries(state, member),
+         }
+     }
+ }
+@@ -165,8 +189,15 @@ enum Of {
+ 
+ /// Why only the fabric keeps a machine of `need` off `workers` that could
+ /// take it, in the spec's words: no session up, or, where one is up, no
+-/// build that knows connected networks.
++/// build that knows connected networks. A private scope asks for no session,
++/// so only the build keeps its machine off.
+ fn fabric_why(state: &State, workers: &[&proto::Member], need: &Need, of: Of) -> &'static str {
++    if need.reach.within(state) == Reach::Private {
++        return match of {
++            Of::Any => "no worker that could take it runs a build that knows private scopes",
++            Of::Named => "it runs a build that does not know private scopes",
++        };
++    }
+     let session = workers.iter().any(|member| {
+         room(state, member, &need.anywhere()).is_some() && super::fabric::session_up(member)
+     });
+@@ -197,7 +228,7 @@ fn no_session(state: &State, workers: &[&proto::Member], need: &Need, of: Of) ->
+ /// else over every worker that takes machines. None when room is missing
+ /// anyway, or the machine needs no fabric.
+ pub fn only_the_fabric_why(state: &State, named: &str, need: &Need) -> Option<&'static str> {
+-    if need.reach != Reach::Fabric {
++    if need.reach == Reach::Anywhere {
+         return None;
+     }
+     let workers: Vec<&proto::Member> = if named.is_empty() {
+@@ -896,7 +927,7 @@ fn room(state: &State, member: &proto::Member, need: &Need) -> Option<Room> {
+     {
+         return None;
+     }
+-    if need.reach == Reach::Fabric && !super::fabric::carries(state, member) {
++    if !need.reach.given_by(state, member) {
+         return None;
+     }
+     if let Some(needs) = need.needs
+@@ -1089,7 +1120,7 @@ pub fn pick(
+         if let Some(needs) = by_architecture(state, need) {
+             return no_worker_of(state, needs, need, not);
+         }
+-        let only_the_fabric = need.reach == Reach::Fabric
++        let only_the_fabric = need.reach != Reach::Anywhere
+             && candidates
+                 .iter()
+                 .any(|(_, member)| room(state, member, &need.anywhere()).is_some());
+@@ -1111,7 +1142,7 @@ pub fn pick(
+ /// Whether only its endpoint keeps `worker` from taking a machine of
+ /// `need`: it would take one that needs no fabric.
+ fn only_the_fabric(state: &State, worker: &str, need: &Need) -> bool {
+-    need.reach == Reach::Fabric
++    need.reach != Reach::Anywhere
+         && worker_at(state, worker).is_ok_and(|member| {
+             room(state, member, need).is_none() && room(state, member, &need.anywhere()).is_some()
+         })
+diff --git a/worker/bin/src/dns.rs b/worker/bin/src/dns.rs
+index c7e6ea6..8dd7505 100644
+--- a/worker/bin/src/dns.rs
++++ b/worker/bin/src/dns.rs
+@@ -1,3 +1,4 @@
++use std::borrow::Cow;
+ use std::collections::{BTreeMap, BTreeSet, HashMap};
+ use std::io;
+ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+@@ -72,6 +73,9 @@ pub struct Directory {
+     /// The routed networks with a net of a machine on this worker: those
+     /// whose names are answered here, each at its own device.
+     here: BTreeSet<Vni>,
++    /// The names of the nets in each private scope: those of the copies of
++    /// one change, which no net outside the scope hears of.
++    private: HashMap<Vni, HashMap<LowerName, Vec<Ipv4Addr>>>,
+ }
+ 
+ /// The name servers a net may itself reach on the DNS port, over UDP and
+@@ -82,6 +86,9 @@ struct Asks {
+     tcp: Arc<[SocketAddr]>,
+ }
+ 
++/// Whether the names of `machine` are answered. Not those of a machine that a
++/// change of several machines holds, as it is hibernated: a client that looks
++/// one up meanwhile hears of no such name, and does not wait.
+ fn answers(machine: &cluster::Placed) -> bool {
+     matches!(
+         machine.phase(),
+@@ -161,11 +168,20 @@ impl Directory {
+                     .insert((scope, address), Arc::from(machine.id.as_str()));
+                 directory
+                     .egress
+-                    .insert((scope, address), crate::net::egress(net.egress.as_ref()));
++                    .insert((scope, address), crate::net::egress_of(state, net));
++                let private = match scope {
++                    Scope::Evpn(vni) if crate::net::private(state, net) => {
++                        Some(directory.private.entry(vni).or_default())
++                    }
++                    _ => None,
++                };
+                 if !answering {
+                     continue;
+                 }
+-                let names = directory.names.entry(net.network.clone()).or_default();
++                let names = match private {
++                    Some(names) => names,
++                    None => directory.names.entry(net.network.clone()).or_default(),
++                };
+                 for found in net.names.iter().filter_map(|given| name(given)) {
+                     let addresses = names.entry(found).or_default();
+                     if !addresses.contains(&address) {
+@@ -235,7 +251,8 @@ impl Directory {
+         asked: &str,
+     ) -> Option<Vec<Ipv4Addr>> {
+         let network = self.network(scope, from)?;
+-        self.named(network, &name(asked)?).map(<[Ipv4Addr]>::to_vec)
++        self.named_in(scope, network, &name(asked)?)
++            .map(Cow::into_owned)
+     }
+ 
+     fn network(&self, scope: Scope, from: Ipv4Addr) -> Option<&str> {
+@@ -249,6 +266,36 @@ impl Directory {
+             .map(Vec::as_slice)
+             .filter(|addresses| !addresses.is_empty())
+     }
++
++    /// As [`named`](Self::named), for a net of `scope`: in a private one the
++    /// names of its own nets, and after them those of the network's others,
++    /// so that a copy still finds a neighbour that has no copy yet.
++    fn named_in(
++        &self,
++        scope: Scope,
++        network: &str,
++        name: &LowerName,
++    ) -> Option<Cow<'_, [Ipv4Addr]>> {
++        let others = self.named(network, name);
++        let Some(own) = self.private_names(scope).and_then(|names| names.get(name)) else {
++            return others.map(Cow::Borrowed);
++        };
++        let mut addresses = own.clone();
++        for other in others.unwrap_or_default() {
++            if !addresses.contains(other) {
++                addresses.push(*other);
++            }
++        }
++        Some(Cow::Owned(addresses))
++    }
++
++    /// The names of the nets in `scope`, where it is a private one.
++    fn private_names(&self, scope: Scope) -> Option<&HashMap<LowerName, Vec<Ipv4Addr>>> {
++        match scope {
++            Scope::Evpn(vni) => self.private.get(&vni),
++            Scope::Cluster => None,
++        }
++    }
+ }
+ 
+ #[derive(Debug, PartialEq, Eq)]
+@@ -276,7 +323,10 @@ fn respond(
+     let Some(network) = directory.network(scope, from) else {
+         return error(&request.metadata, ResponseCode::Refused);
+     };
++    // A private scope has no outside to ask, and nothing here knows whether
++    // the name is there: the question is dropped, as any packet out of it is.
+     let elsewhere = || match directory.asks(scope, from, transport) {
++        _ if directory.private_names(scope).is_some() => Reply::Silence,
+         Some(servers) => Reply::Forward(Arc::clone(servers)),
+         None if directory.asks(scope, from, transport.other()).is_some() => {
+             unasked(&request, ResponseCode::Refused)
+@@ -290,7 +340,7 @@ fn respond(
+         return elsewhere();
+     }
+     let Some(addresses) =
+-        whole(query.name().clone()).and_then(|asked| directory.named(network, &asked))
++        whole(query.name().clone()).and_then(|asked| directory.named_in(scope, network, &asked))
+     else {
+         return elsewhere();
+     };
+@@ -710,8 +760,7 @@ fn descriptors() -> io::Result<usize> {
+ }
+ 
+ /// Answers names at `gateway`: the cluster's own nets' questions on the
+-/// worker's own device `device`, or by any device on a worker whose host has
+-/// no endpoint, as before there were routed networks, and each routed
++/// worker's own device `device` ([`own_device`]), and each routed
+ /// network's with a net here
+ /// on that routed network's own device, once the network has made it. A
+ /// socket hears only what arrives by its device, so a question is answered
+@@ -724,10 +773,11 @@ pub async fn serve<C: Cluster>(
+     stop: CancellationToken,
+ ) {
+     let at = SocketAddr::new(IpAddr::V4(gateway), PORT);
+-    let Some((udp, tcp)) = bind(at, device.as_deref(), &stop).await else {
++    let device = own_device(device);
++    let Some((udp, tcp)) = bind(at, Some(&device), &stop).await else {
+         return;
+     };
+-    tracing::info!(%at, device = device.as_deref().unwrap_or("any"), ?upstream, "answering names for the machines");
++    tracing::info!(%at, %device, ?upstream, "answering names for the machines");
+     let current = follow(cluster, upstream, stop.clone());
+     let bounds = Bounds::of_this_host();
+     tokio::join!(
+@@ -743,6 +793,14 @@ pub async fn serve<C: Cluster>(
+     );
+ }
+ 
++/// The device the cluster's own nets ask by: `given`, or the worker's own on
++/// one whose host has no endpoint, which gives none. Never any device: such
++/// sockets keep those of a scope from the port, and would hear a copy's
++/// question as its original's and ask it outside.
++fn own_device(given: Option<String>) -> String {
++    given.unwrap_or_else(|| String::from(virtax_network::DEVICE))
++}
++
+ /// Keeps one pair of sockets for each routed network with a net here, bound
+ /// to its device once that is there, and none for any other: looked at
+ /// whenever the cluster changes and every second, since the network makes a
+@@ -1087,6 +1145,9 @@ async fn conversation(mut stream: TcpStream, scope: Scope, asker: Ipv4Addr, curr
+     }
+ }
+ 
++#[cfg(test)]
++mod private_tests;
++
+ #[cfg(test)]
+ mod tests {
+     use hickory_proto::op::Query;
+diff --git a/worker/bin/src/dns/private_tests.rs b/worker/bin/src/dns/private_tests.rs
+new file mode 100644
+index 0000000..70be3c2
+--- /dev/null
++++ b/worker/bin/src/dns/private_tests.rs
+@@ -0,0 +1,117 @@
++//! Names in a private scope: a copy finds its network's names, asks nothing
++//! outside, and gives no name to a net outside its scope.
++
++use hickory_proto::op::Query;
++
++use super::*;
++
++const SCOPE: u32 = 0x00f0_0001;
++const ORIGINAL: Ipv4Addr = Ipv4Addr::new(10, 64, 0, 2);
++
++fn scope(number: u32) -> Scope {
++    Scope::Evpn(Vni::new(number).expect("a number"))
++}
++
++fn placed(id: &str, scope: Option<u32>, address: &str, names: &[&str]) -> cluster::Placed {
++    cluster::Placed {
++        id: id.into(),
++        phase: model::Phase::Running.into(),
++        on: Some("worker-0".into()),
++        shape: Some(model::Shape {
++            devices: vec![model::Device {
++                kind: Some(model::device::Kind::Net(model::NetDevice {
++                    scope,
++                    name: "eth0".into(),
++                    network: "net_a".into(),
++                    address: Some(address.into()),
++                    egress: Some(model::Egress {
++                        egress: Some(model::egress::Egress::Everything(true)),
++                    }),
++                    names: names.iter().map(|name| (*name).to_owned()).collect(),
++                })),
++            }],
++            ..Default::default()
++        }),
++        ..Default::default()
++    }
++}
++
++/// An original, a neighbour with no copy, the original's copy with a name
++/// of its own beside the original's, and a copy of another change.
++fn directory() -> Directory {
++    Directory::new(
++        &crate::machines_held::with(
++            cluster::State {
++                rules: 17,
++                ..Default::default()
++            },
++            vec![
++                placed("mch_a", None, "10.64.0.2", &["web"]),
++                placed("mch_b", None, "10.64.0.3", &["db", "web"]),
++                placed("mch_copy", Some(SCOPE), "10.64.0.2", &["web", "inner"]),
++                placed("mch_far", Some(SCOPE + 1), "10.64.0.4", &["other"]),
++            ],
++        ),
++        "worker-0",
++    )
++    .with_name_servers(&[SocketAddr::from((Ipv4Addr::new(1, 1, 1, 1), PORT))])
++}
++
++fn question(asked: &str) -> Vec<u8> {
++    let mut message = Message::query();
++    message.add_query(Query::query(
++        Name::from_ascii(asked).expect("a name"),
++        RecordType::A,
++    ));
++    message.to_vec().expect("a question")
++}
++
++#[test]
++fn a_copy_reads_the_names_of_its_scope_and_of_neighbours_that_have_no_copy_yet() {
++    let directory = directory();
++    let read = |name| directory.addresses_in(scope(SCOPE), ORIGINAL, name);
++    assert_eq!(read("inner"), Some(vec![ORIGINAL]));
++    assert_eq!(read("db"), Some(vec![Ipv4Addr::new(10, 64, 0, 3)]));
++    assert_eq!(
++        read("web"),
++        Some(vec![ORIGINAL, Ipv4Addr::new(10, 64, 0, 3)]),
++        "an address of the copy's and its original's is said once"
++    );
++    assert_eq!(read("other"), None, "another change's copy");
++}
++
++#[test]
++fn a_name_that_only_a_copy_has_is_heard_by_no_net_outside_its_scope() {
++    let directory = directory();
++    assert_eq!(directory.addresses_of(ORIGINAL, "inner"), None);
++    assert_eq!(
++        directory.addresses_of(ORIGINAL, "web"),
++        Some(vec![ORIGINAL, Ipv4Addr::new(10, 64, 0, 3)])
++    );
++}
++
++#[test]
++fn a_question_of_a_copy_for_an_outside_name_is_dropped_and_its_originals_is_asked_on() {
++    let directory = directory();
++    for transport in [Transport::Udp, Transport::Tcp] {
++        let ask = |scope| {
++            let question = question("example.com.");
++            respond(&directory, scope, ORIGINAL, &question, transport)
++        };
++        assert_eq!(ask(scope(SCOPE)), Reply::Silence, "{transport:?}");
++        assert!(matches!(ask(Scope::Cluster), Reply::Forward(_)));
++        assert!(
++            directory.asks(scope(SCOPE), ORIGINAL, transport).is_none(),
++            "nor is there a name server for it to be asked of"
++        );
++    }
++    let inner = question("db.");
++    let reply = respond(&directory, scope(SCOPE), ORIGINAL, &inner, Transport::Udp);
++    assert!(matches!(reply, Reply::Answer(_)));
++}
++
++#[test]
++fn the_clusters_own_names_are_answered_on_one_device_on_a_host_with_no_endpoint_too() {
++    assert_eq!(own_device(None), virtax_network::DEVICE);
++    assert_eq!(own_device(Some("given".into())), "given");
++}
+diff --git a/worker/bin/src/net.rs b/worker/bin/src/net.rs
+index 0368a28..984603c 100644
+--- a/worker/bin/src/net.rs
++++ b/worker/bin/src/net.rs
+@@ -115,6 +115,23 @@ pub(crate) fn egress(egress: Option<&model::Egress>) -> Egress {
+     }
+ }
+ 
++/// Whether `net` is in a private scope: a copy's in a change of several
++/// machines, which reaches the machines of its scope and nothing else.
++pub(crate) fn private(state: &virtax_cluster::state::State, net: &model::NetDevice) -> bool {
++    net.scope
++        .is_some_and(|number| virtax_cluster::apply::fabric::private(state, number))
++}
++
++/// What `net` may send out of its network: what it says, and nothing in a
++/// private scope, whatever it says. Its tap so drops what is for no net of
++/// its scope, on a host with a fabric too.
++pub(crate) fn egress_of(state: &virtax_cluster::state::State, net: &model::NetDevice) -> Egress {
++    match private(state, net) {
++        true => Egress::Nothing,
++        false => egress(net.egress.as_ref()),
++    }
++}
++
+ /// The cluster's members with their IPv4 address: the one their `at` is,
+ /// or, for one whose `at` is a host name, the address the name last resolved
+ /// to (`by_name` then). A member whose name has not resolved yet is not
+@@ -336,7 +353,7 @@ pub fn routes(
+                     address: address(net.address.as_deref()?)?,
+                     network: NetworkId::new(net.network.as_str()),
+                     place,
+-                    egress: egress(net.egress.as_ref()),
++                    egress: egress_of(state, net),
+                     at: Position(at),
+                 })
+             })
+@@ -443,6 +460,9 @@ fn replies(
+         .collect()
+ }
+ 
++#[cfg(test)]
++mod private_tests;
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/worker/bin/src/net/private_tests.rs b/worker/bin/src/net/private_tests.rs
+new file mode 100644
+index 0000000..961b8eb
+--- /dev/null
++++ b/worker/bin/src/net/private_tests.rs
+@@ -0,0 +1,83 @@
++//! What a net in a private scope may send: to its scope, and nothing out.
++
++use super::*;
++
++const SCOPE: u32 = 0x00f0_0001;
++
++fn net(scope: Option<u32>) -> model::NetDevice {
++    model::NetDevice {
++        scope,
++        name: "eth0".into(),
++        network: "net_a".into(),
++        address: Some("10.64.0.2".into()),
++        egress: Some(model::Egress {
++            egress: Some(model::egress::Egress::Everything(true)),
++        }),
++        names: Vec::new(),
++    }
++}
++
++fn placed(id: &str, net: model::NetDevice) -> cluster::Placed {
++    cluster::Placed {
++        id: id.into(),
++        on: Some("worker-0".into()),
++        shape: Some(model::Shape {
++            devices: vec![model::Device {
++                kind: Some(model::device::Kind::Net(net)),
++            }],
++            ..Default::default()
++        }),
++        ..Default::default()
++    }
++}
++
++/// An original and its copy on one worker, as its routes have them.
++fn routed(state: &virtax_cluster::state::State) -> Vec<(String, Scope, Egress)> {
++    let routes = routes(
++        state,
++        7,
++        &"worker-0".into(),
++        &|machine, net| format!("t-{machine}-{net}"),
++        &Resolved::default(),
++    );
++    routes
++        .nets
++        .into_iter()
++        .map(|net| {
++            assert_eq!(net.address, Ipv4Addr::new(10, 64, 0, 2));
++            (net.owner, net.scope, net.egress)
++        })
++        .collect()
++}
++
++fn with_a_copy(rules: u32) -> virtax_cluster::state::State {
++    crate::machines_held::with(
++        cluster::State {
++            rules,
++            ..Default::default()
++        },
++        vec![
++            placed("mch_a", net(None)),
++            placed("mch_copy", net(Some(SCOPE))),
++        ],
++    )
++}
++
++#[test]
++fn a_copy_is_routed_at_its_originals_address_and_lets_nothing_out_of_its_scope() {
++    let scope = Scope::Evpn(Vni::new(SCOPE).expect("a number"));
++    assert_eq!(
++        routed(&with_a_copy(17)),
++        [
++            ("mch_a".into(), Scope::Cluster, Egress::Everything),
++            ("mch_copy".into(), scope, Egress::Nothing),
++        ]
++    );
++}
++
++/// Below the seventeenth rules the number is a routed network's, as any
++/// other, and its net sends out what it says.
++#[test]
++fn below_the_seventeenth_rules_a_net_under_a_kept_number_sends_out_what_it_says() {
++    assert_eq!(routed(&with_a_copy(16))[1].2, Egress::Everything);
++}
+diff --git a/worker/network/src/tests/boundary.rs b/worker/network/src/tests/boundary.rs
+index d58d26d..eb1ea25 100644
+--- a/worker/network/src/tests/boundary.rs
++++ b/worker/network/src/tests/boundary.rs
+@@ -8,6 +8,8 @@ use std::process::Command;
+ 
+ use super::*;
+ 
++mod private;
++
+ const VNI: u32 = 10042;
+ const ENDPOINT: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 50);
+ const FAR: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 61);
+diff --git a/worker/network/src/tests/boundary/private.rs b/worker/network/src/tests/boundary/private.rs
+new file mode 100644
+index 0000000..090d159
+--- /dev/null
++++ b/worker/network/src/tests/boundary/private.rs
+@@ -0,0 +1,160 @@
++//! Nothing a copy in a private scope sends leaves the scope, for real: its
++//! tap, a neighbour's in the scope, the original's at the same address, a
++//! card to the outside and a fabric that reaches everywhere.
++
++use super::*;
++
++const SCOPE: u32 = 0x00f0_0001;
++const NEIGHBOUR_COPY: Ipv4Addr = Ipv4Addr::new(10, 1, 2, 4);
++const NOT_COPIED: Ipv4Addr = Ipv4Addr::new(10, 1, 2, 5);
++
++fn private() -> crate::Scope {
++    crate::Scope::Evpn(crate::Vni::new(SCOPE).expect("a number"))
++}
++
++/// The nets of this world: the original at [`OWN`] and a machine with no
++/// copy, and the copies at [`OWN`] and [`NEIGHBOUR_COPY`], as a worker
++/// routes them: a copy lets nothing out.
++fn given() -> Routes {
++    let mut given = routes(&tap("vx-own"));
++    given.nets.truncate(1);
++    given.nets[0].egress = Egress::Everything;
++    for (name, scope, address) in [
++        ("vx-other", crate::Scope::Cluster, NOT_COPIED),
++        ("vx-copy", private(), OWN),
++        ("vx-copy-b", private(), NEIGHBOUR_COPY),
++    ] {
++        let mut net = given.nets[0].clone();
++        net.owner = name.to_owned();
++        net.scope = scope;
++        net.address = address;
++        net.place = Place::Here { tap: tap(name) };
++        if scope == private() {
++            net.egress = Egress::Nothing;
++        }
++        given.nets.push(net);
++    }
++    given
++}
++
++/// Has the fabric reach every address under the scope's number, as no
++/// speaker does: so only the tap's own rule keeps the copy in.
++fn reached_everywhere(network: &mut Network) {
++    let mut ways = [virtax_fabric_maps::Way::default(); virtax_fabric_maps::MOST_WAYS];
++    ways[0] = virtax_fabric_maps::Way {
++        endpoint: FAR.octets(),
++        router: FAR_ROUTER,
++        _pad: [0; 2],
++        vni: 0,
++    };
++    let map = network
++        .ebpf
++        .map_mut(virtax_fabric_maps::LEARNED)
++        .expect("the map");
++    LpmTrie::<_, virtax_fabric_maps::Reached, virtax_fabric_maps::Ways>::try_from(map)
++        .expect("a trie")
++        .insert(
++            &aya::maps::lpm_trie::Key::new(
++                32,
++                virtax_fabric_maps::Reached {
++                    vni: SCOPE,
++                    address: [0; 4],
++                },
++            ),
++            &virtax_fabric_maps::Ways { count: 1, ways },
++            0,
++        )
++        .expect("learned");
++}
++
++/// The queues of the taps, in the order of [`given`].
++fn tapped(network: &mut Network) -> Vec<std::fs::File> {
++    given()
++        .nets
++        .iter()
++        .map(|net| {
++            let Place::Here { tap } = &net.place else {
++                panic!("every net is here");
++            };
++            network.tap(tap, net.scope, net.address).expect("the tap");
++            let queue = system::queue(tap).expect("a queue of the tap");
++            carries(&mut network.netlink, tap);
++            queue
++        })
++        .collect()
++}
++
++/// The machine at [`OWN`], the original or its copy, sends to `to`.
++fn send(queue: &std::fs::File, to: Ipv4Addr, payload: &[u8]) {
++    send_as(queue, OWN, to, payload);
++}
++
++fn send_as(queue: &std::fs::File, from: Ipv4Addr, to: Ipv4Addr, payload: &[u8]) {
++    let frame = udp_frame((from, 4444), (to, 7777), payload);
++    std::io::Write::write_all(&mut &*queue, &frame).expect("the machine sends");
++}
++
++fn heard(queue: &std::fs::File, payload: &[u8]) -> bool {
++    receive(queue, Duration::from_millis(300), |seen| {
++        seen.payload == payload
++    })
++    .is_some()
++}
++
++/// Whether the far endpoint of the fabric hears anything of `machine`.
++fn leaves_by_the_fabric(world: &World, machine: &std::fs::File) -> bool {
++    let at = (FAR, maps::VXLAN_PORT);
++    heard_at(&world.far, at, Duration::from_millis(500), || {
++        send(machine, BEYOND, b"to the fabric");
++    })
++    .is_some()
++}
++
++/// Whether the neighbour on the card to the outside hears `machine`.
++fn leaves_by_the_card(world: &World, machine: &std::fs::File) -> bool {
++    let at = (NEIGHBOUR, 7777);
++    heard_at(&world.outside, at, Duration::from_millis(500), || {
++        send(machine, NEIGHBOUR, b"to the outside");
++    })
++    .is_some()
++}
++
++#[test]
++#[ignore = "needs CAP_NET_ADMIN and CAP_BPF: ./check runs it with sudo"]
++fn a_copy_reaches_the_copies_of_its_scope_and_nothing_else() {
++    isolated("private", |settings| {
++        let pins = settings.pins.clone();
++        let world = World::new("private");
++        let mut network =
++            Network::open(settings_with_an_endpoint(settings)).expect("the network opens");
++        admit(&pins, FAR);
++        reached_everywhere(&mut network);
++        let taps = tapped(&mut network);
++        let [original, other, copy, neighbour] = &taps[..] else {
++            panic!("four taps");
++        };
++
++        send(copy, NEIGHBOUR_COPY, b"too early");
++        assert!(!heard(neighbour, b"too early"), "no routes yet");
++        assert!(!leaves_by_the_fabric(&world, copy), "the gate starts shut");
++        assert!(!leaves_by_the_card(&world, copy), "the gate starts shut");
++
++        network.apply(&given()).expect("apply");
++        send(copy, NEIGHBOUR_COPY, b"within");
++        assert!(heard(neighbour, b"within"), "the copies talk");
++        send(copy, NOT_COPIED, b"to a machine with no copy");
++        assert!(!heard(other, b"to a machine with no copy"));
++        assert!(!leaves_by_the_fabric(&world, copy));
++        assert!(!leaves_by_the_card(&world, copy));
++
++        send(original, NOT_COPIED, b"from the original");
++        assert!(heard(other, b"from the original"), "the original goes on");
++        send_as(other, NOT_COPIED, OWN, b"to the address");
++        assert!(heard(original, b"to the address"));
++        assert!(!heard(copy, b"to the address"), "nor does it come in");
++        assert!(
++            leaves_by_the_card(&world, original),
++            "the original is heard where its copy was not"
++        );
++    });
++}

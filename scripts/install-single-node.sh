@@ -18,7 +18,15 @@ allow_ssh_to_self() {
   [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
   grep -qxFf ~/.ssh/id_ed25519.pub ~/.ssh/authorized_keys 2>/dev/null || cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
   chmod 600 ~/.ssh/authorized_keys
-  sudo systemctl start ssh
+  # boxd turns the SSH service of its machines off. There one of our own listens to this
+  # host alone, and takes only keys. Started by systemd, since each login there has its own
+  # view of the mounts, in which a network that is made later is missing.
+  if [ "$1" = 127.0.0.1 ]; then
+    sudo ssh-keygen -A >/dev/null
+    systemctl is-active -q sshd-self || sudo systemd-run -q --unit=sshd-self -p RuntimeDirectory=sshd /usr/sbin/sshd -D \
+      -o ListenAddress=127.0.0.1 -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no
+    sleep 1
+  else sudo systemctl start ssh; fi
   ssh-keyscan -T 5 "$1" >> ~/.ssh/known_hosts 2>/dev/null
   ssh -o BatchMode=yes "$USER@$1" true
 }
@@ -28,15 +36,17 @@ ROUTE=$(ip -4 route get 1.1.1.1)
 CARD=$(sed -n 's/.* dev \([^ ]*\).*/\1/p' <<<"$ROUTE" | head -1)
 ADDR=$(sed -n 's/.* src \([^ ]*\).*/\1/p' <<<"$ROUTE" | head -1)
 echo "kernel $(uname -r), card $CARD, release $VERSION"
-check_host; allow_ssh_to_self "$ADDR"; let_docker_forward "$CARD"
+SELF=$ADDR
+[ "$(systemctl is-enabled ssh.socket 2>/dev/null)" != masked ] || SELF=127.0.0.1
+check_host; allow_ssh_to_self "$SELF"; let_docker_forward "$CARD"
 mkdir -p "$DIR"; cd "$DIR"
 fetch_installer "$VERSION" "$ROOT/infra/virtax.sha256"
 [ -f cluster.toml ] || ./virtax-install init --example single-node
 # The example names an address of the documentation range. Put in this host's own.
-sed -i -e "s/ubuntu@192\.0\.2\.10/$USER@$ADDR/; s/192\.0\.2\.10/$ADDR/g" -e "s/^outside = .*/outside = \"$CARD\"/" \
+sed -i -e "s/ubuntu@192\.0\.2\.10/$USER@$SELF/; s/192\.0\.2\.10/$ADDR/g" -e "s/^outside = .*/outside = \"$CARD\"/" \
   -e "s/^version = .*/version = \"$VERSION\"/" -e "s/^size = .*/size = \"$POOL_SIZE\"/" cluster.toml
 for option in RAISE_AFTER DEAD_AFTER; do
-  [ -z "${!option:-}" ] || sed -i "0,/^\[cluster\]$/s//[cluster]\n${option,,} = ${!option}/" cluster.toml
+  [ -z "${!option:-}" ] || sed -i -e "/^${option,,} = /d" -e "0,/^\[cluster\]$/s//[cluster]\n${option,,} = ${!option}/" cluster.toml
 done
 ./virtax-install up cluster.toml
 echo "$ADDR" > address

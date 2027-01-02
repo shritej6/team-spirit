@@ -1,0 +1,10 @@
+# Each patch of our change and the branch of its owner, for scripts/join-patches.sh.
+0010-seams.patch change/s1-log
+0011-log.patch change/s1-log
+0012-ticket.patch change/s2-ticket
+0013-lock.patch change/s6-guard
+0014-connections.patch change/s4-proof
+0020-scope.patch change/v1
+0021-ripple.patch change/v2
+0022-enforced.patch change/v3
+0023-vx.patch change/v4
