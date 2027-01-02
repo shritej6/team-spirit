@@ -1,8 +1,8 @@
 diff --git a/cluster/src/apply/change.rs b/cluster/src/apply/change.rs
-index ebdec7e..6bd3f0b 100644
+index fc9c8d8..d6e1267 100644
 --- a/cluster/src/apply/change.rs
 +++ b/cluster/src/apply/change.rs
-@@ -109,3 +109,7 @@ mod decision_tests;
+@@ -110,3 +110,7 @@ mod decision_tests;
  mod history_tests;
  #[cfg(test)]
  mod rig;
@@ -11,7 +11,7 @@ index ebdec7e..6bd3f0b 100644
 +#[cfg(test)]
 +mod ticket_rig;
 diff --git a/cluster/src/apply/change/open.rs b/cluster/src/apply/change/open.rs
-index 19bd5ad..cfb7616 100644
+index 124e426..f4523fb 100644
 --- a/cluster/src/apply/change/open.rs
 +++ b/cluster/src/apply/change/open.rs
 @@ -1,31 +1,163 @@
@@ -190,7 +190,7 @@ index 19bd5ad..cfb7616 100644
      super::super::stayed(state, stayed, by)
  }
  
-@@ -43,3 +175,7 @@ pub fn opened_all(state: &State, id: &str) -> bool {
+@@ -44,3 +176,7 @@ pub fn opened_all(state: &State, id: &str) -> bool {
              })
      })
  }

@@ -157,10 +157,10 @@ index aa9d6ff..16914d4 100644
      fn the_order_run_runs_and_reorders_every_held_kind() {
 diff --git a/cluster/proto/virtax/cluster/change.proto b/cluster/proto/virtax/cluster/change.proto
 new file mode 100644
-index 0000000..ad3f4bb
+index 0000000..a2986aa
 --- /dev/null
 +++ b/cluster/proto/virtax/cluster/change.proto
-@@ -0,0 +1,237 @@
+@@ -0,0 +1,240 @@
 +syntax = "proto3";
 +
 +package virtax.cluster;
@@ -212,6 +212,9 @@ index 0000000..ad3f4bb
 +  // Whether its server was lost before its memory was whole in the pool, so
 +  // that it starts again from its disks.
 +  bool memory_lost = 9;
++  // The worker that keeps room for its memory while neither it nor its copy
++  // has any there.
++  optional string room_on = 10;
 +}
 +
 +// A machine outside of a change that one of its copies tried to reach.
@@ -620,10 +623,10 @@ index 00374b6..f3703ec 100644
  pub(crate) mod eleventh;
 diff --git a/cluster/src/apply/change.rs b/cluster/src/apply/change.rs
 new file mode 100644
-index 0000000..437c8b3
+index 0000000..3287f75
 --- /dev/null
 +++ b/cluster/src/apply/change.rs
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,78 @@
 +//! One change of several machines, from the seventeenth rules: every machine
 +//! it touches takes the state of its changed copy, or none does.
 +//!
@@ -645,6 +648,7 @@ index 0000000..437c8b3
 +pub mod join;
 +pub mod lock;
 +pub mod open;
++pub mod room;
 +pub mod safe;
 +pub mod settle;
 +pub mod steps;
@@ -862,10 +866,10 @@ index 0000000..ba583f2
 +}
 diff --git a/cluster/src/apply/change/open.rs b/cluster/src/apply/change/open.rs
 new file mode 100644
-index 0000000..19bd5ad
+index 0000000..124e426
 --- /dev/null
 +++ b/cluster/src/apply/change/open.rs
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,46 @@
 +//! The ticket: after the decision one worker, and only one, lets a machine
 +//! run.
 +
@@ -897,19 +901,34 @@ index 0000000..19bd5ad
 +    super::super::stayed(state, stayed, by)
 +}
 +
-+/// Whether every machine of the change `id` came out of it: it was let run,
-+/// and is in the phase it is wanted in.
++/// Whether every machine of the change `id` came out of it: none is still the
++/// change's and waits to run, or is not yet in the phase it is wanted in.
 +pub fn opened_all(state: &State, id: &str) -> bool {
 +    change_at(state, id).is_ok_and(|change| {
 +        !change.members.is_empty()
 +            && change.members.iter().all(|member| {
-+                machine_at(state, &member.machine).is_ok_and(|machine| {
-+                    machine.opening.is_none()
-+                        && machine.phase == machine.wanted
-+                        && machine.wanted() != Phase::Hibernated
++                !machine_at(state, &member.machine).is_ok_and(|machine| {
++                    machine.change.as_deref() == Some(id)
++                        && (machine.opening.is_some()
++                            || machine.phase != machine.wanted
++                            || machine.wanted() == Phase::Hibernated)
 +                })
 +            })
 +    })
++}
+diff --git a/cluster/src/apply/change/room.rs b/cluster/src/apply/change/room.rs
+new file mode 100644
+index 0000000..92e4482
+--- /dev/null
++++ b/cluster/src/apply/change/room.rs
+@@ -0,0 +1,8 @@
++//! The room that the machines of a change need until they run again.
++
++use crate::state::State;
++
++/// The memory that `worker` keeps free for machines that are held.
++pub fn reserved(_state: &State, _worker: &str) -> u64 {
++    0
 +}
 diff --git a/cluster/src/apply/change/safe.rs b/cluster/src/apply/change/safe.rs
 new file mode 100644
@@ -996,6 +1015,20 @@ index 0000000..162e8c0
 +pub fn take_over(_state: &mut State, _change: proto::TakeOver) -> Applied {
 +    Err(not_built("the takeover of a machine"))
 +}
+diff --git a/cluster/src/apply/place.rs b/cluster/src/apply/place.rs
+index 76f130d..fddfd95 100644
+--- a/cluster/src/apply/place.rs
++++ b/cluster/src/apply/place.rs
+@@ -437,7 +437,8 @@ fn reckoned(
+     under: &Under,
+     memo: Option<&Memo>,
+ ) -> Reckoned {
+-    let given = given_to(state, worker);
++    let given =
++        given_to(state, worker).saturating_add(super::change::room::reserved(state, worker));
+     let plain = Reckoned {
+         given,
+         under_given: 0,
 diff --git a/cluster/src/change_confirm.rs b/cluster/src/change_confirm.rs
 new file mode 100644
 index 0000000..6ddb98d
