@@ -305,6 +305,7 @@ class Serving(Served):
         self.assertEqual(self.ask("/api/runs", Host="evil.example")[0], 403)
         self.assertEqual(self.ask("/api/runs", b"{}")[0], 403)
         self.assertEqual(self.ask("/api/runs", b"{}", X_Key="guess")[0], 403)
+        self.assertEqual(self.ask("/api/runs", b"{}", X_Key="gu\xe9ss")[0], 403)
 
     def test_a_refused_request_gets_the_refusal_and_nothing_after_it(self) -> None:
         for first in ("GET / HTTP/1.0", "GET /api/runs HTTP/1.0", f"POST /api/cut HTTP/1.0\r\nX-Key: {self.app.key}"):

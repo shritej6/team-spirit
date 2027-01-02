@@ -75,7 +75,7 @@ class Handler(BaseHTTPRequestHandler):
         """Needs the key from our page. Another site can send a request here, but cannot read the key."""
         if not self._ours():
             return
-        if not secrets.compare_digest(self.headers.get("X-Key", ""), self.server.key):
+        if not secrets.compare_digest(self.headers.get("X-Key", "").encode(), self.server.key.encode()):
             self._json({"error": "not from this app's page"}, HTTPStatus.FORBIDDEN)
             return
         runs = self.server.runs
