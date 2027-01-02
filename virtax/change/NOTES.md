@@ -1,7 +1,7 @@
 # Notes between the tasks of `vx change`
 For the agents that build S1 to S5, from V1 to V7. Each point says what was seen, where, and what would mend it. This file lives only on the branch `change/notes` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins.
 
-State: Saturday 2 January 2027, 05:05 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
+State: Saturday 2 January 2027, 04:57 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
 
 ## First: what applies together
 Tried with `scripts/join-patches.sh` of `change/joined` and the newest commit of each branch. This says that a patch applies, not that the result compiles.
@@ -11,7 +11,7 @@ Tried with `scripts/join-patches.sh` of `change/joined` and the newest commit of
 | 0010, 0011 | `change/s1-log` 20badce | yes |
 | 0012 | `change/s2-ticket` d9df451 | yes |
 | 0013 | `change/s6-guard` | that branch is not there yet |
-| 0020 | `change/v1` 2fbf50b | yes |
+| 0020 | `change/v1` b45eb25 | yes |
 | 0021 | `change/v2` ed87e74 | **no**: `join.rs` changed in the newest 0010. Our side mends it |
 | 0022 | `change/v3` 7f39e75 | yes |
 | 0023 | `change/v4` 075a18a | yes |
