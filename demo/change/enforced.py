@@ -6,12 +6,15 @@ kernel holds at that moment decide who answers. c rests while a change is open: 
 connection of c would be a contact with c, and so the change would be given up without it.
 
 usage: enforced.py frozen|changes FOLDER IMAGE [ROUNDS]
+       enforced.py judge FOLDER
        enforced.py call ADDRESS PATH [HOLD] (for itself: one caller, that rests while HOLD exists)
   frozen   the worker program of a server that has no part in the change stands still: the commit
            must name that server and not say done. When the program goes on, the change is done
   changes  ROUNDS changes in a row (200): no question that is asked after the command said done may
            get an old answer
-Writes FOLDER/NAME.jsonl, the answers of each caller, and prints one line of JSON for each change.
+  judge    reads the records of a run again, and says what they show
+Writes FOLDER/WAY.jsonl, the answers of each caller, and FOLDER/done.jsonl, when the command had
+said done and the version, both in seconds of one clock. Prints one line of JSON for each change.
 Exit code 0 when all came out as it must.
 """
 import json
@@ -106,6 +109,19 @@ def old_after(rows, dones):
     return old
 
 
+def judge(rows, dones):
+    """What the callers noted: how many answers, and every old one. `rows` has those of each way."""
+    lives = {letter: {row[2] for way in (letter, f"c-{letter}") for row in rows[way]} for letter in "ab"}
+    return {"answers": sum(map(len, rows.values())), "old": {way: old_after(kept, dones) for way, kept in rows.items()},
+            "lives_kept": all(len(each) == 1 for each in lives.values())}
+
+
+def records(folder):
+    """The records of a run, as `judge` wants them."""
+    rows = {way: Notes(folder / f"{way}.jsonl").read() for way in ("a", "b", "c-a", "c-b")}
+    return rows, Notes(folder / "done.jsonl").read()
+
+
 class Site:
     """Three machines of one network, and the callers."""
 
@@ -115,7 +131,7 @@ class Site:
         vx("disk", "wait", base, seconds=300)
         net = vx("network", "create", "--name", name, "--json")[1]["id"]
         self.ids, self.notes, self.callers, self.dones, doors = {}, {}, [], [], {}
-        self.hold = folder / "hold"
+        self.hold, self.said_done = folder / "hold", folder / "done.jsonl"
         for letter, server in {"a": 0, "b": 0, "c": 1}.items():
             disk = vx("disk", "copy", base, "--name", f"{name}-{letter}", "--json")[1]["id"]
             vx("disk", "wait", disk)
@@ -180,16 +196,15 @@ class Site:
         code, said = vx("change", "commit", change["id"], "--json", codes=(0, 1, 2))
         if code == 0:
             self.dones.append((time.monotonic(), version))
+            with self.said_done.open("a") as out:
+                print(json.dumps(self.dones[-1]), file=out)
             self.go_on()
         return code, said
 
     def judged(self):
-        """What the callers noted: how many answers after the last change, and every old one."""
+        """Waits for an answer to a question after the last change, and judges them all."""
         self.answered(self.dones[-1][0])
-        rows = {way: notes.read() for way, notes in self.notes.items()}
-        lives = {letter: {row[2] for way in (letter, f"c-{letter}") for row in rows[way]} for letter in "ab"}
-        return {"answers": sum(map(len, rows.values())), "old": {way: old_after(kept, self.dones) for way, kept in rows.items()},
-                "lives_kept": all(len(each) == 1 for each in lives.values())}
+        return judge({way: notes.read() for way, notes in self.notes.items()}, self.dones)
 
     def end(self):
         """Stops the callers. They run below `sudo`, which hands the signal on."""
@@ -250,6 +265,11 @@ def main(words):
     tests = {"frozen": frozen, "changes": changes}
     if words[:1] == ["call"]:
         call(*words[1:])
+    if words[:1] == ["judge"] and len(words) == 2:
+        rows, dones = records(Path(words[1]))
+        row = {"test": "judge", "done": len(dones)} | judge(rows, dones)
+        print(json.dumps(row))
+        return 0 if row["lives_kept"] and not any(row["old"].values()) else 1
     if len(words) not in (3, 4) or words[0] not in tests:
         print(__doc__[__doc__.index("usage:"):].split("\n", 1)[0], file=sys.stderr)
         return 2

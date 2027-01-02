@@ -40,6 +40,24 @@ class Notes(unittest.TestCase):
             notes.file.close()
 
 
+class Judge(unittest.TestCase):
+    """The records of a run, read again by the program."""
+
+    def ran(self, **more):
+        rows = {"a": [[1.0, 1, "x"], [12.0, 2, "x"]], "b": [[1.0, 1, "y"]], "c-a": [[12.0, 2, "x"]], "c-b": [[12.0, 2, "y"]]} | more
+        with tempfile.TemporaryDirectory() as folder:
+            for name, lines in (rows | {"done": [[10.0, 2]]}).items():
+                (Path(folder) / f"{name}.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+            done = subprocess.run([sys.executable, "-B", enforced.__file__, "judge", folder], capture_output=True, text=True, check=False)
+        return done.returncode, json.loads(done.stdout)
+
+    def test_it_finds_an_old_answer_and_a_machine_that_lost_its_memory(self):
+        code, row = self.ran()
+        self.assertEqual((code, row["done"], row["answers"], row["lives_kept"]), (0, 1, 5, True))
+        self.assertEqual(self.ran(b=[[12.0, 1, "y"]])[0], 1, "an old answer after done")
+        self.assertEqual(self.ran(b=[[12.0, 2, "z"]])[0], 1, "another life")
+
+
 class Rest(unittest.TestCase):
     def test_a_caller_rests_while_the_hold_is_there_and_then_goes_on(self):
         asked = []
