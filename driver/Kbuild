@@ -1,2 +1,3 @@
+# Kernel module for the simulated quantum device: scripts/build-driver.sh builds it.
 obj-m := qpu.o
 ccflags-y := -Wall -Werror
