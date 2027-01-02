@@ -90,8 +90,11 @@ class Fates(unittest.TestCase):
         self.addCleanup(lambda: vars(power).update(AGES=before[0], SOON=before[1]))
         base = self.virtax.begin()
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            self.ended = None
             try:
                 packages.main(folder, base, how, most, part, of, parallel="1")
+            except SystemExit as error:
+                self.ended = str(error)
             finally:
                 self.assertEqual(list(self.virtax.machines), [base], "every copy is removed")
                 self.assertEqual(self.virtax.points, {})
@@ -114,6 +117,15 @@ class Fates(unittest.TestCase):
         self.assertEqual([(rows[3, 0, "kill"][name]) for name in ("step", "time")], ["open /a", 2])
         self.assertEqual(rows[1, 0, "power"]["facts"]["notes"], ["all old"])
         self.assertEqual(rows[1, 0, "end"]["facts"]["notes"], ["all new"])
+
+    def test_a_point_that_stays_loses_no_verdict_and_ends_the_run_with_an_error(self):
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            rows = self.whole("points stay at first")
+        (point,) = {row["left_over"] for row in rows.values() if "left_over" in row}
+        self.assertIn(point, self.ended)
+        self.assertEqual(set(rows), set(self.whole()))
+        self.assertIsNone(self.ended)
+        self.assertIn(f"left over: point {point}: ", said.getvalue())
 
     def test_the_control_has_its_disk_written_before_it_is_stopped(self):
         asked = []

@@ -126,7 +126,9 @@ def one_step(update, number, step, pool):
         said = [(fate, pool.submit(power.verdict, f"{place}, {fate}", lambda world, fate=fate: update.fate(point, fate, world)))
                 for fate in FATES[save["age"]]]
         rows += [{**row, **save, "fate": fate, "held_again": troubles, **one.result()} for fate, one in said]
-        update.cluster.forget(point)
+        if not power.forgotten(update.cluster, point):
+            for one in rows[-len(said):]:
+                one["left_over"] = point
     return rows
 
 
@@ -147,7 +149,7 @@ def main(folder, base, how, most, part="1", of="1", parallel="8"):
     """Tries the steps of one part. `holders` bring copies to their steps, and `pool` runs the
     fates. They are two pools, so that a step that waits for its fates never blocks them."""
     power.AGES, power.SOON = AGES, SOON
-    cluster, lock = power.Machines(f"packages-{how}-{part}"), threading.Lock()
+    cluster, lock, left = power.Machines(f"packages-{how}-{part}"), threading.Lock(), set()
     try:
         update, names, chosen = prepare(cluster, base, how, most)
         (Path(folder) / f"{how}-{part}.steps").write_text(json.dumps({"all": names, "chosen": chosen}) + "\n")
@@ -157,6 +159,7 @@ def main(folder, base, how, most, part="1", of="1", parallel="8"):
             def work(number):
                 rows = one_step(update, number, chosen[number - 1], pool) if number else [control(update)]
                 with lock:
+                    left.update(row["left_over"] for row in rows if "left_over" in row)
                     file.writelines(json.dumps(row) + "\n" for row in rows)
                     file.flush()
                 print(how, number, *(f"{row['age']}s:{row['fate']}:{row['state']}:{row.get('seconds')}" for row in rows), flush=True)
@@ -167,6 +170,8 @@ def main(folder, base, how, most, part="1", of="1", parallel="8"):
             list(holders.map(work, controls + mine))
     finally:
         cluster.clear()
+    if left:
+        sys.exit(f"FAIL: every verdict is kept, but these points could not be removed after their step: {', '.join(sorted(left))}")
 
 
 if __name__ == "__main__":

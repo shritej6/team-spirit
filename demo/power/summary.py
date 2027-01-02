@@ -26,9 +26,12 @@ LIMITS = [
 
 
 def read(folder):
-    """Every row that power.py and clean.py wrote to this folder."""
+    """Every row that power.py and clean.py wrote to this folder. sleep.py may write
+    there too: its rows have no fate, and slept.py reads them."""
     rows = []
     for file in sorted(folder.glob("*-*.jsonl")):
+        if file.name.startswith("sleep-"):
+            continue
         rows += [json.loads(line) for line in file.read_text().splitlines()]
     return rows
 

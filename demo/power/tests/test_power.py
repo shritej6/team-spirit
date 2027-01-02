@@ -196,6 +196,11 @@ class Summary(unittest.TestCase):
                       [(one["how"], one["number"], one["became"]) for one in said["not_both_pass"]])
         self.assertEqual(said["on_the_disk"]["0"]["journal_recovered"], said["on_the_disk"]["0"]["machines"])
 
+    def test_the_rows_of_the_second_test_may_be_in_the_same_folder(self):
+        alone = self.said()
+        (self.folder / "sleep-now-1.jsonl").write_text('{"how": "now", "number": 1, "way": "hibernate"}\n')
+        self.assertEqual(self.said(), alone)
+
     def test_what_breaks_each_check(self):
         for how, fate, words, state, check in (
                 ("now", "power", "bad", "failed", "fixed_upgrade_passes"),
