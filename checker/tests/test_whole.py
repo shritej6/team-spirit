@@ -42,6 +42,8 @@ class Records:
             line(4, 2200, 2210, 2, 10, op="all", a=[], b=[], vc=1, vd=1)]
         for member in "ab":
             self.last[member] = [each["n"] for each in self.lines[:-1]]
+        self.others = [{"m": machine, "t0": at, "t1": at + 10, "ok": True, "v": 1, "life": life, "seq": at}
+                       for at in (150, 2150) for machine, life in (("c", "c7"), ("d", "d4"))]
         self.steps = "".join(f"change step={step} id=7 member={member}\n" for step, member in
                              [("held", "a"), ("held", "b"), ("joined", "c"), ("decided", "a"), ("decided", "b")])
 
@@ -63,6 +65,9 @@ class Records:
             file.write(json.dumps(self.trial) + "\n")
         with gzip.open(folder / f"answers-{name}.jsonl.gz", "wt") as file:
             file.writelines(json.dumps(each) + "\n" for each in self.lines)
+        if self.others is not None:
+            with gzip.open(folder / f"others-{name}.jsonl.gz", "wt") as file:
+                file.writelines(json.dumps(each) + "\n" for each in self.others)
         (folder / f"steps-{name}.txt").write_text(self.steps)
 
 
@@ -107,7 +112,15 @@ class Passes(Case):
     def test_a_change_of_two_machines_without_a_machine_c(self):
         self.records.trial["members"].remove("c")
         del self.records.last["vc"]
-        self.assertIs(self.passes()["has_c"], False)
+        self.records.others = [each for each in self.records.others if each["m"] == "d"]
+        each = self.passes()
+        self.assertEqual((each["has_c"], each["memory_of"]), (False, "abcd"))
+
+    def test_without_a_machine_c_nobody_need_ask_the_others(self):
+        self.records.trial["members"].remove("c")
+        del self.records.last["vc"]
+        self.records.others = None
+        self.assertEqual(self.passes()["memory_of"], "ab")
 
     def test_commands_that_say_the_truth_or_nothing(self):
         self.records.trial["calls"] = [{"call": call, "exit": code} for call, code in
@@ -217,6 +230,16 @@ class Broken(Case):
                     each[field] = "e0"
                 self.breaks("R7")
 
+    def test_r7_machine_c_or_d_starts_again_without_its_memory(self):
+        for machine in "cd":
+            for cancelled in (False, True):
+                with self.subTest(machine=machine, cancelled=cancelled):
+                    self.setUp()
+                    if cancelled:
+                        self.records.cancelled()
+                    next(each for each in self.records.others[2:] if each["m"] == machine)["life"] = "77"
+                    self.breaks("R7")
+
     def test_r8_something_is_left_over(self):
         self.records.trial["left_over"] = ["copy of a"]
         self.breaks("R8")
@@ -279,6 +302,24 @@ class Unknown(Case):
     def test_the_last_read_does_not_show_d(self):
         del self.records.last["vd"]
         self.unknown("R9")
+
+    def test_nobody_wrote_down_what_the_others_answered(self):
+        self.records.others = None
+        self.unknown("R7")
+
+    def test_machine_c_or_d_goes_silent(self):
+        for at, machine in ((2, "c"), (3, "d")):
+            with self.subTest(machine=machine):
+                self.setUp()
+                self.records.others[at].update(ok=False, life=None)
+                self.unknown("R7")
+
+    def test_an_answer_of_the_others_lacks_a_field(self):
+        for field in ("m", "t1", "ok", "life"):
+            with self.subTest(field=field):
+                self.setUp()
+                del self.records.others[0][field]
+                self.unknown("R7")
 
     def test_an_add_without_a_record(self):
         self.records.last["a"].append(99)

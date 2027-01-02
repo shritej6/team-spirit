@@ -5,8 +5,8 @@ them, nor with Virtax. A rule is broken, kept or unknown. Unknown never counts a
 
 usage: python3 -m checker.whole FOLDER... [--trial NAME]
 
-A FOLDER holds plan.jsonl, trials.jsonl and, for each trial, answers-NAME.jsonl.gz and
-steps-NAME.txt.
+A FOLDER holds plan.jsonl, trials.jsonl and, for each trial, answers-NAME.jsonl.gz,
+others-NAME.jsonl.gz and steps-NAME.txt.
 Prints JSON. Exit code 0: every trial passed. 1: a rule is broken. 2: no rule is broken,
 but something is unknown, or there is no trial.
 
@@ -17,7 +17,7 @@ R4  No count of a member comes twice or goes back: only one world answers.
 R5  No connection that was open at the begin is lost.
 R6  "Done" is true: no old answer begins after it. And no command says "done" of a cancelled
     change, or "cancelled" of one that was committed.
-R7  The memory of a member is kept: its `life` stays the same.
+R7  The memory of each machine is kept, also of c and d: its `life` stays the same.
 R8  Nothing of the change is left over.
 R9  Machine c, in a trial that has one, is a member of a committed change. Machine d is never
     one and never changed.
@@ -32,6 +32,7 @@ What the records must have:
   "at_ns": TIME}. The line in trials.jsonl repeats the promise. So it cannot change afterwards.
 - Times are whole nanoseconds of one clock. Version 1 is old, 2 is new.
 - An answer has `life` and `seq` of member a, and `life_b` and `seq_b` of member b.
+- The file others has what c and d answered, `m` is the machine. A trial with c must have it.
 - `n` is another number for each add. A new connection gets a new number `c`.
 - The last request is a read, `op` "all", when all adds and the change have ended. It has the
   ids in each member, `a` and `b`, and the version of machine d, `vd`. A trial with a machine c,
@@ -145,6 +146,17 @@ def read_answers(path):
     return sorted(lines, key=lambda line: line["t0"])
 
 
+def read_others(path):
+    """What machines c and d answered, or None when nobody asked them."""
+    if not path.exists():
+        return None
+    for line in (lines := read_lines(path)):
+        need(line.get("m") in ("c", "d") and type(line.get("ok")) is bool and whole(line.get("t1")),
+             "an answer of c or d without m, ok or t1")
+        need(not line["ok"] or type(line.get("life")) is str and line["life"], "an answer of c or d without life")
+    return [line for line in lines if line["ok"]]
+
+
 def steps_seen(path):
     """The steps in the log lines of a trial. They only show what was tried, and decide nothing."""
     try:
@@ -250,6 +262,19 @@ def r7_memory_is_kept(trial, good, lines, last, found):
         found.cannot_tell("R7", "no last read shows the lives after the change")
 
 
+def r7_of_the_others(trial, others, last, found):
+    """Machines c and d keep their memory too, and each must be heard after the change."""
+    asked = {"d"} | ({"c"} if last and "vc" in last else set())
+    if others is None:
+        return found.cannot_tell("R7", "nobody wrote down what c and d answered") if "c" in asked else None
+    for machine in sorted(asked | {line["m"] for line in others}):
+        heard = [line for line in others if line["m"] == machine]
+        if len({line["life"] for line in heard}) > 1:
+            found.breaks("R7", f"the life of {machine} changed: its memory was not kept")
+        if not any(line["t1"] > max(moments(trial)) for line in heard):
+            found.cannot_tell("R7", f"machine {machine} says nothing after the change")
+
+
 def r8_nothing_left(trial, found):
     left = trial.get("left_over")
     if type(left) is not list:
@@ -279,11 +304,16 @@ ON_ANSWERS = (r1_answers_are_kept, r2_all_or_none, r3_never_back, r4_one_world,
 
 # One trial
 
+def moments(trial):
+    """When the change began, was hit, and was called done, as far as the trial has them."""
+    return [trial[field] for field in ("began_ns", "hit_ns", "said_done_ns") if trial.get(field) is not None]
+
+
 def last_read(trial, good):
     """The read that shows how it ended: after every answered add, and after the change."""
     reads = [line for line in good if line["op"] == "all"]
     after = [line["t1"] for line in good if line["op"] == "add"]
-    after += [trial[field] for field in ("began_ns", "hit_ns", "said_done_ns") if trial.get(field) is not None]
+    after += moments(trial)
     return reads[-1] if reads and reads[-1]["t0"] > max(after) else None
 
 
@@ -329,7 +359,7 @@ def judge_answers(trial, lines, found):
 
 def judge(trial, folder, planned):
     """The findings for one trial, and what is only measured."""
-    found, last, lines = Findings(), None, []
+    found, last, lines, others = Findings(), None, [], None
     try:
         check_trial(trial)
     except Unreadable as error:
@@ -345,10 +375,15 @@ def judge(trial, folder, planned):
     except Unreadable as error:
         found.cannot_tell("record", str(error))
         r6_done_is_true(trial, [], [], None, found)     # a false "done" needs no answers
+    try:
+        others = read_others(folder / f"others-{trial['trial']}.jsonl.gz")
+        r7_of_the_others(trial, others, last, found)
+    except Unreadable as error:
+        found.cannot_tell("R7", str(error))
     r9_the_right_machines(trial, last, found)
     if trial.get("promise") == "no mix":
         found.only_count(NOT_JUDGED["no mix"])
-    return found, measured(trial, lines, last)
+    return found, {**measured(trial, lines, last), "memory_of": "ab" if others is None else "abcd"}
 
 
 def measured(trial, lines, last):
