@@ -157,6 +157,7 @@ class Caller:
         timer.start()
         for line in self.process.stdout:
             self.said.append(line.strip())
+            print(" ", line.strip(), flush=True)
             if kind == "between" and line.startswith("changed "):
                 self.kill()
                 break
@@ -239,12 +240,12 @@ def one(args, name, kind, after):
                 [str(HERE / "together.sh"), key, *machines])
             code = caller.run(kind, after)
             line.update(ended(caller, code, customers.mark("the caller has ended")), took_s=round(time.monotonic() - begun, 3))
-            ended_inside(machines)
             if args.way == "change":
                 status = settle(key, machines, caller.said)
                 line.update(state=status["state"], members=letters(status, args))
                 if caller.killed and status["state"] == "done":     # now it was said, by `status`
                     line["said_done_ns"] = customers.mark("done")
+            ended_inside(machines)               # after `settle`: a machine that is held cannot be asked
             time.sleep(AFTER)
             customers.mark("end")
             line["seen"] = mix.facts(customers.end(args.folder, name), "begin", "end")

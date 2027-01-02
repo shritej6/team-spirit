@@ -170,6 +170,9 @@ def main(words):
     if words[1:] == ["list", "--json"]:
         return listed(words[0])
     if words[:2] == ["machine", "exec"]:
+        if words[2] != "client" and held(words[2]):
+            print("error: the machine cannot do this in the phase it is in\n  phase: hibernated", file=sys.stderr)
+            return 125
         cut = words.index("--")
         if "--input" not in words[:cut]:
             os.dup2(os.open(os.devnull, os.O_RDONLY), 0)

@@ -7,18 +7,19 @@
 set -euo pipefail
 [ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 KEY=$1; shift
-ID=$(vx change begin "$@" --key "$KEY" --json | jq -er .id)
+shown() { echo "\$ $*" >&2; "$@"; } # a command, written down before it runs
+ID=$(shown vx change begin "$@" --key "$KEY" --json | jq -er .id)
 echo "change $ID"
 for machine in "$@"; do
   echo "begin $machine"
   # shellcheck disable=SC2016 # for the shell in the machine
-  vx change exec "$ID" "$machine" -- sh -c 'exec python3 -B /opt/shield/shield.py apply --pid "$(cat /run/nginx.pid)"' >&2 || {
-    vx change abort "$ID" >&2 || exit 2
+  shown vx change exec "$ID" "$machine" -- sh -c 'exec python3 -B /opt/shield/shield.py apply --pid "$(cat /run/nginx.pid)"' >&2 || {
+    shown vx change abort "$ID" >&2 || exit 2
     echo "cancelled"; exit 1
   }
   echo "changed $machine"
 done
-code=0; vx change commit "$ID" >&2 || code=$?
+code=0; shown vx change commit "$ID" >&2 || code=$?
 case $code in
   0) echo "done" ;;
   1) echo "cancelled" ;;
