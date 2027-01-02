@@ -1,4 +1,4 @@
-"""Faults that a review of the whole engine found on 1 January 2027, one test for each.
+"""Faults that a review of the whole engine found on 1 January 2027.
 
 They are about rounding in the simulated register, work that goes on after the engine
 was stopped, and saved machines (points) that were never removed.

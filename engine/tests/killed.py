@@ -1,7 +1,7 @@
 """The real engine, but it kills itself at one stage of its work.
 
 The signal is SIGKILL, so the engine can clean up nothing, as in a power cut. Unlike
-a power cut, the computer runs on and loses none of its own writes.
+a power cut, the computer runs on, and keeps all that was written.
 KILL_AT names the stage: a class, a method, "before" or "after", and the number of
 the call. "Ledger.split after 2" is just after the second split is on disk.
 "Cluster.capture before 1" is just before the first save is asked for.

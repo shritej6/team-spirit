@@ -12,8 +12,8 @@ What it does not copy from Virtax:
 - a disk is only a name, and has no contents
 - there is one server, no security, and no cost in time except where a test asks
 
-The names FAKE_* in the environment plant a fault, one for each fault of Virtax that
-the engine must survive. Without them every call succeeds, and the cluster has room.
+The names FAKE_* in the environment plant faults that the engine must survive.
+Without them every call succeeds, and the cluster has room.
 FAKE_LATE and FAKE_SPREAD are times in seconds: how long `machine create` waits before
 it answers, and the most that each `machine capture` waits before it begins.
 FAKE_DOWN=WORD fails each call that has this word. FAKE_BOOT_DISK gives a machine that
