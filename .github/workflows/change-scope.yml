@@ -1,0 +1,36 @@
+name: change scope
+# A copy of a change has the address of its original, needs no fabric, and nothing of it gets
+# out: the rules of the cluster, the routes and names of a worker, and real packets in the
+# kernel. No cluster, no machine. Limit: 45 minutes.
+on:
+  push:
+    branches: [change/v1]
+    paths: [virtax/change/*.patch, scripts/test-scope.sh, .github/workflows/change-scope.yml]
+permissions:
+  contents: read
+concurrency: # a newer push ends the older run
+  group: change-scope-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+jobs:
+  scope:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/fetch-virtax.sh ~/virtax
+      - name: Tools
+        run: |
+          scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+          sudo apt-get install -y -qq nftables iproute2 >/dev/null
+        shell: bash # stops when either side of the pipe fails
+      - name: Real packets in the kernel
+        run: scripts/test-scope.sh ~/virtax kernel
+      - name: The rules of the cluster, the routes and the names
+        if: success() || failure()
+        run: scripts/test-scope.sh ~/virtax ours
+      - name: Planted faults are noticed
+        run: scripts/test-scope.sh ~/virtax faults
