@@ -1,4 +1,5 @@
-"""The smallest set of events that still fails: python3 -m unittest discover -t . -s app/tests"""
+"""The smallest set of events that still fails, app.reduce. A test named "planted" puts a fault in, and
+the program must notice it: python3 -m unittest discover -t . -s app/tests"""
 
 from __future__ import annotations
 
@@ -31,7 +32,8 @@ def with_events(run: Path, count: int) -> str:
 
 
 def shop(rule, endings=None):
-    """A played payment: `rule` says from the events that happened whether it fails."""
+    """Plays the payment without the real shop. `rule` says from the events that happened whether it
+    fails. `endings`, when given, are used first, one for each run."""
     def play(mission, answer):
         happened = []
         for order in range(1, 4):
@@ -45,7 +47,8 @@ def shop(rule, endings=None):
 
 
 def twice(happened) -> bool:
-    """The rule of the shop before the fix, written down a second time."""
+    """Whether the shop before the fix fails: an order is paid twice, or the customer hears "failed"
+    after the money was taken."""
     for order in range(1, 4):
         faults = [what for at, _, what in happened if at == order]
         taken = sum(what != "request_lost" for what in faults) + (len(faults) < 3)
@@ -175,6 +178,7 @@ class Copied(unittest.TestCase):
 
 
 class Command(unittest.TestCase):
+    """The command: its exit codes and its two kinds of output."""
     def run_it(self, *words: str) -> tuple[int, str, str]:
         out, told = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(told):

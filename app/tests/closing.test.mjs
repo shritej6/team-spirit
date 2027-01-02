@@ -1,9 +1,11 @@
+// The range of the chance of failure, its words, and the places of the copies in the picture:
 // node --test app/tests/closing.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkerSays, closing, ends, failedWords } from "../static/closing.js";
 import { layout } from "../static/draw.js";
 
+// "12.5%" as the number 0.125.
 const number = (text) => Number(text.replace(/[%,]/g, "")) / 100;
 
 test("the range on the screen always holds the true one", () => {
@@ -23,6 +25,7 @@ test("a copy keeps its place, and crosses over when its server is lost", () => {
   const size = { width: 1400, height: 900, rem: 16, servers: ["a", "b"], most: 100 }, seats = new Map();
   const worlds = [{ name: "root", parent: null, state: "split", chance: 1 }, ...Array.from({ length: 60 }, (_, at) => (
     { name: `root:${at}`, parent: "root", state: "running", chance: 1 / 60, order: at, server: at % 2 ? "b" : "a" }))];
+  // Copy 1 begins on server b. The machine is in the middle, at x = 700.
   const before = layout(worlds.slice(0, 40), size, seats).places;
   worlds[2].server = "a";
   const after = layout(worlds, size, seats).places;
