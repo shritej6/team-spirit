@@ -1,5 +1,7 @@
-"""V3 and V4 without Virtax. Here a "copy" is a second nginx with the same
-settings, NOT a copy of memory. scripts/test-rehearsal.sh uses real copies."""
+"""The plan, the planner, the rehearsal and the judge, without Virtax.
+
+Here a "copy" is a second nginx with the same settings, NOT a copy of memory.
+scripts/test-rehearsal.sh uses real copies. Only the class Rehearsal needs Linux."""
 import json
 import subprocess
 import sys
@@ -19,6 +21,7 @@ from nginx import Refused  # noqa: E402
 from plan import by_rules, parse  # noqa: E402
 from probe import CLASSIC, NEW, accepted, chosen  # noqa: E402
 
+# A plan that must pass: all groups of today, for the OpenSSL of Ubuntu 24.04.
 GOOD = by_rules("3.0.13", list(CLASSIC))
 
 
@@ -61,6 +64,7 @@ class Rehearsal(unittest.TestCase):
         return rehearse.carry_out(self.stand, text, pid_file=str(self.server.home / "pid"), **more)
 
     def untouched(self):
+        """The live nginx has the old key exchange, and no agent in its memory."""
         self.assertEqual(chosen(("127.0.0.1", self.server.port)), "X25519")
         self.assertNotIn("agent.so", Path(f"/proc/{self.server.pid}/maps").read_text())
 
@@ -126,6 +130,7 @@ class Format(unittest.TestCase):
 
 class Judge(unittest.TestCase):
     def facts(self):
+        """The facts of a rehearsal in which nothing went wrong."""
         old = {"chosen": "X25519", "accepted": list(CLASSIC), "processes": [1, 2]}
         return {"held_connections": 8, "paused_us": [2000],
                 "before": {**old, "openssl": "3.0.13", "answer": "200 a"},

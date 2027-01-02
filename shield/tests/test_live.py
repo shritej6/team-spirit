@@ -1,4 +1,7 @@
-"""V1 and V2 on a real nginx, with planted faults. Needs root: run scripts/test-shield.sh"""
+"""The commands status, apply and undo on a real nginx, with planted faults.
+Needs root: run scripts/test-shield.sh
+
+Tests with a Load also check that no open connection is lost."""
 import os
 import shutil
 import struct
@@ -24,11 +27,13 @@ class Live(unittest.TestCase):
         return server
 
     def ok(self, server, command, state, *more):
+        """The command must work, and say this state. Returns its reply."""
         code, reply = server.shield(command, *more)
         self.assertEqual((code, reply.get("state")), (0, state), reply)
         return reply
 
     def refused(self, server, reason, *more):
+        """`apply` must refuse for this reason, and new clients must get the old key exchange."""
         code, reply = server.shield("apply", *more)
         self.assertEqual(code, 1, reply)
         self.assertIn(reason, reply["error"])

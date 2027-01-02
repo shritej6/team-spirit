@@ -1,4 +1,7 @@
-"""The control file as a killed upgrade can leave it. Runs anywhere."""
+"""The control file as a killed upgrade can leave it. Runs anywhere.
+
+The control file is the page that all nginx processes share: a magic number, the
+mode (1 is on) and the groups. agent/agent.c and nginx.py describe the same bytes."""
 import sys
 import tempfile
 import unittest
@@ -14,7 +17,7 @@ class Control(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.server = Server.__new__(Server)
+        self.server = Server.__new__(Server)      # without __init__, which needs a running nginx
         self.server.home = Path(folder.name)
 
     def test_a_whole_file(self):

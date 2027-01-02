@@ -1,4 +1,7 @@
-"""A private nginx and a load client, for the shield tests."""
+"""A private nginx and a load client, for the shield tests.
+
+Each test starts its own nginx, in a new folder and on a free port. It needs
+root, because the shield does."""
 import json
 import os
 import random
@@ -15,6 +18,8 @@ SHIELD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SHIELD))
 from nginx import HOME, Refused, Server  # noqa: E402
 
+# Two server names, because a name can move a connection to other TLS settings. The two
+# keepalive limits are high, so that nginx itself never closes a connection during a test.
 CONFIG = """
 user www-data; worker_processes {workers}; pid {home}/pid; error_log {home}/error.log notice;
 events {{ worker_connections 1000; }}
@@ -30,6 +35,8 @@ http {{
 
 
 class Nginx:
+    """One running nginx with two server names, each with its own certificate and page."""
+
     def __init__(self, workers=2, protocols="TLSv1.2 TLSv1.3", extra="", env=None):
         self.home, self.port = Path(tempfile.mkdtemp(prefix="shield-")), free_port()
         self.home.chmod(0o755)
@@ -48,12 +55,14 @@ class Nginx:
         self.start(env)
 
     def start(self, env=None):
+        """Starts nginx, and waits until every worker is there."""
         subprocess.run(["nginx", "-c", self.config], check=True, env={**os.environ, **(env or {})})
         wait_for(lambda: (self.home / "pid").exists() and (self.home / "pid").read_text().strip())
         self.pid = int((self.home / "pid").read_text())
         wait_for(lambda: len(self.workers()) == self.count)
 
     def workers(self):
+        """The process numbers of the workers, or none when nginx has ended."""
         try:
             return Server(self.pid).processes()[1:]
         except Refused:
@@ -78,6 +87,7 @@ class Nginx:
         wait_for(lambda: not self.running())
 
     def close(self):
+        """Ends nginx, and removes its files and those of the shield for it."""
         if self.running():
             self.end()
         for left in HOME.glob(f"{self.pid}-*"):
@@ -94,7 +104,8 @@ class Nginx:
 
 
 class Load:
-    """Old connections in use, and new ones of every kind being opened."""
+    """The load client of load.go, as a process: old connections in use, and new ones
+    of every kind being opened. `churn` is how many at a time, for each kind."""
 
     def __init__(self, nginx, old=50, churn=2):
         self.process = subprocess.Popen(
@@ -109,12 +120,14 @@ class Load:
 
 
 def free_port():
+    """A port that nothing uses now. Linux picks it."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
 
 def wait_for(ready, seconds=10):
+    """Waits until ready() is true. Raises AssertionError after this time."""
     until = time.monotonic() + seconds
     while not ready():
         if time.monotonic() > until:
