@@ -7,7 +7,7 @@
 # BOOK and CLIENT name other programs for the machines and for the client outside. Without
 # them it is the order book with its customers, demo/change/book.py and client.py.
 # Exit code for one and two: that of the judge. 0 only when every trial passed: unknown is no
-# pass. For stock: 0 when each trial was watched and at least one killed script left a mix.
+# pass, and a trial whose server was helped is not counted. For stock: 0 when each trial was watched and at least one killed script left a mix.
 set -euo pipefail
 [ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
@@ -32,9 +32,11 @@ one | two)
   python3 -B checker/whole.py "$OUT" >"$OUT/judge.json" || JUDGED=$?
   jq 'del(.each)' "$OUT/judge.json"
   jq -c '.each[] | select(.verdict != "passed")' "$OUT/judge.json"
+  # A passed trial on a server where somebody hid a known fault is no proof.
+  COUNTS=0; python3 -B demo/change/record.py counts "$OUT" || COUNTS=$?
   [ "$WATCHED$FORM" = 00 ] || echo "FAIL: a trial was not watched to its end ($WATCHED), or the record is not well formed ($FORM)" >&2
   [ "${JUDGED:-0}" = 0 ] || exit "$JUDGED"
-  [ "$WATCHED$FORM" = 00 ]
+  [ "$WATCHED$FORM$COUNTS" = 000 ]
   ;;
 *) echo "no $WHAT here" >&2; exit 2 ;;
 esac

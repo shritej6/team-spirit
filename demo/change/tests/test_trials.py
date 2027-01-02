@@ -97,6 +97,17 @@ class Trials(Folder):
         last = [one for one in record.read(self.folder / "t" / "answers-r1-001.jsonl.gz") if one["op"] == "all"][-1]
         self.assertEqual((last["vc"], last["vd"]), (2, 1))
 
+    def test_a_trial_that_was_helped_is_never_counted(self):
+        for more, good in (({}, True), ({"PRACTICE_HELP": "a setting"}, False)):
+            folder = self.folder / str(good)
+            self.assertEqual(practice(folder, "--trials", "1", **more)[0], 0)
+            self.assertEqual(judged(folder)["passed"], 1)           # the judge alone does not see it
+            self.assertEqual(record.not_counted(folder) == [], good)
+            self.assertEqual(record.main(["counts", str(folder)]), 0 if good else 1)
+        record.begin(self.folder / "True", "r1-002", "memory")
+        record.close(self.folder / "True")
+        self.assertEqual(len(record.not_counted(self.folder / "True")), 1)     # nobody looked
+
     def test_a_false_done_is_in_the_record(self):
         """The planted fault of the fake: success while a server is silent."""
         seed = first_seed(lambda plan: plan.aim == "window B", kinds=("power",))

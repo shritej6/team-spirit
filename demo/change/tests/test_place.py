@@ -46,6 +46,16 @@ class Cluster(place.OneServer):
             return self.start("r1-001", 0)[0]
 
 
+class Helped(unittest.TestCase):
+    def test_a_server_without_the_check_of_the_way_back_is_told(self):
+        two = place.TwoServers(argparse.Namespace())
+        for values, found in ((("2\n", "2\n"), False), (("2\n", "0\n"), True)):
+            with mock.patch.object(place, "run", side_effect=values):
+                self.assertEqual(bool(two.helped()), found)
+        with mock.patch.object(place, "run", side_effect=place.Broken("no way there")), self.assertRaises(place.Broken):
+            two.helped()
+
+
 OTHERS = {("machine", "theirs"): "theirs", ("disk", "base"): "change-base"}
 
 

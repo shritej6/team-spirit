@@ -122,6 +122,7 @@ class Trial:
 
     def run(self, length):
         """Does all of it. Returns how long the change took, when nothing was hit."""
+        helped = self.place.helped()
         self.machines, doors = self.place.start(self.name, self.plan.target)
         self.steps = kill.Steps(self.place.logs())
         self.start_client(doors)
@@ -146,6 +147,7 @@ class Trial:
             self.row["members"] = sorted(letters.get(one.get("machine"), "?") for one in last["members"])
         self.stop_client()
         self.row["left_over"] = self.look_for_rest()
+        self.row["helped"] = sorted({*helped, *self.place.helped()})      # also when it was done in between
         return took if self.plan.kind == "none" and self.row["state"] == "done" else None
 
     def look_for_rest(self):

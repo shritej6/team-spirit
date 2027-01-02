@@ -161,6 +161,12 @@ class Place:
             process.terminate()
         process.wait(10)
 
+    def helped(self):
+        """What somebody did to a server so that a known fault does not show. Ubuntu has 2 here.
+        With 0 the copy of a machine gets answers to names, which it does not without V1's mend."""
+        values = {run([*server, "sysctl", "-n", "net.ipv4.conf.all.rp_filter"]).strip() for server in self.servers()}
+        return ["net.ipv4.conf.all.rp_filter=0"] if "0" in values else []
+
     def servers(self):
         """Words that lead to each server that runs machines. None: it is this computer."""
         return [()]

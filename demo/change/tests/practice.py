@@ -219,6 +219,9 @@ class Practice(place.Place):
     def logs(self):
         return [[*self.change[:-2], "steps", str(self.folder)]]
 
+    def helped(self):
+        return [os.environ["PRACTICE_HELP"]] if "PRACTICE_HELP" in os.environ else []
+
     def left_over(self, machines):
         with Cluster(self.folder) as now:
             left = [f"change: {one['state']}" for one in now.things["changes"].values() if not one["ended"]]

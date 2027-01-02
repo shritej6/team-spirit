@@ -5,6 +5,7 @@ work of checker/whole.py, which shares no code with this. Only the judge fills `
 
 usage: record.py check FOLDER     exit code 0: every trial that began has one good record
        record.py close FOLDER     gives each trial that began and has no line its line
+       record.py counts FOLDER    exit code 0: no trial had help, so each may be counted
 
 A FOLDER has, for each trial NAME (a word, "-" and a number, without gaps):
   plan.jsonl               {"trial","promise","at_ns"}: written and synced BEFORE the trial begins
@@ -26,6 +27,8 @@ TRIAL. What ran:
   target: the program or server that was hit
   ripple: whether the change had to find machine c by itself. false: the caller named a, b and
   c, and Ripple was off. null in the control
+  helped: what somebody did to a server so that a known fault does not show, as the trial itself
+  found it there. [] nothing, null when nobody could look. Only [] is ever counted (`counts`)
   promise: as in plan.jsonl, chosen BEFORE the trial. "memory": the moment lies inside what we promise, so every
   rule is judged. "no mix": a server is lost at any moment, and then the memory and the
   connections of its machines (R5, R7) are counted and not judged
@@ -96,6 +99,7 @@ TRIAL = {
     "asked": lambda value: value in ("commit", "abort"), "planned": lambda value: value in KINDS,
     "kind": lambda value: value in KINDS, "aim": or_null(lambda value: value in (*STEPS, *WINDOWS, "stock: between")), "target": or_null(text),
     "ripple": or_null(lambda value: type(value) is bool),
+    "helped": or_null(lambda value: type(value) is list and all(map(text, value))),
     "promise": lambda value: value in PROMISES, "hit_ns": or_null(moment), "step_at_hit": or_null(lambda value: value in ("before", *STEPS)),
     "began_ns": or_null(moment), "said_done_ns": or_null(moment),
     "caller_exit": or_null(lambda value: number(value) and value in (0, 1, 2)), "calls": calls, "state": text,
@@ -204,6 +208,12 @@ def problems(folder):
     return found
 
 
+def not_counted(folder):
+    """Why the trials of a folder prove nothing, whatever the judge says of them."""
+    return [f"{row.get('trial')}: " + (", ".join(row["helped"]) if row.get("helped") else "nobody looked if it was helped")
+            for row in read(Path(folder) / "trials.jsonl") if row.get("helped") != []]
+
+
 def append(path, row):
     """Adds one line, and returns only when it is on the disk."""
     with open(path, "a", encoding="utf-8") as file:
@@ -225,7 +235,7 @@ def begin(folder, name, promise):
 def empty(name, why, promise="memory"):
     """The line of a trial of which nothing is known. The judge must call it unknown."""
     return {"format": FORMAT, "trial": name, "seed": None, "shape": "unknown", "asked": "commit", "planned": "none",
-            "kind": "none", "aim": None, "ripple": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
+            "kind": "none", "aim": None, "ripple": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
             "said_done_ns": None, "caller_exit": None, "calls": [], "state": "unknown", "members": None, "same_change": None,
             "left_over": None, "why": why, "verdict": None}
 
@@ -242,11 +252,15 @@ def close(folder):
 
 
 def main(words):
-    if len(words) != 2 or words[0] not in ("check", "close"):
+    if len(words) != 2 or words[0] not in ("check", "close", "counts"):
         sys.exit(__doc__[__doc__.index("usage:"):].split("\n\n")[0])
     if words[0] == "close":
         print(f"lines added for trials that were cut off: {close(words[1]) or 'none'}")
         return 0
+    if words[0] == "counts":
+        found = not_counted(words[1])
+        print("\n".join(f"NOT COUNTED {one}" for one in found) or "no trial had help: each may be counted")
+        return 1 if found else 0
     found = problems(words[1])
     print("\n".join(found[:50]) or "the record is well formed. This does not say that the trials passed")
     return 1 if found else 0
