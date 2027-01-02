@@ -667,6 +667,18 @@ index 385ea90..8882655 100644
          self.told_has(&request.from, request.has.as_ref());
          self.record_held(&request.from, request.held.as_ref());
          self.built(&request.from, &request.build);
+diff --git a/control/bin/examples/mixed.rs b/control/bin/examples/mixed.rs
+index eb52b20..a7e95ff 100644
+--- a/control/bin/examples/mixed.rs
++++ b/control/bin/examples/mixed.rs
+@@ -164,6 +164,7 @@ async fn stand_in(control: &str, name: &str, at: &str, arch: &str, to: &str) ->
+                 held,
+                 applies: Some(cluster::Applies { from: 5, to }),
+                 confirmed: None,
++                lacking: None,
+             })
+             .await;
+         if maker && let Ok(listed) = disks.list(disk::ListRequest::default()).await {
 diff --git a/ingress/bin/src/cluster.rs b/ingress/bin/src/cluster.rs
 index 6295660..1af52d7 100644
 --- a/ingress/bin/src/cluster.rs
