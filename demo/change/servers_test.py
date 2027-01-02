@@ -2,7 +2,7 @@
 
 Runs on the runner, outside both servers. Each server has one machine with a counter. Each
 counter has one caller, who asks for the next number without a pause, through Virtax's
-entrance, and keeps the connection as long as it lives. Then a server is taken away five
+entrance, and keeps the connection as long as it lives. Then a server is taken away six
 times. The callers' notes say if it was away, and if its counter still knows its numbers.
 
 usage: servers_test.py run FOLDER IMAGE
@@ -21,6 +21,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ADDRESS, PORTS = "192.168.78.1", (7000, 7001)
 LOSSES = (("power", 1), ("cut", 1), ("freeze", 1), ("power", 0), ("power", 1))
+LATER = "worker, then power"  # a sixth loss, as a test does it in the middle of a change
 # In the machine: each answer is the life of this process and the next number. The number
 # is on the disk before the answer leaves, unless the word is `forget`, a planted fault.
 COUNTER = """
@@ -128,9 +129,14 @@ def longest(notes, begun, end):
 
 def lose(kind, number, logs):
     """Takes a server away, waits until its counter is back, and judges."""
-    begun = time.monotonic()
-    done = subprocess.run([HERE / "lose.sh", kind, str(number)], stdout=subprocess.PIPE, text=True, timeout=400, check=True)
-    row = json.loads(done.stdout)
+    row = {}
+    if kind == LATER:
+        subprocess.run([HERE / "lose.sh", "worker", str(number), "off"], check=True)
+        stopped = time.monotonic()
+        row["machine_runs_on_without_worker"] = until_answer(logs[number], stopped + 3, 10) is not None
+    begun, word = time.monotonic(), "power" if kind == LATER else kind
+    done = subprocess.run([HERE / "lose.sh", word, str(number)], stdout=subprocess.PIPE, text=True, timeout=400, check=True)
+    row |= json.loads(done.stdout) | {"kind": kind}
     back = begun + row["back"]
     answered = until_answer(logs[number], back)
     notes = {one: [line for line in answers(logs[one]) if line[0] > begun - 5] for one in (0, 1)}
@@ -179,14 +185,14 @@ def run(folder, image):
     made = [machine(number, image, "keep", folder) for number in (0, 1)]
     forget = machine(1, image, "forget", folder)
     logs = [one[1] for one in made]
-    result = {"move": moved(made[0][0], logs[0]), "losses": [lose(kind, number, logs) for kind, number in LOSSES]}
+    result = {"move": moved(made[0][0], logs[0]), "losses": [lose(kind, number, logs) for kind, number in (*LOSSES, (LATER, 1))]}
     result["faults_not_found"] = planted(logs, forget[1])
     for _, _, caller in [*made, forget]:
         subprocess.run(["sudo", "kill", str(caller.pid)], check=False)
     (folder / "servers.json").write_text(json.dumps(result, indent=1) + "\n")
     good = sum(not one["wrong"] for one in result["losses"])
-    print(f"{good} of {len(LOSSES)} losses as they should be; planted faults not found: {result['faults_not_found'] or 'none'}")
-    return int(good < len(LOSSES) or bool(result["faults_not_found"]))
+    print(f"{good} of {len(result['losses'])} losses as they should be; planted faults not found: {result['faults_not_found'] or 'none'}")
+    return int(good < len(result["losses"]) or bool(result["faults_not_found"]))
 
 
 if __name__ == "__main__":

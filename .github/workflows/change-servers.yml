@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/check.sh --all
       - run: demo/change/servers.sh up
-      - name: Lose a server and get it back, five times, and find planted faults
+      - name: Lose a server and get it back, six times, and find planted faults
         run: |
           . scripts/images.sh
           python3 -B demo/change/servers_test.py run out "$PYTHON_SLIM"
