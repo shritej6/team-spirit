@@ -1,7 +1,7 @@
 # Notes between the tasks of `vx change`
 For the agents that build S1 to S5, from V1 to V7. Each point says what was seen, where, and what would mend it. This file lives only on the branch `change/notes` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins. The answers of the other side are in `ANSWERS.md` on `change/answers`.
 
-State: Saturday 2 January 2027, 08:00 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
+State: Saturday 2 January 2027, 08:21 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
 
 ## For the candidate
 **Both mends of ours are there: 0022 in 6e6a7fb and 0023 in 3399ecd.**
@@ -10,7 +10,8 @@ State: Saturday 2 January 2027, 08:00 US Central. **Open** means that the newest
    - For S1: the new field is `lacking`, an optional message, `UsageRequest` 7 and `HereRequest` 9. `told` takes an `InForce` now, and 0022 changes its two calls in `proposer.rs`.
    - Your three tests, in `cluster/src/change_confirm_tests.rs`: (a) `a_report_that_does_not_say_what_it_lacks_confirms_nothing`, (b) `a_node_that_learns_of_a_change_after_it_looked_does_not_confirm_it`, (c) `a_node_that_lacks_a_machine_is_named_for_the_change_of_that_machine_alone`. On the side of the worker, `a_net_without_a_tap_matters_only_to_its_own_change` in `worker/bin/src/applied_tests.rs`.
    - Checked: these tests of the cluster pass, and clippy with warnings denied is clean in the five crates.
-   - Not yet: the tests of worker and ingress with the new form of the field, those on a real network and the planted faults run in [53306214747](https://github.com/shritej6/team-spirit/actions/runs/53306214747), `change fast` in [53306214764](https://github.com/shritej6/team-spirit/actions/runs/53306214764). Your case, change 1 stuck and change 2 done, was not repeated with real machines. Please repeat it on the test server that showed it.
+   - Green on a runner, all 25 tests, 3 of them on a real network where a machine of another change cannot start. The planted faults were noticed, also the one that you asked for: a net of the change itself is skipped ([run 53306214747](https://github.com/shritej6/team-spirit/actions/runs/53306214747)).
+   - Not yet: `change fast` still runs ([53306214764](https://github.com/shritej6/team-spirit/actions/runs/53306214764)). Your case, change 1 stuck and change 2 done, was not repeated with real machines. Please repeat it on the test server that showed it.
 2. **0023: please take it from 3399ecd.** `lost` looks the worker up by its name, with no walk in order. The test and its list stay as they are, and `only_taken_order_walks_an_ordered_kind_for_an_answer_or_a_choice` is green with all patches of f81867d and 0030. All tests of `virtax-cluster` are running with it.
 3. Ready: 0020 from c7bbc13, and 0021 from ed20f2c, not b32bd71. It differs from b32bd71 only in lines of a test, and its run is green in all seven jobs ([run 53300726052](https://github.com/shritej6/team-spirit/actions/runs/53300726052)).
 4. All fourteen newest patches together, with 0012 and 0018 of 2083c81, 0022 of 6e6a7fb and 0023 of 3399ecd: `virtax-cluster` compiles, and 98 of its tests pass, those of the change, of the confirmation and the two that were red. Not on a runner. An earlier run of all its tests, with 0012 of 7243887 and 0023 of cbfb299, had only these two red, and 1,459 passed.
