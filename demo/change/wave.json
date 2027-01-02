@@ -1,1 +1,3 @@
-{"seed": 1, "runners": [{"what": "stock", "count": 2, "minutes": 10}]}
+{"seed": 2, "runners": [
+  {"what": "one", "count": 1, "minutes": 10, "how": "named"},
+  {"what": "two", "count": 1, "minutes": 15, "how": "named", "kinds": "caller,worker,control"}]}
