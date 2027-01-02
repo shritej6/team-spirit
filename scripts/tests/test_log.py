@@ -1,4 +1,8 @@
-"""The log of a failed job keeps what matters, however much routine comes after it."""
+"""Tests scripts/virtax-log.sh, which shortens the log of Virtax after a job has failed.
+
+The line that matters, such as the end of a machine, must still be there when thousands
+of routine lines come after it.
+"""
 
 import subprocess
 import tempfile
@@ -12,6 +16,7 @@ ENDED = "Jan 01 host virtax-worker[1]: 2027-01-01T17:23:49Z  INFO virtax_worker:
 
 class Log(unittest.TestCase):
     def said(self, *lines: str) -> list[str]:
+        """What the script prints of a log with these lines."""
         with tempfile.NamedTemporaryFile("w", suffix=".log") as log:
             log.write("".join(f"{line}\n" for line in lines))
             log.flush()
@@ -25,6 +30,7 @@ class Log(unittest.TestCase):
         self.assertIn(warns, self.said(warns, *[ROUTINE] * 100))
 
     def test_only_routine_is_no_error(self) -> None:
+        # `grep` ends with 1 when it finds no line, and that must not end the script.
         self.assertEqual(self.said(*[ROUTINE] * 3).count(ROUTINE), 3)
 
 

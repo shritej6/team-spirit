@@ -1,22 +1,27 @@
-"""Every rule of scripts/check-code.py must find the fault that is planted for it."""
+"""Tests scripts/check-code.py: each of its rules must find a fault that is planted for it,
+and must let code pass that is just within the limit."""
 import importlib.util
 import unittest
 import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# The name of the script has a hyphen, so `import` cannot load it.
 SPEC = importlib.util.spec_from_file_location("check_code", ROOT / "scripts/check-code.py")
 check = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(check)
+# Any commit and any digest: only their form is checked.
 COMMIT, DIGEST = "3d3c42e5aac5ba805825da76410c181273ba90b1", "@sha256:" + "5b" * 32
 
 
 def function(lines, name="f", indent=""):
+    """The text of a function that has this many lines."""
     return f"{indent}def {name}():\n" + f"{indent}    pass\n" * (lines - 1)
 
 
 class Rules(unittest.TestCase):
     def faults(self, path, text):
+        """What the script finds in a file with this name and this text."""
         return list(check.problems(path, text))
 
     def test_a_function_over_forty_lines(self):
