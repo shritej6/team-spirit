@@ -14,6 +14,8 @@
 
 </div>
 
+<a name="what-it-does"></a>
+
 <table>
 <tr>
 <td width="24%" valign="top"><b>The problem</b></td>
@@ -47,7 +49,11 @@
 
 <table>
 <tr>
-<td width="24%" valign="top"><b>The three questions</b></td>
+<td width="24%" valign="top"><b>What the rules ask</b></td>
+<td><a href="#what-it-does">What it does</a> | <a href="#run-it">How to run it</a> | <a href="#what-is-new">What is new</a></td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>How it is judged</b></td>
 <td><a href="#contributions">What it does with Virtax</a> | <a href="#hard-problems">How hard the problem is</a> | <a href="#quality">How well it is built</a></td>
 </tr>
 <tr>
@@ -152,6 +158,34 @@ Virtax already saves running machines, starts copies and places them on servers.
 </table>
 
 Virtax, Linux, nginx and OpenSSL are not ours. The post-quantum algorithm comes from [oqs-provider](https://github.com/open-quantum-safe/oqs-provider) with liboqs.
+
+<a name="what-is-new"></a>
+
+### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-new-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-new-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-new-dark.svg"><img src="docs/images/readme/sub-new-light.svg" alt="What Is New" align="top"></picture>
+
+**Everything in this repository was written for the hackathon.** The first commit is from 31 December 2026.
+
+- **A device whose open question can have many answers.** The machine is copied with the question, and each answer can have an exact probability.
+- **A result that says what is not known.** A future that did not run, or gave no verdict, counts as unknown and never as a pass.
+- **A second program that checks the first.** It shares no code with the engine.
+- **A live change of encryption, killed at each of its steps** in copies of one running server.
+
+We did not invent copying a running machine to explore what can happen. In this hackathon, [Plug](https://github.com/yuzuru99/virtax-plug) also copies a machine during an open device request.
+
+<details>
+<summary><b>Related work, and what is different here</b></summary>
+
+| Related work | What is different here |
+|---|---|
+| [S²E](https://s2e.systems/)<br>Explores many paths of a software stack in a virtual machine | We split at the answer of a device, and each path has a probability |
+| [QisMC](https://arxiv.org/abs/2608.24320)<br>Checks a model of a Qiskit program | We run the real program with its Linux. We prove no general properties |
+| [Ramsauer and Mauerer](https://arxiv.org/abs/2507.19212)<br>A quantum computer as a device of the operating system | Our device is simulated too. We copy the whole machine while a request is open |
+| [Plug](https://github.com/yuzuru99/virtax-plug), in this hackathon<br>Copies a machine in the middle of a request to a disk or another device | Our answers have probabilities, and we add up the results with their limits |
+| [blackout](https://github.com/swiftbotlabs/blackout) and [badluck](https://github.com/skillmerc/badluck), in this hackathon<br>Combinations of power cuts of a cluster. Many schedules of one test | Other causes of failure |
+| [Hotfix](https://github.com/Oluwatimothy/hotfix) and [Retcon](https://github.com/amdonatusprince/retcon), in this hackathon<br>Change a running kernel. Change a leaked secret | Hotfix also rehearses on a copy. We change the key exchange of a running server, and kill the change at each of its steps |
+
+We copied no code from any of them. We read their descriptions and not all of their code, so we can have missed something.
+</details>
 
 <a name="hard-problems"></a>
 
@@ -315,7 +349,7 @@ In our first test, after an update of the library libc on the disk, the fresh se
 <p align="center"><a href="docs/images/readme/same-disk-4k.webp"><img src="docs/images/readme/same-disk.webp" alt="Same disk, different realities. A freshly restarted server passes 53 of 53 futures. A copy of the running server, which still holds the older library in memory, refuses the upgrade in all 27." width="90%"></a></p>
 </details>
 
-### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-restarts-dark.svg"><img src="docs/images/readme/sub-restarts-light.svg" alt="Where Restarts Are Enough" align="top"></picture>
+### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-restarts-dark.svg"><img src="docs/images/readme/sub-restarts-light.svg" alt="Copies or Restarts?" align="top"></picture>
 
 Plain restarts also find all 33 failures. They must prepare the server again for every future, while copies need it prepared only once. So restarts win when a server is ready quickly, and copies win when it has much to remember. With the sessions of 4,000 earlier customers in its memory, 53 futures took **30.0 seconds with copies and 118.5 with restarts**.
 
@@ -342,6 +376,8 @@ During the save, each outside customer waited once, for 105 to 195 milliseconds.
 
 <p align="center"><a href="https://shritej6.github.io/team-spirit/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/readme/demo-still.webp"><img src="docs/images/readme/demo.webp" alt="Screen recording of Mission Control. One running server becomes 95 futures, shown as dots. 33 turn red, in three groups of eleven steps, and the release decision is BLOCK." width="90%"></picture></a><br><sub>A screen recording of Mission Control, our demo page. It replays a recorded run, not at its real speed. The page calls futures copies.</sub></p>
 
+<a name="run-it"></a>
+
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-levels-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-levels-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-levels-dark.svg"><img src="docs/images/readme/sub-levels-light.svg" alt="Three Levels of Verification" align="top"></picture>
 
 <table>
@@ -354,8 +390,8 @@ During the save, each outside customer waited once, for 105 to 195 milliseconds.
 <td><p>Run the lines below, with Git and Python 3.11 or newer, on Linux or a Mac. The last line must say:</p><p><code>All agree. Complete: all 8 recorded runs were checked.</code></p><p>This adds up the <a href="results/app">raw records</a> again, compares published checksums, and reruns 450 payment futures. Then it changes one failed future to passed on purpose, and the checker must find it. It does not repeat the nginx upgrade or start a Virtax machine.</p></td>
 </tr>
 <tr>
-<td width="24%" valign="top"><b>3. Reproduce</b><br><sub>Linux with KVM</sub></td>
-<td>You need x86-64 Linux with KVM and 16 GB of memory. Expect 33 of 95 failures before the correction and 0 of 53 after it. <a href=".github/workflows/split.yml">GitHub runs this test too</a>: <a href="https://github.com/shritej6/team-spirit/actions/runs/53070070526">a recorded run</a>.</td>
+<td width="24%" valign="top"><b>3. Reproduce</b><br><sub>On GitHub, no server needed</sub></td>
+<td><p><a href="https://github.com/shritej6/team-spirit/fork">Fork this repository</a>. In your fork, open <b>Actions</b>, allow workflows, choose <b>split</b>, and press <b>Run workflow</b>. It needs no key.</p><p>The job <b>upgrade</b> starts real Virtax machines and kills the upgrade at every step. Expect <code>"failed":"33/95"</code> before the correction, and then:</p><p><code>PASS: 52 steps, and nobody is cut off when the upgrade is killed at any of them</code></p><p><a href="https://github.com/shritej6/team-spirit/actions/runs/53070070526">One of our runs</a>. The other jobs are further tests, and some take longer.</p></td>
 </tr>
 </table>
 
@@ -366,13 +402,24 @@ cd team-spirit
 ```
 
 <details>
-<summary><b>How to reproduce the killed upgrade</b></summary>
+<summary><b>Run it on your own server</b></summary>
 
-1. [Build and install our version of Virtax](engine/README.md#try-it).
-2. On Ubuntu 24.04, build the shield and its older version [as in this workflow](.github/workflows/build-shield.yml).
-3. Run [the killed upgrade](scripts/test-upgrade.sh).
+Use a fresh x86-64 server with Ubuntu, KVM, 16 GB of memory and Linux 6.17 or newer, which Virtax needs. The scripts install packages and Virtax, and add firewall rules.
 
-`./run doctor` says what is missing.
+```sh
+PATH="$(scripts/install-build-tools.sh ~/zig):$PATH"
+scripts/fetch-virtax.sh ~/virtax
+scripts/build-vmm.sh ~/virtax
+scripts/build-driver.sh "$(scripts/prepare-kernel.sh ~/virtax ~/kernel)" ~/driver
+scripts/install-single-node.sh
+sudo scripts/install-vmm.sh ~/virtax/target/release/virtax-vmm
+export VIRTAX_API=$(cat ~/virtax-one/address) VIRTAX_API_KEY=$(cat ~/virtax-one/.virtax-state/api-key)
+scripts/test-split.sh ~/driver/qpu.ko
+```
+
+The last line runs a small program in every possible future. To start runs from the demo page, use `./run live ~/driver/qpu.ko`. `./run doctor` says what is missing.
+
+For the killed upgrade, build the shield and its older version on Ubuntu 24.04 [as in this workflow](.github/workflows/build-shield.yml). Then run `scripts/test-upgrade.sh ~/driver/qpu.ko upgrade`.
 </details>
 
 <details>
@@ -435,25 +482,6 @@ cd team-spirit
 - We plant 177 wrong changes in our own code. The tests notice all of them.
 - Almost all runs are nested: our machines ran inside the virtual machine of a GitHub runner. So the times are slower than on a real server.
 - [What was tested](docs/VALIDATION.md), with every fault that we found.
-</details>
-
-<details>
-<summary><b>What is new here, and related work</b></summary>
-
-All code here was written for the hackathon. The first commit is from 31 December 2026.
-
-We did not invent copying a running machine to explore what can happen. Nor are we alone in copying it during an open device request: Plug, in this hackathon, does that too. What we add is a probability for each answer, a result with exact limits, in which everything that was not run counts as unknown, and a second program that checks it. We then used all of this on a live change of encryption, at each of its steps.
-
-| Related work | What is different here |
-|---|---|
-| [S²E](https://s2e.systems/)<br>Explores many paths of a software stack in a virtual machine | We split at the answer of a device, and each path has a probability |
-| [QisMC](https://arxiv.org/abs/2608.24320)<br>Checks a model of a Qiskit program | We run the real program with its Linux. We prove no general properties |
-| [Ramsauer and Mauerer](https://arxiv.org/abs/2507.19212)<br>A quantum computer as a device of the operating system | Our device is simulated too. We copy the whole machine while a request is open |
-| [Plug](https://github.com/yuzuru99/virtax-plug), in this hackathon<br>Copies a machine in the middle of a request to a disk or another device | Our answers have probabilities, and we add up the results with their limits |
-| [blackout](https://github.com/swiftbotlabs/blackout) and [badluck](https://github.com/skillmerc/badluck), in this hackathon<br>Combinations of power cuts of a cluster. Many schedules of one test | Other causes of failure |
-| [Hotfix](https://github.com/Oluwatimothy/hotfix) and [Retcon](https://github.com/amdonatusprince/retcon), in this hackathon<br>Change a running kernel. Change a leaked secret | Hotfix also rehearses on a copy. We change the key exchange of a running server, and kill the change at each of its steps |
-
-We copied no code from any of them. We read their descriptions and not all of their code, so we can have missed something.
 </details>
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-resources-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-resources-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-resources-dark.svg"><img src="docs/images/readme/sub-resources-light.svg" alt="Resources" align="top"></picture>
