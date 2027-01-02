@@ -1,0 +1,16 @@
+A planted fault, for scripts/test-ripple.sh alone: the control loop ignores what a copy reached.
+The change must time out and be cancelled, and never be committed.
+---
+diff --git a/control/bin/src/change_loop.rs b/control/bin/src/change_loop.rs
+index 135718f..990a960 100644
+--- a/control/bin/src/change_loop.rs
++++ b/control/bin/src/change_loop.rs
+@@ -120,7 +120,7 @@ fn meant<'s>(state: &'s State, change: &WholeChange, asked: &ChangeAsked) -> Opt
+ /// and, while it is open, a machine that a copy reached. A machine that may
+ /// not join ends the change in the log itself, when the note arrives.
+ fn undecided(state: &State, change: &WholeChange, facts: &Facts) -> Result<Vec<Change>, Status> {
+-    let room = change.ripple && change.members.len() < change.most as usize;
++    let room = false;
+     let joins = (change.state() == ChangeState::Open && room)
+         .then(|| {
+             change.asked.iter().find_map(|asked| {

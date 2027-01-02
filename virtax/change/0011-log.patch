@@ -1,0 +1,2479 @@
+diff --git a/cluster/src/apply.rs b/cluster/src/apply.rs
+index f3703ec..f57e905 100644
+--- a/cluster/src/apply.rs
++++ b/cluster/src/apply.rs
+@@ -5687,7 +5687,10 @@ fn reported(state: &mut State, reported: proto::Reported) -> Applied {
+         Some(Reported::Resolved(resolved)) => images::resolved(state, resolved),
+         Some(Reported::Unreadable(unreadable)) => images::unreadable(state, unreadable),
+         Some(Reported::Moved(report)) => moved(state, report),
+-        Some(Reported::Stayed(report)) => change::open::stayed(state, report, &by),
++        Some(Reported::Stayed(report)) => {
++            change::settle::run_ended(state, &report);
++            change::open::stayed(state, report, &by)
++        }
+         Some(Reported::Empty(layer)) => empty(state, &layer),
+         Some(Reported::Waiting(report)) => waiting(state, report, &by),
+         Some(Reported::Taken(taken)) => {
+diff --git a/cluster/src/apply/change.rs b/cluster/src/apply/change.rs
+index 437c8b3..ebdec7e 100644
+--- a/cluster/src/apply/change.rs
++++ b/cluster/src/apply/change.rs
+@@ -63,8 +63,28 @@ pub(crate) fn not_built(what: &str) -> Refusal {
+     .into()
+ }
+ 
++/// The refusal of something that is not so yet, or cannot be.
++pub(crate) fn not_ready(change: &str, machine: &str, why: impl Into<String>) -> Refusal {
++    proto::ChangeNotReady {
++        change: String::from(change),
++        machine: String::from(machine),
++        why: why.into(),
++    }
++    .into()
++}
++
++/// The refusal of a change that is past what was asked of it.
++pub(crate) fn past(change: &proto::WholeChange) -> Refusal {
++    proto::ChangeDecided {
++        change: change.id.clone(),
++        state: change.state,
++    }
++    .into()
++}
++
+ /// Applies an entry of the seventeenth rules, and refuses it below them as a
+-/// build before them does, which reads no change in it.
++/// build before them does, which reads no change in it. A refused entry
++/// leaves nothing behind: what it wrote before it was refused is put back.
+ pub(super) fn at_seventeen<C>(
+     state: &mut State,
+     change: C,
+@@ -73,5 +93,19 @@ pub(super) fn at_seventeen<C>(
+     if !crate::rules::seventeenth(state) {
+         return Err(malformed("the change is empty"));
+     }
+-    apply(state, change)
++    let before = state.copy_noting();
++    let answer = apply(state, change);
++    if answer.is_err() {
++        *state = before;
++    }
++    answer
+ }
++
++#[cfg(test)]
++mod begin_tests;
++#[cfg(test)]
++mod decision_tests;
++#[cfg(test)]
++mod history_tests;
++#[cfg(test)]
++mod rig;
+diff --git a/cluster/src/apply/change/abort.rs b/cluster/src/apply/change/abort.rs
+index 1c1b4aa..337b5c8 100644
+--- a/cluster/src/apply/change/abort.rs
++++ b/cluster/src/apply/change/abort.rs
+@@ -1,10 +1,73 @@
+ //! A change is given up before it is decided.
+ 
+-use super::super::{Applied, proto};
+-use super::not_built;
+-use crate::state::State;
++use super::super::{
++    Answer, Applied, Phase, change_machine, machine_of, proto, settle_drains, stop_hibernated, want,
++};
++use super::{change_at, past};
++use crate::state::{Changes, State};
++use proto::ChangeState;
+ 
+-/// Decides that every machine keeps its own state.
+-pub fn abort(_state: &mut State, _change: proto::AbortChange) -> Applied {
+-    Err(not_built("the abort of a change"))
++/// Why a change was given up when the caller does not say. A change shows that
++/// it was given up by having a reason, so there is always one.
++const NO_REASON: &str = "the caller gave it up";
++
++/// Decides that every machine keeps its own state. The first decision in the
++/// log stands: once the copies' state was taken, this is refused.
++pub fn abort(state: &mut State, abort: proto::AbortChange) -> Applied {
++    let change = change_at(state, &abort.id)?;
++    match change.state() {
++        ChangeState::Holding | ChangeState::Open | ChangeState::Closing => {
++            let why = match abort.why.trim() {
++                "" => NO_REASON,
++                why => why,
++            };
++            give_up(state, &abort.id, why);
++        }
++        ChangeState::Aborted => {}
++        ChangeState::Committed | ChangeState::Done => return Err(past(change)),
++    }
++    Ok(Answer::of(change_at(state, &abort.id)?))
++}
++
++/// Gives the change up and stops its copies. Its machines are let run again by
++/// the pass that follows every entry, each as soon as it is safe.
++pub(super) fn give_up(state: &mut State, id: &str, why: &str) {
++    let mut copies = Vec::new();
++    state.update::<Changes, _>(&String::from(id), |change| {
++        change.set_state(ChangeState::Aborted);
++        change.why = String::from(why);
++        copies = change
++            .members
++            .iter()
++            .filter_map(|member| member.copy.clone())
++            .collect();
++    });
++    for copy in copies {
++        stop(state, &copy);
++    }
++    settle_drains(state);
++}
++
++fn stop(state: &mut State, copy: &str) {
++    let Some(machine) = machine_of(state, copy) else {
++        return;
++    };
++    if machine.phase() == Phase::Hibernated && machine.on.is_none() {
++        let _ = stop_hibernated(state, String::from(copy));
++        return;
++    }
++    let any = [
++        Phase::Running,
++        Phase::Paused,
++        Phase::Hibernated,
++        Phase::Stopped,
++    ];
++    let _ = want(state, copy, &any, Phase::Stopped);
++    let _ = change_machine(state, copy, |machine| {
++        machine.arriving = None;
++        if machine.phase() == Phase::Stopped {
++            machine.on = None;
++            machine.waiting = None;
++        }
++    });
+ }
+diff --git a/cluster/src/apply/change/begin.rs b/cluster/src/apply/change/begin.rs
+index 3c1340a..6bf2faa 100644
+--- a/cluster/src/apply/change/begin.rs
++++ b/cluster/src/apply/change/begin.rs
+@@ -1,10 +1,153 @@
+-//! A change of several machines begins.
++//! A change of several machines begins: each is taken in and hibernated.
+ 
+-use super::super::{Applied, proto};
+-use super::not_built;
+-use crate::state::State;
++use super::super::{
++    Answer, Applied, Phase, Refusal, capture_refused, change_machine, devices, disks_of, fresh_id,
++    given, lost, machine_at, malformed, model, proto, settled, want,
++};
++use super::{MOST_MACHINES, PRIVATE_SCOPES, change_at, not_ready};
++use crate::state::{Changes, State};
++use proto::ChangeState;
++use std::collections::BTreeSet;
+ 
+-/// Takes the machines named into a new change and has them hibernated.
+-pub fn begin(_state: &mut State, _change: proto::BeginChange) -> Applied {
+-    Err(not_built("the begin of a change"))
++/// Takes the machines named into a new change and has them hibernated. Asked
++/// again with the same id or key it answers the change there is.
++pub fn begin(state: &mut State, begin: proto::BeginChange) -> Applied {
++    if let Some(known) = known(state, &begin) {
++        return Ok(Answer::of(known));
++    }
++    fresh_id(state, &begin.id)?;
++    if begin.machines.is_empty() {
++        return Err(malformed("a machine to change"));
++    }
++    given_number(begin.limit_ms, "how long the change may take")?;
++    if !(1..=MOST_MACHINES).contains(&begin.most) {
++        return Err(malformed("how many machines the change may have"));
++    }
++    let named: BTreeSet<&String> = begin.machines.iter().collect();
++    if named.len() != begin.machines.len() {
++        return Err(malformed("each machine once"));
++    }
++    let id = begin.id.clone();
++    let Ok(_) = state.put::<Changes>(proto::WholeChange {
++        scope: free_scope(state)?,
++        id: begin.id,
++        made: begin.made,
++        ripple: begin.ripple,
++        limit_ms: begin.limit_ms,
++        most: begin.most,
++        key: begin.key,
++        ..Default::default()
++    });
++    for machine in &begin.machines {
++        take_in(state, &id, machine, None)?;
++    }
++    Ok(Answer::of(change_at(state, &id)?))
++}
++
++fn given_number(number: u64, what: &'static str) -> Result<(), Refusal> {
++    match number {
++        0 => Err(malformed(what)),
++        _ => Ok(()),
++    }
++}
++
++fn known<'s>(state: &'s State, begin: &proto::BeginChange) -> Option<&'s proto::WholeChange> {
++    let changes = state.table::<Changes>();
++    changes.get(&begin.id).or_else(|| {
++        changes
++            .in_order()
++            .find(|change| !begin.key.is_empty() && change.key == begin.key)
++    })
++}
++
++/// The number after the highest one a change the record still has was given,
++/// so that a number comes back only long after its change is over.
++fn free_scope(state: &State) -> Result<u32, Refusal> {
++    let taken: BTreeSet<u32> = state
++        .table::<Changes>()
++        .in_order()
++        .map(|change| change.scope)
++        .collect();
++    let next = taken
++        .last()
++        .map(|highest| highest + 1)
++        .filter(|next| PRIVATE_SCOPES.contains(next));
++    next.or_else(|| {
++        PRIVATE_SCOPES
++            .into_iter()
++            .find(|free| !taken.contains(free))
++    })
++    .ok_or_else(|| malformed("a free private scope"))
++}
++
++/// Takes `machine` into the change `id`, which is not decided yet, and has it
++/// hibernated. `asked` is the copy that reached for it, and the address.
++pub fn take_in(
++    state: &mut State,
++    id: &str,
++    machine: &str,
++    asked: Option<(String, String)>,
++) -> Result<(), Refusal> {
++    given(machine, "the machine")?;
++    let change = change_at(state, id)?;
++    if !matches!(change.state(), ChangeState::Holding | ChangeState::Open) {
++        return Err(super::past(change));
++    }
++    if change.members.len() >= change.most as usize {
++        return Err(proto::ChangeFull {
++            change: String::from(id),
++            most: change.most,
++        }
++        .into());
++    }
++    may_take(state, id, machine)?;
++    want(state, machine, &[Phase::Running], Phase::Hibernated)?;
++    change_machine(state, machine, |placed| {
++        placed.called_off = None;
++        placed.change = Some(String::from(id));
++    })?;
++    let (asked_by, address) = asked.unzip();
++    state.update::<Changes, _>(&String::from(id), |change| {
++        change.members.push(proto::ChangeMember {
++            machine: String::from(machine),
++            asked_by,
++            address,
++            ..Default::default()
++        });
++        change.membership = change.members.len() as u64;
++        // Open says that every machine is safe: not so until this one is.
++        change.set_state(ChangeState::Holding);
++    });
++    Ok(())
++}
++
++/// Whether the change `id` may have `machine`: it runs, nothing else is being
++/// done to it, and a copy of it can be closed off from every network.
++fn may_take(state: &State, id: &str, machine: &str) -> Result<(), Refusal> {
++    let placed = machine_at(state, machine)?;
++    if let Some(other) = &placed.change {
++        return Err(proto::MachineInChange {
++            machine: String::from(machine),
++            change: other.clone(),
++        }
++        .into());
++    }
++    settled(state, machine)?;
++    if placed.wanted() != Phase::Running {
++        return Err(not_ready(id, machine, "it does not run"));
++    }
++    lost::refused(state, disks_of(placed).iter().map(String::as_str))?;
++    if let Some(refusal) = capture_refused(state, machine) {
++        return Err(refusal);
++    }
++    let routed = devices(placed.shape.as_ref())
++        .any(|kind| matches!(kind, model::device::Kind::Net(net) if net.scope.is_some()));
++    if routed {
++        return Err(not_ready(
++            id,
++            machine,
++            "it has a net of a connected network",
++        ));
++    }
++    Ok(())
+ }
+diff --git a/cluster/src/apply/change/begin_tests.rs b/cluster/src/apply/change/begin_tests.rs
+new file mode 100644
+index 0000000..6dfae57
+--- /dev/null
++++ b/cluster/src/apply/change/begin_tests.rs
+@@ -0,0 +1,166 @@
++//! What a change may begin with, and the copies it makes.
++
++use super::super::{Change, Phase, change_machine, devices, disks_of, model, proto};
++use super::rig::*;
++use super::*;
++use proto::ChangeState;
++
++const BOTH: [&str; 2] = ["m1", "m2"];
++
++#[test]
++fn a_begin_holds_every_machine_it_names_and_gives_the_copies_a_scope_of_their_own() {
++    let mut rig = Rig::new(&BOTH);
++    rig.begin(&BOTH);
++    let change = rig.change().clone();
++    assert_eq!(change.state(), ChangeState::Holding);
++    assert_eq!(change.membership, 2);
++    assert!(is_private(change.scope));
++    for machine in BOTH {
++        assert_eq!(rig.placed(machine).wanted(), Phase::Hibernated);
++        assert_eq!(rig.placed(machine).change.as_deref(), Some(ID));
++    }
++}
++
++#[test]
++fn a_begin_asked_again_with_its_key_answers_the_change_there_is() {
++    let mut rig = Rig::new(&BOTH);
++    rig.begin(&["m1"]);
++    let again = proto::BeginChange {
++        id: String::from("c2"),
++        ..begun(&["m2"])
++    };
++    rig.done(Change::BeginChange(again));
++    assert!(change_at(&rig.state, "c2").is_err());
++    assert_eq!(rig.placed("m2").change, None);
++}
++
++#[test]
++fn a_begin_that_cannot_be_is_refused_and_leaves_nothing() {
++    let with = |change: fn(&mut proto::BeginChange)| {
++        let mut begun = begun(&BOTH);
++        change(&mut begun);
++        Change::BeginChange(begun)
++    };
++    let cases = [
++        (begin(&[]), "Malformed"),
++        (begin(&["m1", "m1"]), "Malformed"),
++        (begin(&["m1", "gone"]), "virtax.machine.NoSuchMachine"),
++        (with(|begun| begun.limit_ms = 0), "Malformed"),
++        (with(|begun| begun.most = 9), "Malformed"),
++        (with(|begun| begun.most = 0), "Malformed"),
++        (with(|begun| begun.most = 1), "ChangeFull"),
++        (with(|begun| begun.id = String::from("m1")), "Malformed"),
++    ];
++    for (change, name) in cases {
++        let mut rig = Rig::new(&BOTH);
++        assert_eq!(rig.refused(change.clone()), name, "{change:?}");
++    }
++}
++
++#[test]
++fn a_machine_that_cannot_be_taken_in_refuses_the_whole_begin() {
++    let mut paused = Rig::new(&BOTH);
++    paused.done(Change::PauseMachine(proto::PauseMachine {
++        machine: String::from("m2"),
++    }));
++    assert_eq!(paused.refused(begin(&BOTH)), "virtax.machine.WrongPhase");
++    paused.says(phase("m2", Phase::Paused, "w1"));
++    assert_eq!(paused.refused(begin(&BOTH)), "ChangeNotReady");
++
++    let mut other = Rig::new(&BOTH);
++    other.begin(&["m2"]);
++    let second = proto::BeginChange {
++        id: String::from("c2"),
++        key: String::new(),
++        ..begun(&BOTH)
++    };
++    assert_eq!(
++        other.refused(Change::BeginChange(second)),
++        "MachineInChange"
++    );
++
++    let mut routed = Rig::new(&BOTH);
++    change_machine(&mut routed.state, "m2", |machine| {
++        for device in &mut machine.shape.as_mut().expect("it has a shape").devices {
++            if let Some(model::device::Kind::Net(net)) = device.kind.as_mut() {
++                net.scope = Some(7);
++            }
++        }
++    })
++    .expect("m2 is known");
++    assert_eq!(routed.refused(begin(&BOTH)), "ChangeNotReady");
++}
++
++/// An older build reads no change in an entry it does not know.
++#[test]
++fn below_the_seventeenth_rules_every_entry_is_refused_as_an_empty_change() {
++    let mut rig = Rig::at(16, &BOTH);
++    for change in [begin(&BOTH), copy("m1"), commit(2), abort(), end()] {
++        assert_eq!(rig.refused(change), "Malformed");
++    }
++}
++
++#[test]
++fn a_copy_is_made_only_of_a_machine_that_is_whole_in_the_pool_and_let_go() {
++    let mut rig = Rig::new(&BOTH);
++    rig.begin(&["m1"]);
++    assert_eq!(rig.refused(copy("m2")), "ChangeNotReady");
++    for said in rig.saving("m1") {
++        assert_eq!(rig.refused(copy("m1")), "ChangeNotReady", "before {said:?}");
++        rig.says(said);
++    }
++    rig.done(copy("m1"));
++    assert_eq!(rig.change().state(), ChangeState::Open);
++}
++
++/// Open is a promise: every machine, also one that joined, is safe.
++#[test]
++fn a_change_is_open_only_while_every_machine_is_safe() {
++    let mut rig = Rig::new(&BOTH);
++    rig.begin(&BOTH);
++    rig.saved("m1");
++    rig.done(copy("m1"));
++    assert_eq!(rig.change().state(), ChangeState::Holding);
++
++    let mut joined = Rig::new(&BOTH);
++    joined.begin(&["m1"]);
++    joined.saved("m1");
++    joined.done(copy("m1"));
++    let asked = Some((copy_of("m1"), String::from("10.1.0.3")));
++    begin::take_in(&mut joined.state, ID, "m2", asked).expect("m2 joins");
++    assert_eq!(joined.change().state(), ChangeState::Holding);
++    assert_eq!(joined.change().membership, 2);
++    joined.saved("m2");
++    joined.done(copy("m2"));
++    assert_eq!(joined.change().state(), ChangeState::Open);
++}
++
++#[test]
++fn a_copy_starts_from_the_saved_state_with_the_same_address_in_the_private_scope() {
++    let mut rig = Rig::new(&["m1"]);
++    rig.begin(&["m1"]);
++    rig.saved("m1");
++    rig.done(copy("m1"));
++    let (original, copied) = (rig.placed("m1").clone(), rig.placed("m1-copy").clone());
++    assert_eq!(copied.from, original.from);
++    assert_eq!(copied.change.as_deref(), Some(ID));
++    assert_ne!(disks_of(&copied), disks_of(&original));
++    assert_eq!(rig.contents("m1-copy"), rig.contents("m1"));
++    let net = |machine: &proto::Placed| {
++        devices(machine.shape.as_ref())
++            .find_map(|kind| match kind {
++                model::device::Kind::Net(net) => Some(net.clone()),
++                model::device::Kind::Block(_) => None,
++            })
++            .expect("it has a net")
++    };
++    assert_eq!(net(&copied).address, net(&original).address);
++    assert_eq!(net(&copied).scope, Some(rig.change().scope));
++    assert_eq!(net(&original).scope, None);
++    let before = rig.state.encode();
++    rig.done(copy("m1"));
++    assert!(
++        rig.state.encode() == before,
++        "asked again it makes no second copy"
++    );
++}
+diff --git a/cluster/src/apply/change/commit.rs b/cluster/src/apply/change/commit.rs
+index a7129e2..92631e5 100644
+--- a/cluster/src/apply/change/commit.rs
++++ b/cluster/src/apply/change/commit.rs
+@@ -1,10 +1,54 @@
+ //! The caller asks that a change is made true.
+ 
+-use super::super::{Applied, proto};
+-use super::not_built;
+-use crate::state::State;
++use super::super::{Answer, Applied, Phase, machine_at, proto, settled, want};
++use super::settle::left_behind;
++use super::{change_at, not_ready, past};
++use crate::state::{Changes, State};
++use proto::ChangeState;
+ 
+-/// Has the copies hibernated, after which the change decides itself.
+-pub fn commit(_state: &mut State, _change: proto::CommitChange) -> Applied {
+-    Err(not_built("the commit of a change"))
++/// Has the copies hibernated, after which the change decides itself: no later
++/// word of the caller is needed, so a caller that dies leaves nothing open.
++pub fn commit(state: &mut State, commit: proto::CommitChange) -> Applied {
++    let change = change_at(state, &commit.id)?;
++    match change.state() {
++        ChangeState::Open => {}
++        ChangeState::Closing | ChangeState::Committed | ChangeState::Done => {
++            return Ok(Answer::of(change));
++        }
++        ChangeState::Holding => {
++            return Err(not_ready(&commit.id, "", "not every machine has its copy"));
++        }
++        ChangeState::Aborted => return Err(past(change)),
++    }
++    if change.membership != commit.membership {
++        return Err(proto::MembershipMoved {
++            change: commit.id,
++            membership: change.membership,
++        }
++        .into());
++    }
++    // What a copy could not reach was not changed with the others: a commit
++    // now would leave it behind.
++    if let Some(asked) = left_behind(state, change) {
++        let why = format!("it tried to reach {}, which has not joined", asked.address);
++        return Err(not_ready(&commit.id, &asked.from, why));
++    }
++    let mut copies = Vec::with_capacity(change.members.len());
++    for member in &change.members {
++        let Some(copy) = &member.copy else {
++            return Err(not_ready(&commit.id, &member.machine, "it has no copy yet"));
++        };
++        settled(state, copy)?;
++        if machine_at(state, copy)?.wanted() != Phase::Running {
++            return Err(not_ready(&commit.id, copy, "the copy does not run"));
++        }
++        copies.push(copy.clone());
++    }
++    for copy in &copies {
++        want(state, copy, &[Phase::Running], Phase::Hibernated)?;
++    }
++    state.update::<Changes, _>(&commit.id, |change| {
++        change.set_state(ChangeState::Closing);
++    });
++    Ok(Answer::of(change_at(state, &commit.id)?))
+ }
+diff --git a/cluster/src/apply/change/copy.rs b/cluster/src/apply/change/copy.rs
+index ea0e226..bf6fbcc 100644
+--- a/cluster/src/apply/change/copy.rs
++++ b/cluster/src/apply/change/copy.rs
+@@ -1,10 +1,134 @@
+ //! The copy of one machine of a change.
+ 
+-use super::super::{Applied, proto};
+-use super::not_built;
+-use crate::state::State;
++use super::super::{
++    Answer, Applied, Phase, Refusal, blocks, capture, change_machine, copy_disk, disks_of,
++    fresh_id, machine_at, malformed, model, place, placed, proto,
++};
++use super::{change_at, not_ready, past, safe};
++use crate::state::{Changes, Machines, State};
++use proto::ChangeState;
+ 
+-/// Makes the copy of a hibernated machine in the change's private scope.
+-pub fn copy(_state: &mut State, _change: proto::CopyChange) -> Applied {
+-    Err(not_built("the copy of a machine"))
++/// Makes the copy of a hibernated machine in the change's private scope, with
++/// Virtax's own capture and its own copies of disks: the memory is not copied
++/// at all, as both start from the same saved state.
++pub fn copy(state: &mut State, copy: proto::CopyChange) -> Applied {
++    let change = change_at(state, &copy.id)?;
++    let Some(member) = change
++        .members
++        .iter()
++        .find(|member| member.machine == copy.machine)
++    else {
++        return Err(not_ready(
++            &copy.id,
++            &copy.machine,
++            "it is not in the change",
++        ));
++    };
++    if member.copy.is_some() {
++        return Ok(Answer::of(change));
++    }
++    if !matches!(change.state(), ChangeState::Holding | ChangeState::Open) {
++        return Err(past(change));
++    }
++    let scope = change.scope;
++    if let Err(why) = safe(state, &copy.machine) {
++        let why = format!("{} ({})", why.what, why.name);
++        return Err(not_ready(&copy.id, &copy.machine, why));
++    }
++    fresh_id(state, &copy.copy)?;
++    let held = machine_at(state, &copy.machine)?.from.clone();
++    capture(state, captured(&copy))?;
++    for disk in &copy.disks {
++        copy_disk(state, copied(&copy, disk)?)?;
++    }
++    make(state, &copy, scope)?;
++    state.update::<Changes, _>(&copy.id, |change| {
++        let member = change
++            .members
++            .iter_mut()
++            .find(|member| member.machine == copy.machine);
++        if let Some(member) = member {
++            member.copy = Some(copy.copy.clone());
++            member.point = Some(copy.point.clone());
++            member.held = held;
++        }
++    });
++    Ok(Answer::of(change_at(state, &copy.id)?))
++}
++
++fn captured(copy: &proto::CopyChange) -> proto::CaptureMachine {
++    proto::CaptureMachine {
++        machine: copy.machine.clone(),
++        point: copy.point.clone(),
++        made: copy.made,
++        described: None,
++        disks: copy.captured.clone(),
++    }
++}
++
++/// A disk of the copy, over the frozen disk the point has for its block.
++fn copied(copy: &proto::CopyChange, disk: &proto::CopyOfDisk) -> Result<proto::CopyDisk, Refusal> {
++    let source = copy
++        .captured
++        .iter()
++        .find(|captured| captured.name == disk.name)
++        .ok_or_else(|| malformed("a disk of the copy for each block"))?;
++    Ok(proto::CopyDisk {
++        id: disk.disk.clone(),
++        disk: source.disk.clone(),
++        made: copy.made,
++        live: disk.live.clone(),
++        ..Default::default()
++    })
++}
++
++/// The copy's row: the machine's own shape over the copied disks, its nets in
++/// the private scope, started from the machine's own saved state.
++fn make(state: &mut State, copy: &proto::CopyChange, scope: u32) -> Result<(), Refusal> {
++    let original = machine_at(state, &copy.machine)?;
++    let blocks = blocks(original.shape.as_ref()).count();
++    if blocks != copy.disks.len() {
++        return Err(malformed("a disk of the copy for each block"));
++    }
++    let mut shape = original.shape.clone().unwrap_or_default();
++    for device in &mut shape.devices {
++        match device.kind.as_mut() {
++            Some(model::device::Kind::Block(block)) => {
++                let named = copy.disks.iter().find(|disk| disk.name == block.name);
++                block.disk = named
++                    .map(|disk| disk.disk.clone())
++                    .ok_or_else(|| malformed("a disk of the copy for each block"))?;
++            }
++            Some(model::device::Kind::Net(net)) => net.scope = Some(scope),
++            None => {}
++        }
++    }
++    let machine = proto::Placed {
++        id: copy.copy.clone(),
++        shape: Some(shape),
++        inside: original.inside.clone(),
++        phase: Phase::Stopped as i32,
++        wanted: Phase::Running as i32,
++        made: copy.made,
++        from: original.from.clone(),
++        needs: original.needs,
++        change: Some(copy.id.clone()),
++        ..Default::default()
++    };
++    let Ok(_) = state.put::<Machines>(machine);
++    let placing = somewhere(state, &copy.copy)?;
++    change_machine(state, &copy.copy, |machine| placed(machine, placing))
++}
++
++/// The worker `machine` is to start on. With no room anywhere it waits, and is
++/// placed as every waiting machine is, once there is some.
++pub(super) fn somewhere(state: &State, machine: &str) -> Result<place::Placing, Refusal> {
++    let placed = machine_at(state, machine)?;
++    let need = place::Need::of_machine(state, placed);
++    let disks = disks_of(placed);
++    let placing = place::to_start(state, "", &need, &disks, placed.from.as_deref());
++    Ok(
++        placing
++            .unwrap_or_else(|_| place::Placing::Waits(String::from("no worker has room for it"))),
++    )
+ }
+diff --git a/cluster/src/apply/change/decision_tests.rs b/cluster/src/apply/change/decision_tests.rs
+new file mode 100644
+index 0000000..b211ebc
+--- /dev/null
++++ b/cluster/src/apply/change/decision_tests.rs
+@@ -0,0 +1,349 @@
++//! When a change is decided, what the decision does, and how it ends.
++
++use super::super::{Change, Outcome, Phase, apply_to, disks_of, machine_of, proto};
++use super::rig::*;
++use super::*;
++use crate::state::{Disks, Machines, Points, State};
++use proto::ChangeState;
++use proto::reported::Reported;
++
++const BOTH: [&str; 2] = ["m1", "m2"];
++
++fn state(rig: &Rig) -> ChangeState {
++    rig.change().state()
++}
++
++#[test]
++fn a_commit_is_refused_until_the_caller_has_seen_all_there_is() {
++    let mut holding = Rig::new(&BOTH);
++    holding.begin(&BOTH);
++    assert_eq!(holding.refused(commit(2)), "ChangeNotReady");
++
++    let mut rig = Rig::open(&BOTH);
++    assert_eq!(rig.refused(commit(1)), "MembershipMoved");
++    rig.asked("m1", "10.1.0.9");
++    assert_eq!(rig.refused(commit(2)), "ChangeNotReady");
++
++    let mut starting = Rig::new(&["m1"]);
++    starting.begin(&["m1"]);
++    starting.saved("m1");
++    starting.done(copy("m1"));
++    assert_eq!(starting.refused(commit(1)), "virtax.machine.WrongPhase");
++}
++
++/// The rule the whole change rests on: nothing of any machine changes until
++/// the entry that makes the last fact true, and that entry changes them all.
++#[test]
++fn the_entry_that_makes_the_last_fact_true_swaps_every_machine() {
++    let mut rig = Rig::open(&BOTH);
++    let old = BOTH.map(|machine| rig.contents(machine));
++    let ids = BOTH.map(|machine| disks_of(rig.placed(machine)));
++    rig.done(commit(2));
++    let mut says: Vec<Reported> = Vec::new();
++    for machine in BOTH {
++        says.extend(rig.saving(&copy_of(machine)));
++    }
++    let last = says.pop().expect("there is a last word");
++    for said in says {
++        rig.says(said);
++        assert_eq!(state(&rig), ChangeState::Closing);
++        assert_eq!(BOTH.map(|machine| rig.contents(machine)), old);
++    }
++    let new = BOTH.map(|machine| rig.contents(&copy_of(machine)));
++    let saved = BOTH.map(|machine| rig.placed(&copy_of(machine)).from.clone());
++    let holds = BOTH.map(|machine| rig.placed(machine).from.clone());
++    rig.says(last);
++    assert_eq!(state(&rig), ChangeState::Committed);
++    for (at, machine) in BOTH.iter().enumerate() {
++        let placed = rig.placed(machine);
++        assert_eq!(rig.contents(machine), new[at]);
++        assert_eq!(rig.contents(&copy_of(machine)), old[at]);
++        assert_eq!(disks_of(placed), ids[at], "its disks keep their ids");
++        assert_eq!(placed.from, saved[at]);
++        assert_eq!(placed.wanted(), Phase::Running);
++        let opening = placed.opening.as_ref().expect("it waits for a ticket");
++        assert_eq!(Some(&opening.connections_from), holds[at].as_ref());
++        assert_eq!(opening.by, None);
++    }
++}
++
++#[test]
++fn the_first_decision_in_the_log_stands() {
++    let mut aborted = Rig::open(&BOTH);
++    aborted.done(commit(2));
++    aborted.done(abort());
++    assert_eq!(state(&aborted), ChangeState::Aborted);
++    assert_eq!(aborted.refused(commit(2)), "ChangeDecided");
++
++    let mut committed = Rig::open(&BOTH);
++    committed.done(commit(2));
++    committed.done(commit(2));
++    for machine in BOTH {
++        committed.saved(&copy_of(machine));
++    }
++    assert_eq!(committed.refused(abort()), "ChangeDecided");
++    assert_eq!(state(&committed), ChangeState::Committed);
++}
++
++#[test]
++fn a_change_given_up_lets_every_machine_go_on_from_its_own_state() {
++    let mut rig = Rig::open(&BOTH);
++    let own = |rig: &Rig| BOTH.map(|it| (rig.contents(it), rig.placed(it).from.clone()));
++    let old = own(&rig);
++    rig.done(abort());
++    rig.done(abort());
++    assert_eq!(own(&rig), old);
++    for machine in BOTH {
++        assert_eq!(rig.placed(machine).wanted(), Phase::Running);
++        assert!(rig.placed(machine).opening.is_some());
++        assert_eq!(rig.placed(&copy_of(machine)).wanted(), Phase::Stopped);
++    }
++}
++
++/// F1 of the model: a machine told to run while its old program still lets go
++/// of it would live twice, so it stays wanted hibernated until it is safe.
++#[test]
++fn a_change_given_up_early_lets_a_machine_run_only_in_the_entry_that_makes_it_safe() {
++    let mut rig = Rig::new(&BOTH);
++    rig.begin(&BOTH);
++    rig.saved("m1");
++    let mut says = rig.saving("m2");
++    rig.says(says.pop_front().expect("it says something"));
++    rig.done(abort());
++    assert!(rig.placed("m1").opening.is_some());
++    for said in says {
++        assert_eq!(rig.placed("m2").opening, None);
++        assert_eq!(rig.placed("m2").wanted(), Phase::Hibernated);
++        rig.says(said);
++    }
++    assert!(rig.placed("m2").opening.is_some());
++    assert_eq!(rig.placed("m2").wanted(), Phase::Running);
++}
++
++/// F2 of the model: the copy reached for a machine after the commit was asked,
++/// and the change would leave that one behind.
++#[test]
++fn a_change_that_left_a_machine_behind_is_given_up_and_not_decided() {
++    let mut rig = Rig::open(&BOTH);
++    rig.done(commit(2));
++    rig.saved("m1-copy");
++    let mut says = rig.saving("m2-copy");
++    let last = says.pop_back().expect("there is a last word");
++    for said in says {
++        rig.says(said);
++    }
++    rig.asked("m2", "10.1.0.9");
++    rig.says(last);
++    assert_eq!(state(&rig), ChangeState::Aborted);
++    assert!(
++        rig.change().why.contains("10.1.0.9"),
++        "{}",
++        rig.change().why
++    );
++
++    let mut member = Rig::open(&BOTH);
++    member.asked("m1", "10.1.0.3");
++    member.done(commit(2));
++    member.saved("m1-copy");
++    member.saved("m2-copy");
++    assert_eq!(state(&member), ChangeState::Committed);
++}
++
++/// F3 of the model: a worker that finds no program and no save says stopped.
++#[test]
++fn a_machine_whose_hold_failed_is_started_from_its_disks() {
++    let mut rig = Rig::new(&BOTH);
++    rig.begin(&BOTH);
++    rig.saved("m1");
++    rig.says(phase("m2", Phase::Stopped, "w1"));
++    assert_eq!(state(&rig), ChangeState::Aborted);
++    let lost = rig.placed("m2");
++    assert_eq!(lost.wanted(), Phase::Running);
++    assert_eq!((lost.from.as_ref(), lost.opening.as_ref()), (None, None));
++    assert!(rig.change().members[1].memory_lost);
++    assert!(!rig.change().members[0].memory_lost);
++}
++
++/// A copy that starts again from its disks looks right and has lost the
++/// memory of its machine, so it may never be committed.
++#[test]
++fn a_copy_that_lost_its_program_gives_the_change_up() {
++    for committing in [false, true] {
++        let mut rig = Rig::open(&BOTH);
++        if committing {
++            rig.done(commit(2));
++        }
++        rig.says(run_ended("m1-copy"));
++        assert_eq!(state(&rig), ChangeState::Aborted);
++    }
++    let mut stopped = Rig::open(&BOTH);
++    stopped.says(phase("m1-copy", Phase::Stopped, "w1"));
++    assert_eq!(state(&stopped), ChangeState::Aborted);
++}
++
++#[test]
++fn a_change_ends_once_every_machine_runs_and_takes_the_losing_sides_away() {
++    for made_true in [true, false] {
++        let mut rig = Rig::open(&BOTH);
++        rig.done(if made_true { commit(2) } else { abort() });
++        for machine in BOTH {
++            let copy = copy_of(machine);
++            match made_true {
++                true => rig.saved(&copy),
++                false => rig.says(phase(&copy, Phase::Stopped, "w1")),
++            }
++        }
++        assert_eq!(rig.refused(end()), "ChangeNotReady");
++        rig.runs_again("m1");
++        assert_eq!(rig.refused(end()), "ChangeNotReady");
++        rig.runs_again("m2");
++        rig.done(end());
++        rig.done(end());
++        assert!(rig.change().ended);
++        let over = match made_true {
++            true => ChangeState::Done,
++            false => ChangeState::Aborted,
++        };
++        assert_eq!(state(&rig), over);
++        assert_eq!(rig.state.table::<Machines>().len(), 2);
++        assert_eq!(rig.state.table::<Disks>().len(), 2);
++        assert_eq!(rig.state.table::<Points>().len(), 0);
++        for machine in BOTH {
++            assert!(machine_of(&rig.state, &copy_of(machine)).is_none());
++            assert_eq!(rig.placed(machine).change, None);
++        }
++    }
++}
++
++#[test]
++fn a_copy_that_still_runs_keeps_a_change_given_up_from_ending_unless_its_server_is_lost() {
++    let mut rig = Rig::open(&["m1"]);
++    rig.done(abort());
++    rig.runs_again("m1");
++    assert_eq!(rig.refused(end()), "ChangeNotReady");
++    rig.health("w1", proto::Found::Dead);
++    rig.done(end());
++    assert!(rig.change().ended);
++}
++
++/// A lost server does not keep a change given up open, and the machine on it
++/// is not forgotten: it is let run in the entry that makes it safe.
++#[test]
++fn a_machine_on_a_lost_server_is_let_run_after_the_end() {
++    let mut rig = Rig::new(&["m1"]);
++    rig.begin(&["m1"]);
++    let mut says = rig.saving("m1");
++    rig.says(says.pop_front().expect("it says something"));
++    rig.done(abort());
++    assert_eq!(rig.refused(end()), "ChangeNotReady");
++    rig.health("w1", proto::Found::Dead);
++    rig.done(end());
++    assert_eq!(rig.placed("m1").change.as_deref(), Some(ID));
++    rig.health("w1", proto::Found::Alive);
++    for said in says {
++        assert_eq!(rig.placed("m1").opening, None);
++        rig.says(said);
++    }
++    assert!(rig.placed("m1").opening.is_some());
++    rig.runs_again("m1");
++    rig.health("w1", proto::Found::Alive);
++    assert_eq!(rig.placed("m1").change, None);
++}
++
++/// The same entries give the same bytes on a node that took the state in
++/// whole between any two of them, as one that joined late does.
++#[test]
++fn a_state_taken_in_whole_goes_on_the_same() {
++    let mut rig = Rig::open(&BOTH);
++    rig.done(commit(2));
++    for machine in BOTH {
++        rig.saved(&copy_of(machine));
++    }
++    let (mut first, mut other) = (empty(17), empty(17));
++    for change in &rig.log {
++        let one = matches!(apply_to(&mut first, change.clone()), Outcome::Done(_));
++        other = State::decode(&other.encode()).expect("it reads");
++        let two = matches!(apply_to(&mut other, change.clone()), Outcome::Done(_));
++        assert_eq!(one, two);
++        assert!(first.encode() == other.encode());
++    }
++    assert!(first.encode() == rig.state.encode());
++    assert!(matches!(rig.log[0].change, Some(Change::Join(_))));
++}
++
++/// A change that is over and has no reason is shown as done, so each way to
++/// give one up leaves a reason, and nothing after it takes that away.
++#[test]
++fn every_way_to_give_a_change_up_leaves_a_reason_and_a_commit_leaves_none() {
++    let no_word = || {
++        Change::AbortChange(proto::AbortChange {
++            id: String::from(ID),
++            why: String::from(" "),
++        })
++    };
++    let ways: [(&str, fn(&mut Rig)); 5] = [
++        ("a hold that failed", |rig| {
++            rig.done(commit(2));
++            rig.says(phase("m1-copy", Phase::Stopped, "w1"));
++        }),
++        ("a copy that stopped", |rig| {
++            rig.says(phase("m1-copy", Phase::Stopped, "w1"));
++        }),
++        ("a copy that lost its program", |rig| {
++            rig.says(run_ended("m1-copy"));
++        }),
++        ("a machine left behind", |rig| {
++            rig.done(commit(2));
++            rig.asked("m1", "10.1.0.9");
++            rig.says(phase("m2", Phase::Hibernated, ""));
++        }),
++        ("the caller, with a reason", |rig| rig.done(abort())),
++    ];
++    for (name, give_up) in ways {
++        let mut rig = Rig::open(&BOTH);
++        give_up(&mut rig);
++        let why = rig.change().why.clone();
++        assert_eq!(state(&rig), ChangeState::Aborted, "{name}");
++        assert!(!why.trim().is_empty(), "{name}");
++        rig.done(no_word());
++        for machine in BOTH {
++            rig.says(phase(&copy_of(machine), Phase::Stopped, "w1"));
++            rig.runs_again(machine);
++        }
++        rig.done(end());
++        assert_eq!(rig.change().why, why, "{name}");
++    }
++    let mut silent = Rig::open(&BOTH);
++    silent.done(no_word());
++    assert!(!silent.change().why.trim().is_empty());
++
++    let mut made_true = Rig::open(&BOTH);
++    made_true.done(commit(2));
++    for machine in BOTH {
++        made_true.saved(&copy_of(machine));
++        made_true.runs_again(machine);
++    }
++    made_true.done(end());
++    assert_eq!(state(&made_true), ChangeState::Done);
++    assert_eq!(made_true.change().why, "");
++}
++
++#[test]
++fn a_member_is_held_only_once_it_is_safe_and_opened_only_by_a_ticket() {
++    let mut rig = Rig::new(&BOTH);
++    rig.begin(&BOTH);
++    for machine in BOTH {
++        assert!(rig.change().members.iter().any(|member| member.held.is_none()));
++        assert_eq!(state(&rig), ChangeState::Holding);
++        rig.saved(machine);
++        rig.done(copy(machine));
++        rig.says(phase(&copy_of(machine), Phase::Running, "w1"));
++    }
++    assert!(rig.change().members.iter().all(|member| member.held.is_some()));
++    assert_eq!(state(&rig), ChangeState::Open);
++    rig.done(commit(2));
++    for machine in BOTH {
++        rig.saved(&copy_of(machine));
++    }
++    assert!(rig.change().members.iter().all(|member| member.opened.is_none()));
++}
+diff --git a/cluster/src/apply/change/end.rs b/cluster/src/apply/change/end.rs
+index bf162f3..03d2279 100644
+--- a/cluster/src/apply/change/end.rs
++++ b/cluster/src/apply/change/end.rs
+@@ -1,10 +1,112 @@
+ //! A change is over.
+ 
+-use super::super::{Applied, proto};
+-use super::not_built;
+-use crate::state::State;
++use super::super::{
++    Answer, Applied, Refusal, change_machine, disks_of, machine_at, machine_of, point_of, proto,
++    remove_disk, remove_machine, remove_point, settled, volume, worker_gone,
++};
++use super::settle::{holds_one, runs};
++use super::{change_at, not_ready, opened_all, past};
++use crate::state::{Changes, State};
++use proto::ChangeState;
+ 
+-/// Removes the losing sides and lets go of the machines.
+-pub fn end(_state: &mut State, _change: proto::EndChange) -> Applied {
+-    Err(not_built("the end of a change"))
++/// How many changes that are over the record keeps, for a caller that comes
++/// back late.
++const KEPT: usize = 64;
++
++/// Removes the losing sides and lets go of the machines. Until then the losing
++/// side is there whole: the connections of a machine are taken from it.
++pub fn end(state: &mut State, end: proto::EndChange) -> Applied {
++    let change = change_at(state, &end.id)?;
++    if change.ended {
++        return Ok(Answer::of(change));
++    }
++    let after = match change.state() {
++        ChangeState::Committed => ChangeState::Done,
++        ChangeState::Aborted => ChangeState::Aborted,
++        _ => return Err(past(change)),
++    };
++    let members = change.members.clone();
++    let given_up = after == ChangeState::Aborted;
++    if !opened_all(state, &end.id) && !(given_up && rest_is_lost(state, &members)) {
++        return Err(not_ready(&end.id, "", "not every machine runs again"));
++    }
++    for member in &members {
++        remove_copy(state, &end.id, member)?;
++        // A machine on a lost server stays the change's, and is let run by
++        // the pass after every entry, once its server is back.
++        if runs(machine_at(state, &member.machine)?) {
++            change_machine(state, &member.machine, |machine| machine.change = None)?;
++        }
++    }
++    state.update::<Changes, _>(&end.id, |change| {
++        change.set_state(after);
++        change.ended = true;
++    });
++    let answer = Answer::of(change_at(state, &end.id)?);
++    forget_old(state);
++    Ok(answer)
++}
++
++/// Whether every machine that does not run again is on a server that is lost:
++/// a change that was given up does not wait for it.
++fn rest_is_lost(state: &State, members: &[proto::ChangeMember]) -> bool {
++    members.iter().all(|member| {
++        machine_at(state, &member.machine).is_ok_and(|machine| {
++            let holders = disks_of(machine).into_iter().filter_map(|disk| {
++                let known = volume(state, &disk)?;
++                known.open.clone().or_else(|| known.held.clone())
++            });
++            runs(machine)
++                || machine
++                    .on
++                    .clone()
++                    .into_iter()
++                    .chain(holders)
++                    .any(|worker| worker_gone(state, Some(&worker)))
++        })
++    })
++}
++
++fn remove_copy(state: &mut State, id: &str, member: &proto::ChangeMember) -> Result<(), Refusal> {
++    let copy = member.copy.as_deref();
++    if let Some(copy) = copy.and_then(|copy| machine_of(state, copy)) {
++        let (copy, disks) = (copy.id.clone(), disks_of(copy));
++        let gone = worker_gone(
++            state,
++            machine_of(state, &copy).and_then(|copy| copy.on.as_deref()),
++        );
++        if !gone && settled(state, &copy).is_err() {
++            return Err(not_ready(id, &copy, "the copy is not stopped yet"));
++        }
++        remove_machine(state, proto::RemoveMachine { machine: copy })?;
++        for disk in disks {
++            remove_disk(state, proto::RemoveDisk { disk })?;
++        }
++    }
++    if let Some(point) = member
++        .point
++        .as_ref()
++        .filter(|point| point_of(state, point).is_ok())
++    {
++        let point = point.clone();
++        remove_point(state, proto::RemovePoint { point })?;
++    }
++    Ok(())
++}
++
++/// Forgets the oldest of the changes that are over, past [`KEPT`].
++fn forget_old(state: &mut State) {
++    let mut over: Vec<(i64, i32, String)> = state
++        .table::<Changes>()
++        .in_order()
++        .filter(|change| change.ended && !holds_one(state, change))
++        .map(|change| {
++            let made = change.made.unwrap_or_default();
++            (made.seconds, made.nanos, change.id.clone())
++        })
++        .collect();
++    over.sort();
++    for (_, _, id) in over.iter().take(over.len().saturating_sub(KEPT)) {
++        state.delete::<Changes>(id);
++    }
+ }
+diff --git a/cluster/src/apply/change/history_tests.rs b/cluster/src/apply/change/history_tests.rs
+new file mode 100644
+index 0000000..0e3d8f4
+--- /dev/null
++++ b/cluster/src/apply/change/history_tests.rs
+@@ -0,0 +1,165 @@
++//! Random histories: workers, the control loop, a caller and words said twice,
++//! in any order. Three nodes apply each entry, and after every one of them
++//! either every machine has the state of its copy or none has.
++
++use super::super::{Change, Phase, apply_to, disks_of, machine_of, proto, volume};
++use super::rig::*;
++use super::*;
++use proto::ChangeState;
++use proto::reported::Reported;
++use std::collections::{BTreeMap, VecDeque};
++
++const MACHINES: [&str; 3] = ["m1", "m2", "m3"];
++
++/// A small generator of its own, so that a seed names a history for good.
++struct Dice(u64);
++
++impl Dice {
++    fn under(&mut self, most: u64) -> usize {
++        self.0 ^= self.0 << 13;
++        self.0 ^= self.0 >> 7;
++        self.0 ^= self.0 << 17;
++        usize::try_from(self.0 % most).expect("it is small")
++    }
++}
++
++struct History {
++    rig: Rig,
++    others: [State; 2],
++    applied: usize,
++    saying: BTreeMap<String, VecDeque<Reported>>,
++    dice: Dice,
++    first: BTreeMap<String, Vec<String>>,
++    decided: Option<ChangeState>,
++}
++
++impl History {
++    fn new(seed: u64) -> Self {
++        let mut rig = Rig::new(&MACHINES);
++        rig.begin(&MACHINES);
++        let whole = rig.state.encode();
++        let other = || State::decode(&whole).expect("it reads");
++        Self {
++            others: [other(), other()],
++            applied: rig.log.len(),
++            saying: BTreeMap::new(),
++            dice: Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
++            first: BTreeMap::new(),
++            decided: None,
++            rig,
++        }
++    }
++
++    /// The next word of the worker of `machine`, when it has one to say.
++    fn worker(&mut self, machine: &str) -> Option<Change> {
++        let placed = machine_of(&self.rig.state, machine)?.clone();
++        if placed.opening.is_some() {
++            return None;
++        }
++        if self.saying.get(machine).is_none_or(VecDeque::is_empty) {
++            let next = match (placed.phase(), placed.wanted()) {
++                (Phase::Stopped, Phase::Running) => {
++                    VecDeque::from([phase(machine, Phase::Running, "w1")])
++                }
++                (Phase::Running, Phase::Stopped) => VecDeque::from([
++                    phase(machine, Phase::Stopped, "w1"),
++                    let_go(disks_of(&placed)),
++                ]),
++                (Phase::Running, Phase::Hibernated) => self.rig.saving(machine),
++                _ => return None,
++            };
++            self.saying.insert(String::from(machine), next);
++        }
++        let said = self.saying.get_mut(machine)?.pop_front()?;
++        Some(self.rig.report(said))
++    }
++
++    fn step(&mut self) {
++        let machine = MACHINES[self.dice.under(3)];
++        let change = match self.dice.under(40) {
++            0..16 => self.worker(machine),
++            16..32 => self.worker(&copy_of(machine)),
++            32..35 => Some(copy(machine)),
++            35 | 36 => Some(commit(3)),
++            37 if self.dice.under(12) == 0 => Some(abort()),
++            38 => Some(end()),
++            _ => {
++                let past = self.rig.log.len() as u64;
++                let at = self.dice.under(past);
++                self.rig.log[at].change.clone()
++            }
++        };
++        if let Some(change) = change {
++            // Many of these are refused, and that is part of the history.
++            let _ = self.rig.apply(change);
++            self.same_everywhere();
++            self.all_or_none();
++        }
++    }
++
++    /// The second node takes its state in whole before each entry, the third
++    /// never does.
++    fn same_everywhere(&mut self) {
++        for change in &self.rig.log[self.applied..] {
++            self.others[0] = State::decode(&self.others[0].encode()).expect("it reads");
++            for other in &mut self.others {
++                let _ = apply_to(other, change.clone());
++            }
++        }
++        self.applied = self.rig.log.len();
++        let whole = self.rig.state.encode();
++        for other in &self.others {
++            assert!(other.encode() == whole, "the nodes differ");
++        }
++    }
++
++    fn all_or_none(&mut self) {
++        let now = self.rig.change().state();
++        if !matches!(now, ChangeState::Committed | ChangeState::Aborted) {
++            assert_eq!(self.decided, None, "a decision was taken back");
++            for machine in MACHINES {
++                let contents = self.rig.contents(machine);
++                self.first.insert(String::from(machine), contents);
++            }
++            return;
++        }
++        assert_eq!(*self.decided.get_or_insert(now), now);
++        for machine in MACHINES {
++            let old = &self.first[machine];
++            let held = self.rig.contents(machine);
++            if now == ChangeState::Aborted {
++                assert!(held.starts_with(old), "{machine} was changed");
++                continue;
++            }
++            let from = self.rig.placed(machine).from.clone().unwrap_or_default();
++            assert_ne!(&held, old, "{machine} was left behind");
++            assert!(from.starts_with(&copy_of(machine)), "{machine}: {from}");
++            assert!(is_let_go(&self.rig.state, machine), "{machine} is held");
++        }
++    }
++}
++
++/// Whether no worker has a disk of the machine, asked without [`safe`].
++fn is_let_go(state: &State, machine: &str) -> bool {
++    let placed = machine_of(state, machine).expect("it is known");
++    disks_of(placed).iter().all(|disk| {
++        volume(state, disk).is_some_and(|known| known.open.is_none() && known.held.is_none())
++    })
++}
++
++#[test]
++fn in_every_history_all_machines_change_or_none_and_every_node_agrees() {
++    let mut ends: BTreeMap<String, usize> = BTreeMap::new();
++    for seed in 1..=60 {
++        let mut history = History::new(seed);
++        for _ in 0..900 {
++            history.step();
++        }
++        let end = format!("{:?}", history.rig.change().state());
++        *ends.entry(end).or_default() += 1;
++    }
++    println!("how 60 histories stood at their end: {ends:?}");
++    for end in ["Committed", "Aborted"] {
++        assert!(ends.get(end).is_some_and(|many| *many >= 10), "{ends:?}");
++    }
++}
+diff --git a/cluster/src/apply/change/join.rs b/cluster/src/apply/change/join.rs
+index 0c5b89b..1ce7a6a 100644
+--- a/cluster/src/apply/change/join.rs
++++ b/cluster/src/apply/change/join.rs
+@@ -1,8 +1,8 @@
+ //! A machine that a copy tried to reach joins its change.
+ 
+-use super::super::{Applied, proto};
+-use super::not_built;
+-use crate::state::State;
++use super::super::{Applied, devices, model, proto};
++use super::{is_private, not_built};
++use crate::state::{Machines, State};
+ 
+ /// Takes one more machine into an open change.
+ pub fn join(_state: &mut State, _change: proto::JoinChange) -> Applied {
+@@ -14,3 +14,37 @@ pub fn join(_state: &mut State, _change: proto::JoinChange) -> Applied {
+ pub fn wanted(_state: &mut State, _wanted: &proto::reported::Wanted, _by: &str) -> Applied {
+     Err(not_built("the note of what a copy could not reach"))
+ }
++
++/// The first address a copy tried to reach that a machine outside of the
++/// change has: a commit would leave that machine behind, old, among the new
++/// ones. An address that no machine has keeps nobody waiting.
++pub fn missing(state: &State, change: &proto::WholeChange) -> Option<String> {
++    let has = |machine: &proto::Placed, address: &String| {
++        devices(machine.shape.as_ref()).any(|kind| match kind {
++            model::device::Kind::Net(net) => net.address.as_ref() == Some(address),
++            model::device::Kind::Block(_) => false,
++        })
++    };
++    let holder = |address: &String| {
++        state
++            .table::<Machines>()
++            .in_order()
++            .filter(|machine| !is_copy(machine))
++            .find(|machine| has(machine, address))
++    };
++    let member = |id: &String| change.members.iter().any(|member| &member.machine == id);
++    change
++        .asked
++        .iter()
++        .map(|asked| &asked.address)
++        .find(|address| holder(address).is_some_and(|machine| !member(&machine.id)))
++        .cloned()
++}
++
++/// Whether the machine lives in a private scope, where addresses are those of
++/// its original.
++fn is_copy(machine: &proto::Placed) -> bool {
++    devices(machine.shape.as_ref()).any(|kind| {
++        matches!(kind, model::device::Kind::Net(net) if net.scope.is_some_and(is_private))
++    })
++}
+diff --git a/cluster/src/apply/change/rig.rs b/cluster/src/apply/change/rig.rs
+new file mode 100644
+index 0000000..51d2b9d
+--- /dev/null
++++ b/cluster/src/apply/change/rig.rs
+@@ -0,0 +1,391 @@
++//! What the tests of a change of several machines share: a small cluster, and
++//! a worker that says step by step what a real one says of a machine.
++
++use super::super::{
++    Answer, Change, Is, Outcome, Phase, Refusal, apply_to, change_machine, disk_layer, disks_of,
++    machine_at, memory_layer, model, proto, volume,
++};
++use super::change_at;
++use crate::state::{State, Volumes};
++use proto::reported::{self, Reported};
++use std::collections::VecDeque;
++
++pub(super) const ID: &str = "c1";
++
++/// A state with the counters its reports need: every place of the pool and
++/// every sequence is used once.
++pub(super) struct Rig {
++    pub state: State,
++    pub at: u64,
++    pub sequence: u64,
++    /// Every entry applied, for a second state that applies the same.
++    pub log: Vec<proto::Change>,
++}
++
++pub(super) fn entry(change: Change) -> proto::Change {
++    proto::Change {
++        change: Some(change),
++    }
++}
++
++pub(super) fn empty(rules: u32) -> State {
++    State::from(proto::State {
++        rules,
++        ..Default::default()
++    })
++}
++
++impl Rig {
++    /// Two workers at rules 17, and `machines` running on the first.
++    pub fn new(machines: &[&str]) -> Self {
++        Self::at(17, machines)
++    }
++
++    pub fn at(rules: u32, machines: &[&str]) -> Self {
++        let mut rig = Self {
++            state: empty(rules),
++            at: 0,
++            sequence: 0,
++            log: Vec::new(),
++        };
++        for (name, at) in [("w1", "10.0.0.1"), ("w2", "10.0.0.2")] {
++            rig.done(Change::Join(proto::JoinNode {
++                name: String::from(name),
++                at: String::from(at),
++                kind: proto::NodeKind::Worker as i32,
++                applies: None,
++                has: Some(model::Has {
++                    architecture: model::Architecture::X8664 as i32,
++                    interrupt_controllers: Vec::new(),
++                }),
++            }));
++            rig.health(name, proto::Found::Alive);
++        }
++        rig.done(Change::CreateNetwork(proto::CreateNetwork {
++            id: String::from("n1"),
++            ..Default::default()
++        }));
++        for (number, machine) in machines.iter().enumerate() {
++            rig.machine(machine, number + 2);
++        }
++        rig
++    }
++
++    pub fn health(&mut self, worker: &str, found: proto::Found) {
++        self.done(Change::Health(proto::FoundHealth {
++            node: String::from(worker),
++            found: found as i32,
++        }));
++    }
++
++    fn machine(&mut self, machine: &str, last: usize) {
++        let disk = format!("{machine}-disk");
++        self.done(Change::CreateDisk(proto::CreateDisk {
++            id: disk.clone(),
++            size: 1 << 30,
++            live: format!("{disk}-live"),
++            base: format!("{disk}-base"),
++            ..Default::default()
++        }));
++        self.says(Reported::Ready(proto::ReadyDisk {
++            disk: disk.clone(),
++            ..Default::default()
++        }));
++        self.says_written(disk_layer(&format!("{disk}-base")));
++        self.done(Change::CreateMachine(proto::CreateMachine {
++            id: String::from(machine),
++            start: Some(model::Start {
++                from: Some(model::start::From::Efi(model::FromEfi {
++                    disk,
++                    size: Some(model::Size {
++                        cpus: 1,
++                        memory: 1 << 30,
++                        most: None,
++                    }),
++                    ..Default::default()
++                })),
++            }),
++            devices: vec![proto::NewDevice {
++                kind: Some(proto::new_device::Kind::Net(proto::NewNet {
++                    name: String::from("eth0"),
++                    network: String::from("n1"),
++                    address: format!("10.1.0.{last}"),
++                    ..Default::default()
++                })),
++            }],
++            on: String::from("w1"),
++            ..Default::default()
++        }));
++        self.says(phase(machine, Phase::Running, "w1"));
++    }
++
++    pub fn apply(&mut self, change: Change) -> Result<Answer, Refusal> {
++        let change = entry(change);
++        self.log.push(change.clone());
++        match apply_to(&mut self.state, change) {
++            Outcome::Done(answer) => Ok(answer),
++            Outcome::Refused(refusal) => Err(refusal),
++        }
++    }
++
++    pub fn done(&mut self, change: Change) {
++        if let Err(refusal) = self.apply(change.clone()) {
++            panic!("{change:?} is refused: {refusal:?}");
++        }
++    }
++
++    /// The name of the refusal of `change`, which must leave the state as it
++    /// was.
++    pub fn refused(&mut self, change: Change) -> String {
++        let before = self.state.encode();
++        let refusal = self.apply(change).expect_err("the change is refused");
++        assert!(
++            self.state.encode() == before,
++            "a refused change left something behind"
++        );
++        String::from(refusal.detail_type.trim_start_matches("virtax.cluster."))
++    }
++
++    pub fn says(&mut self, said: Reported) {
++        let change = self.report(said);
++        self.done(change);
++    }
++
++    pub fn report(&mut self, said: Reported) -> Change {
++        self.sequence += 1;
++        Change::Reported(proto::Reported {
++            reported: Some(said),
++            by: String::from("w1"),
++            incarnation: 1,
++            sequence: self.sequence,
++            made_of: None,
++        })
++    }
++
++    pub fn grant(&mut self, to: proto::StoredLayerName) -> Reported {
++        self.at += 1;
++        Reported::Granted(reported::Granted {
++            granted: Some(proto::Segment {
++                on: String::from("pool"),
++                at: self.at,
++                r#use: None,
++            }),
++            to: Some(to),
++            by: String::from("w1"),
++            ..Default::default()
++        })
++    }
++
++    fn says_written(&mut self, layer: proto::StoredLayerName) {
++        let granted = self.grant(layer.clone());
++        self.says(granted);
++        self.says(Reported::Whole(layer));
++    }
++
++    /// What a worker says of `machine` from being told to hibernate it until
++    /// nothing of it is left there, in order.
++    pub fn saving(&mut self, machine: &str) -> VecDeque<Reported> {
++        let point = format!("{machine}.hold{}", self.at);
++        let memory = format!("{point}-memory");
++        let state = proto::StoredLayerName {
++            name: Some(proto::stored_layer_name::Name::State(point.clone())),
++        };
++        let disks = disks_of(self.placed(machine));
++        let mut says = VecDeque::new();
++        for disk in &disks {
++            let written = top(&self.state, disk);
++            says.push_back(self.grant(disk_layer(&written)));
++            says.push_back(Reported::Frozen(reported::Frozen {
++                frozen: disk.clone(),
++                live: format!("{disk}-after-{point}"),
++            }));
++            says.push_back(Reported::Whole(disk_layer(&written)));
++        }
++        says.push_back(Reported::Taken(proto::TakenHere {
++            point: point.clone(),
++            of: Some(proto::Taken {
++                memory: vec![proto::MemoryRegion {
++                    at: 0,
++                    size: 1 << 20,
++                    layers: vec![memory.clone()],
++                }],
++                disks: Vec::new(),
++            }),
++            machine: String::from(machine),
++        }));
++        says.push_back(self.grant(state));
++        says.push_back(self.grant(memory_layer(&memory)));
++        says.push_back(Reported::Whole(memory_layer(&memory)));
++        says.push_back(Reported::Kept(point));
++        says.push_back(phase(machine, Phase::Hibernated, ""));
++        says.push_back(let_go(disks));
++        says
++    }
++
++    /// [`Rig::saving`], all of it said.
++    pub fn saved(&mut self, machine: &str) {
++        for said in self.saving(machine) {
++            self.says(said);
++        }
++    }
++
++    pub fn begin(&mut self, machines: &[&str]) {
++        self.done(begin(machines));
++    }
++
++    /// The change with a running copy of each of `machines`.
++    pub fn open(machines: &[&str]) -> Self {
++        let mut rig = Self::new(machines);
++        rig.begin(machines);
++        for machine in machines {
++            rig.saved(machine);
++            rig.done(copy(machine));
++            rig.says(phase(&copy_of(machine), Phase::Running, "w1"));
++        }
++        rig
++    }
++
++    /// Notes that a copy tried to reach `address`.
++    pub fn asked(&mut self, from: &str, address: &str) {
++        self.state
++            .update::<crate::state::Changes, _>(&String::from(ID), |change| {
++                change.asked.push(proto::ChangeAsked {
++                    scope: change.scope,
++                    address: String::from(address),
++                    from: copy_of(from),
++                });
++            });
++    }
++
++    pub fn change(&self) -> &proto::WholeChange {
++        change_at(&self.state, ID).expect("the change is known")
++    }
++
++    pub fn placed(&self, machine: &str) -> &proto::Placed {
++        machine_at(&self.state, machine).expect("the machine is known")
++    }
++
++    /// The worker that has the machine gets its ticket and runs it, without
++    /// the entries of the ticket, which have tests of their own.
++    pub fn runs_again(&mut self, machine: &str) {
++        let disks = disks_of(self.placed(machine));
++        change_machine(&mut self.state, machine, |placed| {
++            placed.on = Some(String::from("w1"));
++            placed.set_phase(Phase::Running);
++            placed.opening = None;
++            placed.from = None;
++        })
++        .expect("the machine is known");
++        for disk in disks {
++            self.state.update::<Volumes, _>(&disk, |volume| {
++                volume.open = Some(String::from("w1"));
++                volume.held = Some(String::from("w1"));
++            });
++        }
++    }
++
++    /// The names of the frozen layers of the machine's one disk.
++    pub fn contents(&self, machine: &str) -> Vec<String> {
++        let disk = &disks_of(self.placed(machine))[0];
++        volume(&self.state, disk)
++            .expect("the disk is known")
++            .chain
++            .iter()
++            .filter(|layer| layer.is() == Is::Frozen)
++            .map(|layer| layer.layer.clone())
++            .collect()
++    }
++}
++
++pub(super) fn top(state: &State, disk: &str) -> String {
++    volume(state, disk)
++        .and_then(|volume| volume.chain.last())
++        .map(|layer| layer.layer.clone())
++        .expect("the disk has a layer")
++}
++
++pub(super) fn phase(machine: &str, to: Phase, on: &str) -> Reported {
++    Reported::Transition(proto::Transition {
++        machine: String::from(machine),
++        to: to as i32,
++        on: String::from(on),
++    })
++}
++
++/// A worker's word that the run of `machine` ended unseen.
++pub(super) fn run_ended(machine: &str) -> Reported {
++    Reported::Stayed(reported::Stayed {
++        machine: String::from(machine),
++        why: String::from("its vmm is gone"),
++        doing: proto::Doing::Run.into(),
++        ..Default::default()
++    })
++}
++
++pub(super) fn let_go(volumes: Vec<String>) -> Reported {
++    Reported::Dropped(reported::Dropped {
++        node: String::from("w1"),
++        volumes,
++    })
++}
++
++pub(super) fn copy_of(machine: &str) -> String {
++    format!("{machine}-copy")
++}
++
++pub(super) fn begun(machines: &[&str]) -> proto::BeginChange {
++    proto::BeginChange {
++        id: String::from(ID),
++        machines: machines.iter().map(|name| String::from(*name)).collect(),
++        ripple: true,
++        limit_ms: 30_000,
++        most: 8,
++        key: String::from("release 2"),
++        made: None,
++    }
++}
++
++pub(super) fn begin(machines: &[&str]) -> Change {
++    Change::BeginChange(begun(machines))
++}
++
++pub(super) fn copy(machine: &str) -> Change {
++    let boot = || String::from(super::super::BOOT_BLOCK);
++    Change::CopyChange(proto::CopyChange {
++        id: String::from(ID),
++        machine: String::from(machine),
++        copy: copy_of(machine),
++        point: format!("{machine}-point"),
++        captured: vec![proto::CapturedDisk {
++            name: boot(),
++            disk: format!("{machine}-frozen"),
++            live: format!("{machine}-live-2"),
++        }],
++        disks: vec![proto::CopyOfDisk {
++            name: boot(),
++            disk: format!("{machine}-copy-disk"),
++            live: format!("{machine}-copy-live"),
++        }],
++        made: None,
++    })
++}
++
++pub(super) fn commit(membership: u64) -> Change {
++    Change::CommitChange(proto::CommitChange {
++        id: String::from(ID),
++        membership,
++    })
++}
++
++pub(super) fn abort() -> Change {
++    Change::AbortChange(proto::AbortChange {
++        id: String::from(ID),
++        why: String::from("asked"),
++    })
++}
++
++pub(super) fn end() -> Change {
++    Change::EndChange(proto::EndChange {
++        id: String::from(ID),
++    })
++}
+diff --git a/cluster/src/apply/change/safe.rs b/cluster/src/apply/change/safe.rs
+index 4126a93..7f4d7d0 100644
+--- a/cluster/src/apply/change/safe.rs
++++ b/cluster/src/apply/change/safe.rs
+@@ -1,6 +1,10 @@
+ //! Whether nothing of a machine is left on any worker.
+ 
+-use crate::state::State;
++use super::super::{
++    Is, Phase, disk_layer, disks_of, in_doubt, lost, machine_at, memory_layer, not_let_go,
++    not_whole, pool, volume, whole_layer,
++};
++use crate::state::{State, Taken};
+ 
+ /// What keeps a machine from being safe, in words, and the thing it is about.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+@@ -9,11 +13,83 @@ pub struct Unsafe {
+     pub name: String,
+ }
+ 
+-/// Whether everything of the hibernated `machine` is whole in the shared pool
+-/// and let go by every worker, so that no dead server can take any of it away.
+-pub fn safe(_state: &State, machine: &str) -> Result<(), Unsafe> {
++fn no(what: &'static str, name: &str) -> Result<(), Unsafe> {
+     Err(Unsafe {
+-        what: "whether a machine is safe is not built",
+-        name: String::from(machine),
++        what,
++        name: String::from(name),
+     })
+ }
++
++/// Whether everything of the hibernated `machine` is whole in the shared pool
++/// and let go by every worker, so that no dead server can take any of it away.
++pub fn safe(state: &State, machine: &str) -> Result<(), Unsafe> {
++    let Ok(placed) = machine_at(state, machine) else {
++        return no("the machine is gone", machine);
++    };
++    if placed.phase() != Phase::Hibernated || placed.wanted() != Phase::Hibernated {
++        return no("the machine is not hibernated", machine);
++    }
++    if placed.on.is_some() || placed.arriving.is_some() {
++        return no("a worker still has the machine", machine);
++    }
++    memory_safe(state, machine, placed.from.as_deref())?;
++    disks_of(placed)
++        .iter()
++        .try_for_each(|disk| disk_safe(state, disk))
++}
++
++fn memory_safe(state: &State, machine: &str, from: Option<&str>) -> Result<(), Unsafe> {
++    let taken = from.and_then(|from| state.table::<Taken>().get(&String::from(from)));
++    let Some(taken) = taken.filter(|taken| taken.machine == machine) else {
++        return no("no saved state is the machine's own", machine);
++    };
++    let Some(of) = taken.taken.as_ref().filter(|_| taken.kept) else {
++        return no("the saved state is not kept in the pool", &taken.point);
++    };
++    let part = of
++        .memory
++        .iter()
++        .flat_map(|region| &region.layers)
++        .find(|layer| !whole_layer(state, &memory_layer(layer)));
++    match part {
++        Some(layer) => no("a layer of its memory is not whole in the pool", layer),
++        None => Ok(()),
++    }
++}
++
++fn disk_safe(state: &State, disk: &str) -> Result<(), Unsafe> {
++    let Some(known) = volume(state, disk) else {
++        return no("the disk is gone", disk);
++    };
++    if lost::lost(state, disk).is_some() || in_doubt(state, [disk]).is_some() {
++        return no("the disk's newest writes are in doubt", disk);
++    }
++    if known.open.is_some() || known.held.is_some() || not_let_go(state, disk).is_some() {
++        return no("a worker still has the disk", disk);
++    }
++    if !known.captures.is_empty() {
++        return no("a point of the disk is still being taken", disk);
++    }
++    if not_whole(state, disk).is_some() {
++        return no("a layer of the disk is not whole in the pool", disk);
++    }
++    for layer in &known.chain {
++        let name = disk_layer(&layer.layer);
++        match layer.is() {
++            Is::Frozen if !whole_layer(state, &name) => {
++                return no("a layer of the disk is not whole in the pool", &layer.layer);
++            }
++            // A hibernation freezes what was written: an empty live layer is
++            // the sign that it did.
++            Is::Live if pool::has_segments(state, &name) => {
++                return no("the live layer of the disk holds data", &layer.layer);
++            }
++            _ => {}
++        }
++    }
++    Ok(())
++}
++
++#[cfg(test)]
++#[path = "safe_tests.rs"]
++mod safe_tests;
+diff --git a/cluster/src/apply/change/safe_tests.rs b/cluster/src/apply/change/safe_tests.rs
+new file mode 100644
+index 0000000..01dc761
+--- /dev/null
++++ b/cluster/src/apply/change/safe_tests.rs
+@@ -0,0 +1,107 @@
++use super::super::rig::*;
++use super::*;
++use crate::apply::{LayerKey, Phase};
++use crate::proto;
++use crate::state::{Disks, Layers, Machines, Volumes};
++
++const DISK: &str = "m1-disk";
++
++type Fault = Box<dyn Fn(&mut State)>;
++
++fn saved() -> Rig {
++    let mut rig = Rig::new(&["m1"]);
++    rig.begin(&["m1"]);
++    rig.saved("m1");
++    rig
++}
++
++fn machine(change: fn(&mut proto::Placed)) -> Fault {
++    Box::new(move |state| {
++        state.update::<Machines, _>(&String::from("m1"), change);
++    })
++}
++
++fn volume_with(change: fn(&mut proto::Volume)) -> Fault {
++    Box::new(move |state| {
++        state.update::<Volumes, _>(&String::from(DISK), change);
++    })
++}
++
++fn taken_with(change: fn(&mut proto::PointTaken)) -> Fault {
++    Box::new(move |state| {
++        let from = machine_at(state, "m1").ok().and_then(|it| it.from.clone());
++        state.update::<Taken, _>(&from.expect("it has a saved state"), change);
++    })
++}
++
++#[test]
++fn a_machine_is_safe_only_after_the_last_word_of_its_worker() {
++    let mut rig = Rig::new(&["m1"]);
++    rig.begin(&["m1"]);
++    for said in rig.saving("m1") {
++        assert!(safe(&rig.state, "m1").is_err(), "before {said:?}");
++        rig.says(said);
++    }
++    assert_eq!(safe(&rig.state, "m1"), Ok(()));
++}
++
++/// Each fact alone, taken away from a machine that is safe, is missed.
++#[test]
++fn every_fact_is_needed() {
++    let w1 = || Some(String::from("w1"));
++    let faults: Vec<(&str, Fault)> = vec![
++        ("wanted", machine(|it| it.set_wanted(Phase::Running))),
++        ("phase", machine(|it| it.set_phase(Phase::Running))),
++        ("on", machine(|it| it.on = Some(String::from("w1")))),
++        ("from", machine(|it| it.from = None)),
++        ("open", volume_with(|it| it.open = Some(String::from("w1")))),
++        ("held", volume_with(|it| it.held = Some(String::from("w1")))),
++        ("its own", taken_with(|it| it.machine = String::from("m2"))),
++        ("kept", taken_with(|it| it.kept = false)),
++        (
++            "disk lost",
++            Box::new(move |state| lost::mark(state, DISK, w1())),
++        ),
++        (
++            "disk gone",
++            Box::new(|state| {
++                state.delete::<Volumes>(&String::from(DISK));
++            }),
++        ),
++        (
++            "disk in doubt",
++            Box::new(|state| {
++                state.update::<Disks, _>(&String::from(DISK), |it| {
++                    it.doubtful = Some(Default::default());
++                });
++            }),
++        ),
++    ];
++    for (name, fault) in faults {
++        let mut rig = saved();
++        assert_eq!(safe(&rig.state, "m1"), Ok(()));
++        fault(&mut rig.state);
++        assert!(safe(&rig.state, "m1").is_err(), "{name}");
++    }
++}
++
++#[test]
++fn a_layer_that_is_not_whole_is_missed_in_memory_and_on_disk() {
++    let rig = saved();
++    let from = rig.placed("m1").from.clone().expect("it has a saved state");
++    let taken = rig.state.table::<Taken>().get(&from).expect("it is taken");
++    let memory = taken.taken.iter().flat_map(|of| &of.memory);
++    let memory = memory.flat_map(|region| &region.layers);
++    let layers: Vec<LayerKey> = memory
++        .map(|name| memory_layer(name))
++        .chain(rig.contents("m1").iter().map(|name| disk_layer(name)))
++        .map(|name| LayerKey::named(&name))
++        .collect();
++    assert!(layers.len() >= 2);
++    for layer in layers {
++        let mut rig = saved();
++        rig.state
++            .update::<Layers, _>(&layer, |known| known.whole = false);
++        assert!(safe(&rig.state, "m1").is_err());
++    }
++}
+diff --git a/cluster/src/apply/change/settle.rs b/cluster/src/apply/change/settle.rs
+index d37bb7c..ced4238 100644
+--- a/cluster/src/apply/change/settle.rs
++++ b/cluster/src/apply/change/settle.rs
+@@ -1,8 +1,233 @@
+ //! What follows every entry of the log for the changes of several machines:
+ //! the entry that makes the last fact true decides, for all machines at once.
+ 
+-use crate::state::State;
++use super::super::{Phase, Refusal, change_machine, devices, machine_at, model, placed, proto};
++use super::abort::give_up;
++use super::copy::somewhere;
++use super::{change_at, release, safe, swap};
++use crate::state::{Changes, State};
++use proto::ChangeState;
+ 
+-/// Takes every change as far as the facts of the record let it go. No change
+-/// can begin yet, so there is none to take on.
+-pub(in crate::apply) fn settle(_state: &mut State) {}
++/// Takes every change as far as the facts of the record let it go.
++pub(in crate::apply) fn settle(state: &mut State) {
++    let open: Vec<String> = state
++        .table::<Changes>()
++        .in_order()
++        .filter(|change| !change.ended || holds_one(state, change))
++        .map(|change| change.id.clone())
++        .collect();
++    for id in open {
++        step(state, &id);
++    }
++}
++
++/// Whether a change that was given up and ended still has a machine: one whose
++/// server was lost before the machine was let run again.
++pub(super) fn holds_one(state: &State, change: &proto::WholeChange) -> bool {
++    change.state() == ChangeState::Aborted
++        && change.members.iter().any(|member| {
++            machine_at(state, &member.machine)
++                .is_ok_and(|machine| machine.change.as_ref() == Some(&change.id))
++        })
++}
++
++/// What a copy tried to reach and no machine of the change has: a commit would
++/// leave it behind, old, among the new ones.
++pub(super) fn left_behind<'c>(
++    state: &State,
++    change: &'c proto::WholeChange,
++) -> Option<&'c proto::ChangeAsked> {
++    let has = |address: &String| {
++        change.members.iter().any(|member| {
++            machine_at(state, &member.machine).is_ok_and(|machine| {
++                devices(machine.shape.as_ref()).any(|kind| match kind {
++                    model::device::Kind::Net(net) => net.address.as_ref() == Some(address),
++                    model::device::Kind::Block(_) => false,
++                })
++            })
++        })
++    };
++    change.asked.iter().find(|asked| !has(&asked.address))
++}
++
++/// Takes a worker's word that the run of a copy ended unseen, as after a loss
++/// of power: the copy would start again from its disks, without the memory of
++/// its machine, so the change is given up.
++pub(in crate::apply) fn run_ended(state: &mut State, stayed: &proto::reported::Stayed) {
++    if !crate::rules::seventeenth(state)
++        || stayed.doing() != proto::Doing::Run
++        || !stayed.point.is_empty()
++    {
++        return;
++    }
++    let Ok(Some(id)) = machine_at(state, &stayed.machine).map(|machine| machine.change.clone())
++    else {
++        return;
++    };
++    let undecided = change_at(state, &id).is_ok_and(|change| {
++        let copy = Some(&stayed.machine);
++        !decided(change)
++            && change
++                .members
++                .iter()
++                .any(|member| member.copy.as_ref() == copy)
++    });
++    if undecided {
++        let why = format!(
++            "the run of {} ended, and its memory with it",
++            stayed.machine
++        );
++        give_up(state, &id, &why);
++    }
++}
++
++fn decided(change: &proto::WholeChange) -> bool {
++    !matches!(
++        change.state(),
++        ChangeState::Holding | ChangeState::Open | ChangeState::Closing
++    )
++}
++
++fn step(state: &mut State, id: &str) {
++    let Ok(change) = change_at(state, id).cloned() else {
++        return;
++    };
++    match change.state() {
++        ChangeState::Holding | ChangeState::Open | ChangeState::Closing => {
++            match broken(state, &change) {
++                Some(why) => {
++                    give_up(state, id, &why);
++                    go_back(state, &change);
++                }
++                None => forward(state, &change),
++            }
++        }
++        ChangeState::Aborted => go_back(state, &change),
++        ChangeState::Committed | ChangeState::Done => {}
++    }
++}
++
++/// Why the change can no longer be made true.
++fn broken(state: &State, change: &proto::WholeChange) -> Option<String> {
++    let closing = change.state() == ChangeState::Closing;
++    if let Some(asked) = left_behind(state, change).filter(|_| closing || !change.ripple) {
++        return Some(format!(
++            "{} tried to reach {}, which is not in the change",
++            asked.from, asked.address
++        ));
++    }
++    change.members.iter().find_map(|member| {
++        let wanted = |id: &str| machine_at(state, id).map(|machine| machine.wanted()).ok();
++        if wanted(&member.machine) != Some(Phase::Hibernated) {
++            return Some(format!("{} could not be held", member.machine));
++        }
++        let copy = member.copy.as_ref()?;
++        let as_asked = match closing {
++            true => wanted(copy) == Some(Phase::Hibernated),
++            false => matches!(wanted(copy), Some(Phase::Running | Phase::Paused)),
++        };
++        (!as_asked).then(|| {
++            format!(
++                "the copy of {} stopped or could not be held",
++                member.machine
++            )
++        })
++    })
++}
++
++fn forward(state: &mut State, change: &proto::WholeChange) {
++    if change.state() == ChangeState::Holding {
++        let ready = |member: &proto::ChangeMember| {
++            member.copy.is_some() && safe(state, &member.machine).is_ok()
++        };
++        if change.members.iter().all(ready) {
++            state.update::<Changes, _>(&change.id, |change| change.set_state(ChangeState::Open));
++        }
++        return;
++    }
++    if change.state() != ChangeState::Closing || !all_safe(state, change) {
++        return;
++    }
++    let before = state.copy_noting();
++    if let Err(refusal) = decide(state, change) {
++        *state = before;
++        give_up(
++            state,
++            &change.id,
++            &format!("it could not be made true: {refusal:?}"),
++        );
++        go_back(state, change);
++    }
++}
++
++/// Whether both sides of every machine are whole in the pool and let go.
++fn all_safe(state: &State, change: &proto::WholeChange) -> bool {
++    change.members.iter().all(|member| {
++        let copy = member.copy.as_deref();
++        safe(state, &member.machine).is_ok() && copy.is_some_and(|copy| safe(state, copy).is_ok())
++    })
++}
++
++/// The decision: every machine takes the state of its copy, in this one entry.
++fn decide(state: &mut State, change: &proto::WholeChange) -> Result<(), Refusal> {
++    for member in &change.members {
++        swap(
++            state,
++            &member.machine,
++            member.copy.as_deref().unwrap_or_default(),
++        )?;
++    }
++    state.update::<Changes, _>(&change.id, |change| {
++        change.set_state(ChangeState::Committed);
++    });
++    change
++        .members
++        .iter()
++        .try_for_each(|member| release(state, &member.machine))
++}
++
++/// Lets every machine of a change that was given up run again, as soon as it
++/// can: from its own saved state, or from its disks when its server was lost
++/// before that state was whole.
++fn go_back(state: &mut State, change: &proto::WholeChange) {
++    for member in &change.members {
++        let Ok(machine) = machine_at(state, &member.machine) else {
++            continue;
++        };
++        if change.ended && runs(machine) {
++            let _ = change_machine(state, &member.machine, |machine| machine.change = None);
++            continue;
++        }
++        if machine.opening.is_some() || member.opened.is_some() || member.memory_lost {
++            continue;
++        }
++        let stopped = machine.phase() == Phase::Stopped && machine.wanted() == Phase::Stopped;
++        if stopped && machine.ended.is_none() {
++            start_cold(state, &change.id, &member.machine);
++        } else if safe(state, &member.machine).is_ok() {
++            let _ = release(state, &member.machine);
++        }
++    }
++}
++
++/// Whether the machine came out of its change: nothing holds it any more.
++pub(super) fn runs(machine: &proto::Placed) -> bool {
++    machine.opening.is_none()
++        && machine.phase == machine.wanted
++        && machine.wanted() != Phase::Hibernated
++}
++
++fn start_cold(state: &mut State, id: &str, machine: &str) {
++    let _ = change_machine(state, machine, |machine| {
++        machine.from = None;
++        machine.set_wanted(Phase::Running);
++    });
++    if let Ok(placing) = somewhere(state, machine) {
++        let _ = change_machine(state, machine, |machine| placed(machine, placing));
++    }
++    state.update::<Changes, _>(&String::from(id), |change| {
++        for member in &mut change.members {
++            member.memory_lost |= member.machine == machine;
++        }
++    });
++}
+diff --git a/cluster/src/apply/change/swap.rs b/cluster/src/apply/change/swap.rs
+index 77ba746..2f1fd6b 100644
+--- a/cluster/src/apply/change/swap.rs
++++ b/cluster/src/apply/change/swap.rs
+@@ -1,16 +1,92 @@
+ //! What the decision does to one machine.
+ 
+-use super::super::Refusal;
+-use super::not_built;
+-use crate::state::State;
++use super::super::{Is, Phase, Refusal, asked, blocks, change_machine, machine_at, placed, proto};
++use super::copy::somewhere;
++use super::{change_at, not_ready};
++use crate::state::{State, Taken, Volumes};
++use std::collections::BTreeMap;
+ 
+-/// Gives `original` the saved state and the disks of `copy`, and `copy` those
+-/// of `original`. Ids, names, addresses, hosts and ports stay where they are.
+-pub fn swap(_state: &mut State, _original: &str, _copy: &str) -> Result<(), Refusal> {
+-    Err(not_built("the swap of a machine and its copy"))
++/// Gives `original` the saved state and the contents of the disks of `copy`,
++/// and `copy` those of `original`. Ids, names, addresses, hosts and ports stay
++/// where they are, and so do the ids of the disks: what a disk holds is its
++/// chain of layers, and the chains change places.
++pub fn swap(state: &mut State, original: &str, copy: &str) -> Result<(), Refusal> {
++    let pairs = pairs(state, original, copy)?;
++    let theirs = machine_at(state, copy)?.from.clone();
++    let ours = machine_at(state, original)?.from.clone();
++    let (Some(ours), Some(theirs)) = (ours, theirs) else {
++        return Err(not_ready("", original, "a saved state is missing"));
++    };
++    for (our, their) in &pairs {
++        swap_contents(state, our, their);
++    }
++    for (machine, from) in [(original, &theirs), (copy, &ours)] {
++        change_machine(state, machine, |placed| placed.from = Some(from.clone()))?;
++        state.update::<Taken, _>(from, |taken| taken.machine = String::from(machine));
++    }
++    Ok(())
+ }
+ 
+-/// Has the hibernated `machine` run again, once a worker has its ticket.
+-pub fn release(_state: &mut State, _machine: &str) -> Result<(), Refusal> {
+-    Err(not_built("the release of a machine"))
++/// The disks of the two machines that stand for each other, by their blocks.
++fn pairs(state: &State, original: &str, copy: &str) -> Result<Vec<(String, String)>, Refusal> {
++    let theirs: BTreeMap<&str, &str> = blocks(machine_at(state, copy)?.shape.as_ref())
++        .map(|block| (block.name.as_str(), block.disk.as_str()))
++        .collect();
++    let ours: Vec<_> = blocks(machine_at(state, original)?.shape.as_ref()).collect();
++    if ours.len() != theirs.len() {
++        return Err(not_ready("", original, "its copy has other disks"));
++    }
++    ours.iter()
++        .map(|block| match theirs.get(block.name.as_str()) {
++            Some(their) => Ok((block.disk.clone(), String::from(*their))),
++            None => Err(not_ready("", original, "its copy has other disks")),
++        })
++        .collect()
++}
++
++fn swap_contents(state: &mut State, our: &String, their: &String) {
++    let taken = |state: &State, disk: &String| {
++        state
++            .table::<Volumes>()
++            .get(disk)
++            .map(|volume| (volume.chain.clone(), volume.size, volume.left.clone()))
++            .unwrap_or_default()
++    };
++    let (ours, theirs) = (taken(state, our), taken(state, their));
++    for (disk, (chain, size, left)) in [(our, theirs), (their, ours)] {
++        debug_assert!(chain.last().is_none_or(|top| top.is() == Is::Live));
++        state.update::<Volumes, _>(disk, |volume| {
++            volume.chain = chain;
++            volume.size = size;
++            volume.left = left;
++        });
++    }
++}
++
++/// Has the hibernated `machine` run again. The worker it is placed on takes
++/// its saved state paused, and lets it run only with a ticket.
++pub fn release(state: &mut State, machine: &str) -> Result<(), Refusal> {
++    let known = machine_at(state, machine)?;
++    let id = known.change.clone().unwrap_or_default();
++    let held = change_at(state, &id)?
++        .members
++        .iter()
++        .find(|member| member.machine == machine)
++        .and_then(|member| member.held.clone());
++    // A machine given up before it had a copy is still at its own hold.
++    let connections_from = held
++        .or_else(|| known.from.clone())
++        .ok_or_else(|| not_ready(&id, machine, "it has no saved state"))?;
++    let placing = somewhere(state, machine)?;
++    asked(state, machine, "", &placing);
++    change_machine(state, machine, |machine| {
++        machine.arriving = None;
++        machine.set_wanted(Phase::Running);
++        machine.opening = Some(proto::Opening {
++            change: id,
++            connections_from,
++            ..Default::default()
++        });
++        placed(machine, placing);
++    })
+ }
+diff --git a/cluster/tests/seventeenth_replay.rs b/cluster/tests/seventeenth_replay.rs
+new file mode 100644
+index 0000000..866b7af
+--- /dev/null
++++ b/cluster/tests/seventeenth_replay.rs
+@@ -0,0 +1,83 @@
++//! Logs at the sixteenth rules, applied by a build of the sixteenth rules and
++//! by this one: below the seventeenth the two must leave the same outcome and
++//! the same state after every change.
++//!
++//! This file is run in both builds. The older one makes the logs and writes
++//! them as bytes, with what it came to, into the directory that
++//! `VIRTAX_WRITE_SEVENTEENTH_REPLAY` names. This one reads them from the
++//! directory `VIRTAX_SEVENTEENTH_REPLAY` names and comes to the same.
++
++#![allow(deprecated, reason = "tests build and read agreed states whole")]
++#![allow(
++    dead_code,
++    reason = "the generator and the adapter are shared with same_state, which uses the rest of them"
++)]
++
++#[path = "same_state/adapter.rs"]
++mod adapter;
++#[path = "same_state/canonical.rs"]
++mod canonical;
++#[path = "same_state/generator.rs"]
++mod generator;
++#[path = "ninth_replay/run.rs"]
++mod run;
++
++use prost::Message;
++use std::path::PathBuf;
++
++const SEEDS: [u64; 6] = [1, 3, 6, 9, 12, 13];
++const STEPS: usize = 300;
++
++fn named(variable: &str) -> PathBuf {
++    PathBuf::from(std::env::var_os(variable).unwrap_or_else(|| panic!("{variable} is set")))
++}
++
++#[test]
++#[ignore = "run in a build of the sixteenth rules, to write what it comes to"]
++fn the_build_of_the_sixteenth_writes_its_logs_and_what_it_came_to() {
++    let out = named("VIRTAX_WRITE_SEVENTEENTH_REPLAY");
++    assert_eq!(virtax_cluster::APPLIES.to, 16, "the older build writes");
++    let pool = canonical::descriptors();
++    let shape = canonical::Shape::of(&pool);
++    for seed in SEEDS {
++        let log: Vec<Vec<u8>> = generator::generated(seed, STEPS, 16)
++            .iter()
++            .map(Message::encode_to_vec)
++            .collect();
++        let start = generator::start(16, seed);
++        let ran = run::run(&shape, &start, &log, |_, _, _| {});
++        let lines: String = log.iter().map(|bytes| run::hex(bytes) + "\n").collect();
++        let write = |kind: &str, text: String| {
++            std::fs::write(out.join(format!("seed-{seed}.{kind}")), text).expect("it is written");
++        };
++        write("start", run::hex(&start));
++        write("log", lines);
++        write("rules-16", run::written(&ran));
++    }
++}
++
++#[test]
++#[ignore = "needs what a build of the sixteenth rules wrote"]
++fn below_the_seventeenth_rules_this_build_leaves_what_the_one_before_left() {
++    let from = named("VIRTAX_SEVENTEENTH_REPLAY");
++    assert_eq!(virtax_cluster::APPLIES.to, 17, "the newer build reads");
++    let pool = canonical::descriptors();
++    let shape = canonical::Shape::of(&pool);
++    for seed in SEEDS {
++        let read = |kind: &str| {
++            std::fs::read_to_string(from.join(format!("seed-{seed}.{kind}"))).expect("it is there")
++        };
++        let log: Vec<Vec<u8>> = read("log").lines().map(run::unhex).collect();
++        let ran = run::run(&shape, &run::unhex(&read("start")), &log, |_, _, state| {
++            assert!(!virtax_cluster::rules::seventeenth(state), "seed {seed}");
++        });
++        let before = read("rules-16");
++        let before: Vec<&str> = before.lines().collect();
++        assert_eq!(ran.held, None, "seed {seed}");
++        assert_eq!(ran.marks.len(), log.len(), "seed {seed}");
++        let apart = ran.marks.iter().zip(&before).position(|(a, b)| a != b);
++        assert_eq!(apart, None, "seed {seed}: the first change that differs");
++        assert_eq!(before.len(), log.len(), "seed {seed}");
++        println!("seed {seed}: {} changes, the same after each", log.len());
++    }
++}
+diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
+index ab2b776..ecfa6e1 100644
+--- a/worker/bin/src/work.rs
++++ b/worker/bin/src/work.rs
+@@ -1638,10 +1638,14 @@ struct GoneCopy {
+     told: Arc<AtomicBool>,
+ }
+ 
+-/// The name of the first of `nets` on a connected network, if any is.
++/// The name of the first of `nets` on a connected network, if any is. A net of a
++/// change's copy is on none: its scope is private, and no fabric carries it.
+ fn connected_net(nets: &[crate::state::Net]) -> Option<&str> {
+     nets.iter()
+-        .find(|net| net.scope.is_some())
++        .find(|net| {
++            net.scope
++                .is_some_and(|number| !virtax_cluster::apply::change::is_private(number))
++        })
+         .map(|net| net.name.0.as_str())
+ }
+ 

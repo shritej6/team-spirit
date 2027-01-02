@@ -42,7 +42,16 @@ jobs:
         shell: bash
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: change-programs, path: programs, if-no-files-found: error }
-      - if: steps.kept.outputs.cache-hit != 'true'
+      - name: Build the trial that only says rules 17
+        if: github.ref == 'refs/heads/change/s3-build'
+        run: time PATCHES="$PWD/virtax/patches $PWD/virtax/trial" scripts/build-change.sh ~/virtax programs-17
+        shell: bash
+      - if: github.ref == 'refs/heads/change/s3-build'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: trial-programs, path: programs-17, if-no-files-found: error }
+      # One cache for each branch, as GitHub keeps 10 GB for the whole repository. Cargo builds
+      # what changed since then.
+      - if: steps.kept.outputs.cache-matched-key == ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -52,3 +61,63 @@ jobs:
             ~/go/pkg/mod
             ~/virtax/target
           key: ${{ steps.kept.outputs.cache-primary-key }}
+  raise: # does a cluster that was made by stock programs follow rules 17 after the swap?
+    if: github.ref == 'refs/heads/change/s3-build'
+    needs: [build, driver]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: trial-programs, path: programs }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: driver, path: built }
+      - run: scripts/ci-cluster.sh programs
+        env: { RAISE_AFTER: "0", DEAD_AFTER: "10" }
+      - name: A machine still runs by the new rules
+        run: scripts/test-driver.sh built/qpu.ko
+      - name: Logs when it fails
+        if: failure()
+        run: scripts/virtax-log.sh journal
+  driver:
+    uses: ./.github/workflows/build-driver.yml
+  smoke: # one server that runs only the programs of this build
+    needs: [build, driver]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: change-programs, path: programs }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: driver, path: built }
+      - name: A cluster of our programs
+        run: time scripts/ci-cluster.sh programs
+        shell: bash
+        env: { RAISE_AFTER: "0", DEAD_AFTER: "10" }
+      - name: Teleportation in every world
+        run: scripts/test-split.sh built/qpu.ko
+      - name: One stock worker left in place is refused
+        run: scripts/test-programs.sh programs
+      - name: Logs when it fails
+        if: failure()
+        run: scripts/virtax-log.sh journal
+  servers: # the same programs on two virtual servers that can die
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: change-programs, path: programs }
+      - name: Two servers, by Venkata's script at the commit that we tried
+        run: |
+          [ -f demo/change/servers.sh ] || {
+            git fetch -q --depth 1 origin 3b52460d69cc479c62134097c6e247c881980c5d
+            git checkout -q FETCH_HEAD -- demo/change; }
+          time demo/change/servers.sh up
+        shell: bash
+      - run: scripts/install-programs-servers.sh programs ubuntu@192.168.77.20 ubuntu@192.168.77.21
+      - name: Logs when it fails
+        if: failure()
+        run: scripts/virtax-log.sh journal

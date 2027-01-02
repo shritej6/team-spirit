@@ -2,11 +2,13 @@ name: change ripple
 # A machine that a copy reaches joins the change. Kernel: does it take our change of Virtax's
 # network programs, and does a copy's packet to a machine without a copy stay inside and leave
 # a note? Virtax as released goes first, so a failure of this computer is not taken for ours.
-# Record: the cluster's log and the worker. No cluster, no machine. Limit: 60 minutes.
+# Record: the cluster's log and the worker, without a cluster.
+# Machines: 30 changes of a that reach b, a chain of ten, and a control loop that ignores what
+# a copy reached, on a cluster of the programs that were built here. Limit: 60 minutes a job.
 on:
   push:
     branches: [change/v2]
-    paths: [virtax/change/0021-ripple.patch, scripts/test-ripple.sh, .github/workflows/change-ripple.yml]
+    paths: [virtax/change/**, virtax/faults/**, scripts/test-ripple.sh, demo/change/ripple.py, .github/workflows/change-ripple.yml]
 permissions:
   contents: read
 concurrency: # a newer push ends the older run
@@ -16,9 +18,6 @@ env:
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
   CARGO_PROFILE_TEST_DEBUG: 0
-  # The patches that ours stands on, as their owners pushed them: change/s2-ticket, change/v1.
-  TICKET: d9df4512dbfb89a6136b0a6bb369e77ad037a276
-  SCOPE: 2fbf50b395f3e68a0587170d54537911d994d909
 jobs:
   kernel:
     runs-on: ubuntu-26.04
@@ -27,12 +26,7 @@ jobs:
       - &ours
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - &virtax
-        name: Virtax, and the patches before ours
-        run: |
-          scripts/fetch-virtax.sh ~/virtax
-          git fetch -q --depth 1 origin "$TICKET" "$SCOPE"
-          git checkout -q "$TICKET" -- virtax/change/0010-seams.patch virtax/change/0011-log.patch virtax/change/0012-ticket.patch
-          git checkout -q "$SCOPE" -- virtax/change/0020-scope.patch
+        run: scripts/fetch-virtax.sh ~/virtax
       - name: Tools
         run: |
           scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
@@ -58,3 +52,70 @@ jobs:
         run: scripts/test-ripple.sh ~/virtax record
       - name: A planted fault is noticed
         run: scripts/test-ripple.sh ~/virtax forgotten
+  programs:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - *ours
+      - *virtax
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &built |
+            ~/tools
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/go/pkg/mod
+            ~/virtax/target
+          key: change-ripple-${{ hashFiles('scripts/install-change-tools.sh', 'scripts/build-change.sh', 'virtax/**') }}
+          restore-keys: |
+            change-ripple-
+            change-
+      - name: Tools
+        run: scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+        shell: bash
+      - run: time scripts/build-change.sh ~/virtax programs
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: ripple-programs, path: programs, if-no-files-found: error }
+      - name: The same with the planted fault
+        run: time PATCHES="$PWD/virtax/patches $PWD/virtax/change $PWD/virtax/faults" scripts/build-change.sh ~/virtax programs-fault
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: ripple-fault, path: programs-fault, if-no-files-found: error }
+      - if: steps.kept.outputs.cache-matched-key == ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *built
+          key: ${{ steps.kept.outputs.cache-primary-key }}
+  machines:
+    needs: programs
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { test: joins, programs: ripple-programs }
+          - { test: chain, programs: ripple-programs }
+          - { test: ignored, programs: ripple-fault }
+    steps:
+      - *ours
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: "${{ matrix.programs }}", path: programs }
+      - name: A cluster of our programs
+        run: time scripts/ci-cluster.sh programs
+        shell: bash
+        env: { RAISE_AFTER: "0", DEAD_AFTER: "10" }
+      - name: The test
+        run: |
+          . scripts/images.sh
+          python3 -B demo/change/ripple.py "$TEST" "$PYTHON_SLIM" | tee "ripple-$TEST.jsonl"
+        shell: bash
+        env: { TEST: "${{ matrix.test }}" }
+      - name: What the cluster did with the change
+        if: always()
+        run: sudo journalctl -u 'virtax*' --no-pager | grep -E 'step=|a change goes on|tried to reach|change' | tail -n 150
+      - name: Logs when it fails
+        if: failure()
+        run: scripts/virtax-log.sh journal

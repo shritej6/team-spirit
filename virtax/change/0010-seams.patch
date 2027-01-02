@@ -1,0 +1,1932 @@
+diff --git a/cli/src/change.rs b/cli/src/change.rs
+new file mode 100644
+index 0000000..79c949c
+--- /dev/null
++++ b/cli/src/change.rs
+@@ -0,0 +1,68 @@
++use clap::{Args, Subcommand};
++
++use crate::Ran;
++use crate::cx::Cx;
++use crate::failure::Failure;
++
++#[derive(Args)]
++pub struct Begin {
++    #[arg(required = true, help = "the machines to change")]
++    machines: Vec<String>,
++    #[arg(long, help = "let a machine join that one of them reaches")]
++    ripple: bool,
++    #[arg(
++        long,
++        help = "your own name of the change: the same name answers the same change"
++    )]
++    key: Option<String>,
++}
++
++#[derive(Args)]
++pub struct Exec {
++    #[arg(help = "the change")]
++    change: String,
++    #[arg(help = "the machine whose copy runs the command")]
++    machine: String,
++    #[arg(last = true, required = true, help = "the command and its arguments")]
++    command: Vec<String>,
++}
++
++#[derive(Args)]
++pub struct Named {
++    #[arg(help = "the change")]
++    change: String,
++}
++
++#[derive(Subcommand)]
++pub enum Change {
++    #[command(about = "Hold the machines and make a copy of each, to be changed")]
++    Begin(Begin),
++    #[command(about = "Run a command in the copy of a machine")]
++    Exec(Exec),
++    #[command(about = "Make the change true for all of its machines")]
++    Commit(Named),
++    #[command(about = "Give the change up: every machine goes on as it was")]
++    Abort(Named),
++    #[command(about = "Show how the change stands")]
++    Status(Named),
++}
++
++impl Change {
++    /// Not built: every command fails and asks nothing of the cluster.
++    pub async fn run(self, _cx: &mut Cx) -> Ran {
++        let failure = Failure::unavailable("this part of vx is not built");
++        Err(match self {
++            Self::Begin(begin) => failure
++                .detail("machines", begin.machines)
++                .detail("ripple", begin.ripple)
++                .detail("key", begin.key),
++            Self::Exec(exec) => failure
++                .detail("change", exec.change)
++                .detail("machine", exec.machine)
++                .detail("command", exec.command),
++            Self::Commit(named) | Self::Abort(named) | Self::Status(named) => {
++                failure.detail("change", named.change)
++            }
++        })
++    }
++}
+diff --git a/cli/src/main.rs b/cli/src/main.rs
+index 2ba7768..9d04131 100644
+--- a/cli/src/main.rs
++++ b/cli/src/main.rs
+@@ -4,6 +4,7 @@ mod again;
+ mod api;
+ mod arrive;
+ mod certificates;
++mod change;
+ mod cluster;
+ mod completion;
+ mod cx;
+@@ -83,6 +84,11 @@ pub enum Command {
+     Cluster(cluster::Cluster),
+     #[command(about = "Machines, and what reaches inside them", subcommand)]
+     Machine(machine::Machine),
++    #[command(
++        about = "One change of several machines: all of them change, or none",
++        subcommand
++    )]
++    Change(change::Change),
+     #[command(about = "Disks", subcommand)]
+     Disk(storage::Disk),
+     #[command(
+@@ -138,6 +144,7 @@ impl Command {
+             Self::Node(command) => command.run(cx).await,
+             Self::Cluster(command) => command.run(cx).await,
+             Self::Machine(command) => command.run(cx).await,
++            Self::Change(command) => command.run(cx).await,
+             Self::Disk(command) => command.run(cx).await,
+             Self::Point(command) => command.run(cx).await,
+             Self::Network(command) => command.run(cx).await,
+diff --git a/cli/tests/machine.rs b/cli/tests/machine.rs
+index 26650af..e49bde4 100644
+--- a/cli/tests/machine.rs
++++ b/cli/tests/machine.rs
+@@ -34,6 +34,8 @@ fn no_such_machine(machine: &str) -> Status {
+ 
+ fn placed() -> Placed {
+     Placed {
++        change: None,
++        opening: None,
+         needs: None,
+         arriving: None,
+         id: "m-1".to_owned(),
+diff --git a/client/src/lib.rs b/client/src/lib.rs
+index 0507b52..00dbcd9 100644
+--- a/client/src/lib.rs
++++ b/client/src/lib.rs
+@@ -67,6 +67,7 @@ macro_rules! services {
+ }
+ 
+ services! {
++    change: change::change_client::ChangeClient,
+     cluster: cluster::cluster_client::ClusterClient,
+     network: network::network_client::NetworkClient,
+     disk: disk::disk_client::DiskClient,
+diff --git a/client/src/shape.rs b/client/src/shape.rs
+index 419a419..65b6ed1 100644
+--- a/client/src/shape.rs
++++ b/client/src/shape.rs
+@@ -1189,6 +1189,8 @@ mod tests {
+ 
+     fn placed() -> cluster::Placed {
+         cluster::Placed {
++            change: None,
++            opening: None,
+             needs: Some(machine::Needs {
+                 architecture: machine::Architecture::X8664.into(),
+                 interrupt_controller: None,
+diff --git a/cluster/examples/order.rs b/cluster/examples/order.rs
+index aa9d6ff..16914d4 100644
+--- a/cluster/examples/order.rs
++++ b/cluster/examples/order.rs
+@@ -422,7 +422,7 @@ mod tests {
+ 
+     /// Kinds written only from the ninth rules, which no log of this run
+     /// reaches: they stand in key order, as every kind does from the fifth.
+-    const FROM_THE_NINTH_RULES: &[&str] = &["pins_held", "waiting_said"];
++    const FROM_THE_NINTH_RULES: &[&str] = &["pins_held", "waiting_said", "changes"];
+ 
+     #[test]
+     fn the_order_run_runs_and_reorders_every_held_kind() {
+diff --git a/cluster/proto/virtax/cluster/change.proto b/cluster/proto/virtax/cluster/change.proto
+new file mode 100644
+index 0000000..ad3f4bb
+--- /dev/null
++++ b/cluster/proto/virtax/cluster/change.proto
+@@ -0,0 +1,237 @@
++syntax = "proto3";
++
++package virtax.cluster;
++
++import "google/protobuf/timestamp.proto";
++import "virtax/cluster/changes.proto";
++
++// One change of several machines, from rules 17. Every machine it touches is
++// hibernated, copied into a private scope, changed there, and then either all
++// of them take the state of their copies or none does.
++
++// Where a change of several machines stands.
++enum ChangeState {
++  // Its first machines are being hibernated and copied.
++  CHANGE_STATE_HOLDING = 0;
++  // Every first machine has its copy: the copies may be changed, and a
++  // machine they reach may join.
++  CHANGE_STATE_OPEN = 1;
++  // Asked to commit: the copies are being hibernated.
++  CHANGE_STATE_CLOSING = 2;
++  // Decided: every machine has the state of its copy.
++  CHANGE_STATE_COMMITTED = 3;
++  // Decided: every machine keeps its own state.
++  CHANGE_STATE_ABORTED = 4;
++  // Committed and ended: every machine was let run again and the losing sides
++  // are gone.
++  CHANGE_STATE_DONE = 5;
++}
++
++// One machine of a change.
++message ChangeMember {
++  // The machine itself, which keeps its id whatever is decided.
++  string machine = 1;
++  // Its copy, once it is made.
++  optional string copy = 2;
++  // The point its copy was made from, once it is made.
++  optional string point = 3;
++  // The copy whose packet asked for this machine, and the address it was
++  // sent to; none for a machine the caller named.
++  optional string asked_by = 4;
++  optional string address = 5;
++  // The point of the machine's own hold, from before any swap: where the
++  // connections its server kept for it are.
++  optional string held = 6;
++  // The worker that was let run the machine after the decision.
++  optional string opened = 7;
++  // How many times another worker took the machine over before it was opened.
++  uint32 takeovers = 8;
++  // Whether its server was lost before its memory was whole in the pool, so
++  // that it starts again from its disks.
++  bool memory_lost = 9;
++}
++
++// A machine outside of a change that one of its copies tried to reach.
++message ChangeAsked {
++  // The private scope the packet was sent in.
++  uint32 scope = 1;
++  string address = 2;
++  // The copy that sent it.
++  string from = 3;
++}
++
++// The record's one row of a change of several machines.
++message WholeChange {
++  string id = 1;
++  google.protobuf.Timestamp made = 2;
++  ChangeState state = 3;
++  // In the order they joined.
++  repeated ChangeMember members = 4;
++  // How many machines were ever taken in: a commit names the number it saw.
++  uint64 membership = 5;
++  // Whether a machine the copies reach joins, or the change is given up.
++  bool ripple = 6;
++  // How long the change may take, in milliseconds: the leader's clock
++  // measures it, and apply reads no clock.
++  uint64 limit_ms = 7;
++  // The most machines it may have.
++  uint32 most = 8;
++  // The caller's own name of it: a begin with the key of a change the record
++  // has answers that change.
++  string key = 9;
++  // The private scope of its copies, never the number of a routed network.
++  uint32 scope = 10;
++  // What its copies tried to reach and could not, each once.
++  repeated ChangeAsked asked = 11;
++  // Why it was given up.
++  string why = 12;
++  // Whether it was ended: one given up stays aborted, and says here that its
++  // machines were let run again and its copies are gone.
++  bool ended = 13;
++}
++
++message BeginChange {
++  string id = 1;
++  google.protobuf.Timestamp made = 2;
++  repeated string machines = 3;
++  bool ripple = 4;
++  uint64 limit_ms = 5;
++  uint32 most = 6;
++  string key = 7;
++}
++
++message JoinChange {
++  string id = 1;
++  string machine = 2;
++  // The copy that tried to reach it, and the address it used.
++  string asked_by = 3;
++  string address = 4;
++}
++
++// A new disk of a copy, for the block `name`.
++message CopyOfDisk {
++  string name = 1;
++  string disk = 2;
++  string live = 3;
++}
++
++// The copy of one machine is made, from its own hibernated state. Every id
++// and every name of a layer is the proposer's.
++message CopyChange {
++  string id = 1;
++  string machine = 2;
++  string copy = 3;
++  // The new point, and the frozen disks it keeps, as a capture names them.
++  string point = 4;
++  repeated CapturedDisk captured = 5;
++  // The copy's own disks, one for each block.
++  repeated CopyOfDisk disks = 6;
++  google.protobuf.Timestamp made = 7;
++}
++
++message CommitChange {
++  string id = 1;
++  // The membership the caller saw: a commit of any other is refused.
++  uint64 membership = 2;
++}
++
++message AbortChange {
++  string id = 1;
++  string why = 2;
++}
++
++message EndChange {
++  string id = 1;
++}
++
++// On a machine from the decision until it runs or is paused again: the
++// worker that holds it paused asks for this ticket, and lets it run only once
++// the record has its own token.
++message Opening {
++  string change = 1;
++  // The point of the machine's own hold, whose connections it takes back.
++  string connections_from = 2;
++  // The worker that has the ticket, and the token it asked with.
++  optional string by = 3;
++  optional string token = 4;
++  // How many times the machine was taken from a silent worker.
++  uint32 tries = 5;
++}
++
++message OpenMember {
++  string id = 1;
++  string machine = 2;
++  string on = 3;
++  string token = 4;
++  // The machine's `tries` when the worker took its state: a ticket asked for
++  // a placement that is over is refused, as that one's live layers are gone.
++  uint32 turn = 5;
++}
++
++// The new name of a disk's empty live layer.
++message LiveName {
++  string disk = 1;
++  string live = 2;
++}
++
++message TakeOver {
++  string id = 1;
++  string machine = 2;
++  string from = 3;
++  repeated LiveName lives = 4;
++  string why = 5;
++}
++
++// The refusals of a change of several machines.
++
++message NoSuchChange {
++  string change = 1;
++}
++
++// The machine is part of a change that is not over: only that change
++// starts, stops, moves or alters it.
++message MachineInChange {
++  string machine = 1;
++  string change = 2;
++}
++
++// The change is decided, or has gone past what was asked of it.
++message ChangeDecided {
++  string change = 1;
++  ChangeState state = 2;
++}
++
++// A machine joined since the caller looked.
++message MembershipMoved {
++  string change = 1;
++  uint64 membership = 2;
++}
++
++message ChangeFull {
++  string change = 1;
++  uint32 most = 2;
++}
++
++// Something the change needs is not so yet, or cannot be.
++message ChangeNotReady {
++  string change = 1;
++  string machine = 2;
++  string why = 3;
++}
++
++// The ticket is not this worker's to have.
++message NotYours {
++  string machine = 1;
++  string why = 2;
++}
++
++// The machine has its ticket already, so no other worker may take it over.
++message AlreadyOpened {
++  string machine = 1;
++  string by = 2;
++}
++
++// This part of the program is not written yet.
++message NotBuilt {
++  string what = 1;
++}
+diff --git a/cluster/proto/virtax/cluster/cluster.proto b/cluster/proto/virtax/cluster/cluster.proto
+index 3732022..967c606 100644
+--- a/cluster/proto/virtax/cluster/cluster.proto
++++ b/cluster/proto/virtax/cluster/cluster.proto
+@@ -8,6 +8,7 @@ import "virtax/machine/model.proto";
+ import "virtax/cluster/ingress.proto";
+ import "virtax/cluster/access.proto";
+ import "virtax/cluster/storage.proto";
++import "virtax/cluster/change.proto";
+ import "virtax/cluster/changes.proto";
+ 
+ message Control {
+@@ -234,6 +235,15 @@ message Change {
+     HasSaid has_said = 121;
+     Pin pin = 122;
+     PinnedSaid pinned_said = 123;
++    // From rules 17: one change of several machines, all of them or none.
++    BeginChange begin_change = 125;
++    JoinChange join_change = 126;
++    CopyChange copy_change = 127;
++    CommitChange commit_change = 128;
++    AbortChange abort_change = 129;
++    OpenMember open_member = 130;
++    TakeOver take_over = 131;
++    EndChange end_change = 132;
+   }
+ }
+ 
+@@ -285,6 +295,12 @@ message Placed {
+   // From rules 8: what the machine needs of a worker, fixed when it was
+   // made; x86-64 when absent, as for every machine made before rules 8.
+   optional virtax.machine.Needs needs = 21;
++  // From rules 17: the change of several machines it is part of, as the
++  // machine itself or as its copy, until that change is over.
++  optional string change = 22;
++  // From rules 17: there from the decision of that change until the machine
++  // runs or is paused again.
++  optional Opening opening = 23;
+ }
+ 
+ // The last move or hibernation of a machine that was called off, why and
+@@ -429,6 +445,9 @@ message State {
+   // From rules 14: while a machine arrives, what each of its two workers
+   // last said it waits for, by machine; the record's alone.
+   repeated WaitingSaid waiting_said = 69;
++  // From rules 17: the changes of several machines, by id, with the last of
++  // those that are over.
++  repeated WholeChange changes = 70;
+ }
+ 
+ // What a machine's workers said it waits for while it arrives, in the order
+@@ -660,6 +679,14 @@ message Reported {
+     string volume = 1;
+     string live = 2;
+   }
++  // From rules 17: a copy of a change sent a first packet to an address of
++  // its private scope that no copy has. The packet was dropped.
++  message Wanted {
++    uint32 scope = 1;
++    string address = 2;
++    // The machine that sent it, by its id.
++    string from = 3;
++  }
+   oneof reported {
+     Transition transition = 1;
+     Granted granted = 2;
+@@ -693,6 +720,7 @@ message Reported {
+     Reached reached = 26;
+     Lost lost = 27;
+     Found found = 28;
++    Wanted wanted = 29;
+   }
+   string by = 100;
+   uint64 incarnation = 101;
+diff --git a/cluster/proto/virtax/cluster/nodes.proto b/cluster/proto/virtax/cluster/nodes.proto
+index eb0f72d..ab912c7 100644
+--- a/cluster/proto/virtax/cluster/nodes.proto
++++ b/cluster/proto/virtax/cluster/nodes.proto
+@@ -174,6 +174,10 @@ message UsageRequest {
+   string build = 3;
+   optional string held = 4;
+   Applies applies = 5;
++  // From rules 17: the position of the log up to which every change is in
++  // force on this node, read back from where its packets are judged; none
++  // from a node that has not read one yet.
++  optional uint64 confirmed = 6;
+ }
+ 
+ message UsageAnswer {}
+@@ -188,6 +192,10 @@ message HereRequest {
+   optional Sized size = 6;
+   // What the ingress node's host has; a leader of rules 8 keeps it.
+   optional virtax.machine.Has has = 7;
++  // From rules 17: the position of the log up to which every change is in
++  // force on this node, read back from where its packets are judged; none
++  // from a node that has not read one yet.
++  optional uint64 confirmed = 8;
+ }
+ 
+ message HereAnswer {}
+diff --git a/cluster/protocol/build.rs b/cluster/protocol/build.rs
+index d8bace2..2f403b2 100644
+--- a/cluster/protocol/build.rs
++++ b/cluster/protocol/build.rs
+@@ -18,6 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
+             "virtax/cluster/replica.proto",
+             "virtax/cluster/nodes.proto",
+             "virtax/cluster/changes.proto",
++            "virtax/cluster/change.proto",
+         ],
+         roots,
+     )?;
+@@ -99,6 +100,7 @@ const HELD: &[&str] = &[
+     "disks_taken",
+     "pins_held",
+     "waiting_said",
++    "changes",
+ ];
+ 
+ /// Writes `HELD` out for the crate to name, after checking each is a field
+diff --git a/cluster/src/apply.rs b/cluster/src/apply.rs
+index 00374b6..f3703ec 100644
+--- a/cluster/src/apply.rs
++++ b/cluster/src/apply.rs
+@@ -153,6 +153,7 @@ named! {
+     proto::Host => "virtax.cluster.Host",
+     proto::Zone => "virtax.cluster.Zone",
+     proto::Certificate => "virtax.cluster.Certificate",
++    proto::WholeChange => "virtax.cluster.WholeChange",
+ }
+ 
+ failures! {
+@@ -261,6 +262,15 @@ failures! {
+     proto::CertificateInUse => "virtax.cluster.CertificateInUse", Conflict, "hosts still show the certificate";
+     proto::NoSuchHostService => "virtax.cluster.NoSuchHostService", Missing, "the configuration has no such host service";
+     proto::NoSuchGuestService => "virtax.cluster.NoSuchGuestService", Missing, "the configuration has no such guest service";
++    proto::NoSuchChange => "virtax.cluster.NoSuchChange", Missing, "no such change of several machines";
++    proto::MachineInChange => "virtax.cluster.MachineInChange", Conflict, "the machine is part of a change of several machines that is not over";
++    proto::ChangeDecided => "virtax.cluster.ChangeDecided", Conflict, "the change is decided, or past what was asked of it";
++    proto::MembershipMoved => "virtax.cluster.MembershipMoved", Conflict, "a machine joined the change since the caller looked";
++    proto::ChangeFull => "virtax.cluster.ChangeFull", Exhausted, "the change would have more machines than it may";
++    proto::ChangeNotReady => "virtax.cluster.ChangeNotReady", Conflict, "something the change needs is not so";
++    proto::NotYours => "virtax.cluster.NotYours", Forbidden, "the machine is not this worker's to let run";
++    proto::AlreadyOpened => "virtax.cluster.AlreadyOpened", Conflict, "the machine was let run already, so no other worker takes it over";
++    proto::NotBuilt => "virtax.cluster.NotBuilt", Conflict, "this part is not built";
+ }
+ 
+ pub struct Limits {
+@@ -620,7 +630,8 @@ type Pass = fn(&mut State);
+ 
+ /// What follows every change that is applied, in order, each pass by its
+ /// name.
+-const SETTLE: [(&str, Pass); 10] = [
++const SETTLE: [(&str, Pass); 11] = [
++    ("changes", |state| change::settle::settle(state)),
+     ("hosts", |state| public::settle_hosts(state)),
+     ("copies", |state| settle_copies(state)),
+     ("unplaced", |state| settle_unplaced(state)),
+@@ -789,7 +800,18 @@ fn changed_disk<T>(
+ mod measure_tests;
+ 
+ fn applied(state: &mut State, change: Change) -> Applied {
++    if crate::rules::seventeenth(state) {
++        change::lock::check(state, &change)?;
++    }
+     match change {
++        Change::BeginChange(begin) => change::at_seventeen(state, begin, change::begin::begin),
++        Change::JoinChange(join) => change::at_seventeen(state, join, change::join::join),
++        Change::CopyChange(copy) => change::at_seventeen(state, copy, change::copy::copy),
++        Change::CommitChange(commit) => change::at_seventeen(state, commit, change::commit::commit),
++        Change::AbortChange(abort) => change::at_seventeen(state, abort, change::abort::abort),
++        Change::OpenMember(open) => change::at_seventeen(state, open, change::open::open),
++        Change::TakeOver(take) => change::at_seventeen(state, take, change::takeover::take_over),
++        Change::EndChange(end) => change::at_seventeen(state, end, change::end::end),
+         Change::HoldAddresses(hold) => hold_addresses(state, hold),
+         Change::Built(built) => self::built(state, built),
+         Change::RaiseRules(raise) => raise_rules(state, &raise),
+@@ -5530,7 +5552,7 @@ fn reported(state: &mut State, reported: proto::Reported) -> Applied {
+         Some(Reported::GivenBack(report)) => pool::given_back(state, &report),
+         Some(Reported::Local(local)) => pool::local(state, &by, &local),
+         Some(Reported::Dropped(report)) => dropped(state, &report),
+-        Some(Reported::Transition(transition)) => transitioned(state, transition),
++        Some(Reported::Transition(transition)) => change::open::transition(state, transition, &by),
+         Some(Reported::Granted(granted)) => {
+             let (Some(segment), Some(layer)) = (granted.granted, granted.to) else {
+                 return Err(malformed("the segment and the layer it is granted to"));
+@@ -5665,7 +5687,7 @@ fn reported(state: &mut State, reported: proto::Reported) -> Applied {
+         Some(Reported::Resolved(resolved)) => images::resolved(state, resolved),
+         Some(Reported::Unreadable(unreadable)) => images::unreadable(state, unreadable),
+         Some(Reported::Moved(report)) => moved(state, report),
+-        Some(Reported::Stayed(report)) => stayed(state, report, &by),
++        Some(Reported::Stayed(report)) => change::open::stayed(state, report, &by),
+         Some(Reported::Empty(layer)) => empty(state, &layer),
+         Some(Reported::Waiting(report)) => waiting(state, report, &by),
+         Some(Reported::Taken(taken)) => {
+@@ -5808,11 +5830,15 @@ fn reported(state: &mut State, reported: proto::Reported) -> Applied {
+         Some(Reported::Found(found)) if crate::rules::twelfth(state) => {
+             self::lost::found(state, &found, &by)
+         }
++        Some(Reported::Wanted(wanted)) if crate::rules::seventeenth(state) => {
++            change::join::wanted(state, &wanted, &by)
++        }
+         Some(
+             Reported::HoldsNothing(_)
+             | Reported::Reached(_)
+             | Reported::Lost(_)
+-            | Reported::Found(_),
++            | Reported::Found(_)
++            | Reported::Wanted(_),
+         )
+         | None => Err(malformed("what was reported")),
+     }
+@@ -6749,6 +6775,7 @@ fn transitioned(state: &mut State, transition: proto::Transition) -> Applied {
+     Ok(answer)
+ }
+ 
++pub mod change;
+ #[cfg(test)]
+ mod collect_tests;
+ pub(crate) mod eleventh;
+diff --git a/cluster/src/apply/change.rs b/cluster/src/apply/change.rs
+new file mode 100644
+index 0000000..437c8b3
+--- /dev/null
++++ b/cluster/src/apply/change.rs
+@@ -0,0 +1,77 @@
++//! One change of several machines, from the seventeenth rules: every machine
++//! it touches takes the state of its changed copy, or none does.
++//!
++//! The machines are held by their hibernation, which leaves nothing of them
++//! on any worker: memory, device state and disks are whole in the shared pool
++//! and let go. Copies are made from that state in a private scope and changed
++//! there. On a commit the copies are hibernated too, and the change that makes
++//! the last fact true swaps the state of every pair in the same entry
++//! ([`settle`]). Nothing here reads a clock or walks a map without an order.
++
++use super::{Applied, Refusal, malformed, proto};
++use crate::state::{Changes, State};
++
++pub mod abort;
++pub mod begin;
++pub mod commit;
++pub mod copy;
++pub mod end;
++pub mod join;
++pub mod lock;
++pub mod open;
++pub mod safe;
++pub mod settle;
++pub mod steps;
++pub mod swap;
++pub mod takeover;
++
++pub use crate::change_confirm::must_confirm;
++pub use open::opened_all;
++pub use safe::{Unsafe, safe};
++pub use swap::{release, swap};
++
++/// The numbers of the scopes that copies are made in. They are kept in the
++/// field of a routed network's number, and no routed network may have one.
++pub const PRIVATE_SCOPES: std::ops::RangeInclusive<u32> = 0x00F0_0000..=0x00FF_FFFF;
++
++/// The most machines one change may have.
++pub const MOST_MACHINES: u32 = 8;
++
++/// Whether `scope` is the private scope of a change's copies.
++pub fn is_private(scope: u32) -> bool {
++    PRIVATE_SCOPES.contains(&scope)
++}
++
++/// The change `id`.
++pub fn change_at<'s>(state: &'s State, id: &str) -> Result<&'s proto::WholeChange, Refusal> {
++    state
++        .table::<Changes>()
++        .get(&String::from(id))
++        .ok_or_else(|| {
++            proto::NoSuchChange {
++                change: String::from(id),
++            }
++            .into()
++        })
++}
++
++/// The refusal of a part that is not written yet: it changes nothing.
++pub(crate) fn not_built(what: &str) -> Refusal {
++    proto::NotBuilt {
++        what: String::from(what),
++    }
++    .into()
++}
++
++/// Applies an entry of the seventeenth rules, and refuses it below them as a
++/// build before them does, which reads no change in it.
++pub(super) fn at_seventeen<C>(
++    state: &mut State,
++    change: C,
++    apply: fn(&mut State, C) -> Applied,
++) -> Applied {
++    if !crate::rules::seventeenth(state) {
++        return Err(malformed("the change is empty"));
++    }
++    apply(state, change)
++}
+diff --git a/cluster/src/apply/change/abort.rs b/cluster/src/apply/change/abort.rs
+new file mode 100644
+index 0000000..1c1b4aa
+--- /dev/null
++++ b/cluster/src/apply/change/abort.rs
+@@ -0,0 +1,10 @@
++//! A change is given up before it is decided.
++
++use super::super::{Applied, proto};
++use super::not_built;
++use crate::state::State;
++
++/// Decides that every machine keeps its own state.
++pub fn abort(_state: &mut State, _change: proto::AbortChange) -> Applied {
++    Err(not_built("the abort of a change"))
++}
+diff --git a/cluster/src/apply/change/begin.rs b/cluster/src/apply/change/begin.rs
+new file mode 100644
+index 0000000..3c1340a
+--- /dev/null
++++ b/cluster/src/apply/change/begin.rs
+@@ -0,0 +1,10 @@
++//! A change of several machines begins.
++
++use super::super::{Applied, proto};
++use super::not_built;
++use crate::state::State;
++
++/// Takes the machines named into a new change and has them hibernated.
++pub fn begin(_state: &mut State, _change: proto::BeginChange) -> Applied {
++    Err(not_built("the begin of a change"))
++}
+diff --git a/cluster/src/apply/change/commit.rs b/cluster/src/apply/change/commit.rs
+new file mode 100644
+index 0000000..a7129e2
+--- /dev/null
++++ b/cluster/src/apply/change/commit.rs
+@@ -0,0 +1,10 @@
++//! The caller asks that a change is made true.
++
++use super::super::{Applied, proto};
++use super::not_built;
++use crate::state::State;
++
++/// Has the copies hibernated, after which the change decides itself.
++pub fn commit(_state: &mut State, _change: proto::CommitChange) -> Applied {
++    Err(not_built("the commit of a change"))
++}
+diff --git a/cluster/src/apply/change/copy.rs b/cluster/src/apply/change/copy.rs
+new file mode 100644
+index 0000000..ea0e226
+--- /dev/null
++++ b/cluster/src/apply/change/copy.rs
+@@ -0,0 +1,10 @@
++//! The copy of one machine of a change.
++
++use super::super::{Applied, proto};
++use super::not_built;
++use crate::state::State;
++
++/// Makes the copy of a hibernated machine in the change's private scope.
++pub fn copy(_state: &mut State, _change: proto::CopyChange) -> Applied {
++    Err(not_built("the copy of a machine"))
++}
+diff --git a/cluster/src/apply/change/end.rs b/cluster/src/apply/change/end.rs
+new file mode 100644
+index 0000000..bf162f3
+--- /dev/null
++++ b/cluster/src/apply/change/end.rs
+@@ -0,0 +1,10 @@
++//! A change is over.
++
++use super::super::{Applied, proto};
++use super::not_built;
++use crate::state::State;
++
++/// Removes the losing sides and lets go of the machines.
++pub fn end(_state: &mut State, _change: proto::EndChange) -> Applied {
++    Err(not_built("the end of a change"))
++}
+diff --git a/cluster/src/apply/change/join.rs b/cluster/src/apply/change/join.rs
+new file mode 100644
+index 0000000..0c5b89b
+--- /dev/null
++++ b/cluster/src/apply/change/join.rs
+@@ -0,0 +1,16 @@
++//! A machine that a copy tried to reach joins its change.
++
++use super::super::{Applied, proto};
++use super::not_built;
++use crate::state::State;
++
++/// Takes one more machine into an open change.
++pub fn join(_state: &mut State, _change: proto::JoinChange) -> Applied {
++    Err(not_built("the join of a machine"))
++}
++
++/// Notes on its change what a copy could not reach, as the worker `by` of
++/// that copy reports it.
++pub fn wanted(_state: &mut State, _wanted: &proto::reported::Wanted, _by: &str) -> Applied {
++    Err(not_built("the note of what a copy could not reach"))
++}
+diff --git a/cluster/src/apply/change/lock.rs b/cluster/src/apply/change/lock.rs
+new file mode 100644
+index 0000000..ba583f2
+--- /dev/null
++++ b/cluster/src/apply/change/lock.rs
+@@ -0,0 +1,12 @@
++//! What may not be done to a machine while a change of several machines has
++//! it.
++
++use super::super::{Change, Refusal};
++use crate::state::State;
++
++/// Refuses `change` when it would touch a machine, a disk or a point that a
++/// change of several machines has. No such change can begin yet, so there is
++/// nothing to refuse.
++pub(in crate::apply) fn check(_state: &State, _change: &Change) -> Result<(), Refusal> {
++    Ok(())
++}
+diff --git a/cluster/src/apply/change/open.rs b/cluster/src/apply/change/open.rs
+new file mode 100644
+index 0000000..19bd5ad
+--- /dev/null
++++ b/cluster/src/apply/change/open.rs
+@@ -0,0 +1,45 @@
++//! The ticket: after the decision one worker, and only one, lets a machine
++//! run.
++
++use super::super::{Applied, Phase, machine_at, proto};
++use super::{change_at, not_built};
++use crate::state::State;
++
++/// Gives the ticket of a machine to the worker that holds it paused.
++pub fn open(_state: &mut State, _change: proto::OpenMember) -> Applied {
++    Err(not_built("the ticket of a machine"))
++}
++
++/// A worker's word of a machine's phase, which a machine that waits for its
++/// ticket takes only from the worker it is on.
++pub(in crate::apply) fn transition(
++    state: &mut State,
++    transition: proto::Transition,
++    _by: &str,
++) -> Applied {
++    super::super::transitioned(state, transition)
++}
++
++/// A worker's word that it called something off, guarded as [`transition`].
++pub(in crate::apply) fn stayed(
++    state: &mut State,
++    stayed: proto::reported::Stayed,
++    by: &str,
++) -> Applied {
++    super::super::stayed(state, stayed, by)
++}
++
++/// Whether every machine of the change `id` came out of it: it was let run,
++/// and is in the phase it is wanted in.
++pub fn opened_all(state: &State, id: &str) -> bool {
++    change_at(state, id).is_ok_and(|change| {
++        !change.members.is_empty()
++            && change.members.iter().all(|member| {
++                machine_at(state, &member.machine).is_ok_and(|machine| {
++                    machine.opening.is_none()
++                        && machine.phase == machine.wanted
++                        && machine.wanted() != Phase::Hibernated
++                })
++            })
++    })
++}
+diff --git a/cluster/src/apply/change/safe.rs b/cluster/src/apply/change/safe.rs
+new file mode 100644
+index 0000000..4126a93
+--- /dev/null
++++ b/cluster/src/apply/change/safe.rs
+@@ -0,0 +1,19 @@
++//! Whether nothing of a machine is left on any worker.
++
++use crate::state::State;
++
++/// What keeps a machine from being safe, in words, and the thing it is about.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Unsafe {
++    pub what: &'static str,
++    pub name: String,
++}
++
++/// Whether everything of the hibernated `machine` is whole in the shared pool
++/// and let go by every worker, so that no dead server can take any of it away.
++pub fn safe(_state: &State, machine: &str) -> Result<(), Unsafe> {
++    Err(Unsafe {
++        what: "whether a machine is safe is not built",
++        name: String::from(machine),
++    })
++}
+diff --git a/cluster/src/apply/change/settle.rs b/cluster/src/apply/change/settle.rs
+new file mode 100644
+index 0000000..d37bb7c
+--- /dev/null
++++ b/cluster/src/apply/change/settle.rs
+@@ -0,0 +1,8 @@
++//! What follows every entry of the log for the changes of several machines:
++//! the entry that makes the last fact true decides, for all machines at once.
++
++use crate::state::State;
++
++/// Takes every change as far as the facts of the record let it go. No change
++/// can begin yet, so there is none to take on.
++pub(in crate::apply) fn settle(_state: &mut State) {}
+diff --git a/cluster/src/apply/change/steps.rs b/cluster/src/apply/change/steps.rs
+new file mode 100644
+index 0000000..856b165
+--- /dev/null
++++ b/cluster/src/apply/change/steps.rs
+@@ -0,0 +1,2 @@
++//! The lines that say how far each machine of a change came. Not built: none
++//! is written yet.
+diff --git a/cluster/src/apply/change/swap.rs b/cluster/src/apply/change/swap.rs
+new file mode 100644
+index 0000000..77ba746
+--- /dev/null
++++ b/cluster/src/apply/change/swap.rs
+@@ -0,0 +1,16 @@
++//! What the decision does to one machine.
++
++use super::super::Refusal;
++use super::not_built;
++use crate::state::State;
++
++/// Gives `original` the saved state and the disks of `copy`, and `copy` those
++/// of `original`. Ids, names, addresses, hosts and ports stay where they are.
++pub fn swap(_state: &mut State, _original: &str, _copy: &str) -> Result<(), Refusal> {
++    Err(not_built("the swap of a machine and its copy"))
++}
++
++/// Has the hibernated `machine` run again, once a worker has its ticket.
++pub fn release(_state: &mut State, _machine: &str) -> Result<(), Refusal> {
++    Err(not_built("the release of a machine"))
++}
+diff --git a/cluster/src/apply/change/takeover.rs b/cluster/src/apply/change/takeover.rs
+new file mode 100644
+index 0000000..162e8c0
+--- /dev/null
++++ b/cluster/src/apply/change/takeover.rs
+@@ -0,0 +1,10 @@
++//! A machine of a decided change is taken from a silent worker.
++
++use super::super::{Applied, proto};
++use super::not_built;
++use crate::state::State;
++
++/// Places the machine elsewhere, unless it has its ticket.
++pub fn take_over(_state: &mut State, _change: proto::TakeOver) -> Applied {
++    Err(not_built("the takeover of a machine"))
++}
+diff --git a/cluster/src/change_confirm.rs b/cluster/src/change_confirm.rs
+new file mode 100644
+index 0000000..6ddb98d
+--- /dev/null
++++ b/cluster/src/change_confirm.rs
+@@ -0,0 +1,51 @@
++//! Where a change of several machines is in force: which nodes must say so
++//! before it may be called done, and what each of them last said.
++
++use std::collections::BTreeMap;
++use std::sync::{Mutex, PoisonError};
++
++use crate::apply::Refusal;
++use crate::state::State;
++
++/// The position of the log that each worker and ingress node last said is in
++/// force on it. In memory only: a control node that starts again knows
++/// nothing until the nodes report again, and never calls that a yes.
++#[derive(Debug, Default)]
++pub struct Confirmed(Mutex<BTreeMap<String, u64>>);
++
++impl Confirmed {
++    /// Takes what `node` said with a report. A report without a position
++    /// takes back what it said before: the node started again, and has read
++    /// nothing back yet.
++    pub fn told(&self, node: &str, confirmed: Option<u64>) {
++        let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
++        match confirmed {
++            Some(at) => known.insert(String::from(node), at),
++            None => known.remove(node),
++        };
++    }
++
++    /// What `node` last said.
++    pub fn of(&self, node: &str) -> Option<u64> {
++        self.0
++            .lock()
++            .unwrap_or_else(PoisonError::into_inner)
++            .get(node)
++            .copied()
++    }
++}
++
++/// A node that must say that a change is in force on it, and why it.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct MustConfirm {
++    pub node: String,
++    pub why: String,
++}
++
++/// The nodes that must say that the change `id` is in force on them before it
++/// may be called done.
++pub fn must_confirm(_state: &State, _id: &str) -> Result<Vec<MustConfirm>, Refusal> {
++    Err(crate::apply::change::not_built(
++        "the nodes that must confirm a change",
++    ))
++}
+diff --git a/cluster/src/lib.rs b/cluster/src/lib.rs
+index 42f7b2f..75e440f 100644
+--- a/cluster/src/lib.rs
++++ b/cluster/src/lib.rs
+@@ -1,7 +1,7 @@
+ pub const BUILD: &str = env!("VIRTAX_CLUSTER_BUILD");
+ 
+ /// The rules this build can apply changes by, oldest to newest.
+-pub const APPLIES: proto::Applies = proto::Applies { from: 5, to: 16 };
++pub const APPLIES: proto::Applies = proto::Applies { from: 5, to: 17 };
+ 
+ /// The rules `state` names; a state from before there were numbered rules
+ /// names none, and is at the first.
+@@ -13,6 +13,7 @@ pub mod agreed;
+ pub mod apply;
+ #[cfg(feature = "apply-held")]
+ pub mod apply_held;
++pub mod change_confirm;
+ pub mod configuration;
+ pub mod fabric;
+ pub mod figures;
+@@ -124,6 +125,7 @@ pub struct Cluster {
+     helds: Helds,
+     said: Said,
+     has_heard: proposer::HasHeard,
++    confirmed: Arc<change_confirm::Confirmed>,
+     fabric: Arc<fabric::Fabric>,
+     heard: Arc<heard::Heard>,
+     /// Where a state sent to this node row by row is written; none on a node
+@@ -453,6 +455,7 @@ impl Cluster {
+             helds: Helds::default(),
+             said: Said::default(),
+             has_heard: proposer::HasHeard::default(),
++            confirmed: Arc::default(),
+             fabric: Arc::default(),
+             heard,
+             receiving: None,
+@@ -536,6 +539,7 @@ impl Cluster {
+             helds: Helds::default(),
+             said: Said::default(),
+             has_heard: proposer::HasHeard::default(),
++            confirmed: Arc::default(),
+             fabric: Arc::default(),
+             heard,
+             receiving: Some(raft::receiving_place(keep)),
+@@ -716,6 +720,12 @@ impl Cluster {
+         &self.proposer
+     }
+ 
++    /// The position of the log each worker and ingress node last said is in
++    /// force on it, as this control node heard it. Never agreed.
++    pub fn confirmed(&self) -> &change_confirm::Confirmed {
++        &self.confirmed
++    }
++
+     pub fn usage(&self) -> &Usages {
+         &self.usage
+     }
+diff --git a/cluster/src/proposer.rs b/cluster/src/proposer.rs
+index a2b92bc..385ea90 100644
+--- a/cluster/src/proposer.rs
++++ b/cluster/src/proposer.rs
+@@ -701,6 +701,7 @@ pub struct Nodes {
+     helds: Helds,
+     said: Said,
+     has_heard: HasHeard,
++    confirmed: Arc<crate::change_confirm::Confirmed>,
+     ranges: Vec<crate::configuration::RangeConfig>,
+     repository: Arc<crate::Repository>,
+     builds: Mutex<std::collections::HashSet<(String, String)>>,
+@@ -938,6 +939,7 @@ fn report_kind(change: &Change) -> Option<&'static str> {
+         Some(Reported::Reached(_)) => "Reached",
+         Some(Reported::Lost(_)) => "Lost",
+         Some(Reported::Found(_)) => "Found",
++        Some(Reported::Wanted(_)) => "Wanted",
+     })
+ }
+ 
+@@ -1515,6 +1517,7 @@ impl nodes_server::Nodes for Nodes {
+         self.saw(&request.from);
+         self.told_held(&request.from, request.held.clone());
+         self.told_applies(&request.from, request.applies);
++        self.confirmed.told(&request.from, request.confirmed);
+         self.told_has(
+             &request.from,
+             request.usage.as_ref().and_then(|usage| usage.has.as_ref()),
+@@ -1750,6 +1753,7 @@ impl nodes_server::Nodes for Nodes {
+         self.saw(&request.from);
+         self.told_held(&request.from, request.held.clone());
+         self.told_applies(&request.from, request.applies);
++        self.confirmed.told(&request.from, request.confirmed);
+         self.told_has(&request.from, request.has.as_ref());
+         self.record_held(&request.from, request.held.as_ref());
+         self.built(&request.from, &request.build);
+@@ -1800,6 +1804,7 @@ pub(crate) fn nodes(cluster: &crate::Cluster) -> Nodes {
+         helds: Arc::clone(&cluster.helds),
+         said: Arc::clone(&cluster.said),
+         has_heard: Arc::clone(&cluster.has_heard),
++        confirmed: Arc::clone(&cluster.confirmed),
+         ranges: cluster.common.ranges.clone(),
+         repository: Arc::clone(&cluster.repository),
+         builds: Mutex::default(),
+diff --git a/cluster/src/rules.rs b/cluster/src/rules.rs
+index 8d4e686..bcbfa77 100644
+--- a/cluster/src/rules.rs
++++ b/cluster/src/rules.rs
+@@ -282,6 +282,21 @@ pub fn sixteenth_number(rules: u32) -> bool {
+     rules >= SIXTEENTH
+ }
+ 
++/// The seventeenth rules: one change of several machines (`apply::change`),
++/// which decides for all of them in one entry of the log or for none. The
++/// raise to them changes nothing but the number.
++pub const SEVENTEENTH: u32 = 17;
++
++/// Whether `state` applies changes by the seventeenth rules or newer.
++pub fn seventeenth(state: &crate::state::State) -> bool {
++    seventeenth_number(crate::rules_of(state))
++}
++
++/// [`seventeenth`] for a number of rules that no state holds yet.
++pub fn seventeenth_number(rules: u32) -> bool {
++    rules >= SEVENTEENTH
++}
++
+ /// Whether a node whose build said `applies` can apply `rules`: one that
+ /// said nothing cannot.
+ pub fn can(applies: Option<Applies>, rules: u32) -> bool {
+diff --git a/cluster/src/state.rs b/cluster/src/state.rs
+index cc4bdb1..9e5bddb 100644
+--- a/cluster/src/state.rs
++++ b/cluster/src/state.rs
+@@ -115,6 +115,7 @@
+ //! walk of a whole kind.
+ 
+ pub mod access;
++pub mod changes;
+ pub mod declare;
+ pub mod derived;
+ pub mod disks;
+@@ -148,6 +149,7 @@ pub use access::{
+     OwnNameByCertificate, OwnNameIndexes, OwnNames, PairingByCode, PairingByUntil, PairingIndexes,
+     Pairings, People, SessionByPerson, SessionByUntil, SessionIndexes, Sessions, Until,
+ };
++pub use changes::Changes;
+ pub use derived::{Counted, Derived, LayerRef, PlaceTaken, Unpointed};
+ pub use disks::{DiskByState, DiskSettling, DiskState, DiskWaiting, Disks};
+ pub use hosts_secrets_regions::{
+diff --git a/cluster/src/state/changes.rs b/cluster/src/state/changes.rs
+new file mode 100644
+index 0000000..52b37e5
+--- /dev/null
++++ b/cluster/src/state/changes.rs
+@@ -0,0 +1,26 @@
++//! The changes of several machines, from the seventeenth rules.
++
++use super::kinds::Feeds;
++use super::table::{Field, Kind, NoIndexes};
++use crate::proto;
++
++/// Each change of several machines, by its id: made by its begin, written in
++/// place by every step of it, and kept for a while once it is over, so that a
++/// caller that lost its answer still learns how it ended (`apply::change`).
++pub struct Changes;
++
++impl Field for Changes {
++    const FIELD: &'static str = "changes";
++    type Key = String;
++    type Row = proto::WholeChange;
++}
++
++impl Kind for Changes {
++    type Indexes = NoIndexes;
++
++    fn key(row: &proto::WholeChange) -> String {
++        row.id.clone()
++    }
++}
++
++impl Feeds for Changes {}
+diff --git a/cluster/src/state/keys.rs b/cluster/src/state/keys.rs
+index bc48c2e..f5983a1 100644
+--- a/cluster/src/state/keys.rs
++++ b/cluster/src/state/keys.rs
+@@ -462,7 +462,8 @@ kept!(
+     super::TakenOf<super::Points>,
+     super::TakenOf<super::Disks>,
+     super::PinsHeld,
+-    super::WaitingSaid;
++    super::WaitingSaid,
++    super::Changes;
+     #[cfg(test)] tests:
+     super::tests::holdings::Clashing,
+     super::tests::holdings::Numbered,
+diff --git a/cluster/src/state/kinds.rs b/cluster/src/state/kinds.rs
+index d5abd6e..bdfbc79 100644
+--- a/cluster/src/state/kinds.rs
++++ b/cluster/src/state/kinds.rs
+@@ -7,6 +7,7 @@ use prost::encoding::{WireType, decode_key, encoded_len_varint, key_len};
+ 
+ use super::State;
+ use super::access::{Attempts, Challenges, OwnNames, Pairings, People, Sessions};
++use super::changes::Changes;
+ use super::derived::{Derived, LayerRef};
+ use super::disks::Disks;
+ use super::hosts_secrets_regions::{
+@@ -290,7 +291,8 @@ held!(
+     points_taken: Table<TakenOf<Points>>,
+     disks_taken: Table<TakenOf<Disks>>,
+     pins_held: Table<PinsHeld>,
+-    waiting_said: Table<WaitingSaid>;
++    waiting_said: Table<WaitingSaid>,
++    changes: Table<Changes>;
+     #[cfg(test)] tests:
+     clashing: Table<Clashing>,
+     numbered: Positions<Numbered>,
+diff --git a/cluster/src/state/tests/bytes.rs b/cluster/src/state/tests/bytes.rs
+index d950a0e..2310076 100644
+--- a/cluster/src/state/tests/bytes.rs
++++ b/cluster/src/state/tests/bytes.rs
+@@ -291,6 +291,10 @@ fn with_every_field_filled_each_is_written_once_in_number_order() {
+             "waiting_said",
+             vec![proto::WaitingSaid::default().encode_to_vec()],
+         ),
++        (
++            "changes",
++            vec![proto::WholeChange::default().encode_to_vec()],
++        ),
+         (
+             "regions",
+             vec![proto::MachineRegion::default().encode_to_vec()],
+diff --git a/cluster/src/state/tests/compared.rs b/cluster/src/state/tests/compared.rs
+index 80bed96..d019d45 100644
+--- a/cluster/src/state/tests/compared.rs
++++ b/cluster/src/state/tests/compared.rs
+@@ -80,6 +80,7 @@ const ORDERS: &[(&str, Order)] = &[
+     ("disks_taken", Order::Beside),
+     ("pins_held", Order::Free),
+     ("waiting_said", Order::Free),
++    ("changes", Order::Free),
+ ];
+ 
+ #[test]
+diff --git a/cluster/src/state/tests/keeper.rs b/cluster/src/state/tests/keeper.rs
+index c1bbe75..0fe0fff 100644
+--- a/cluster/src/state/tests/keeper.rs
++++ b/cluster/src/state/tests/keeper.rs
+@@ -1218,7 +1218,8 @@ fn the_stores_names_and_forms_are_the_format() {
+             "points_taken",
+             "disks_taken",
+             "pins_held",
+-            "waiting_said"
++            "waiting_said",
++            "changes"
+         ]
+     );
+     let dir = tempfile::tempdir().expect("a directory");
+@@ -1238,6 +1239,7 @@ fn names_with(meta: &str) -> Vec<&str> {
+         "certificates",
+         "certificates_taken",
+         "challenges",
++        "changes",
+         "clashing",
+         "control_applies",
+         "control_builds",
+diff --git a/cluster/tests/agreeing.rs b/cluster/tests/agreeing.rs
+index 3e44a4d..9aab99e 100644
+--- a/cluster/tests/agreeing.rs
++++ b/cluster/tests/agreeing.rs
+@@ -1101,7 +1101,7 @@ const FROM_THE_FIFTH_RULES: &[&str] = &[
+ /// Kinds written only from the ninth rules, or the fourteenth, which neither
+ /// this test's cluster nor the raise to the fifth reaches: apply's pin tests,
+ /// its arriving waiting tests and the keeper's tests write their rows.
+-const FROM_THE_NINTH_RULES: &[&str] = &["pins_held", "waiting_said"];
++const FROM_THE_NINTH_RULES: &[&str] = &["pins_held", "waiting_said", "changes"];
+ 
+ #[tokio::test(flavor = "multi_thread")]
+ async fn a_learner_given_the_leader_s_state_by_a_snapshot_holds_every_row_of_every_held_kind() {
+diff --git a/cluster/tests/same_state.rs b/cluster/tests/same_state.rs
+index 02162e5..e790b8d 100644
+--- a/cluster/tests/same_state.rs
++++ b/cluster/tests/same_state.rs
+@@ -85,6 +85,7 @@ const NEVER_TAKEN_AT_FIVE: &[&str] = &[
+     "virtax.cluster.Reported.reported=reached",
+     "virtax.cluster.Reported.reported=lost",
+     "virtax.cluster.Reported.reported=found",
++    "virtax.cluster.Reported.reported=wanted",
+     "virtax.cluster.Change.change=bring_back",
+     "virtax.cluster.Change.change=raise_rules",
+     "virtax.cluster.Change.change=identify",
+@@ -93,6 +94,14 @@ const NEVER_TAKEN_AT_FIVE: &[&str] = &[
+     "virtax.cluster.Change.change=has_said",
+     "virtax.cluster.Change.change=pin",
+     "virtax.cluster.Change.change=pinned_said",
++    "virtax.cluster.Change.change=begin_change",
++    "virtax.cluster.Change.change=join_change",
++    "virtax.cluster.Change.change=copy_change",
++    "virtax.cluster.Change.change=commit_change",
++    "virtax.cluster.Change.change=abort_change",
++    "virtax.cluster.Change.change=open_member",
++    "virtax.cluster.Change.change=take_over",
++    "virtax.cluster.Change.change=end_change",
+     "virtax.cluster.Pin.thing=disk",
+     "virtax.cluster.Pin.thing=point",
+     "virtax.cluster.CertificateJudged.verdict=chain",
+diff --git a/cluster/tests/same_state/canonical.rs b/cluster/tests/same_state/canonical.rs
+index b317165..799f929 100644
+--- a/cluster/tests/same_state/canonical.rs
++++ b/cluster/tests/same_state/canonical.rs
+@@ -25,6 +25,7 @@ pub fn descriptors() -> DescriptorPool {
+             "virtax/cluster/replica.proto",
+             "virtax/cluster/nodes.proto",
+             "virtax/cluster/changes.proto",
++            "virtax/cluster/change.proto",
+         ],
+         [here.join("proto"), here.join("../machine/proto")],
+     )
+diff --git a/cluster/tests/same_state/generator.rs b/cluster/tests/same_state/generator.rs
+index dd0dde4..3e76992 100644
+--- a/cluster/tests/same_state/generator.rs
++++ b/cluster/tests/same_state/generator.rs
+@@ -3283,6 +3283,42 @@ fn seeded_beside(state: &mut proto::State) -> Beside {
+     reason = "read by same_state alone of the generator's users"
+ )]
+ pub const NOT_MADE: &[(&str, &str)] = &[
++    (
++        "BeginChange",
++        "of the seventeenth rules: below them it is refused as by every build before; apply's change tests make it at 17",
++    ),
++    (
++        "JoinChange",
++        "of the seventeenth rules: below them it is refused as by every build before; apply's change tests make it at 17",
++    ),
++    (
++        "CopyChange",
++        "of the seventeenth rules: below them it is refused as by every build before; apply's change tests make it at 17",
++    ),
++    (
++        "CommitChange",
++        "of the seventeenth rules: below them it is refused as by every build before; apply's change tests make it at 17",
++    ),
++    (
++        "AbortChange",
++        "of the seventeenth rules: below them it is refused as by every build before; apply's change tests make it at 17",
++    ),
++    (
++        "OpenMember",
++        "of the seventeenth rules: below them it is refused as by every build before; apply's change tests make it at 17",
++    ),
++    (
++        "TakeOver",
++        "of the seventeenth rules: below them it is refused as by every build before; apply's change tests make it at 17",
++    ),
++    (
++        "EndChange",
++        "of the seventeenth rules: below them it is refused as by every build before; apply's change tests make it at 17",
++    ),
++    (
++        "Reported::Wanted",
++        "of the seventeenth rules: below them it is refused as by every build before; apply's change tests make it at 17",
++    ),
+     (
+         "Reported::HoldsNothing",
+         "of the tenth rules, and the fixtures are logs at rules 5: below them it is refused as a report of nothing, as by every build before",
+diff --git a/cluster/tests/same_state/reached.list b/cluster/tests/same_state/reached.list
+index 854a3d5..4a112ca 100644
+--- a/cluster/tests/same_state/reached.list
++++ b/cluster/tests/same_state/reached.list
+@@ -5,6 +5,7 @@
+ # It guards message TYPES only: a new scalar field, or a bytes field that carries an encoded
+ # message, passes it unseen, and stays a reader's call.
+ google.protobuf.Timestamp
++virtax.cluster.AbortChange
+ virtax.cluster.AcmeAccount
+ virtax.cluster.AllocatePort
+ virtax.cluster.Allocation
+@@ -18,6 +19,7 @@ virtax.cluster.ApprovePairing
+ virtax.cluster.ApprovedPairing
+ virtax.cluster.Arriving
+ virtax.cluster.AuthorizeSshKey
++virtax.cluster.BeginChange
+ virtax.cluster.BeginSignIn
+ virtax.cluster.BringBack
+ virtax.cluster.Built
+@@ -36,7 +38,12 @@ virtax.cluster.CertificateOrdered
+ virtax.cluster.CertifyHost
+ virtax.cluster.ChainLayer
+ virtax.cluster.Change
++virtax.cluster.ChangeAsked
++virtax.cluster.ChangeMember
++virtax.cluster.CommitChange
++virtax.cluster.CopyChange
+ virtax.cluster.CopyDisk
++virtax.cluster.CopyOfDisk
+ virtax.cluster.Counter
+ virtax.cluster.CreateCredential
+ virtax.cluster.CreateDisk
+@@ -54,6 +61,7 @@ virtax.cluster.Dns
+ virtax.cluster.DnsProof
+ virtax.cluster.DnsRecord
+ virtax.cluster.DrainNode
++virtax.cluster.EndChange
+ virtax.cluster.Ended
+ virtax.cluster.EndpointSaid
+ virtax.cluster.EndpointSeen
+@@ -85,6 +93,7 @@ virtax.cluster.Ingress
+ virtax.cluster.IssueCertificate
+ virtax.cluster.IssuedFor
+ virtax.cluster.IssuerChosen
++virtax.cluster.JoinChange
+ virtax.cluster.JoinNode
+ virtax.cluster.JudgeCertificates
+ virtax.cluster.KeptCertificate
+@@ -105,6 +114,7 @@ virtax.cluster.LeftLayer
+ virtax.cluster.LinkSeen
+ virtax.cluster.Listener
+ virtax.cluster.LiveLeft
++virtax.cluster.LiveName
+ virtax.cluster.MachineRegion
+ virtax.cluster.Making
+ virtax.cluster.Member
+@@ -114,6 +124,8 @@ virtax.cluster.NewDevice
+ virtax.cluster.NewNet
+ virtax.cluster.NewSshKey
+ virtax.cluster.NodeHeld
++virtax.cluster.OpenMember
++virtax.cluster.Opening
+ virtax.cluster.Ordered
+ virtax.cluster.Overcommit
+ virtax.cluster.OwnName
+@@ -179,6 +191,7 @@ virtax.cluster.Reported.RoomWanted
+ virtax.cluster.Reported.Stayed
+ virtax.cluster.Reported.Unreadable
+ virtax.cluster.Reported.Waiting
++virtax.cluster.Reported.Wanted
+ virtax.cluster.ReportedMany
+ virtax.cluster.ReportsUpTo
+ virtax.cluster.ResizeMachine
+@@ -223,6 +236,7 @@ virtax.cluster.StoredLayer
+ virtax.cluster.StoredLayerName
+ virtax.cluster.Switch
+ virtax.cluster.Switch.Volume
++virtax.cluster.TakeOver
+ virtax.cluster.TakePairing
+ virtax.cluster.TakeSignIn
+ virtax.cluster.Taken
+@@ -252,6 +266,7 @@ virtax.cluster.WaitingSaid
+ virtax.cluster.WaitingWords
+ virtax.cluster.WakeForHost
+ virtax.cluster.WakeMachine
++virtax.cluster.WholeChange
+ virtax.cluster.Worker
+ virtax.cluster.WorkerPool
+ virtax.cluster.Zone
+diff --git a/control/api/build.rs b/control/api/build.rs
+index 1f35f8d..b83a95b 100644
+--- a/control/api/build.rs
++++ b/control/api/build.rs
+@@ -32,6 +32,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
+             "virtax/control/fs.proto",
+             "virtax/control/license.proto",
+             "virtax/control/usage_reports.proto",
++            "virtax/control/change.proto",
+         ],
+         &roots,
+     )?;
+diff --git a/control/api/proto/virtax/control/change.proto b/control/api/proto/virtax/control/change.proto
+new file mode 100644
+index 0000000..cbfefba
+--- /dev/null
++++ b/control/api/proto/virtax/control/change.proto
+@@ -0,0 +1,51 @@
++syntax = "proto3";
++
++package virtax.control.change;
++
++import "virtax/cluster/change.proto";
++
++// One change of several machines: all of them take the state of their changed
++// copies, or none does.
++service Change {
++  rpc Begin(BeginRequest) returns (ChangeSeen);
++  rpc Get(GetRequest) returns (ChangeSeen);
++  rpc Commit(CommitRequest) returns (ChangeSeen);
++  rpc Abort(AbortRequest) returns (ChangeSeen);
++}
++
++message BeginRequest {
++  repeated string machines = 1;
++  bool ripple = 2;
++  // In milliseconds; the cluster's own limit when not given.
++  optional uint64 limit_ms = 3;
++  optional uint32 most = 4;
++  string key = 5;
++}
++
++message GetRequest {
++  string change = 1;
++}
++
++message CommitRequest {
++  string change = 1;
++  uint64 membership = 2;
++}
++
++message AbortRequest {
++  string change = 1;
++  string why = 2;
++}
++
++// A node that has not said that the change is in force on it.
++message Silent {
++  string node = 1;
++  string why = 2;
++}
++
++message ChangeSeen {
++  virtax.cluster.WholeChange change = 1;
++  // Whether the change is over and in force on every node that matters.
++  bool done = 2;
++  // The nodes that keep it from being done.
++  repeated Silent silent = 3;
++}
+diff --git a/control/api/src/lib.rs b/control/api/src/lib.rs
+index 89fb8e2..eb1a1f2 100644
+--- a/control/api/src/lib.rs
++++ b/control/api/src/lib.rs
+@@ -7,6 +7,7 @@ macro_rules! services {
+ }
+ 
+ services! {
++    change => "virtax.control.change",
+     cluster => "virtax.control.cluster",
+     network => "virtax.control.network",
+     machine => "virtax.control.machine",
+diff --git a/control/bin/examples/mixed.rs b/control/bin/examples/mixed.rs
+index 021e36e..eb52b20 100644
+--- a/control/bin/examples/mixed.rs
++++ b/control/bin/examples/mixed.rs
+@@ -163,6 +163,7 @@ async fn stand_in(control: &str, name: &str, at: &str, arch: &str, to: &str) ->
+                 build: format!("stand-in-{to}"),
+                 held,
+                 applies: Some(cluster::Applies { from: 5, to }),
++                confirmed: None,
+             })
+             .await;
+         if maker && let Ok(listed) = disks.list(disk::ListRequest::default()).await {
+diff --git a/control/bin/src/change.rs b/control/bin/src/change.rs
+new file mode 100644
+index 0000000..2dd5675
+--- /dev/null
++++ b/control/bin/src/change.rs
+@@ -0,0 +1,8 @@
++//! The service of changes of several machines. Not built: every call is
++//! answered as one this control node does not have.
++
++use virtax_control_api::change::change_server::Change as Service;
++
++use crate::api::Api;
++
++impl Service for Api {}
+diff --git a/control/bin/src/change_loop.rs b/control/bin/src/change_loop.rs
+new file mode 100644
+index 0000000..a89523e
+--- /dev/null
++++ b/control/bin/src/change_loop.rs
+@@ -0,0 +1,9 @@
++//! What the leader does for each change of several machines: has the copies
++//! made, lets in the machines they reach, gives a change up that takes too
++//! long, and ends one that is decided. Not built: it ends at once.
++
++use tokio_util::sync::CancellationToken;
++
++use crate::api::Api;
++
++pub async fn run(_api: Api, _stop: CancellationToken) {}
+diff --git a/control/bin/src/change_watch.rs b/control/bin/src/change_watch.rs
+new file mode 100644
+index 0000000..9bcc806
+--- /dev/null
++++ b/control/bin/src/change_watch.rs
+@@ -0,0 +1,8 @@
++//! What the leader does for a machine of a decided change whose worker is
++//! silent: has another worker take it. Not built: it ends at once.
++
++use tokio_util::sync::CancellationToken;
++
++use crate::api::Api;
++
++pub async fn watch(_api: Api, _stop: CancellationToken) {}
+diff --git a/control/bin/src/given.rs b/control/bin/src/given.rs
+index 3ff72de..086874d 100644
+--- a/control/bin/src/given.rs
++++ b/control/bin/src/given.rs
+@@ -6,8 +6,8 @@
+ use tonic::Status;
+ use virtax_cluster::proto::{HostTarget, Learner, Target, learner};
+ use virtax_control_api::{
+-    access, certificate, cluster, disk, fs, gateway, guest_service, host, host_service, inside,
+-    issuer, license, machine, network, point, port, range, registry, secret, zone,
++    access, certificate, change, cluster, disk, fs, gateway, guest_service, host, host_service,
++    inside, issuer, license, machine, network, point, port, range, registry, secret, zone,
+ };
+ use virtax_machine::proto::{
+     Device, Egress, Environment, PortOrRange, SecretRef, Size, Start, UsesService, device,
+@@ -881,3 +881,34 @@ impl Given for cluster::EventsRequest {
+         some_filled(self.node.as_ref(), &of("node"))
+     }
+ }
++
++impl Given for change::BeginRequest {
++    fn given(&self) -> Result<(), Status> {
++        if self.machines.is_empty() {
++            return Err(not_given(&of("machines")));
++        }
++        each_filled(&self.machines, &of("machines"))?;
++        self.limit_ms
++            .map_or(Ok(()), |limit| more_than_nothing(limit, &of("limit_ms")))?;
++        self.most
++            .map_or(Ok(()), |most| more_than_nothing(most.into(), &of("most")))
++    }
++}
++
++impl Given for change::GetRequest {
++    fn given(&self) -> Result<(), Status> {
++        filled(&self.change, &of("change"))
++    }
++}
++
++impl Given for change::CommitRequest {
++    fn given(&self) -> Result<(), Status> {
++        filled(&self.change, &of("change"))
++    }
++}
++
++impl Given for change::AbortRequest {
++    fn given(&self) -> Result<(), Status> {
++        filled(&self.change, &of("change"))
++    }
++}
+diff --git a/control/bin/src/main.rs b/control/bin/src/main.rs
+index bf6a2ea..143b3de 100644
+--- a/control/bin/src/main.rs
++++ b/control/bin/src/main.rs
+@@ -17,6 +17,9 @@ mod borrowed;
+ mod build;
+ mod by_address;
+ mod certificate;
++mod change;
++mod change_loop;
++mod change_watch;
+ mod channels;
+ mod cluster;
+ mod disk;
+@@ -60,6 +63,7 @@ mod world;
+ mod zone;
+ use virtax_control_api::access::access_server::AccessServer;
+ use virtax_control_api::certificate::certificate_server::CertificateServer;
++use virtax_control_api::change::change_server::ChangeServer;
+ use virtax_control_api::cluster::cluster_server::ClusterServer;
+ use virtax_control_api::disk::disk_server::DiskServer;
+ use virtax_control_api::fs::fs_server::FsServer;
+@@ -279,6 +283,8 @@ async fn run(Configuration { common, own }: Configuration) -> anyhow::Result<()>
+     tokio::spawn(health::check(api.clone(), stop.clone()));
+     tokio::spawn(issue::obtain(api.clone(), stop.clone()));
+     tokio::spawn(drain::drain(api.clone(), stop.clone()));
++    tokio::spawn(change_loop::run(api.clone(), stop.clone()));
++    tokio::spawn(change_watch::watch(api.clone(), stop.clone()));
+     tokio::spawn(
+         Arc::clone(&api.events).record(Arc::clone(api.cluster.repository()), stop.clone()),
+     );
+@@ -340,6 +346,7 @@ async fn run(Configuration { common, own }: Configuration) -> anyhow::Result<()>
+             .add_service(gate.layer(api_layer.layer(CutIsFailure(InsideServer::new(api.clone())))))
+             .add_service(gate.layer(api_layer.layer(LicenseServer::new(api.clone()))))
+             .add_service(gate.layer(api_layer.layer(UsageReportsServer::new(api.clone()))))
++            .add_service(gate.layer(api_layer.layer(ChangeServer::new(api.clone()))))
+             .add_service(gate.layer(api_layer.layer(CutIsFailure(FsServer::new(api.clone())))))
+     };
+     let api_at = SocketAddr::new(own.listen, virtax_control_api::PORT);
+diff --git a/ingress/bin/src/cluster.rs b/ingress/bin/src/cluster.rs
+index 3a4d90a..6295660 100644
+--- a/ingress/bin/src/cluster.rs
++++ b/ingress/bin/src/cluster.rs
+@@ -783,6 +783,13 @@ fn gateway(kept: &proto::KeptGateway, kek: Option<&SecretKey>) -> Option<Gateway
+     skipped("gateway", &described.id, read)
+ }
+ 
++/// The position of the log whose every effect is in force in what this node
++/// serves by. None while it has read none back, which is always until the
++/// reading is built: control then never calls a change in force here.
++pub fn confirmed() -> Option<u64> {
++    None
++}
++
+ #[cfg(test)]
+ mod nothing_tests;
+ 
+diff --git a/ingress/bin/src/report.rs b/ingress/bin/src/report.rs
+index 31a0697..9231205 100644
+--- a/ingress/bin/src/report.rs
++++ b/ingress/bin/src/report.rs
+@@ -29,6 +29,7 @@ pub fn here(from: &NodeName, config: &IngressConfig) -> HereRequest {
+         held: None,
+         applies: Some(virtax_cluster::APPLIES),
+         size: virtax_cluster::host_size(),
++        confirmed: None,
+     }
+ }
+ 
+@@ -79,6 +80,7 @@ pub async fn report(
+         }
+         while sending.try_join_next().is_some() {}
+         request.held = held();
++        request.confirmed = crate::cluster::confirmed();
+         for (control, client) in &clients {
+             let (name, mut client, request) =
+                 (control.name.clone(), client.clone(), request.clone());
+diff --git a/sdk/rust/tests/json.rs b/sdk/rust/tests/json.rs
+index 502c4fb..31e3fe8 100644
+--- a/sdk/rust/tests/json.rs
++++ b/sdk/rust/tests/json.rs
+@@ -127,6 +127,8 @@ fn inside_of_everything() -> model::Inside {
+ 
+ fn machines() -> Vec<cluster::Placed> {
+     let everything = cluster::Placed {
++        change: None,
++        opening: None,
+         needs: Some(model::Needs {
+             architecture: model::Architecture::X8664.into(),
+             interrupt_controller: None,
+diff --git a/worker/bin/src/applied.rs b/worker/bin/src/applied.rs
+new file mode 100644
+index 0000000..5dba39a
+--- /dev/null
++++ b/worker/bin/src/applied.rs
+@@ -0,0 +1,9 @@
++//! The position of the log whose every effect is in force in this worker's
++//! kernel maps.
++
++/// That position, read back from the maps. None while this worker has read
++/// none back, which is always until the reading is built: control then never
++/// calls a change in force here.
++pub fn confirmed() -> Option<u64> {
++    None
++}
+diff --git a/worker/bin/src/main.rs b/worker/bin/src/main.rs
+index 63175ca..1b4b452 100644
+--- a/worker/bin/src/main.rs
++++ b/worker/bin/src/main.rs
+@@ -1,3 +1,4 @@
++mod applied;
+ mod away;
+ mod cluster;
+ mod config;
+@@ -27,6 +28,7 @@ mod reach;
+ mod real;
+ mod reported;
+ mod resolved;
++mod ripple;
+ mod room;
+ mod seen_kept;
+ mod services;
+diff --git a/worker/bin/src/real.rs b/worker/bin/src/real.rs
+index 53b1364..4c5ffc1 100644
+--- a/worker/bin/src/real.rs
++++ b/worker/bin/src/real.rs
+@@ -510,6 +510,7 @@ fn usage_request(
+         build: virtax_cluster::BUILD.to_owned(),
+         held: None,
+         applies: Some(virtax_cluster::APPLIES),
++        confirmed: None,
+     }
+ }
+ 
+@@ -3178,6 +3179,7 @@ impl Cluster for Real {
+         if let Some(told) = request.usage.as_mut() {
+             told.memory_kept = self.kept.get().copied();
+         }
++        request.confirmed = crate::applied::confirmed();
+         request.held = self
+             .cluster
+             .repository()
+diff --git a/worker/bin/src/ripple.rs b/worker/bin/src/ripple.rs
+new file mode 100644
+index 0000000..b3ea017
+--- /dev/null
++++ b/worker/bin/src/ripple.rs
+@@ -0,0 +1,2 @@
++//! What the copies of a change tried to reach and could not, told to the
++//! cluster as `Reported.Wanted`. Not built: nothing is told yet.
+diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
+index 3bff792..ab2b776 100644
+--- a/worker/bin/src/work.rs
++++ b/worker/bin/src/work.rs
+@@ -15839,6 +15839,7 @@ mod tests;
+ mod alter;
+ mod asking;
+ mod built;
++mod change;
+ mod deleting;
+ mod disks;
+ pub(crate) mod durable;
+diff --git a/worker/bin/src/work/change.rs b/worker/bin/src/work/change.rs
+new file mode 100644
+index 0000000..d17836d
+--- /dev/null
++++ b/worker/bin/src/work/change.rs
+@@ -0,0 +1,3 @@
++//! The worker's side of a change of several machines: a machine is taken
++//! paused and runs only once the record has this worker's own ticket. Not
++//! built: no machine waits for a ticket yet.
+diff --git a/worker/network/src/error.rs b/worker/network/src/error.rs
+index 4c3bf40..ff950bd 100644
+--- a/worker/network/src/error.rs
++++ b/worker/network/src/error.rs
+@@ -8,6 +8,8 @@ use crate::{Block, TapName, Transport};
+ 
+ #[derive(Debug, thiserror::Error)]
+ pub enum Error {
++    #[error("{0} is not built")]
++    NotBuilt(&'static str),
+     #[error(
+         "the pin directory {} is held by another network on this host: two networks over one directory take each other's programs away, so this one does not open; give each node a directory of its own (the ingress node's --pins)",
+         path.display()
+diff --git a/worker/network/src/holds.rs b/worker/network/src/holds.rs
+new file mode 100644
+index 0000000..ff3db90
+--- /dev/null
++++ b/worker/network/src/holds.rs
+@@ -0,0 +1,21 @@
++use crate::{Error, Network, Routes};
++
++/// What a look at the kernel's maps found of the routes they should hold.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Holds {
++    /// Every entry of the routes is in the maps, and no old one is left.
++    All,
++    /// The first thing that differs.
++    Not(String),
++}
++
++impl Network {
++    /// Whether the kernel's maps hold `routes`, read back from the maps.
++    ///
++    /// # Errors
++    ///
++    /// When a map cannot be read.
++    pub fn holds(&self, _routes: &Routes) -> Result<Holds, Error> {
++        Err(Error::NotBuilt("the look at what the kernel's maps hold"))
++    }
++}
+diff --git a/worker/network/src/lib.rs b/worker/network/src/lib.rs
+index 17b3231..791300d 100644
+--- a/worker/network/src/lib.rs
++++ b/worker/network/src/lib.rs
+@@ -5,6 +5,7 @@ mod entries;
+ mod error;
+ mod forward;
+ mod here;
++mod holds;
+ mod model;
+ mod naming;
+ mod netlink;
+@@ -16,11 +17,13 @@ mod single_node;
+ mod system;
+ #[cfg(test)]
+ mod tests;
++mod wanted;
+ 
+ pub use edge::edge_programs;
+ pub use entries::{egress_entries, lets_reach};
+ pub use error::Error;
+ pub use forward::{Dropping, look_at_the_forward_path};
++pub use holds::Holds;
+ pub use model::{
+     Action, Block, CardName, ConnectedRoute, Connections, Edge, Egress, Endpoint, Flow, HostKind,
+     HostRoute, NetRoute, NetworkId, Outside, OutsideFlow, Place, Ports, Position, Protocol,
+@@ -41,6 +44,7 @@ pub use single_node::{
+     reserved_by_up, single_node_programs, take_back, widest_outside,
+ };
+ pub use virtax_network_maps::{MOST_RULES, MTU, PIN_DIRECTORY, SINGLE_NODE_PIN_DIRECTORY};
++pub use wanted::Wanted;
+ 
+ /// Whether the host has the worker's outside table as it was last written
+ /// (the rule for `card`, and the set of exactly `nets`): read from nft, by a
+diff --git a/worker/network/src/wanted.rs b/worker/network/src/wanted.rs
+new file mode 100644
+index 0000000..60b1439
+--- /dev/null
++++ b/worker/network/src/wanted.rs
+@@ -0,0 +1,25 @@
++use std::net::Ipv4Addr;
++
++use crate::{Error, Network};
++
++/// An address of a private scope that a machine here sent a first packet to
++/// and that no route names. The packet was dropped.
++#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
++pub struct Wanted {
++    pub scope: u32,
++    pub address: Ipv4Addr,
++    /// The address the packet came from, within the same scope.
++    pub from: Ipv4Addr,
++}
++
++impl Network {
++    /// What was wanted since the last look, each once, and taken out of the
++    /// kernel's map.
++    ///
++    /// # Errors
++    ///
++    /// When the map cannot be read.
++    pub fn wanted(&mut self) -> Result<Vec<Wanted>, Error> {
++        Err(Error::NotBuilt("the note of what a copy could not reach"))
++    }
++}
