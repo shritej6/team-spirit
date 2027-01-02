@@ -26,7 +26,7 @@ jobs:
         shell: bash # stops when either side of the pipe fails
       - name: Build
         run: |
-          [ "$REPAIR" != worker ] || rm virtax/change/0015-connections.patch
+          [ "$REPAIR" != worker ] || rm virtax/change/0014-connections.patch
           [ "$REPAIR" != ingress ] || rm virtax/trial-hold/0090-ordinary-wake.patch
           PATCHES="$PWD/virtax/patches $PWD/virtax/change $PWD/virtax/trial-hold" \
             scripts/build-change.sh ~/virtax programs
