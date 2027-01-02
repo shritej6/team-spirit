@@ -1,5 +1,6 @@
-"""The older shield is blocked, the fixed one passes, and nothing that was
-changed, left out or not finished ever passes."""
+"""The older shield is blocked and the fixed one passes. Nothing that was changed, left out or
+not finished passes.
+"""
 import ast
 import contextlib
 import hashlib
@@ -34,10 +35,12 @@ class Release(Planted):
         self.code = manifest_of("upgrade-now")[0]["code"]
 
     def decided(self, **other):
+        """The decision about the package. `other` replaces the policy, the id or the code."""
         given = {"policy": self.policy, "expected": self.id, "code": self.code} | other
         return decide(self.folder, given["policy"], given["expected"], given["code"])
 
     def review(self, because, **other):
+        """Expects a REVIEW because of `because`."""
         made = self.decided(**other)
         self.assertEqual(made.decision, REVIEW, made.reasons)
         self.assertIn(because, "; ".join(made.reasons))
@@ -74,6 +77,7 @@ class Release(Planted):
         self.assertEqual(made.shown()["futures"], {"failed": 0, "passed": 27, "unknown": 26})
 
     def half_run(self, kind="upgrade-now", keep=27):
+        """Packs a real run in which the futures from number `keep` on did not run. Returns its id."""
         source = self.space / "half"
         shutil.copytree(next(RUNS.glob(f"{kind}-*")), source)
         about = json.loads((source / "about.json").read_text())

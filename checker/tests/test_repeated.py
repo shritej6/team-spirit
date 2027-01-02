@@ -1,4 +1,4 @@
-"""The published runs of the upgrade without Virtax, against the records from Virtax machines."""
+"""The published repeats of the killed upgrade without Virtax, compared with the records of the Virtax machines."""
 import json
 import re
 import unittest
@@ -17,6 +17,7 @@ def lines(name):
 
 
 def reason(note):
+    """What a note says, without the parts that may differ from run to run."""
     note = re.sub(ADDED, "", note)
     for found, word in CHANCE:
         note = re.sub(found, word, note)

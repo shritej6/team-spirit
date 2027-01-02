@@ -1,3 +1,5 @@
+"""Recordings, error models and the server's configuration are read and written rightly, or refused."""
+
 import tempfile
 import unittest
 from fractions import Fraction

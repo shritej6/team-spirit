@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Stands in for NVIDIA's decoding server. Says 1 when detector 0 fired.
-FAKE names a planted fault."""
+
+It needs two requests for each correction, as a decoder that is still at work.
+The variable FAKE names a planted fault.
+"""
 
 import os
 import socket

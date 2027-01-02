@@ -16,6 +16,9 @@ from .world import TABLE
 
 
 def prepare(data: Path, out: Path) -> tuple[str, list[str]]:
+    """Writes the folders. Returns the source and the names of the circuits.
+
+    Raises DataError when the data set is not sound."""
     original, normal = record.load(data)
     for circuit, derived in zip(original["circuits"], normal["circuits"], strict=True):
         folder = out / circuit["name"]

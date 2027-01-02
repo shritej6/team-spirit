@@ -22,8 +22,10 @@ from .circuits import BY_NAME
 PHYSICAL, SIMULATED = "physical", "simulated"
 PROVIDERS = {PHYSICAL: "IBM Quantum Platform", SIMULATED: "Qiskit local testing mode, on this computer"}
 ORIGINAL, NORMALISED = "original.json", "normalised.json"
+# IBM writes the bits of a shot from the last to the first. We turn them round.
 IBM_ORDER = "the last classical bit first, c[0] last"
 OUR_ORDER = "c[0] first"
+# Names of backends that are no real chip, and what must never be published.
 NOT_A_CHIP = re.compile(r"fake|aer|mock|simulator", re.I)
 PRIVATE = re.compile(r"crn:|\bBearer\b|[\w.+-]+@[\w-]+\.\w+|/Users/|/home/", re.I)
 
@@ -33,11 +35,14 @@ class DataError(Exception):
 
 
 def reference(job_id: str) -> str:
-    """Safe to publish: whoever has the job's id can compare, nobody can get it back."""
+    """A fingerprint of the job's id, which is safe to publish.
+
+    Whoever has the id can compare it. Nobody can get the id back from it."""
     return "sha256:" + hashlib.sha256(job_id.encode()).hexdigest()
 
 
 def _source_problems(data: dict) -> list[str]:
+    """What contradicts the word `physical` or `simulated` in the rest of the data."""
     source, job, name = data["source"], data["job"], data["backend"]["name"]
     if source not in PROVIDERS:
         return [f"the source is {source!r}, not physical or simulated"]
@@ -60,6 +65,7 @@ def _source_problems(data: dict) -> list[str]:
 
 
 def _circuit_problems(circuit: dict, shots: int) -> list[str]:
+    """What is wrong with one circuit: its text, its shots, its counts, or its number of bits."""
     name, known = circuit["name"], BY_NAME.get(circuit["name"])
     if not known or circuit["qasm"] != known.qasm:
         return [f"{name}: not the circuit that we send"]
@@ -77,8 +83,10 @@ def _circuit_problems(circuit: dict, shots: int) -> list[str]:
 
 
 def _order_problems(data: dict) -> list[str]:
-    """The repetition circuit should give 00111 in IBM's order. Were the bits
-    the other way round, 11100 would be the more common one."""
+    """Whether the bits seem to be turned round.
+
+    The repetition circuit should give 00111 in IBM's order. Were the bits the other way
+    round, 11100 would be the more common one."""
     for circuit in data["circuits"]:
         counts = circuit["counts"]
         if circuit["name"] == "repetition" and counts.get("11100", 0) > counts.get("00111", 0):
@@ -106,8 +114,9 @@ def problems(data: dict) -> list[str]:
 
 
 def _normal_circuit(number: int, circuit: dict) -> dict:
-    """The different outcomes in the order in which they first came. The bits
-    are turned round, and each outcome names the count it was made from."""
+    """The different outcomes, in the order in which they first came.
+
+    The bits are turned round, and each outcome names the count that it was made from."""
     seen = circuit["shots_in_order"].split(" ")
     first: dict[str, int] = {}
     for shot, bits in enumerate(seen):
@@ -120,6 +129,7 @@ def _normal_circuit(number: int, circuit: dict) -> dict:
 
 
 def normalise(raw: bytes) -> dict:
+    """The normalised form, from the bytes of the original alone."""
     data = json.loads(raw)
     return {
         "format": "ibm normalised 1", "source": data["source"], "backend": data["backend"]["name"],
@@ -143,7 +153,7 @@ def save(data: dict, folder: Path) -> None:
 
 
 def load(folder: Path) -> tuple[dict, dict]:
-    """The original and the normalised form, both checked."""
+    """The original and the normalised form, both checked. Raises DataError when one is not sound."""
     try:
         raw = (folder / ORIGINAL).read_bytes()
         data, normal = json.loads(raw), json.loads((folder / NORMALISED).read_text())

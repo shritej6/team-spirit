@@ -1,5 +1,7 @@
-"""Plays a future of the fixed shield for the checker, without a shield: it asks
-which future it is, and says "pass". With a number, that future fails."""
+"""Plays a future of the fixed shield for the checker, without a shield.
+
+It asks which future it is, and says "pass". With a number as its argument, that future fails.
+"""
 import json
 import sys
 

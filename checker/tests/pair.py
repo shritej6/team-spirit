@@ -1,13 +1,16 @@
-"""One machine of a group, for the checker's own tests.
+"""One machine of a group, for the checker's own tests. The test starts one for each machine.
 
 usage: pair.py sender | receiver | forgetful      teleportation: machine 0, then 1
        pair.py fair | tilted [fault]              a coin each, asked at the same time
        pair.py thief | lost | idle                break a rule, and wait for ever
 
-The fair coin gives 1 half of the time, the tilted one with (2 - sqrt 2)/4. `fair`, machine 0,
-hears the other's result and gives the verdict: fail when only the tilted coin shows 1.
-Faults: `two` lets `tilted` give a verdict too, always pass, before it tells its result.
+The fair coin gives 1 half of the time, the tilted one with (2 - sqrt 2)/4. `fair` is
+machine 0. It hears the other's result and gives the verdict: fail when only the tilted
+coin shows 1.
+Faults: `two` lets `tilted` give a verdict too, always pass, after it tells its result.
 `mute` leaves out the verdict. `slow` makes `tilted` ask late.
+`forgetful` leaves out one correction. `thief` uses a qubit that it gave away. `lost`
+sends to a machine that does not exist.
 """
 import sys
 import time
@@ -28,6 +31,7 @@ def sender():
 
 
 def receiver(right=True):
+    """Corrects the qubit with the two bits that came. Without `right` it forgets one correction."""
     ask("RESET", qubits=0, shared=True)
     z, x = ask("RECEIVE")["text"]
     if x == "1":

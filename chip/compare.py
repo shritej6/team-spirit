@@ -2,6 +2,9 @@
 
 usage: python3 -m chip.compare [--limit MB] FOLDER...
 
+Each FOLDER is one of Google's public recordings. The comparison is with the answers
+that Google published for its own decoder. No Virtax and no quantum computer is used.
+
 Prints one JSON object. Exit code 0: every answer is the published one. 1: some
 differ, see `differ`. 2: could not run, or the server needs more memory than
 the limit.
@@ -30,6 +33,9 @@ def answers(client: Client, recorded: list[dataset.Shot]) -> list[int]:
 
 
 def compare(folder: Path, work: Path, limit: int) -> dict[str, object]:
+    """Decodes one recording and counts the wrong answers, ours and the published ones.
+
+    Raises ServerError when the server does not answer or needs more than `limit` bytes."""
     recorded, theirs = dataset.shots(folder), dataset.published(folder)
     if len(theirs) != len(recorded):
         raise ServerError(f"{len(theirs)} published answers for {len(recorded)} shots")

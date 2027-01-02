@@ -1,4 +1,4 @@
-"""Plants faults in a copy of a real package."""
+"""Plants faults in a copy of a real package. The tests here and in release/tests use it."""
 import hashlib
 import json
 import shutil
@@ -23,6 +23,7 @@ class Planted(unittest.TestCase):
         self.id = hashlib.sha256((self.folder / "manifest.json").read_bytes()).hexdigest()
 
     def fresh(self):
+        """Puts an unchanged copy of the package in place."""
         self.folder = self.space / "package"
         shutil.rmtree(self.folder, ignore_errors=True)
         shutil.copytree(PACKAGES / self.kind, self.folder)
@@ -39,6 +40,7 @@ class Planted(unittest.TestCase):
                 "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}}))
 
     def manifest(self, change):
+        """Writes the manifest again after `change` worked on it."""
         path = self.folder / "manifest.json"
         manifest = json.loads(path.read_text())
         change(manifest)
@@ -46,4 +48,5 @@ class Planted(unittest.TestCase):
 
 
 def changed(line, **fields):
+    """The same record with other values in these fields."""
     return json.dumps(json.loads(line) | fields)

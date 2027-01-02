@@ -1,4 +1,7 @@
-"""Known totals, and one planted fault for each rule of the ledger."""
+"""Known totals, and one planted fault for each rule of the ledger.
+
+Other tests use `row` to write a record.
+"""
 import json
 import unittest
 from fractions import Fraction as F
@@ -7,6 +10,7 @@ from checker import ledger
 
 
 def row(world, p="1/2", state="passed", **changes):
+    """A record. Its parent and its answer follow from the name `world`, unless `changes` gives others."""
     cut = max(world.rfind("."), world.rfind(":"))
     parent, answer = (world[:cut], world[cut + 1:]) if cut > 0 else (None, None)
     return {"world": world, "parent": parent, "answer": answer, "p": p,
@@ -18,6 +22,7 @@ def check(rows):
 
 
 def good():
+    """A small sound tree. Its totals were calculated by hand."""
     return [row("root:0", "1/3"), row("root:1", "2/3", "running"),
             row("root:1.0", "1/7", "failed"), row("root:1.1", "6/7", "planned")]
 
@@ -58,6 +63,7 @@ class PlantedFaults(unittest.TestCase):
         self.assertIn(why, str(caught.exception))
 
     def changed(self, index, why, **changes):
+        """Changes one record of the good tree, and expects that it is refused because of `why`."""
         rows = good()
         rows[index].update(changes)
         self.refused(rows, why)
