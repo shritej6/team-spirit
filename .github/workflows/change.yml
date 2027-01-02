@@ -16,15 +16,30 @@ jobs:
   tests:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
-    outputs: { wave: "${{ steps.wave.outputs.wave }}" }
+    outputs: { wave: "${{ steps.wave.outputs.wave }}", ours: "${{ steps.wave.outputs.ours }}" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/check.sh --all
       - run: python3 -m unittest discover -s demo/change/tests
       - id: wave
-        run: echo "wave=$(python3 demo/change/wave.py demo/change/wave.json)" >>"$GITHUB_OUTPUT"
-  trials:
+        run: |
+          WAVE=$(python3 demo/change/wave.py demo/change/wave.json)
+          { echo "wave=$WAVE"; echo "ours=$(jq 'any(.what != "stock")' <<<"$WAVE")"; } >>"$GITHUB_OUTPUT"
+  build: # the programs of Virtax with our change. The control does not need them
     needs: tests
+    if: needs.tests.outputs.ours == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/fetch-virtax.sh ~/virtax
+      - run: scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+      - run: scripts/build-change.sh ~/virtax programs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: change-programs, path: programs, if-no-files-found: error }
+  trials:
+    needs: [tests, build]
+    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.build.result != 'failure' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 75
     strategy:
@@ -38,10 +53,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Parts of others that are not joined with this branch yet
         run: python3 demo/change/tests/borrowed.py demo/hold/cluster.sh demo/change/servers.sh demo/change/lose.sh checker/whole.py demo/change/book.py demo/change/client.py
-      - if: matrix.run.what == 'two'
-        run: demo/change/servers.sh up
-      - if: matrix.run.what != 'two'
+      - if: matrix.run.what == 'stock'
         run: demo/hold/cluster.sh
+      - if: matrix.run.what != 'stock'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: change-programs, path: programs }
+      - if: matrix.run.what != 'stock'
+        run: demo/change/cluster.sh "$WHAT" programs
       - name: Kill it, and write down what happens
         run: |
           WORDS=(--prefix "$PREFIX" --seed "$SEED" --minutes "$MINUTES")
