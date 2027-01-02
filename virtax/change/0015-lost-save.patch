@@ -1,0 +1,45 @@
+diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
+index 016922d..a35e35f 100644
+--- a/worker/bin/src/work.rs
++++ b/worker/bin/src/work.rs
+@@ -13560,14 +13560,15 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+                 point.of == *id && point.kept == Kept::ForTheMachineAlone && point.taken.is_some()
+             })
+             .collect();
+-        if own.iter().any(|point| point.kept_in_pool) {
++        let gone = self.lost_before_saved(state, &own)?;
++        if !gone && own.iter().any(|point| point.kept_in_pool) {
+             tracing::warn!(%id, "the machine has no vmm here and its hibernation is kept in the pool: it is hibernated");
+             self.give_up_machine(id, Leaving::Leaves, VmmLog::Goes)
+                 .await?;
+             self.report(id, Phase::Hibernated);
+             return Ok(());
+         }
+-        if !own.is_empty() {
++        if !gone && !own.is_empty() {
+             bail!("its hibernation waits for its state to be kept in the pool");
+         }
+         let why = "its memory is lost: it has no vmm on this worker and no hibernation of it is in the pool";
+@@ -13585,6 +13586,22 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+         bail!("{why}")
+     }
+ 
++    /// Whether each of a machine's `own` hibernations lacks a part of its
++    /// memory for good: the pool does not have it whole, and this host does
++    /// not have it any more, as after a loss of power during the save.
++    fn lost_before_saved(&self, state: &State, own: &[&Point]) -> anyhow::Result<bool> {
++        let mut lost = !own.is_empty();
++        for point in own {
++            let mut lacks = false;
++            for layer in point.memory() {
++                let whole = state.memory.get(layer).is_some_and(|found| found.whole);
++                lacks |= !whole && !self.parts.memory.knows(layer)?;
++            }
++            lost &= lacks;
++        }
++        Ok(lost)
++    }
++
+     /// Reads back the state the storage server says it keeps for `point`:
+     /// a machine is given up only once its hibernation's state comes back
+     /// from the pool as the bytes its vmm gave.

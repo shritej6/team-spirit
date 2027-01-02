@@ -3,11 +3,12 @@
 # programs: two machines are changed and committed, and both are new. Then again, and given
 # up, and both are as they were. A number that is only in memory must stay the same.
 # It kills nothing: scripts/test-change.sh does that.
-# usage: smoke-change.sh
+# usage: smoke-change.sh [WORKER WORKER], the worker of each machine, for a cluster of several
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh
+WORKERS=("$@")
 NAME=smoke-change-$$ MACHINES=() NET="" CHANGE=""
 at_end() {
   local code=$? machine
@@ -71,13 +72,17 @@ ends() { # the exit code that it must have, command...
 disk_of() { vx disk from-image "$BUSYBOX" --architecture x86-64 --name "$NAME-$1" --json | jq -r .id; }
 NET=$(vx network create --name "$NAME" --json | jq -er .id)
 for number in a b; do
+  ON=(); [ "${#WORKERS[@]}" = 0 ] || ON=(--on "${WORKERS[${#MACHINES[@]}]}")
   disk=$(disk_of "$number"); vx disk wait "$disk" >/dev/null
-  MACHINES+=("$(vx machine create "$disk" --name "$NAME-$number" --cpus 1 --memory 256M \
+  MACHINES+=("$(vx machine create "$disk" --name "$NAME-$number" --cpus 1 --memory 256M "${ON[@]}" \
     --net "eth0=$NET" --known-as "eth0=$number" --wait --json -- sh -c "$LIFE" | jq -r .id)")
 done
 sleep 1
 BEFORE=$(lives) WHO=$(known)
 echo "$WHO"
+RUNS_ON=$(for machine in "${MACHINES[@]}"; do vx machine get "$machine" --json | jq -er .on; done)
+[ "${#WORKERS[@]}" = 0 ] || [ "$RUNS_ON" = "$(printf '%s\n' "${WORKERS[@]}")" ] || fail "the machines run on $RUNS_ON"
+echo "they run on: ${RUNS_ON//$'\n'/, }"
 change new
 held
 ends 0 vx change commit "$CHANGE" --json

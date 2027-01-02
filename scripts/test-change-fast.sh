@@ -23,11 +23,14 @@ packages() { # the packages whose files the patches in virtax/change touch
 }
 words() { cat "$ROOT"/virtax/change/*.tests 2>/dev/null | awk -v p="$1" '$1 == p {print $2}' || true; }
 as_root() { # package, filter: Virtax marks the tests that need root as ignored
-  local program
+  local program red=0
+  # bash does not stop at a failure in here, as the caller asks for the result.
   cargo test --locked -p "$1" --no-run --message-format=json |
-    jq -r 'select(.profile.test? and .executable) | .executable' | while read -r program; do
-      sudo -n "$program" --ignored ${2:+"$2"}
-    done
+    jq -r 'select(.profile.test? and .executable) | .executable' >"$CHECKOUT/target/as-root.txt" || return 1
+  while read -r program; do
+    sudo -n "$program" --ignored ${2:+"$2"} </dev/null || red=1
+  done <"$CHECKOUT/target/as-root.txt"
+  return "$red"
 }
 
 mapfile -t FILES < <(list_patches)
@@ -43,13 +46,16 @@ cargo fetch --locked
 cargo fmt --all --check || { echo "FAIL: cargo fmt" >&2; exit 1; }
 cargo test --locked --no-run "${PARTS[@]/#/-p}"
 python3 "$ROOT/scripts/keep-times.py" save "$CHECKOUT"
+# A red part does not hide the others: all of them run, and the red ones are named at the end.
+RED=()
 for part in "${PARTS[@]}"; do
   mapfile -t WORDS < <(words "$part")
   echo "== $part: ${WORDS[*]:-all tests}"
-  cargo test --locked --no-fail-fast -p "$part" -- "${WORDS[@]}"
+  cargo test --locked --no-fail-fast -p "$part" -- "${WORDS[@]}" || RED+=("$part")
   case $part in
-  virtax-network) as_root "$part" "" ;;
-  virtax-worker) as_root "$part" as_root ;;
+  virtax-network) as_root "$part" "" || RED+=("$part as root") ;;
+  virtax-worker) as_root "$part" as_root || RED+=("$part as root") ;;
   esac
 done
+[ "${#RED[@]}" = 0 ] || { printf 'FAIL: %s\n' "${RED[@]}" >&2; exit 1; }
 echo "PASS: ${PARTS[*]}"
