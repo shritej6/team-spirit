@@ -104,8 +104,7 @@ h2 { font-size: 1.125rem; font-weight: 600; }
 #idea button { margin-left: auto; border-color: var(--text); font-weight: 600; }
 #each :is(ol, ul) { max-width: 75ch; padding-left: 1.25rem; }
 #each li { margin-top: .5rem; }
-#each #tour { list-style: none; padding: 0; }
-#tour button { display: block; font-weight: 600; margin: .9rem 0 .25rem; }
+#first { margin: 1.5rem 0 .25rem; padding: .6rem 2rem; background: var(--text); border-color: var(--text); color: var(--back); font-size: 1.125rem; font-weight: 600; }
 #each pre { font-size: 1rem; color: var(--text); }
 #each h3 { font-size: 1rem; font-weight: 600; color: var(--quiet); margin-top: 1.75rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 #each h3:first-of-type { border-top: 0; padding-top: 0; margin-top: 1rem; }

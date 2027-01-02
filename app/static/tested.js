@@ -14,15 +14,14 @@ export class Tested {
   constructor(get, watch) {
     Object.assign(this, { get, box: document.getElementById("tested") });
     document.getElementById("done").addEventListener("click", () => this.box.close());
-    for (const line of document.querySelectorAll("#tour li")) {
-      line.querySelector("button").addEventListener("click", () => { this.box.close(); watch(this.runs.find((name) => name.startsWith(`${line.dataset.run}-`))); });
-    }
+    this.tour = document.getElementById("tour");
+    document.getElementById("first").addEventListener("click", () => { this.box.close(); watch(this.first); });
   }
 
-  /** `runs` are the names of the runs that the page has. A line of the tour without its run is left out. */
+  /** `runs` are the names of the runs that the page has. Without the first run of the tour there is no tour. */
   async open(runs) {
-    this.runs = runs;
-    for (const line of document.querySelectorAll("#tour li")) line.hidden = !runs.some((name) => name.startsWith(`${line.dataset.run}-`));
+    this.first = runs.find((name) => name.startsWith(`${this.tour.dataset.run}-`));
+    this.tour.hidden = !this.first;
     document.getElementById("others").replaceChildren(
       node("h3", "What else we tested"),
       node("p", "These tests ran on 31 December 2026 and 1 January 2027, and have no picture on this page. Almost all ran on GitHub's free runners, where machines run inside another virtual machine."),

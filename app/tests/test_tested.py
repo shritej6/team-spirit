@@ -29,7 +29,7 @@ def spoiled(name: str, spoil):
 class Tested(unittest.TestCase):
     def test_the_numbers_are_those_that_the_readme_says(self) -> None:
         said = {test["asked"]: test["found"] for test in tested.tests()}
-        for asked, words in (("server that runs now", "13 states"), ("power goes", "1,103 machines"), ("middle of a step", "52 of 52"),
+        for asked, words in (("server that runs now", "13 states"), ("nobody kills", "None failed"), ("become faster", "19 to 34%"), ("power goes", "1,103 machines"), ("middle of a step", "52 of 52"),
                              ("faster than", "23 s and plain restarts 15 s"), ("faster than", "30 s and plain restarts 119 s"),
                              ("talk to each other", "126 saves"), ("Ubuntu", "174 instants"), ("Valkey", "74 of 211")):
             [text] = [found for question, found in said.items() if asked in question]
@@ -42,11 +42,22 @@ class Tested(unittest.TestCase):
     def test_the_exported_page_holds_them(self) -> None:
         self.assertEqual(answers(Runs(RECORDED, None))["/api/tests"], tested.tests())
 
-    def test_the_tour_leads_to_recorded_runs(self) -> None:
-        tour = re.findall(r'data-run="([^"]+)"', (ROOT / "app/static/index.html").read_text())
-        self.assertEqual(len(tour), 6)
-        for name in tour:
-            self.assertEqual(len(list(RECORDED.glob(f"{name}-[0-9]*"))), 1, name)
+    def test_the_tour_leads_to_recorded_runs_by_the_names_in_the_menu(self) -> None:
+        page = (ROOT / "app/static/index.html").read_text()
+        tour = page[page.index('<div id="tour"'):page.index("How it works inside")]
+        [first] = re.findall(r'data-run="([^"]+)"', tour)
+        self.assertEqual(len(list(RECORDED.glob(f"{first}-[0-9]*"))), 1)
+        titles = [run["title"] for run in answers(Runs(RECORDED, None))["/api/runs"]["runs"]]
+        named = re.findall(r"<li><b>(.+?)[.,]</b>", tour)
+        self.assertEqual(len(named), 5)
+        places = [next(at for at, title in enumerate(titles) if title.startswith(name)) for name in named]
+        self.assertEqual(places, sorted(places))
+
+    def test_a_failed_normal_upgrade_is_not_hidden(self) -> None:
+        found = tested._thousands()
+        found[-1]["failed"] = 1
+        with unittest.mock.patch("app.tested._thousands", return_value=found), self.assertRaisesRegex(ValueError, "no longer fits"):
+            tested.thousand()
 
     def test_a_result_that_no_longer_fits_is_refused(self) -> None:
         def config(found, **more):

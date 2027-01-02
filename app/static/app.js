@@ -300,6 +300,11 @@ async function open(name) {
   render();
 }
 
+/** The name of a run in the list. Its time is there only when another run has the same title: a visitor
+ *  would take the times of two versions for their order. The date of a run is at the bottom of the page. */
+const label = (run, runs) => (runs.filter(({ title }) => title === run.title).length === 1 ? run.title
+  : `${run.title}, ${new Date(run.began * 1000).toLocaleTimeString("en", { timeStyle: "short" })}`);
+
 /** The groups of a list: the missions of the main story, and the others. */
 function grouped(things, option, main = (thing) => thing.main) {
   return [["The main story", things.filter(main)], ["More examples of the same engine", things.filter((thing) => !main(thing))]]
@@ -317,7 +322,7 @@ async function list(choose) {
   $("start").hidden = !can_start;
   $("go").disabled = Boolean(active);
   $("record").hidden = runs.length === 0;
-  $("runs").replaceChildren(...grouped(runs, (run) => new Option(`${run.title}, ${new Date(run.began * 1000).toLocaleTimeString("en", { timeStyle: "short" })}`, run.name)));
+  $("runs").replaceChildren(...grouped(runs, (run) => new Option(label(run, runs), run.name)));
   const select = $("start").elements.program;
   if (!select.options.length) select.append(...grouped(Object.entries(programs), ([id, program]) => new Option(program.title, id), ([, program]) => program.main));
   select.onchange = () => { $("futures").hidden = programs[select.value].steps; $("start").elements.worlds.value = programs[select.value].futures; };
@@ -326,15 +331,19 @@ async function list(choose) {
   if (name) { $("runs").value = name; await open(name); } else render();
 }
 
+/** Whether the visitor asks the system for less motion. */
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+let played = 0; // how many replays have begun: a newer one ends the older
+
 /** Shows a recorded run from its beginning, its copies in the order in which they began. It takes up to
  *  14 seconds, which is not the real speed. */
 function replay() {
   comparison.close();
   const most = Math.max(...state.run.worlds.map((world) => world.order ?? 0));
-  const began = performance.now(), lasts = Math.min(14000, 1500 + most * 40), name = state.run.name;
+  const began = performance.now(), lasts = Math.min(14000, 1500 + most * 40), name = state.run.name, mine = ++played;
   state.chosen = null; forget();
   const step = (now) => {
-    if (state.run.name !== name) return;
+    if (state.run.name !== name || mine !== played) return;
     const part = (now - began) / lasts, at = part >= 1 ? null : Math.floor(part * (most + 1));
     if (at !== state.replay) { state.replay = at; render(); }
     if (part < 1) return requestAnimationFrame(step);
@@ -343,9 +352,12 @@ function replay() {
   state.replay = -1; render(); requestAnimationFrame(step);
 }
 
-/** Opens a recorded run and replays it, from the window "What is this?". */
+/** Opens a run that a visitor chose. A recorded one plays at once, unless the visitor asks for less motion. */
 async function watch(name) {
-  try { $("runs").value = name; await open(name); if (!state.run.active) replay(); } catch (error) { $("said").textContent = error.message; }
+  try {
+    $("runs").value = name; await open(name);
+    if (state.run.name === name && state.run.worlds && !state.run.active && !still()) replay();
+  } catch (error) { $("said").textContent = error.message; }
 }
 
 /** Reads a live run again 0.4 seconds after each answer, until it has ended. */
@@ -376,7 +388,7 @@ function walk(event) {
   render();
 }
 
-$("runs").addEventListener("change", (event) => open(event.target.value));
+$("runs").addEventListener("change", (event) => watch(event.target.value));
 $("replay").addEventListener("click", replay);
 $("versions").addEventListener("click", async () => {
   try { await comparison.toggle(state.run.name, state.run.about); } catch (error) { $("said").textContent = error.message; }
@@ -409,5 +421,5 @@ $("start").addEventListener("submit", async (event) => {
 });
 new ResizeObserver(() => requestAnimationFrame(() => { renderLegend(); render(); })).observe(canvas);
 await list();
-if (recorded && !matchMedia("(prefers-reduced-motion: reduce)").matches) replay();
+if (recorded && !still()) replay();
 follow(); health();

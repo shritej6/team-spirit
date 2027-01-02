@@ -3,7 +3,7 @@
 Mission Control is one local web page. It shows a real run while it happens, or replays a recorded one. A run tries one mission (a program under test) in many futures. A future is a copy of the running machine with its own random answers. The numbers and results on the page come from the ledger (the file in which the engine keeps every future), from the cluster, or from files recorded with the run.
 
 ## Open it
-`./run demo` writes every recorded run into one file, `build/mission-control.html`, and opens it. That file needs only a browser, and loads nothing from another computer. It opens the first run of the main story and replays it once. With "reduce motion" on, it does not replay.
+`./run demo` writes every recorded run into one file, `build/mission-control.html`, and opens it. That file needs only a browser, and loads nothing from another computer. It opens the first run of the main story and replays it once. A run that you choose in the list plays at once, and "Replay" shows it again. With "reduce motion" on, only "Replay" plays a run.
 
 The page says "Live now" or "Recorded run" above the title of each run.
 

@@ -100,15 +100,19 @@
       <li><b>Judge.</b> A second program, which shares no code with the first, calculates the result again.</li>
       <li><b>Change the real server</b>, only if every copy passed.</li>
     </ol>
-    <h3>What to watch, in this order</h3>
-    <ul id="tour">
-      <li data-run="upgrade-before"><button type="button">The change before our fix</button> The copies appear, and some fail. The fault was in our own code. Click a red dot to see why, and look inside that machine.</li>
-      <li data-run="upgrade-now"><button type="button">The same change after the fix</button> No copy fails. "Before and after" puts both side by side.</li>
-      <li data-run="vote"><button type="button">A server loses its power</button> 1,000 futures run on two servers, and one is cut off halfway. The other one completes the work.</li>
-      <li data-run="nvidia"><button type="button">A known fault in NVIDIA's software</button> Others reported it. We measured how often it strikes.</li>
-      <li data-run="chip"><button type="button">Recorded data of Google's quantum chip</button> The failure rate comes out the same as from Google's published answers.</li>
-      <li data-run="pay-before"><button type="button">A payment whose messages get lost</button> Is a customer charged twice? Two more runs show the usual fix and the full one.</li>
-    </ul>
+    <div id="tour" data-run="upgrade-before">
+      <button id="first" type="button">Start here</button>
+      <p>This plays the first recorded run. Watch the copies appear, and some of them turn red. Then click a red dot to see what went wrong in it.</p>
+      <h3>What to watch next</h3>
+      <p>Choose these in the menu at the top of the page, in this order:</p>
+      <ol>
+        <li><b>Safe upgrade, after the fix.</b> No copy fails any more. "Before and after" puts both side by side.</li>
+        <li><b>Rare memory errors.</b> 1,000 futures run on two servers, and one server loses its power halfway. The other one completes the work.</li>
+        <li><b>A known fault in NVIDIA's decoder.</b> Others reported it. We measured how often it strikes.</li>
+        <li><b>Recorded data from Google's quantum chip.</b> The failure rate comes out the same as from Google's published answers.</li>
+        <li><b>Online payment,</b> with no fix, the usual fix and the full fix. Is a customer charged twice when messages get lost?</li>
+      </ol>
+    </div>
     <h3>How it works inside</h3>
     <p>We gave Virtax a new device, written in Rust, and wrote the Linux driver for it in C. A program asks the device an open question, such as "at which step am I killed?". The machine is saved while that question is open. Each copy then gets another answer and goes on. The program does not notice the split. <a href="https://github.com/shritej6/team-spirit/blob/main/docs/ARCHITECTURE.md">Details</a></p>
     <div id="others"></div>
