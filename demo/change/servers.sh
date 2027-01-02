@@ -16,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$PWD; VERSION=0.1.29; DIR=$HOME/virtax-change
 . scripts/host.sh
-NET=192.168.77; HERE=$NET.1; NQN=nqn.2026-12.team-spirit; PUBLIC=192.168.78.1
+NET=192.168.77; HERE=$NET.1; DOOR=$NET.2; NQN=nqn.2026-12.team-spirit; PUBLIC=192.168.78.1
 IMAGE=https://cloud-images.ubuntu.com/resolute/current
 mkdir -p "$DIR" ~/.ssh; cd "$DIR"
 
@@ -33,6 +33,7 @@ network() { # a bridge for the two servers, with a way out, and a place for the 
   local card number; card=$(ip -4 route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)
   sudo ip link add ts-move type bridge
   sudo ip addr add "$HERE/24" dev ts-move
+  sudo ip addr add "$DOOR/24" dev ts-move # the entrance, beside the control node, needs its own
   sudo ip link set ts-move up
   for number in 0 1; do
     sudo ip tuntap add dev "ts-move$number" mode tap user "$USER"
@@ -138,7 +139,7 @@ at = "$HERE"
 [[ingress]]
 name = "ingress-0"
 ssh = "$USER@$HERE"
-at = "$HERE"
+at = "$DOOR"
 addresses = ["$PUBLIC"]
 edge = ["ts-door"]
 T
