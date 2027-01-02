@@ -160,7 +160,7 @@ def settle(key, machines, said):
     until = time.monotonic() + PATIENCE
     while True:
         status = json.loads(vx("change", "status", name, "--json", codes=(0, 1, 2)).stdout)
-        if status["state"] == "done" or status["state"] == "aborted" and status["ended"]:
+        if status["state"] == "done" or status["state"] == "aborted" and status.get("ended"):
             return status
         if time.monotonic() > until:
             raise Failed(f"the change is still {status['state']}")
@@ -194,7 +194,7 @@ def one(args, name, kind, after):
             ended_inside(machines)
             if args.way == "change":
                 status = settle(key, machines, caller.said)
-                line.update(state=status["state"], entry=status.get("position"))
+                line["state"] = status["state"]
                 if caller.killed and status["state"] == "done":     # now it was said, by `status`
                     line["said_done_ns"] = customers.mark("done")
             time.sleep(AFTER)
@@ -228,7 +228,7 @@ def main():
     parser.add_argument("folder", type=Path)
     for name in ("--a", "--b", "--client"):
         parser.add_argument(name, required=True)
-    parser.add_argument("--site", action="append", required=True, help="address of a, of b, and of a machine d that is never changed")
+    parser.add_argument("--site", action="append", required=True, help="of a, b, and d, which nobody may change")
     parser.add_argument("--trials", type=int, default=11)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--runner", default="r1")
