@@ -719,19 +719,24 @@ index 0000000..1c1b4aa
 +}
 diff --git a/cluster/src/apply/change/begin.rs b/cluster/src/apply/change/begin.rs
 new file mode 100644
-index 0000000..3c1340a
+index 0000000..95eb193
 --- /dev/null
 +++ b/cluster/src/apply/change/begin.rs
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,15 @@
 +//! A change of several machines begins.
 +
-+use super::super::{Applied, proto};
++use super::super::{Applied, Refusal, proto};
 +use super::not_built;
 +use crate::state::State;
 +
 +/// Takes the machines named into a new change and has them hibernated.
 +pub fn begin(_state: &mut State, _change: proto::BeginChange) -> Applied {
 +    Err(not_built("the begin of a change"))
++}
++
++/// Checks whether the change `id` may have `machine`, and has it hibernated.
++pub(super) fn hold(_state: &mut State, _id: &str, _machine: &str) -> Result<(), Refusal> {
++    Err(not_built("the hold of a machine"))
 +}
 diff --git a/cluster/src/apply/change/commit.rs b/cluster/src/apply/change/commit.rs
 new file mode 100644
@@ -783,15 +788,15 @@ index 0000000..bf162f3
 +}
 diff --git a/cluster/src/apply/change/join.rs b/cluster/src/apply/change/join.rs
 new file mode 100644
-index 0000000..0c5b89b
+index 0000000..5d1a72e
 --- /dev/null
 +++ b/cluster/src/apply/change/join.rs
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,50 @@
 +//! A machine that a copy tried to reach joins its change.
 +
-+use super::super::{Applied, proto};
-+use super::not_built;
-+use crate::state::State;
++use super::super::{Applied, devices, model, proto};
++use super::{is_private, not_built};
++use crate::state::{Machines, State};
 +
 +/// Takes one more machine into an open change.
 +pub fn join(_state: &mut State, _change: proto::JoinChange) -> Applied {
@@ -802,6 +807,40 @@ index 0000000..0c5b89b
 +/// that copy reports it.
 +pub fn wanted(_state: &mut State, _wanted: &proto::reported::Wanted, _by: &str) -> Applied {
 +    Err(not_built("the note of what a copy could not reach"))
++}
++
++/// The first address a copy tried to reach that a machine outside of the
++/// change has: a commit would leave that machine behind, old, among the new
++/// ones. An address that no machine has keeps nobody waiting.
++pub fn missing(state: &State, change: &proto::WholeChange) -> Option<String> {
++    let has = |machine: &proto::Placed, address: &String| {
++        devices(machine.shape.as_ref()).any(|kind| match kind {
++            model::device::Kind::Net(net) => net.address.as_ref() == Some(address),
++            model::device::Kind::Block(_) => false,
++        })
++    };
++    let holder = |address: &String| {
++        state
++            .table::<Machines>()
++            .in_order()
++            .filter(|machine| !is_copy(machine))
++            .find(|machine| has(machine, address))
++    };
++    let member = |id: &String| change.members.iter().any(|member| &member.machine == id);
++    change
++        .asked
++        .iter()
++        .map(|asked| &asked.address)
++        .find(|address| holder(address).is_some_and(|machine| !member(&machine.id)))
++        .cloned()
++}
++
++/// Whether the machine lives in a private scope, where addresses are those of
++/// its original.
++fn is_copy(machine: &proto::Placed) -> bool {
++    devices(machine.shape.as_ref()).any(
++        |kind| matches!(kind, model::device::Kind::Net(net) if net.scope.is_some_and(is_private)),
++    )
 +}
 diff --git a/cluster/src/apply/change/lock.rs b/cluster/src/apply/change/lock.rs
 new file mode 100644
@@ -1805,10 +1844,27 @@ index 0000000..b3ea017
 +//! What the copies of a change tried to reach and could not, told to the
 +//! cluster as `Reported.Wanted`. Not built: nothing is told yet.
 diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
-index 3bff792..ab2b776 100644
+index 3bff792..ecfa6e1 100644
 --- a/worker/bin/src/work.rs
 +++ b/worker/bin/src/work.rs
-@@ -15839,6 +15839,7 @@ mod tests;
+@@ -1638,10 +1638,14 @@ struct GoneCopy {
+     told: Arc<AtomicBool>,
+ }
+ 
+-/// The name of the first of `nets` on a connected network, if any is.
++/// The name of the first of `nets` on a connected network, if any is. A net of a
++/// change's copy is on none: its scope is private, and no fabric carries it.
+ fn connected_net(nets: &[crate::state::Net]) -> Option<&str> {
+     nets.iter()
+-        .find(|net| net.scope.is_some())
++        .find(|net| {
++            net.scope
++                .is_some_and(|number| !virtax_cluster::apply::change::is_private(number))
++        })
+         .map(|net| net.name.0.as_str())
+ }
+ 
+@@ -15839,6 +15843,7 @@ mod tests;
  mod alter;
  mod asking;
  mod built;
