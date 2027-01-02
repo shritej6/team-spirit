@@ -106,7 +106,9 @@ class Client:
         until(lambda: self.last("ask", "got", 20), 30, "the client gets no answers")
 
     def book(self):
-        """All that the client wrote down so far."""
+        """All that the client wrote down so far. Nothing, before it has started."""
+        if not (self.out / "client.jsonl").exists():
+            return []
         text = (self.out / "client.jsonl").read_text(encoding="utf-8")
         return [json.loads(line) for line in text[: text.rfind("\n") + 1].splitlines()]
 

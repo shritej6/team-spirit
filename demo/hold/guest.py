@@ -108,7 +108,9 @@ if __name__ == "__main__":
             print(question.makefile("r").read())
         raise SystemExit
     # Random words: memory that is all alike would be saved in less room.
-    BALLAST = bytearray().join(os.urandom(1 << 20) for _ in range(int(sys.argv[1])))
+    BALLAST = bytearray(int(sys.argv[1]) << 20)
+    for at in range(0, len(BALLAST), 1 << 20):
+        BALLAST[at:at + (1 << 20)] = os.urandom(1 << 20)
     WRITTEN = hashlib.sha256(BALLAST).hexdigest()
     threading.Thread(target=listen, args=(ASK, tell), daemon=True).start()
     if len(sys.argv) > 2:
