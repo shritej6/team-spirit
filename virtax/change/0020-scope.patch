@@ -306,7 +306,7 @@ index 76f130d..6765e6b 100644
              room(state, member, need).is_none() && room(state, member, &need.anywhere()).is_some()
          })
 diff --git a/worker/bin/src/dns.rs b/worker/bin/src/dns.rs
-index c7e6ea6..8dd7505 100644
+index c7e6ea6..4a02297 100644
 --- a/worker/bin/src/dns.rs
 +++ b/worker/bin/src/dns.rs
 @@ -1,3 +1,4 @@
@@ -324,17 +324,27 @@ index c7e6ea6..8dd7505 100644
  }
  
  /// The name servers a net may itself reach on the DNS port, over UDP and
-@@ -82,6 +86,9 @@ struct Asks {
+@@ -82,11 +86,15 @@ struct Asks {
      tcp: Arc<[SocketAddr]>,
  }
  
-+/// Whether the names of `machine` are answered. Not those of a machine that a
-+/// change of several machines holds, as it is hibernated: a client that looks
-+/// one up meanwhile hears of no such name, and does not wait.
++/// Whether the names of `machine` are answered: also while a change of
++/// several machines holds it or opens it again, so that who looks it up
++/// meanwhile finds its address and waits there.
  fn answers(machine: &cluster::Placed) -> bool {
-     matches!(
-         machine.phase(),
-@@ -161,11 +168,20 @@ impl Directory {
+-    matches!(
+-        machine.phase(),
+-        model::Phase::Running | model::Phase::Paused
+-    )
++    match machine.phase() {
++        model::Phase::Running | model::Phase::Paused => true,
++        model::Phase::Hibernated => machine.change.is_some() || machine.opening.is_some(),
++        model::Phase::Stopped => false,
++    }
+ }
+ 
+ fn nets(machine: &cluster::Placed) -> impl Iterator<Item = &model::NetDevice> {
+@@ -161,11 +169,20 @@ impl Directory {
                      .insert((scope, address), Arc::from(machine.id.as_str()));
                  directory
                      .egress
@@ -357,7 +367,7 @@ index c7e6ea6..8dd7505 100644
                  for found in net.names.iter().filter_map(|given| name(given)) {
                      let addresses = names.entry(found).or_default();
                      if !addresses.contains(&address) {
-@@ -235,7 +251,8 @@ impl Directory {
+@@ -235,7 +252,8 @@ impl Directory {
          asked: &str,
      ) -> Option<Vec<Ipv4Addr>> {
          let network = self.network(scope, from)?;
@@ -367,7 +377,7 @@ index c7e6ea6..8dd7505 100644
      }
  
      fn network(&self, scope: Scope, from: Ipv4Addr) -> Option<&str> {
-@@ -249,6 +266,36 @@ impl Directory {
+@@ -249,6 +267,36 @@ impl Directory {
              .map(Vec::as_slice)
              .filter(|addresses| !addresses.is_empty())
      }
@@ -404,7 +414,7 @@ index c7e6ea6..8dd7505 100644
  }
  
  #[derive(Debug, PartialEq, Eq)]
-@@ -276,7 +323,10 @@ fn respond(
+@@ -276,7 +324,10 @@ fn respond(
      let Some(network) = directory.network(scope, from) else {
          return error(&request.metadata, ResponseCode::Refused);
      };
@@ -415,7 +425,7 @@ index c7e6ea6..8dd7505 100644
          Some(servers) => Reply::Forward(Arc::clone(servers)),
          None if directory.asks(scope, from, transport.other()).is_some() => {
              unasked(&request, ResponseCode::Refused)
-@@ -290,7 +340,7 @@ fn respond(
+@@ -290,7 +341,7 @@ fn respond(
          return elsewhere();
      }
      let Some(addresses) =
@@ -424,7 +434,7 @@ index c7e6ea6..8dd7505 100644
      else {
          return elsewhere();
      };
-@@ -710,8 +760,7 @@ fn descriptors() -> io::Result<usize> {
+@@ -710,8 +761,7 @@ fn descriptors() -> io::Result<usize> {
  }
  
  /// Answers names at `gateway`: the cluster's own nets' questions on the
@@ -434,7 +444,7 @@ index c7e6ea6..8dd7505 100644
  /// network's with a net here
  /// on that routed network's own device, once the network has made it. A
  /// socket hears only what arrives by its device, so a question is answered
-@@ -724,10 +773,11 @@ pub async fn serve<C: Cluster>(
+@@ -724,10 +774,11 @@ pub async fn serve<C: Cluster>(
      stop: CancellationToken,
  ) {
      let at = SocketAddr::new(IpAddr::V4(gateway), PORT);
@@ -448,7 +458,7 @@ index c7e6ea6..8dd7505 100644
      let current = follow(cluster, upstream, stop.clone());
      let bounds = Bounds::of_this_host();
      tokio::join!(
-@@ -743,6 +793,14 @@ pub async fn serve<C: Cluster>(
+@@ -743,6 +794,14 @@ pub async fn serve<C: Cluster>(
      );
  }
  
@@ -463,7 +473,7 @@ index c7e6ea6..8dd7505 100644
  /// Keeps one pair of sockets for each routed network with a net here, bound
  /// to its device once that is there, and none for any other: looked at
  /// whenever the cluster changes and every second, since the network makes a
-@@ -1087,6 +1145,9 @@ async fn conversation(mut stream: TcpStream, scope: Scope, asker: Ipv4Addr, curr
+@@ -1087,6 +1146,9 @@ async fn conversation(mut stream: TcpStream, scope: Scope, asker: Ipv4Addr, curr
      }
  }
  
@@ -475,10 +485,10 @@ index c7e6ea6..8dd7505 100644
      use hickory_proto::op::Query;
 diff --git a/worker/bin/src/dns/private_tests.rs b/worker/bin/src/dns/private_tests.rs
 new file mode 100644
-index 0000000..70be3c2
+index 0000000..233ca9e
 --- /dev/null
 +++ b/worker/bin/src/dns/private_tests.rs
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,138 @@
 +//! Names in a private scope: a copy finds its network's names, asks nothing
 +//! outside, and gives no name to a net outside its scope.
 +
@@ -589,6 +599,27 @@ index 0000000..70be3c2
 +    let inner = question("db.");
 +    let reply = respond(&directory, scope(SCOPE), ORIGINAL, &inner, Transport::Udp);
 +    assert!(matches!(reply, Reply::Answer(_)));
++}
++
++#[test]
++fn the_name_of_a_machine_that_a_change_holds_or_opens_is_answered_until_it_is_stopped() {
++    use model::Phase::{Hibernated, Stopped};
++    let opening = cluster::Opening::default();
++    for (phase, change, opening, answered) in [
++        (Hibernated, Some("chg_1"), None, true),
++        (Hibernated, None, Some(opening.clone()), true),
++        (Hibernated, None, None, false),
++        (Stopped, Some("chg_1"), Some(opening), false),
++    ] {
++        let mut held = placed("mch_b", None, "10.64.0.3", &["db"]);
++        held.set_phase(phase);
++        held.change = change.map(String::from);
++        held.opening = opening;
++        let machines = vec![placed("mch_a", None, "10.64.0.2", &[]), held];
++        let state = crate::machines_held::with(cluster::State::default(), machines);
++        let read = Directory::new(&state, "worker-0").addresses_of(ORIGINAL, "db");
++        assert_eq!(read.is_some(), answered, "{phase:?}");
++    }
 +}
 +
 +#[test]

@@ -3,8 +3,9 @@ name: change ripple
 # network programs, and does a copy's packet to a machine without a copy stay inside and leave
 # a note? Virtax as released goes first, so a failure of this computer is not taken for ours.
 # Record: the cluster's log and the worker, without a cluster.
-# Machines: 30 changes of a that reach b, a chain of ten, and a control loop that ignores what
-# a copy reached, on a cluster of the programs that were built here. Limit: 60 minutes a job.
+# Machines: 30 changes of a that reach b, a chain of ten, a call to a machine that
+# sleeps, and a control loop that ignores what a copy reached, on a cluster of the programs that
+# were built here. Limit: 60 minutes a job.
 on:
   push:
     branches: [change/v2]
@@ -98,6 +99,7 @@ jobs:
         include:
           - { test: joins, programs: ripple-programs }
           - { test: chain, programs: ripple-programs }
+          - { test: asleep, programs: ripple-programs }
           - { test: ignored, programs: ripple-fault }
     steps:
       - *ours
