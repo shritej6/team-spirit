@@ -77,7 +77,7 @@ The saved machine goes on, and its upgrade is not killed. Ninety-four isolated c
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-iii-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-iii-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-iii-dark.svg"><img src="docs/images/readme/title-iii-light.svg" alt="Chapter III. Engineering the Possible. From the Linux kernel to independently verified futures."></picture>
 
-The most important part happened before the first answer arrived. Deep in Virtax's machine monitor, one open request became the point from which a whole experiment could branch.
+Deep in Virtax's machine monitor, one open request became the point from which a whole experiment could branch.
 
 <p align="center"><a href="docs/images/readme/pipeline-4k.webp"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/pipeline-phone.webp"><img src="docs/images/readme/pipeline.webp" alt="One request in eight stages: program, Linux driver, device in the machine monitor, saved machine, copies on two servers, ledger, independent checker, release decision. We built the driver, the device, the ledger, the checker and the release decision." width="90%"></picture></a><br><sub>One request, from a program to a decision. Gold marks what we built.</sub></p>
 
@@ -91,10 +91,10 @@ The most important part happened before the first answer arrived. Deep in Virtax
 <tr><td valign="top">Each device saves its state, and its place in its queue</td><td valign="top"><b>A request that stays open</b> through the save. <a href="#the-request">How</a> | <a href="https://github.com/shritej6/team-spirit/blob/main/virtax/patches/0001-give-machines-a-quantum-device.patch?plain=1#L379">Test</a></td><td valign="top">Every copy asks again and gets an answer of its own</td></tr>
 <tr><td valign="top">Machines that run a full Linux</td><td valign="top"><b>A kernel driver,</b> in C. <a href="driver/qpu.c">Source</a></td><td valign="top">Programs use <code>/dev/qpu0</code> like a file</td></tr>
 <tr><td valign="top">Copies that share the memory of the saved machine</td><td valign="top"><b>Pages prepared</b> before a copy runs. <a href="virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch">Patch 2</a></td><td valign="top">19 to 34% less time for 53 and 95 futures, almost none for 6. <a href="results/README.md#why-were-copies-slow-and-what-did-we-change">Benchmark</a></td></tr>
-<tr><td valign="top">Copies of a saved machine</td><td valign="top"><b>An engine</b> that chooses each answer, and writes it to a ledger first. <a href="engine/README.md">Source</a></td><td valign="top">95 futures of one machine. Killed six times at random, the engine lost none. <a href="docs/VALIDATION.md#the-engine-killed-at-random">Record</a></td></tr>
+<tr><td valign="top">Copies of a saved machine</td><td valign="top"><b>An engine</b> that chooses each answer, and writes it to a ledger first. <a href="engine/README.md">Source</a></td><td valign="top">95 futures of one machine. In a separate small test, the engine was killed six times at random and lost no future. <a href="docs/VALIDATION.md#the-engine-killed-at-random">Record</a></td></tr>
 <tr><td valign="top">Memory and disk of one instant, saved together</td><td valign="top"><b>Two endings for one instant:</b> a kill and a power cut. <a href="demo/power">Source</a></td><td valign="top">Both passed at 159 instants. <a href="docs/POWER.md">Record</a></td></tr>
-<tr><td valign="top">Placement of machines on several servers</td><td valign="top"><b>A run that goes on</b> when the second server is lost. <a href="scripts/install-two-servers.sh">Setup</a></td><td valign="top">1,000 futures with the same verdicts. <a href="results/README.md#two-servers-and-one-that-loses-its-power">Record</a></td></tr>
-<tr><td valign="top">A save of a machine that is in use</td><td valign="top"><b>A rehearsal</b> on closed-off copies, before the live change. <a href="shield/rehearse.py">Source</a></td><td valign="top">13 states of a live server. <a href="docs/LIVE.md">Record</a></td></tr>
+<tr><td valign="top">Placement of machines on several servers</td><td valign="top"><b>A run that goes on</b> when the second server is lost. <a href="engine/conductor.py">Source</a> | <a href="scripts/test-lost-server.sh">Test</a></td><td valign="top">1,000 futures with the same verdicts. <a href="results/README.md#two-servers-and-one-that-loses-its-power">Record</a></td></tr>
+<tr><td valign="top">A save of a machine that is in use</td><td valign="top"><b>A rehearsal</b> on closed-off copies, before the live change. <a href="scripts/test-live.sh">Source</a></td><td valign="top">13 states of a live server. Copies and a fresh start still differ in one. <a href="docs/LIVE.md">Record</a></td></tr>
 </table>
 
 A [small third patch](virtax/patches/0003-log-a-refusal-once.patch) changes only the log. Virtax, Linux, nginx and OpenSSL are not ours. The post-quantum algorithm comes from [oqs-provider](https://github.com/open-quantum-safe/oqs-provider) with liboqs.
@@ -103,9 +103,7 @@ A [small third patch](virtax/patches/0003-log-a-refusal-once.patch) changes only
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-survived-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-survived-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-survived-dark.svg"><img src="docs/images/readme/sub-survived-light.svg" alt="The Request That Survived the Snapshot" align="top"></picture>
 
-A machine is saved after our device took a request, and before it answered. If nothing is done, the request is gone: the device has taken it, the program still waits, and no copy will ever answer.
-
-Before a save, Virtax stops each device and asks for its place in its queue. Our device answers with the place **before** the open request:
+A machine is saved after our device took a request, and before it answered. Before a save, Virtax stops each device and asks for its place in its queue. If our device named the place after the open request, no copy would ever answer it, and the program would wait forever. So it names the place **before** it:
 
 ```rust
 End::Open => {
@@ -115,23 +113,23 @@ End::Open => {
 }
 ```
 
-Every restored machine finds the request in its queue again, and its device asks the engine under the machine's own name. That is how each gets an answer of its own. One step back is right because of four conditions:
+Every restored machine finds the request in its queue again, and its device asks the engine under the machine's own name. That is how each gets an answer of its own. Virtax can also restart a queue after its last answered request, and does so to repair a disk. What we added is the whole path: an open question, a new name for each copy, and a ledger of answers. It is right because of four conditions:
 
 - **One at a time.** The device takes requests in order and finishes one before the next. So one step back is exactly the open request.
 - **Stopped first.** The thread of the device has ended before its place is read. Nothing can move in between.
-- **Nothing half written.** An open request has no entry in the queue of answers, and the driver leaves its memory alone until there is one.
-- **No second answer.** The engine writes each answer to its ledger before it sends it. The same question from the same machine gets the same answer.
+- **Nothing half written.** An open request has no entry in the queue of answers, and the driver leaves its memory alone until there is one. The device changes its own state only after the answer.
+- **No second answer.** The engine writes each answer to its ledger before it sends it. A request that is repeated with the same number gets the same answer.
 
-[The code](https://github.com/shritej6/team-spirit/blob/main/virtax/patches/0001-give-machines-a-quantum-device.patch?plain=1#L1146-L1150) | [Its test](https://github.com/shritej6/team-spirit/blob/main/virtax/patches/0001-give-machines-a-quantum-device.patch?plain=1#L379), which answers one saved request in two ways | [The driver](driver/qpu.c) | [The ledger](engine/ledger.py)
+[The code](https://github.com/shritej6/team-spirit/blob/main/virtax/patches/0001-give-machines-a-quantum-device.patch?plain=1#L1146-L1150) | [Its test](https://github.com/shritej6/team-spirit/blob/main/virtax/patches/0001-give-machines-a-quantum-device.patch?plain=1#L379), which gives one saved request two answers | [The driver](driver/qpu.c) | [The ledger](engine/ledger.py)
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-cheaper-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-cheaper-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-cheaper-dark.svg"><img src="docs/images/readme/sub-cheaper-light.svg" alt="Making Every Future Less Expensive" align="top"></picture>
 
 Our copies were slow. When a copy writes to a page that it has already read, the page must be taken out of its memory map and replaced. This happened about 2,050 times in each future, and in a fresh machine one to three times.
 
 <table>
-<tr><td width="24%" valign="top"><b>Load the pages early, to read</b></td><td>Slower: 1.84 seconds for an upgrade and its checks, where a copy had taken 1.08.</td></tr>
-<tr><td width="24%" valign="top"><b>Give the copy its own pages early</b></td><td>Faster: 0.64 seconds. <a href="virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch">Patch 2</a> does this. The first copy leaves a list of the pages that it wrote, and later copies get them before they run.</td></tr>
-<tr><td width="24%" valign="top"><b>What it brought</b></td><td>19 to 34% less time for 53 and for 95 futures, on six runners with three types of processor. Six futures gained almost nothing. <a href="results/README.md#why-were-copies-slow-and-what-did-we-change">Method and all numbers</a></td></tr>
+<tr><td width="24%" valign="top"><b>Load the pages early, to read</b></td><td>Slower: 1.84 seconds for an upgrade and its checks, where a copy had taken 1.08. This was one nested runner, and a second one agreed.</td></tr>
+<tr><td width="24%" valign="top"><b>Give the copy its own pages early</b></td><td>Faster: 0.64 seconds. <a href="virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch">Patch 2</a> does this. The first copy to finish leaves a list of the pages that it wrote. For 60 seconds, later copies get them before they run. Only machines with our device do this.</td></tr>
+<tr><td width="24%" valign="top"><b>What it brought</b></td><td>19 to 34% less time for 53 and for 95 futures, with 4 copies at once, on six runners with three types of processor. Six futures gained almost nothing. On servers that are not nested, the gain may be smaller. <a href="results/README.md#why-were-copies-slow-and-what-did-we-change">Method and all numbers</a></td></tr>
 <tr><td width="24%" valign="top"><b>Is every byte right?</b></td><td>The list holds places, never contents, so a wrong list costs time and changes no byte. Twelve copies each checked 64 MB, and all were right.</td></tr>
 </table>
 
@@ -219,13 +217,12 @@ The number 33 of 95 counts tested futures. It is not the chance of a failure in 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-harder-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-harder-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-harder-dark.svg"><img src="docs/images/readme/sub-harder-light.svg" alt="Six Experiments, Each Harder" align="top"></picture>
 
 <table>
-<tr><th align="left" width="30%">Question</th><th align="left" width="35%">What we did</th><th align="left" width="35%">Result</th></tr>
-<tr><td valign="top"><b>I. Can a half-done change be saved?</b></td><td valign="top">We held the corrected upgrade before each of its 52 steps, and saved the machine.</td><td valign="top">Virtax saved all 52. CRIU, which saves processes on ordinary Linux, saved nginx at 28. At the other 24 our upgrade held nginx as a debugger does, a limit that CRIU's documents state. <a href="docs/INSTANT.md">Record</a></td></tr>
-<tr><td valign="top"><b>II. What if it is killed at any step?</b></td><td valign="top">94 steps of the original upgrade, and one future without a kill.</td><td valign="top">33 of 95 failed, from one design mistake. After the correction, 0 of 53. <a href="results/README.md#the-upgrade-killed-at-each-of-its-steps">Record</a></td></tr>
-<tr><td valign="top"><b>III. What if the repair is killed too?</b></td><td valign="top">After each kill we ran the upgrade again, and killed that one at each of its steps.</td><td valign="top">1,677 pairs. Every time, a third try finished, and no customer was cut off. <a href="docs/INSTANT.md#3-does-killing-the-repair-break-anything">Record</a></td></tr>
-<tr><td valign="top"><b>IV. What if the power fails instead?</b></td><td valign="top">A kill and a power cut, both from one saved instant.</td><td valign="top">The corrected upgrade passed both at 159 instants. <a href="#one-instant">See below</a></td></tr>
-<tr><td valign="top"><b>V. What if the server that runs the test is lost?</b></td><td valign="top">We restarted one of two servers without warning, in the middle of 1,000 futures of a small test program.</td><td valign="top">62.5 seconds instead of 32.3, and the same verdicts. Virtax placed the copies, and our ledger knew which 11 to start again. The server with the engine and the shared disk must stay. <a href="results/README.md#two-servers-and-one-that-loses-its-power">Record</a></td></tr>
-<tr><td valign="top"><b>VI. What if several machines are talking?</b></td><td valign="top">We saved groups of three machines 126 times, with 843 messages under way in our engine.</td><td valign="top">Each message arrived once and in order, in every copy. The machines are saved one by one, so this is not one atomic snapshot. <a href="docs/GROUPS.md">Method and limits</a></td></tr>
+<tr><td width="24%" valign="top"><b>I. Can a half-done change be saved?</b></td><td>We held the corrected upgrade before each of its 52 steps, and saved the machine. <br>Virtax saved all 52. CRIU, which saves processes on ordinary Linux, saved nginx at 28. At the other 24 our upgrade held nginx as a debugger does, a limit that CRIU's documents state. <a href="docs/INSTANT.md">Record</a></td></tr>
+<tr><td width="24%" valign="top"><b>II. What if it is killed at any step?</b></td><td>We killed the original upgrade before each of its 94 steps. <br>33 of 95 failed, from one design mistake. After the correction, 0 of 53. <a href="results/README.md#the-upgrade-killed-at-each-of-its-steps">Record</a></td></tr>
+<tr><td width="24%" valign="top"><b>III. What if the repair is killed too?</b></td><td>After each kill we ran the upgrade again, and killed that one at each of its steps. <br>1,677 pairs. Every time, a third try finished, and no customer was cut off. Plain restarts repeated 338 of the pairs with the same verdicts, and faster. <a href="docs/INSTANT.md#3-does-killing-the-repair-break-anything">Record</a></td></tr>
+<tr><td width="24%" valign="top"><b>IV. What if the power fails instead?</b></td><td>A kill and a power cut, both from one saved instant. <br>The corrected upgrade passed both at 159 instants. <a href="#one-instant">See below</a></td></tr>
+<tr><td width="24%" valign="top"><b>V. What if the server that runs the test is lost?</b></td><td>We restarted one of two servers without warning, in the middle of 1,000 futures of a small test program. <br>62.5 seconds instead of 32.3, and the same verdicts. Virtax placed the copies, and our ledger knew which 11 to start again. The server with the engine and the shared disk must stay. <a href="results/README.md#two-servers-and-one-that-loses-its-power">Record</a></td></tr>
+<tr><td width="24%" valign="top"><b>VI. What if several machines are talking?</b></td><td>We saved groups of three machines 126 times, with 843 messages under way in our engine. <br>Each message arrived once and in order, in every copy. The machines are saved one by one, so this is not one atomic snapshot. <a href="docs/GROUPS.md">Method and limits</a></td></tr>
 </table>
 
 <a name="one-instant"></a>
@@ -237,11 +234,11 @@ Virtax saves memory and disk of the same instant together. So one saved state ca
 <table>
 <tr><th width="24%"></th><th align="left" width="38%">The upgrade is killed</th><th align="left">The power fails</th></tr>
 <tr><td><b>The copy starts with</b></td><td>Memory and disk</td><td>The disk alone. What was only in memory is lost</td></tr>
-<tr><td><b>Corrected upgrade</b></td><td>Passed at all 159 instants</td><td>Passed at all 159 instants</td></tr>
+<tr><td><b>Corrected upgrade</b></td><td>Passed all 159</td><td>Passed all 159. nginx starts again with the old encryption, and can be upgraded again</td></tr>
 <tr><td><b>A fault that we planted:</b> nginx's settings are written in place</td><td>Passed all 12. nginx still has its settings in memory</td><td><b>Failed 4 of 12.</b> nginx does not start again</td></tr>
 </table>
 
-A test that only kills programs would have missed that fault. The 1,103 machines also showed a mistake in our `undo`, which we corrected. [Every machine, and the limits](docs/POWER.md)
+The 159 are 53 points, each saved after about 0, 8 and 50 seconds. Each save has one state of the disk, not every order of writes. A test that only kills programs would have missed the planted fault. The 1,103 machines also showed a mistake in our `undo`, which we corrected. [Every machine, and the limits](docs/POWER.md)
 
 <br>
 
@@ -304,7 +301,7 @@ In our first test, after an update of the library libc on the disk, the fresh se
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-restarts-dark.svg"><img src="docs/images/readme/sub-restarts-light.svg" alt="Copies or Restarts?" align="top"></picture>
 
-Plain restarts also find all 33 failures. They must prepare the server again for every future, while copies need it prepared only once. So restarts win when a server is ready quickly, and copies win when it has much to remember. With the sessions of 4,000 earlier customers in its memory, 53 futures took **30.0 seconds with copies and 118.5 with restarts**.
+Plain restarts also find all 33 failures. They must prepare the server again for every future, while copies need it prepared only once. So restarts win when a server is ready quickly, and copies win when it has much to remember.
 
 <p align="center"><a href="docs/BUSY.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/chart-busy-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/chart-busy-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/chart-busy-dark.svg"><img src="docs/images/readme/chart-busy-light.svg" alt="Time for 53 futures in eight states of the server. Restarts win with 20 and 100 open connections. Two states are ties. Copies win with 400 and 1,600 connections, and with 1,000 and 4,000 earlier customers, where they take 30.0 seconds and restarts 118.5." width="100%"></picture></a><br><sub>Shorter is faster. Bars are medians of three runs; thin lines go from the fastest to the slowest. The third and fourth states are ties.</sub></p>
 
@@ -316,7 +313,7 @@ About two thirds of the preparation is work of our own test customers, and faste
 
 - **Isolated.** The copies have no way out to the real network.
 - **Unknown means no.** In the live test, one failed or unknown future stops the change, and so does a checker that disagrees.
-- **Checked again.** If the live server changed after the copy, nothing is applied. In `rehearse.py`, about 0.2 seconds remain between this last look and the change.
+- **Checked again.** If the live server changed after the copy, nothing is applied.
 - **Reversible.** New connections are tested after the change. If a test fails, the shield switches back.
 
 During the save, each outside customer waited once, for 105 to 195 milliseconds. This is a prototype for nginx 1.24 with OpenSSL 3.0 on x86-64, and not ready for production. [Known limits](docs/STATUS.md#known-limits)
@@ -373,7 +370,7 @@ For the killed upgrade, build the shield and its older version on Ubuntu 24.04 [
 <a href="docs/VALIDATION.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-quality-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-quality-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-quality-dark.svg"><img src="docs/images/readme/band-quality-light.svg" alt="1,258 lines added to Virtax. More than 1,000 automatic tests. 177 of 177 planted mistakes caught. 0 of 1,677 double kills failed." width="100%"></picture></a>
 
 <table>
-<tr><td width="24%" valign="top"><b>Code inside Virtax</b></td><td>1,258 lines, and 996 more of tests. With our patches, 312 tests of Virtax's machine monitor pass and none fails; 109 are skipped by default. <a href="virtax/patches/">Patches</a> | <a href="https://github.com/shritej6/team-spirit/actions/runs/53254584172">A recorded run</a></td></tr>
+<tr><td width="24%" valign="top"><b>Code inside Virtax</b></td><td>1,258 lines, and 996 more of tests. With our patches, 312 tests of Virtax's machine monitor pass and none fails; 109 are skipped by default. Our 18 that need KVM run separately, and pass. <a href="virtax/patches/">Patches</a> | <a href="https://github.com/shritej6/team-spirit/actions/runs/53254584172">A recorded run</a></td></tr>
 <tr><td width="24%" valign="top"><b>Do our tests notice mistakes?</b></td><td>We planted 177 wrong changes in our own code, and the tests noticed all. Of wrong changes drawn at random, they noticed about 88%. <a href="docs/VALIDATION.md#how-much-our-tests-notice">Method</a></td></tr>
 <tr><td width="24%" valign="top"><b>A second opinion</b></td><td>A checker that shares no code with the engine adds up the records again, and repeats the nginx futures without Virtax. Both use one test for pass and fail, so a mistake in it would escape them. <a href="checker/README.md">Checker</a></td></tr>
 <tr><td width="24%" valign="top"><b>Before a release</b></td><td>Missing evidence never counts as a pass. <a href="release/README.md">Gate</a> | <a href="results/evidence/README.md">Evidence</a></td></tr>
@@ -424,9 +421,7 @@ For the killed upgrade, build the shield and its older version on Ubuntu 24.04 [
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-viii-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-viii-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-viii-dark.svg"><img src="docs/images/readme/title-viii-light.svg" alt="Chapter VIII. Tomorrow, Rehearsed. We built a way to rehearse tomorrow while today keeps running."></picture>
 
-A running server is more than its files. It holds open connections, unfinished work, and decisions that exist only in memory. Virtax let us preserve that living state.
-
-We extended it to see what could happen next. We found the failure, corrected our upgrade, and rehearsed the change before we applied it.
+A running server is more than its files. It holds open connections, unfinished work, and decisions that exist only in memory. Virtax let us preserve that living state, and see what could happen next.
 
 <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/line-closing-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/line-closing-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/line-closing-dark.svg"><img src="docs/images/readme/line-closing-light.svg" alt="The world cannot go offline to secure its future. With Virtax, we can rehearse that future before it arrives." width="100%"></picture>
 
