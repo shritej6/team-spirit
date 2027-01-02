@@ -1,0 +1,14 @@
+diff --git a/worker/bin/src/work/change.rs b/worker/bin/src/work/change.rs
+index 8bb7dd3..f03b1a9 100644
+--- a/worker/bin/src/work/change.rs
++++ b/worker/bin/src/work/change.rs
+@@ -349,7 +349,8 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+         wanted: &Machine,
+         carried: Option<&Saved>,
+     ) {
+-        let Some((_, opening)) = opening(wanted) else {
++        // A planted fault: the worker puts no connection back.
++        let Some((_, opening)) = opening(wanted).filter(|_| false) else {
+             return;
+         };
+         let point = &opening.connections_from;

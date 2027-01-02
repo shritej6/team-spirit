@@ -78,9 +78,9 @@ def start(name, image_disk, network, mib, *neighbour):
     return machine
 
 
-def boot_disk(image):
+def boot_disk(image, name="hold-base"):
     """A disk from an image."""
-    disk = ask("disk", "from-image", image, "--architecture", "x86-64", "--name", "hold-base")["id"]
+    disk = ask("disk", "from-image", image, "--architecture", "x86-64", "--name", name)["id"]
     vx("disk", "wait", disk)
     return disk
 

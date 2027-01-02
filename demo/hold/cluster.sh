@@ -42,6 +42,8 @@ fetch_installer "$VERSION" "$ROOT/infra/virtax.sha256"
 ./virtax-install init --example single-node
 sed -i -e "s/ubuntu@192\.0\.2\.10/$USER@$ADDR/; s/192\.0\.2\.10/$ADDR/g" -e "s/^outside = .*/outside = \"$CARD\"/" \
   -e "s/^version = .*/version = \"$VERSION\"/" -e "s/^size = .*/size = \"${POOL_SIZE:-24GiB}\"/" cluster.toml
+# Our own programs follow newer rules. By itself a cluster takes them an hour after the swap.
+[ -z "${RAISE_AFTER:-}" ] || sed -i -e "0,/^\[cluster\]$/s//[cluster]\nraise_after = $RAISE_AFTER/" cluster.toml
 ./virtax-install up cluster.toml
 [ -z "$VMM" ] || { chmod +x "$VMM"; sudo "$ROOT/scripts/install-vmm.sh" "$VMM"; }
 KEY=$(cat .virtax-state/api-key)

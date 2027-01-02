@@ -7,7 +7,8 @@
 # only the machine speaks stays silent after the wake. name, a held machine is not found by its
 # name. The test passes only if it finds each of them and nothing else, so it also shows that it
 # can see them. Virtax 0.1.29 has both.
-# usage: test-hold.sh outside DIRECTORY MIB here|other [SECONDS...] | group DIRECTORY MIB late|early|between
+# commit and abort are outside with a change of the machine in the place of its hibernation.
+# usage: test-hold.sh outside|commit|abort DIRECTORY MIB here|other [SECONDS...] | group DIRECTORY MIB late|early|between
 set -euo pipefail
 [ $# -ge 4 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
@@ -22,7 +23,11 @@ run() { # the program and its words. Its own verdict is read from its file, belo
 wrong() { jq -r "$1" "$OUT/$WHAT.json"; }
 
 case $WHAT in
-outside) [ $# -gt 0 ] || set -- 1 3 10 30 ;;
+outside | commit | abort)
+  [ $# -gt 0 ] || set -- 1 3 10 30
+  [ "$WHAT" != outside ] || set -- hibernate "$@"
+  [ "$WHAT" = outside ] || set -- "$WHAT" "$@"
+  WHAT=outside ;;
 group) ;;
 *) echo "no $WHAT here" >&2; exit 2 ;;
 esac

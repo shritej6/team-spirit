@@ -1,12 +1,12 @@
 name: hold ours
-# The same test as hold.yml on programs with our two repairs: the worker and the ingress node put
-# the connections of a machine back when it wakes. The repair needs both, so a build with only
-# one of them must still show the fault (HOLD_KNOWN). virtax/trial-hold has the worker's repair
-# for every wake, and not only for a change of several machines. Limit: 60 minutes each.
+# Do the connections of a client outside survive a whole change? On all patches of our change,
+# on one server and with the machine coming back on another one. The worker and the ingress node
+# each have a half of the repair, so a build that lacks one of them must show the fault
+# (HOLD_KNOWN), or the test proves nothing. hold.yml is the same test on stock Virtax.
 on:
   push:
     branches: [change/s4-proof]
-    paths: [virtax/trial-hold/**, demo/hold/**, scripts/test-hold.sh]
+    paths: [virtax/trial-hold/**, demo/hold/**, scripts/test-hold.sh, .github/workflows/hold-ours.yml]
 permissions:
   contents: read
 concurrency: { group: "hold-ours-${{ github.ref }}", cancel-in-progress: true }
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        repair: [both, worker, ingress]
+        repair: [both, no-worker, no-ingress]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/fetch-virtax.sh ~/virtax
@@ -26,61 +26,53 @@ jobs:
         shell: bash # stops when either side of the pipe fails
       - name: Build
         run: |
-          [ "$REPAIR" != worker ] || rm virtax/change/0014-connections.patch
-          [ "$REPAIR" != ingress ] || rm virtax/trial-hold/0090-ordinary-wake.patch
-          PATCHES="$PWD/virtax/patches $PWD/virtax/change $PWD/virtax/trial-hold" \
+          [ "$REPAIR" != no-ingress ] || rm virtax/change/0014-connections.patch
+          PATCHES="$PWD/virtax/patches $PWD/virtax/change $PWD/virtax/trial-hold/$REPAIR" \
             scripts/build-change.sh ~/virtax programs
         env: { REPAIR: "${{ matrix.repair }}" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "programs-${{ matrix.repair }}", path: programs, if-no-files-found: error }
-  here:
+  trial:
     needs: build
     runs-on: ubuntu-26.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: 5 # the runner jobs are shared with other tests
       matrix:
+        where: [here, other]
+        repair: [both, no-worker, no-ingress]
+        time: [1]
         include:
-          - { repair: both, known: "" }
-          - { repair: worker, known: push }
-          - { repair: ingress, known: push }
+          - { where: here, repair: both, time: 2 }
+          - { where: here, repair: both, time: 3 }
+          - { where: other, repair: both, time: 2 }
+          - { where: other, repair: both, time: 3 }
+    env: { WHERE: "${{ matrix.where }}", HOLD_KNOWN: "${{ matrix.repair != 'both' && 'push' || '' }}" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: "programs-${{ matrix.repair }}", path: programs }
-      - run: demo/hold/cluster.sh
-      - run: sudo scripts/install-programs.sh programs && scripts/wait-programs.sh programs
-      - run: scripts/test-hold.sh outside hold/here 0 here
-        env: { HOLD_KNOWN: "${{ matrix.known }}" }
-      - name: What Virtax says of the connections it keeps
-        if: always()
-        run: sudo journalctl -u 'virtax*' --no-pager | grep -iE "connections" | grep -v proxy | tail -40
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with: { name: "here-${{ matrix.repair }}", path: hold }
-      - name: Logs when it fails
-        if: failure()
-        run: scripts/virtax-log.sh journal
-  other:
-    needs: build
-    runs-on: ubuntu-26.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: programs-both, path: programs }
-      - name: The two servers of change/v7
-        # Venkata's servers.sh, at a fixed commit. This branch keeps no copy of it.
+      - name: One server
+        if: matrix.where == 'here'
+        run: demo/hold/cluster.sh && sudo scripts/install-programs.sh programs && scripts/wait-programs.sh programs
+        env: { RAISE_AFTER: "0" }
+      - name: Two servers
+        # Venkata's servers.sh of change/v7, at a fixed commit. This branch keeps no copy of it.
+        if: matrix.where == 'other'
         run: |
           git fetch -q --depth 1 origin 87a6555ea02a22c9c2bf4408a7e56751d9001d08
           git checkout -q FETCH_HEAD -- demo/change/servers.sh
-      - run: demo/change/servers.sh up
-      - run: scripts/install-programs-servers.sh programs ubuntu@192.168.77.20 ubuntu@192.168.77.21
-      - name: Hibernate on one server, wake on the other
-        run: scripts/test-hold.sh outside hold/other 256 other
+          demo/change/servers.sh up
+          scripts/install-programs-servers.sh programs ubuntu@192.168.77.20 ubuntu@192.168.77.21
+      - name: A change that is made true
+        run: scripts/test-hold.sh commit hold/commit 64 "$WHERE"
+      - name: A change that is given up
+        if: success() || failure()
+        run: scripts/test-hold.sh abort hold/abort 64 "$WHERE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: other-ours, path: hold }
+        with: { name: "${{ matrix.where }}-${{ matrix.repair }}-${{ matrix.time }}", path: hold }
       - name: Logs when it fails
         if: failure()
         run: scripts/virtax-log.sh journal
