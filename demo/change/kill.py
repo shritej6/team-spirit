@@ -52,8 +52,9 @@ class Plan:
     promise: str = "memory"
 
 
-def plan(seed, number, kinds, every=10):
-    """The plan of one trial. Each tenth is left alone: it gives the length of a change."""
+def plan(seed, number, kinds, every=10, never=()):
+    """The plan of one trial. Each tenth is left alone: it gives the length of a change.
+    `never` has steps that cannot come in these trials, so nothing is aimed at them."""
     chance = random.Random(f"{seed}/{number}")
     asked = "abort" if chance.random() < 0.25 else "commit"
     wait, target = round(chance.uniform(0, 1), 3), chance.randrange(2)
@@ -61,7 +62,7 @@ def plan(seed, number, kinds, every=10):
         # The first must be a commit: later moments are a share of its length.
         return Plan(number, "commit" if number == 1 else asked, "none", wait=wait)
     kind, nth, after = chance.choice(kinds), chance.randint(1, 2), round(chance.uniform(0, LATEST), 4)
-    steps = COMMIT_STEPS if asked == "commit" else ABORT_STEPS
+    steps = [step for step in (COMMIT_STEPS if asked == "commit" else ABORT_STEPS) if step not in never]
     aim = chance.choice(steps) if chance.random() < 0.5 else None
     # Machines live on without these programs. An open connection through a public port does too,
     # also without the ingress program. One through a host does not: tests/door.py measures both.

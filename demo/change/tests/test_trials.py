@@ -175,6 +175,11 @@ class Plans(unittest.TestCase):
         self.assertEqual({plan.aim for plan in hit} - {None}, set(kill.COMMIT_STEPS))
         self.assertAlmostEqual(sum(plan.asked == "abort" for plan in plans) / len(plans), 0.25, delta=0.05)
 
+    def test_nothing_is_aimed_at_a_step_that_cannot_come(self):
+        """Nobody joins when all machines are named, and a kill that waits for it never happens."""
+        aims = {never: {kill.plan(seed, 2, record.PROGRAMS, never=never).aim for seed in range(500)} for never in ((), ("joined",))}
+        self.assertEqual(aims[()] - aims["joined",], {"joined"})
+
     def test_a_server_loss_says_before_what_is_promised(self):
         plans = [kill.plan(1, number, record.SERVERS) for number in range(1, 400)]
         for plan in plans:

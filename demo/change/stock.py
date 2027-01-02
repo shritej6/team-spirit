@@ -82,7 +82,7 @@ class Stock(trial.Trial):
         return self.took if self.plan.kind == "none" else None
 
 
-def plan(seed, number, kinds):
+def plan(seed, number, kinds, never=()):
     """The plan of a change with the same seed, but only the script can be killed."""
     made = kill.plan(seed, number, ("caller",))
     aim = BETWEEN if made.aim else None

@@ -246,7 +246,7 @@ def several(folder, place, options, made=Trial, planned=kill.plan):
     for number in range(1, options.trials + 1):
         if time.monotonic() > end:
             break                              # no new one. The one that ran has ended by itself
-        plan = planned(options.seed, number, kinds)
+        plan = planned(options.seed, number, kinds, never=("joined",) if options.all_named else ())
         took, good = one(folder, f"{options.prefix}-{number:03}", plan, place, options, length, made)
         length, lost = took or length, lost + (not good)
     return lost
