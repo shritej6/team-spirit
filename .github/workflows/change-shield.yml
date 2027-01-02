@@ -42,3 +42,45 @@ jobs:
       - name: Logs when it fails
         if: failure()
         run: scripts/virtax-log.sh journal
+  change:
+    if: false # until change/joined is built with the newest patch of each owner. Then fill in JOINED and BUILD
+    needs: shield
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # to fetch what another run built
+    env:
+      JOINED: "" # the commit of change/joined
+      BUILD: "" # the run of `change build` that built it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The scripts that install the programs
+        run: |
+          git fetch -q --depth 1 origin "$JOINED"
+          git checkout -q "$JOINED" -- scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: shield-parts, path: shield }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: change-programs, path: programs, run-id: "${{ env.BUILD }}", github-token: "${{ github.token }}" }
+      - name: A cluster of our programs
+        run: scripts/ci-cluster.sh programs
+        env: { RAISE_AFTER: "0", DEAD_AFTER: "10" }
+      # TEMPORARY. The kernel of this runner drops the question of a copy for the name of its
+      # neighbour (virtax/change/NOTES.md on change/notes). Goes when 0020-scope.patch mends
+      # it. The result says that this was used.
+      - name: Let a copy look up names
+        run: |
+          sudo sysctl -w net.ipv4.conf.all.rp_filter=0
+          mkdir -p out
+          jq '{commit, patches, host_setting: "net.ipv4.conf.all.rp_filter=0, so that a copy can look up names"}' programs/build.json >out/host.json
+      - name: Change the site with vx change, and kill the caller
+        run: |
+          chmod +x shield/build/inject
+          demo/change/shield/test.sh change out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: change-shield-change, path: out }
+      - name: Logs when it fails
+        if: failure()
+        run: scripts/virtax-log.sh journal
