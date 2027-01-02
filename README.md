@@ -89,7 +89,7 @@ To make new runs, you need an x86-64 Linux server with KVM. Follow [the steps of
 
 ## How we test our own work
 - Each pull request starts real Virtax machines in GitHub Actions.
-- We plant 175 wrong changes in our own code. The tests notice all of them.
+- We plant 177 wrong changes in our own code. The tests notice all of them.
 - We also drew wrong changes at random. The tests noticed about 88% of them, and 67.5% before we improved them.
 - We write down what does not work: see [Status](docs/STATUS.md).
 

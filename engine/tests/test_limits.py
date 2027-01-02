@@ -73,6 +73,13 @@ class Steps(Alone):
         with self.assertRaisesRegex(Refused, f"over {STEPS} steps"):
             one.answer("m0", 2, on("gate", "H", 0))
 
+    def test_a_step_without_its_qubit_is_refused_and_not_asked_again_for_ever(self) -> None:
+        one = self.conductor()
+        one.answer("m0", 0, on("reset", 1))
+        for word in ("measure", "give", "gate", "reset"):
+            with self.subTest(word), self.assertRaises(Refused):
+                one.answer("m0", 1, on(word))
+
     def test_a_gate_does_not_repeat_all_that_came_before_it(self) -> None:
         """Counted and not timed: a busy computer makes any time longer."""
         one = self.conductor()

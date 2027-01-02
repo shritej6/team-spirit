@@ -3,13 +3,11 @@
 A world is one possible future: a machine, or a group of machines, with the random answers it had.
 For a new random question, the engine saves the machine with the question still open. It writes each
 possible answer to the ledger as a new world. The machine goes on as the likeliest one, and copies of
-the saved point run the others. The order is save, write, answer: after a crash at any step, the next
-engine finds in Virtax and in the ledger what it needs to go on.
+the saved point run the others. It saves, writes, answers: after a crash the next engine finds it all.
 
 One lock, `_changed`, guards the ledger and the fields of `Conductor`. Once the run has begun, no
 thread holds it while it waits for Virtax. `_saving` and `_ending` name the worlds that wait.
-When a machine of a group asks a random question, no machine of it is answered until all are saved.
-So the saved machines agree on every message that was sent and received.
+A group that asks gets no answer until all its machines are saved: so they agree on every message.
 """
 
 from __future__ import annotations
@@ -283,7 +281,8 @@ class Conductor:
     def explore(self) -> Totals:
         """Runs worlds until none is left or a limit is met, and records why it stopped."""
         self._began = time.monotonic()
-        self.ledger.exploring()
+        with self._changed:  # the server hears questions already
+            self.ledger.exploring()
         try:
             self._run_all()
         except BaseException as error:
@@ -291,8 +290,9 @@ class Conductor:
                       Stop.INFRASTRUCTURE if isinstance(error, ClusterError) else Stop.ENGINE)
             self._record(reason, str(error)[:500])
             raise
-        self._record(self._why_over())
-        return self.ledger.totals()
+        with self._changed:
+            self._record(self._why_over())
+            return self.ledger.totals()
 
     def _run_all(self) -> None:
         try:

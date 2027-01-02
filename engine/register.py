@@ -87,6 +87,8 @@ class Register:
             name, *qubits = rest
             if len(qubits) != (2 if name == "CX" else 1) or name not in (*SINGLE, "CX"):
                 raise NotAllowed(f"there is no gate {name} on {len(qubits)} qubits")
+        if not qubits:
+            raise NotAllowed(f"{word} needs a qubit")
         if len(set(qubits)) < len(qubits):
             raise NotAllowed("a gate needs two different qubits")
         for qubit in qubits:
