@@ -1,4 +1,4 @@
-"""Run the command line on a real program, with right and wrong ledgers."""
+"""Runs the command line on a real program (teleport.py), with right and with wrong ledgers."""
 import contextlib
 import io
 import json
@@ -29,8 +29,10 @@ def draw_rows():
 
 
 class Checked(unittest.TestCase):
+    """Helpers that the other test files use too."""
+
     def check(self, rows, *flags, options=()):
-        """Return exit code, report and problems."""
+        """Returns the exit code, the report and the problems."""
         with tempfile.TemporaryDirectory() as folder:
             export, models = Path(folder, "export"), Path(folder, "models")
             export.write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -41,6 +43,7 @@ class Checked(unittest.TestCase):
         return code, json.loads(out.getvalue() or "{}"), err.getvalue()
 
     def problem(self, why, rows, *flags, options=(), code=1):
+        """Expects that the checker refuses these rows because of `why`."""
         found, report, problems = self.check(rows, *flags, options=options)
         self.assertEqual((found, report), (code, {}))  # no failure rate from a bad ledger
         self.assertIn(why, problems)

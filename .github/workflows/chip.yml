@@ -1,5 +1,7 @@
 name: chip
-# Google's recorded chip data through NVIDIA's decoding server, without Virtax.
+# Google's recorded chip data through NVIDIA's decoding server, without Virtax. Every answer on
+# the short recordings must be the one that Google published. split.yml does it in machines.
+# Runs by hand, and when its files change. Limit: 30 minutes.
 on:
   push:
     branches: [main]

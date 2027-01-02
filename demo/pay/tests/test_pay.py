@@ -1,5 +1,5 @@
-"""The payment mission without Virtax: real processes, a played device, and
-every way that the faults can fall. python3 -m unittest discover -s demo/pay/tests"""
+"""Tests of the payment mission without Virtax. The processes are real, and the
+device is played from a list of answers. Run: python3 -m unittest discover -s demo/pay/tests"""
 
 import itertools
 import os
@@ -18,6 +18,8 @@ sys.path.insert(0, str(HERE.parent))
 import models  # noqa: E402
 import pay  # noqa: E402
 
+# A device that reads its next answer from a file, which all processes share. A word is
+# the fault that happens if this fault is asked about. Any other word: nothing happens.
 PLAYED = '''import os
 class Qpu:
     def draw(self, what):
@@ -92,6 +94,7 @@ class Paying(unittest.TestCase):
         self.assertEqual(open_when_killed, [False])
 
     def order(self, port):
+        """Pays once, and waits until the service is there."""
         until = time.monotonic() + 10
         while True:
             try:

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Fast checks for the whole repository. --all fails when a tool is missing (CI);
-# without it a missing tool is reported and skipped.
+# Fast checks for the whole repository: shell scripts, limits of the code, private files
+# and links between documents. Works on a Mac and on Linux, and changes nothing.
+# --all fails when a tool is missing, for GitHub. Without it, a missing tool is
+# reported and skipped. Exit code 1 when a check fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ALL=no; [ "${1:-}" != "--all" ] || ALL=yes
@@ -8,6 +10,7 @@ FAILED=0
 SKIPPED=
 fail() { echo "FAIL: $*" >&2; FAILED=1; }
 
+# Each script parses and can be run. A file that others source needs no run permission.
 shell_scripts() {
   local f
   for f in scripts/*.sh; do
@@ -23,6 +26,7 @@ code_limits() { # lengths, unused imports, and actions and images that are not p
   python3 scripts/check-code.py || fail "scripts/check-code.py"
 }
 
+# A key or an organization id in Git is public for ever. Looks at names and at contents.
 private_files() {
   local found
   found=$(git ls-files | grep -E '(^|/)(\.env(\..*)?|api-key|known_hosts|\.virtax-state|\.local-cluster)(/|$)|\.(pem|key)$' || true)
@@ -31,6 +35,7 @@ private_files() {
   [ -z "$found" ] || fail "an org id or private key is in: $found"
 }
 
+# Each link from a document to a file here leads to a file that exists.
 doc_links() {
   local f link
   while IFS= read -r f; do

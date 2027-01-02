@@ -1,4 +1,5 @@
-"""python3 -m unittest discover -s demo/live/tests"""
+"""The parts that run in the machines: the door to the outside, the count of the customers
+outside, and the download. Run: python3 -m unittest discover -s demo/live/tests"""
 import json
 import socket
 import sys
@@ -46,6 +47,7 @@ class Tally(unittest.TestCase):
 
 class Downloads(unittest.TestCase):
     def finish(self, came):
+        """What a customer says of a download when these bytes came and not the whole file."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         big = Path(folder.name) / "big"

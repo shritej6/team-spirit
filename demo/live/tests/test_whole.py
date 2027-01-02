@@ -22,6 +22,7 @@ NEW = "X25519MLKEM768"
 
 
 def server(kernel):
+    """A look at a server that nobody has upgraded."""
     return {"kernel": kernel, "processes": [{"process": 7, "started": "9"}], "disk": "bb", "old_files": [],
             "shield_files": [], "key_exchange": "X25519"}
 
@@ -68,7 +69,8 @@ class Machine:
 
 
 class World:
-    """Stands for lab.Lab, lab.explore and the clock."""
+    """Stands for lab.Lab, lab.explore and the clock. Its values say what goes wrong: `failing`
+    futures, `silent` machines, a `door` that is closed, or copies that are `open`."""
 
     def __init__(self, folder):
         self.folder, self.machines, self.said, self.shield = folder, [], [], []
@@ -144,6 +146,7 @@ class Whole(unittest.TestCase):
         return code, json.loads(file.read_text())
 
     def applied(self):
+        """The machines on which the upgrade was applied."""
         return [name for name, command in self.world.shield if command == "apply"]
 
     def test_when_every_copy_passes_the_live_machine_is_upgraded_once(self):

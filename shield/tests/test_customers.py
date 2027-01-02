@@ -1,5 +1,7 @@
-"""What the killed upgrade calls "the connection still works": each way in which
-it does not is told apart. Needs root: run scripts/test-shield.sh."""
+"""Tests the customers of demo/upgrade/mission.py, which judge a killed upgrade.
+
+A cut connection, a wrong page, a client that connected again and a dead main
+process must each be told apart. Needs root: run scripts/test-shield.sh."""
 import os
 import signal
 import socket
@@ -22,7 +24,7 @@ PAGE = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"
 
 
 class Reconnects(Client):
-    """The client that we must not have: it hides a cut connection."""
+    """A planted fault: a client that connects again by itself, and so hides a cut connection."""
 
     def __init__(self, address):
         super().__init__(address)
@@ -89,6 +91,7 @@ class OnNginx(unittest.TestCase):
         self.addCleanup(self.nginx.close)
 
     def customers(self, connect=Client):
+        """Customers that have already asked once, before anything happens."""
         customers = mission.Customers(Server(self.nginx.pid), connect)
         customers.ask_before()
         return customers

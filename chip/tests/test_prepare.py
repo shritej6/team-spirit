@@ -1,4 +1,4 @@
-"""What chip.prepare says to a wrong call: one clear line, and not 0."""
+"""What chip.prepare says to a wrong call: one clear line, and an exit code other than 0."""
 
 import subprocess
 import sys

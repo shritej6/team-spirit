@@ -1,4 +1,5 @@
-# Runs in the machine: nginx, its customers, then the upgrade that is killed.
+# Runs in the machine: starts nginx and its customers, then asks at which step to
+# kill the upgrade, and does it.
 # usage: sh program.sh now|before|cut
 # shellcheck shell=sh
 set -e

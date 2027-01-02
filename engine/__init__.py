@@ -2,6 +2,7 @@
 
 import sys
 
-# The exact chance of a long history has more digits than Python writes unless
-# it is told to. No guest can send a long number: its device takes 32 bits.
+# Python refuses to write a number of more than 4,300 digits. The exact chance of a
+# long history can have more, so the limit is taken away. It protects against long numbers from
+# strangers, and a guest (the program in the machine) can only send numbers of 32 bits.
 sys.set_int_max_str_digits(0)

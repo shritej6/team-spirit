@@ -1,4 +1,8 @@
-"""Faults that were found in a review: each lost a result, or a future, without need."""
+"""Faults that a review found. Each lost a result, or a future (a copy), without need.
+
+They are about exact chances with many digits, a crash between two writes, an engine
+that goes on from an old ledger, and which failed starts count as a try.
+"""
 
 import threading
 import unittest
@@ -11,7 +15,7 @@ from engine.tests.alone import HALF, Alone
 
 
 class Crash(Exception):
-    """Stands for the power cut."""
+    """Stands for a power cut between two writes."""
 
 
 class Faults(Alone):
@@ -34,6 +38,8 @@ class Faults(Alone):
         real = one.ledger._db
 
         class Dies:
+            """The database, which fails at the second of the two writes."""
+
             def execute(self, sql: str, *more: object) -> object:
                 if sql.startswith("DELETE FROM freezes"):
                     raise Crash
@@ -46,7 +52,7 @@ class Faults(Alone):
         after = Ledger(self.path)
         self.addCleanup(after.close)
         world = after.world("root:1")
-        self.assertEqual((world.state, after.frozen_by(world)), ("running", copy))  # none of it
+        self.assertEqual((world.state, after.frozen_by(world)), ("running", copy))  # neither write is there
 
     def test_going_on_removes_no_machine_that_is_just_being_split(self) -> None:
         """Inside `split` the machine is in no world for a moment. Whoever looks
@@ -72,7 +78,8 @@ class Faults(Alone):
         self.assertEqual(one.virtax.removed, [])
 
     def failing(self, *errors: Exception) -> tuple:
-        """An engine whose copies fail to start in turn; then they do. And what it asked for."""
+        """An engine whose first starts fail with these errors, one for each, and then succeed.
+        Also a list with one entry for each start: whether it asked to look for an earlier one."""
         one, asked, left = self.conductor(world_seconds=100), [], list(errors)
         one.answer("m0", 0, HALF)
         fork = one.virtax.fork

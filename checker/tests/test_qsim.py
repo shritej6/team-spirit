@@ -1,4 +1,4 @@
-"""Compare the exact simulator with textbook values and a separate matrix one."""
+"""Compares the exact simulator with textbook values and with a separate one that uses matrices."""
 import cmath
 import math
 import random
@@ -24,11 +24,13 @@ def matrix_entry(name, qubits, row, col):
 
 
 def apply(vector, name, qubits):
+    """Multiplies the whole matrix of a gate with a state."""
     size = range(len(vector))
     return [sum(matrix_entry(name, qubits, r, c) * vector[c] for c in size) for r in size]
 
 
 def run(text, qubits=1):
+    """The state after gates written as 'H-0 CX-0-1'. Without a number, the gate is on qubit 0."""
     state = State(qubits)
     for word in text.split():
         name, *targets = word.split("-")

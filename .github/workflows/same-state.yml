@@ -1,9 +1,11 @@
 name: same state
 # The older and the fixed upgrade, both tried on copies of one running machine.
-# The parts are made as in split.yml, and share its caches.
+# The parts come from the build-*.yml files, which keep them in a cache.
+# Runs by hand, and for a push to `main` that changes its files.
+# Limit: 30 minutes.
 on:
   push:
-    branches: [main, shritej/integration]
+    branches: [main]
     paths: [virtax/patches/*, demo/same/**, demo/upgrade/**, engine/**, shield/**, scripts/test-same-state.sh, scripts/upgrade-disk.sh, .github/workflows/same-state.yml]
   workflow_dispatch:
 permissions:

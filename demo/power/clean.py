@@ -1,5 +1,5 @@
 """The control: a machine that is upgraded, and then stopped and started in the
-normal way. usage: clean.py BASE FILE"""
+normal way. It must pass the rules for a power cut. usage: clean.py BASE FILE"""
 import json
 import sys
 from pathlib import Path
@@ -9,6 +9,7 @@ import power
 
 
 def control(cluster, point, world):
+    """Upgrades a copy to its end, syncs its disk, stops and starts it. Returns (passed, words, facts)."""
     machine = cluster.fork(point, world, False)
     try:
         power.answers(machine)

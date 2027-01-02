@@ -1,7 +1,11 @@
 name: shield
+# The shield changes the key exchange of a running nginx to a quantum-safe one. Proves that it
+# does so under load on plain Linux, that every recorded future of the killed upgrade ends the
+# same again without Virtax, and that a rehearsal on real copies refuses bad plans.
+# Runs by hand, and when its files change. Limit: 15 to 30 minutes for each job.
 on:
   push:
-    branches: [main, "venky-*", "claude/*"]
+    branches: [main]
     paths: ["shield/**", "demo/upgrade/**", "checker/**", "results/evidence/**", "scripts/repeat-upgrade.sh", "scripts/pack-upgrade.sh", "evidence/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
   pull_request:
     paths: ["shield/**", "demo/upgrade/**", "checker/**", "results/evidence/**", "scripts/repeat-upgrade.sh", "scripts/pack-upgrade.sh", "evidence/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]

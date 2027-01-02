@@ -1,17 +1,18 @@
 """usage: python3 -m app.reduce RUN FUTURE [--text] [--most N]
 
-The smallest set of events of a failed future that still makes the program fail. RUN is
-the folder of a run, or the name of a recorded one. An event is one thing that went
+Finds the smallest set of events of a failed future that still makes the program fail. RUN
+is the folder of a run, or the name of a recorded one. An event is one thing that went
 wrong, such as "order 1, try 2, the answer was lost". The program runs again on this
-computer without Virtax, with fewer of the events, first none, then one, and so on.
-Each set is run twice. The quantum device that says what goes wrong is simulated.
+computer without Virtax, with fewer of the events: first none, then one, and so on.
+Each set runs twice. The quantum device that says what goes wrong is simulated.
 
-Only for the payment and for demo/own, whose futures can be repeated here. Any failure
-counts, also one with another note than the future had. An event keeps its place: when
-the rest no longer leads to "order 1, try 2", it cannot happen, and that is said.
+This works only for the payment and for demo/own, whose futures can be repeated here. Any
+failure counts, also one with another note than the future had. An event keeps its place.
+When the other events no longer lead to "order 1, try 2", it cannot happen there, and the
+output says so.
 
 Prints JSON, or plain text with --text. Exit code 0: the answer is complete, each result
-came again the same, and the machines of the run say the same. 1: one of these is not so.
+came again the same, and the machines of the run agree. 1: one of these is not so.
 2: it could not be done."""
 
 from __future__ import annotations
@@ -34,24 +35,24 @@ from .lineage import folder, trace
 from .programs import PAY
 
 Event = tuple[int, int, str]  # the order or job, which try of it, and what went wrong
-TIMES, MOST = 2, 200
+TIMES, MOST = 2, 200  # runs of each set, and sets to try
 
 
 class NotReduced(Exception):
-    """This future cannot be made smaller here, and why."""
+    """The events of this future cannot be reduced here. The text says why."""
 
 
 @dataclass(frozen=True)
 class Mission:
-    """How the program goes through its questions. After something went wrong it tries
-    the same order again, and after the last try, or when all went well, the next one."""
+    """The order in which a program asks its questions. After a fault it tries the same order
+    again. After the last try, or when all went well, it goes to the next order."""
 
-    words: tuple[str, ...]  # how it is started
+    words: tuple[str, ...]  # the program and its argument
     questions: tuple[str, ...]  # asked at each try, in this order, until one goes wrong
     orders: int
     tries: int
-    say: str
-    events: dict[str, str]
+    say: str  # the place of an event, for a person
+    events: dict[str, str]  # what each question is about, for a person
 
 
 def _pay(how: str) -> Mission:
@@ -68,19 +69,21 @@ MISSIONS = {"pay-before": _pay("before"), "pay-usual": _pay("usual"), "pay-now":
 
 
 class Walk:
-    """Knows at each question which order and try it is about."""
+    """Follows one run of a program, and knows at each question which order and try it is about."""
 
     def __init__(self, mission: Mission):
         self.mission, self.order, self.number, self.at = mission, 1, 1, 0
         self.happened: list[Event] = []
 
     def ask(self, model: str) -> Event:
+        """The event that this question asks about. NotReduced when the program should ask another."""
         expected = self.mission.questions[self.at] if self.order <= self.mission.orders else "nothing more"
         if model != expected:
             raise NotReduced(f"the program asked for {model} where {expected} was expected, so its events cannot be told apart")
         return self.order, self.number, model
 
     def tell(self, event: Event, happens: bool) -> None:
+        """Goes on to the next question, after an event did or did not happen."""
         if happens:
             self.happened.append(event)
         elif self.at + 1 < len(self.mission.questions):
@@ -94,8 +97,9 @@ class Walk:
 
 
 def play_here(mission: Mission, answer: Callable[[str], list[int]]) -> laptop.Ending:
-    """The real program, as normal processes."""
+    """Runs the real program as normal processes. `answer` says for each question what goes wrong."""
     with tempfile.TemporaryDirectory() as work:
+        # The shop keeps its database in the folder that it is given last.
         last = [work] if mission.words[0] == "demo/pay/pay.py" else []
         command = [sys.executable, "-B", str(ROOT / mission.words[0]), *mission.words[1:], *last]
         return laptop.play(Started(command, {**os.environ, "PYTHONPATH": str(ROOT / "demo/played")}), answer)
@@ -103,12 +107,14 @@ def play_here(mission: Mission, answer: Callable[[str], list[int]]) -> laptop.En
 
 @dataclass(frozen=True)
 class Started:
+    """How a program is started, in the form that laptop.play reads."""
     command: list[str]
     env: dict[str, str]
 
 
 def attempt(mission: Mission, events: list[Event], play: Callable) -> dict[str, object]:
-    """Runs the program with just these events, TIMES times."""
+    """Runs the program TIMES times with only these events. `not_reached` are the events that
+    could not happen, because the program never came to their place."""
     results, reached = [], []
     for _ in range(TIMES):
         walk = Walk(mission)
@@ -127,12 +133,13 @@ def attempt(mission: Mission, events: list[Event], play: Callable) -> dict[str, 
 
 
 def _events(mission: Mission, entries: dict[str, dict], entry: dict) -> list[Event]:
-    """What went wrong in a recorded future."""
+    """What went wrong in a recorded future, in order."""
     path, walk = [], Walk(mission)
     while entry["parent"] is not None:
         path.append(entry)
         entry = entries[entry["parent"]]
     for one in reversed(path):
+        # Each model here holds one error, number 0.
         if one["answer"] not in ("none", "0"):
             raise NotReduced(f"the answer {one['answer']} is not one of this program")
         walk.tell(walk.ask(one["question"].get("model")), one["answer"] == "0")
@@ -140,7 +147,7 @@ def _events(mission: Mission, entries: dict[str, dict], entry: dict) -> list[Eve
 
 
 def _recorded(run: Path) -> tuple[Mission, dict[str, dict]]:
-    """The mission of a run and its entries, when the run can be trusted."""
+    """The mission of a run and its entries by name. NotReduced when the run cannot be trusted."""
     found = trace(run)
     mission = MISSIONS.get(found["program"])
     if mission is None:
@@ -153,8 +160,8 @@ def _recorded(run: Path) -> tuple[Mission, dict[str, dict]]:
 
 
 def _search(mission: Mission, events: list[Event], first: dict, play: Callable, most: int) -> tuple[list[dict], str]:
-    """Every smaller set, the smallest first, until some of one size fail. Gives the
-    tries, and why the answer is not complete, or nothing."""
+    """Tries every smaller set, the smallest first, and stops after the first size at which one
+    fails. Gives the tries, and why the answer is not complete (empty when it is)."""
     tries = [first]
     for size in range(len(events)):
         for some in itertools.combinations(events, size):
@@ -168,11 +175,12 @@ def _search(mission: Mission, events: list[Event], first: dict, play: Callable, 
 
 
 def _machines(mission: Mission, entries: dict[str, dict], tries: list[dict]) -> dict[str, object]:
-    """What the machines of the run said of the same events."""
+    """Compares the tries with the verdicts that the machines of the run gave for the same events."""
     said = {frozenset(_events(mission, entries, entry)): entry for entry in entries.values()
             if entry["kind"] == "execution" and entry["verdict"]}
     compared, different = 0, []
     for one in tries:
+        # An event that cannot happen changes nothing, so the machine's future is the one without it.
         entry = said.get(frozenset(one["events"]) - frozenset(one["not_reached"]))
         if entry is None:
             continue
@@ -184,7 +192,8 @@ def _machines(mission: Mission, entries: dict[str, dict], tries: list[dict]) -> 
 
 
 def reduce(run: Path, future: str, play: Callable = play_here, most: int = MOST) -> dict[str, object]:
-    """The smallest failing sets of events of one failed future, and how they were found."""
+    """The smallest failing sets of events of one failed future, and every try. NotReduced when
+    the future does not fail here as it did in its machine."""
     mission, entries = _recorded(run)
     entry = entries.get(future)
     if entry is None or entry.get("verdict") != "failed":
@@ -208,7 +217,7 @@ def exit_code(found: dict) -> int:
 
 
 def text(found: dict) -> str:
-    """The same for a person."""
+    """The result of reduce() in plain text."""
     mission = MISSIONS[found["program"]]
 
     def said(events: list[Event]) -> str:

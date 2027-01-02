@@ -1,3 +1,7 @@
+// The page itself: reads a run from the app, and draws every part of the screen from it.
+// A run is one exploration of a mission, and a world is one future of it: a copy of the
+// machine with the random answers that it got. The exported page (app/export.py) holds its
+// runs inside, so there the same code asks no server.
 import { checkerSays, closing, drawClosing, ends, failedWords, percent } from "/closing.js";
 import { Comparison } from "/compare.js";
 import { MANY, Picture, colours, layout, mark, nearest } from "/draw.js";
@@ -7,18 +11,23 @@ import { Terminal } from "/terminal.js";
 const $ = (id) => document.getElementById(id);
 const canvas = $("canvas"), picture = new Picture(canvas);
 const key = document.querySelector("meta[name=key]").content;
+// The states of a world in the ledger, in the words of the page.
 const WORDS = { passed: "This future passed", failed: "This future failed", running: "Running now", planned: "Not known yet",
   split: "The running machine", silent: "No answer, so not known", unstable: "Two answers, so not known" };
 const LEGEND = { split: "The running machine", passed: "A future that passed", failed: "A future that failed", running: "Running now", planned: "Not known yet" };
+// What the page shows now. `chosen` is the name of a world. `replay` is null, or the number of
+// the last copy that has begun at this moment of a replay. `health` is the health of each
+// server by name, `view` is the last layout, and `seats` is the place of each copy in it.
 const state = { run: null, chosen: null, replay: null, canStart: false, second: null, health: new Map(), view: null, seats: new Map() };
 
-/** A page in one file holds its runs: what the app would have answered, by path. */
+/** Reads the runs that an exported page holds: what the app would have answered, by path. */
 async function unpack(packed) {
   const bytes = Uint8Array.from(atob(packed), (letter) => letter.charCodeAt(0));
   return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
 }
 const recorded = $("recorded") && await unpack($("recorded").textContent);
 
+/** The app's JSON answer, or an error with the text that the app gave. */
 const get = async (path, options) => {
   if (recorded) return recorded[path];
   const reply = await fetch(path, options);
@@ -26,6 +35,7 @@ const get = async (path, options) => {
   if (!reply.ok) throw new Error(value.error);
   return value;
 };
+/** A request that changes something. The app accepts it only with the key of this page. */
 const post = (path, value = {}) => get(path, { method: "POST", headers: { "X-Key": key }, body: JSON.stringify(value) });
 const terminal = new Terminal((asked) => post("/api/inside", asked));
 const comparison = new Comparison((name) => get(`/api/compare/${encodeURIComponent(name)}`));
@@ -35,20 +45,22 @@ const node = (kind, text, name = "") => Object.assign(document.createElement(kin
 const count = (value) => value.toLocaleString("en");
 const remOf = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
 const ended = (world) => world.state === "passed" || world.state === "failed";
+/** The number of an exact fraction such as "1/8". */
 const valueOf = (fraction) => { const [a, b = 1] = fraction.split("/").map(Number); return a / b; };
 
-/** The worlds to show: all of them, or those that had begun at this moment of a replay. */
+/** The worlds to show: those of the run, or those that had begun at this moment of a replay. */
 function shown() {
   const lost = cut()?.server;
-  // What ran on a server without power runs no more: its result is not known.
+  // A copy on the server that lost its power has stopped, also when the ledger does not say so yet.
   const worlds = (state.run?.worlds ?? []).map((world) => (lost && world.state === "running" && world.server === lost ? { ...world, state: "silent" } : world));
-  // Of many answers only the next few are listed: they are no part of the picture until they start.
+  // The ledger lists some copies before they start. In a large run they are left out until then.
   if (state.replay === null) return worlds.length > MANY ? worlds.filter((world) => world.order !== null || world.state === "split") : worlds;
   return worlds.filter((world) => world.state === "split" || (world.order ?? Infinity) <= state.replay);
 }
 
+/** Draws every part of the screen from `state`. */
 function render() {
-  if (!canvas.clientWidth) return; // hidden: it is drawn again when it has a size
+  if (!canvas.clientWidth) return; // hidden: the ResizeObserver below draws it once it has a size
   const { run } = state, worlds = shown(), rem = remOf();
   $("empty").textContent = worlds.length ? "" : emptyWords();
   $("rate").hidden = !run?.worlds;
@@ -58,6 +70,7 @@ function render() {
   renderHead(); renderStory(worlds); renderSides(worlds); renderRate(worlds, rem); renderRelease(); renderFuture(); renderFacts(worlds); renderCut();
 }
 
+/** Lets the picture begin anew, for another run or a replay. */
 const forget = () => { picture.forget(); state.seats.clear(); };
 
 function emptyWords() {
@@ -73,16 +86,17 @@ function renderHead() {
   $("about").textContent = about?.question ?? "Try a risky change on copies of a running machine, and see which of them fail.";
 }
 
+/** For a chance below 1%, also "1 in N", with N rounded to two digits. */
 const rare = (value) => (value > 0 && value < 0.01 ? `, 1 in ${count(Number((1 / value).toPrecision(2)))}` : "");
 const some = (number, thing) => `${count(number)} ${thing}${number === 1 ? "" : "s"}`;
 
-/** The power cut of this run, once it has happened at this moment of it. */
+/** The power cut of this run, or null while it has not happened yet. `order` is how many machines had started. */
 function cut() {
   const found = state.run?.about.cut;
   return found && (state.replay === null || state.replay >= found.order) ? found : null;
 }
 
-/** What the power cut did, in the same plain words. */
+/** What the power cut did. "No result is missing" needs a verdict for every future that the run was to have. */
 function cutWords(worlds) {
   const lost = cut();
   if (!lost) return "";
@@ -92,13 +106,14 @@ function cutWords(worlds) {
     + (all ? " No result is missing." : "");
 }
 
+/** The button that cuts the power. Only in a live run, once, and when a copy has begun. */
 function renderCut() {
   const { run, second } = state, begun = run?.worlds?.some((world) => world.order !== null);
   $("cut").hidden = !(run?.active && second && begun && !run.about.cut && run.servers.includes(second));
   if (!$("cut").hidden) $("cut").textContent = `Cut the power of ${serverName(second)}`;
 }
 
-/** What happened, in words that need nothing explained. */
+/** The sentence above the picture: what happened in this run. */
 function renderStory(worlds) {
   const futures = worlds.filter((world) => world.state !== "split" && world.order !== null);
   const failed = worlds.filter((world) => world.state === "failed").length, servers = state.run?.servers.length;
@@ -107,8 +122,10 @@ function renderStory(worlds) {
     + `${servers ? ` on ${some(servers, "server")}` : ""}${state.run.about.steps ? ", and killed its upgrade at a different step in each" : ""}.${cutWords(worlds)} ${failedWords(failed, futures.length - futures.filter(ended).length, going)}` : "";
 }
 
+/** The servers are called "Server A", "Server B" and so on, in the order of their names. */
 const serverName = (server) => server && `Server ${String.fromCharCode(65 + state.run.servers.indexOf(server))}`;
 
+/** The name of each server over its half of the picture, and how many futures ran there. */
 function renderSides(worlds) {
   const servers = state.run?.servers ?? [];
   $("sides").className = state.view.field ? "" : "together";
@@ -122,6 +139,7 @@ function renderSides(worlds) {
   }));
 }
 
+/** The range of the chance of failure, and the graph of how it became narrower. */
 function renderRate(worlds, rem) {
   if (!state.run?.worlds) return;
   const steps = closing(worlds), { about, exact } = state.run;
@@ -129,6 +147,7 @@ function renderRate(worlds, rem) {
   $("closing").toggleAttribute("hidden", about.steps);
   if (about.steps) return renderSteps(worlds, about);
   let [low, high] = steps.at(-1);
+  // The app adds exact fractions. The sums of a replay are made here, from rounded numbers.
   if (state.replay === null) { low = state.run.failed; high = low + state.run.unknown; }
   const settled = state.replay === null ? exact.unknown === "0" : high - low < 1e-12;
   const [least, most] = ends(low, high);
@@ -142,7 +161,8 @@ function renderRate(worlds, rem) {
     : "The true chance is always inside this range. Each new result makes it narrower."} ${about.caution ?? ""}`.trim();
 }
 
-/** Each future is one step, all with the same share: a count, and no chance of failure in real life. */
+/** A mission that is killed at each step. Every step has the same share, so the page shows a count
+ *  and no chance of failure. */
 function renderSteps(worlds, { most }) {
   const failed = worlds.filter((world) => world.state === "failed").length;
   $("range").className = "settled";
@@ -152,12 +172,14 @@ function renderSteps(worlds, { most }) {
     + "This counts steps. It is not how often an upgrade is killed in real life.";
 }
 
+// Plain words for checks that were not done, and the sentence for each release decision.
 const CHECKS = { repeated: "to repeat it without Virtax", chances: "the chance of each future" };
 const DECIDED = { PASS: ({ passed }) => `Yes: all ${count(passed)} futures passed.`,
   BLOCK: ({ failed, passed }) => `No: ${count(failed)} of ${count(failed + passed)} futures failed, and none may.`,
   REVIEW: () => "Not clear: a person must look at the evidence." };
 
-/** The decision of a second run of the same test, if there is one, and always what this run says alone. It waits for the end of a replay. */
+/** May this version be released? Shows the decision about the run on GitHub, if there is one, and then
+ *  also what this run says alone. Not shown during a replay or a live run. */
 function renderRelease() {
   const { own, reference } = state.run?.release ?? {}, made = reference ?? own;
   $("release").hidden = !made || state.replay !== null || state.run.active;
@@ -171,6 +193,7 @@ function renderRelease() {
   $("alone").replaceChildren(...(reference ? ["This run alone: ", node("b", own.decision), `. ${sentence(own.reasons[0])}`] : [sentence(own.reasons[0])]));
 }
 
+/** The facts at the bottom of the page. */
 function renderFacts(worlds) {
   const { run } = state;
   if (!run?.worlds) return $("facts").replaceChildren();
@@ -185,6 +208,7 @@ function renderFacts(worlds) {
   }));
 }
 
+/** The chosen future: its verdict, each thing that happened on the way to it, its chance and its machine. */
 function renderFuture() {
   const { run, chosen } = state, box = $("future");
   const world = run?.worlds?.find((some) => some.name === chosen);
@@ -195,7 +219,7 @@ function renderFuture() {
   if (run?.output) return box.replaceChildren(node("h2", "The run did not finish", "failed"), node("pre", run.output));
   if (!world) return box.replaceChildren(...(run?.worlds ? [node("p", "Click a dot to see what happened in that future.")] : []));
   const byName = new Map(run.worlds.map((some) => [some.name, some]));
-  const steps = [];
+  const steps = []; // from the beginning to this world
   for (let at = world; at?.parent != null; at = byName.get(at.parent)) steps.unshift(at);
   const list = node("ol", "");
   const { events, because } = run.about, happened = steps.filter((step) => !eventOf(step, byName) || step.answer !== "none");
@@ -213,9 +237,10 @@ function renderFuture() {
     ...(world.tries > 1 ? [node("p", `Started ${world.tries} times`)] : []));
 }
 
+/** A note of a program as a sentence. */
 const sentence = (text) => text && `${text[0].toUpperCase()}${text.slice(1)}.`;
 
-/** A future of the upgrade. Its note is "killed before step 3, WHAT: what came of it". */
+/** A future of the upgrade. Its note is "killed before step 3, STEP: RESULT" or "not killed: RESULT". */
 function renderStep(world) {
   const [, when, came] = world.note.match(/^(.*?): (.*)$/s) ?? [null, "", world.note];
   const plain = Object.entries(state.run.about.means).find(([part]) => came.includes(part))?.[1];
@@ -225,20 +250,22 @@ function renderStep(world) {
     ...(world.tries > 1 ? [node("p", `Started ${world.tries} times`)] : []));
 }
 
-/** The one error that this step asked about, if the mission has a name for it. */
+/** The model of the one error that this step asked about, if the mission has words for it. */
 function eventOf(step, byName) {
   const { model } = JSON.parse(byName.get(step.parent)?.asked ?? "{}");
   return state.run.about.events[model] && model;
 }
 
+/** The words before an answer, by the kind of the random question. */
 function question(asked) {
   const { kind } = asked ? JSON.parse(asked) : {};
   return kind === "draw" ? state.run.about.draw : kind === "measure" ? "A qubit is measured as" : "Answer:";
 }
-/** "1/4" stays as it is; 8.37e-07 is "about 1 in 1,200,000". */
+/** "1/4" stays as it is, and "8.37e-07" becomes "about 1 in 1,200,000". */
 const odds = (p) => (p.includes("e-") ? `about 1 in ${count(Number((1 / Number(p)).toPrecision(2)))}` : p);
 const answer = (text) => (text.length > 60 ? `${text.slice(0, 60)}…` : text);
 
+/** The meaning of each mark, drawn by the same code as the picture. */
 function renderLegend() {
   const scale = devicePixelRatio || 1, rem = remOf();
   $("legend").replaceChildren(...["split", "passed", "failed", "running", "planned"].map((which) => {
@@ -251,9 +278,12 @@ function renderLegend() {
   }));
 }
 
+/** The failed future to show first. In this order: one whose machine still runs, one that never passed
+ *  when it ran again, one whose machine was asked, the likeliest. app/export.py uses the same order. */
 const likeliestFailure = (worlds = []) => worlds.filter((world) => world.state === "failed")
   .sort((a, b) => b.kept - a.kept || Boolean(a.again?.passed) - Boolean(b.again?.passed) || Boolean(b.seen) - Boolean(a.seen) || b.chance - a.chance)[0]?.name ?? null;
 
+/** Reads a run and shows it. The same run again keeps the chosen future and the places of the copies. */
 async function open(name) {
   const run = await get(`/api/runs/${encodeURIComponent(name)}`);
   const seen = (run.worlds ?? []).map((world) => world.server).filter(Boolean);
@@ -262,13 +292,13 @@ async function open(name) {
   if (state.run?.name !== run.name) comparison.close();
   state.run = run;
   $("versions").hidden = !run.comparable || run.active;
-  // Why one failed is seen at once, with nothing to click first.
+  // A failed future is chosen at once, so its reason is seen without a click.
   if (!run.active) state.chosen ??= likeliestFailure(run.worlds);
   $("replay").disabled = run.active || !run.worlds;
   render();
 }
 
-/** The one story first, then everything else that the same engine can do. */
+/** The groups of a list: the missions of the main story, and the others. */
 function grouped(things, option, main = (thing) => thing.main) {
   return [["The main story", things.filter(main)], ["More examples of the same engine", things.filter((thing) => !main(thing))]]
     .filter(([, some]) => some.length).map(([label, some]) => {
@@ -277,6 +307,8 @@ function grouped(things, option, main = (thing) => thing.main) {
     });
 }
 
+/** Reads which runs and missions there are, and opens one: `choose`, or the one that is open, or the
+ *  live one, or the first. */
 async function list(choose) {
   const { runs, active, can_start, second, programs } = await get("/api/runs");
   state.canStart = can_start; state.second = second;
@@ -292,6 +324,8 @@ async function list(choose) {
   if (name) { $("runs").value = name; await open(name); } else render();
 }
 
+/** Shows a recorded run from its beginning, its copies in the order in which they began. It takes up to
+ *  14 seconds, which is not the real speed. */
 function replay() {
   comparison.close();
   const most = Math.max(...state.run.worlds.map((world) => world.order ?? 0));
@@ -307,6 +341,7 @@ function replay() {
   state.replay = -1; render(); requestAnimationFrame(step);
 }
 
+/** Reads a live run again 0.4 seconds after each answer, until it has ended. */
 async function follow() {
   try {
     if (state.run?.active) { await open(state.run.name); if (!state.run.active) await list(); }
@@ -314,6 +349,7 @@ async function follow() {
   setTimeout(follow, state.run?.active ? 400 : 1500);
 }
 
+/** Asks for the health of the servers 1.5 seconds after each answer, when this app can start runs. */
 async function health() {
   try {
     if (state.canStart) state.health = new Map((await get("/api/servers")).map(({ name, health: how }) => [name, how]));

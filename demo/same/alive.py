@@ -1,6 +1,7 @@
-"""What only a running machine has: a random marker in the memory of a process,
-the requests its server has answered, its processes, and its open connections.
-Measured before the machine is saved, and again in every copy."""
+"""What does only a running machine have? A random marker in the memory of a process,
+the count of requests that its server has answered, its processes, and its open
+connections. mission.py notes them before the machine is saved, and again in every
+copy. If they are equal, the copies began as the same running machine."""
 import hashlib
 import mmap
 import os
@@ -25,6 +26,7 @@ def process(pid):
         fields = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()
     except (FileNotFoundError, ProcessLookupError):
         return None
+    # Fields 3 and 22 of proc(5): the state, and the start in clock ticks since the boot.
     return None if fields[0] in "ZX" else f"{pid} started at {fields[19]}"
 
 
@@ -58,6 +60,8 @@ class Note:
 
 
 class Alive:
+    """The facts of one running nginx and its customers, in this machine."""
+
     def __init__(self, server, customers, lines_before):
         self.server, self.customers, self._lines = server, customers, lines_before
         self.marker = secrets.token_hex(8)                # never written to a file
@@ -83,6 +87,7 @@ class Alive:
             raise SystemExit("a connection is not open before the save")
 
     def logged(self):
+        """How many requests nginx has written to its log since this program began."""
         return lines() - self._lines
 
     def connections(self):
@@ -95,6 +100,7 @@ class Alive:
         return found
 
     def look(self):
+        """All facts at this moment. Long ones are hashes."""
         connections = self.connections()
         return {"marker": self.marker,
                 "kernel": short_hash(Path("/proc/sys/kernel/random/boot_id").read_text()),
@@ -105,6 +111,7 @@ class Alive:
                 "writes_in_memory": list(self.writes), "write_on_disk": self.note.read()}
 
     def write(self, text):
+        """Writes the text in memory and on the disk. No other copy may ever find it."""
         self.writes.append(text)
         self.note.write(text)
 
@@ -119,4 +126,5 @@ def files_with(text):
 
 
 def lines():
+    """The number of lines in nginx's access log: one for each request."""
     return ACCESS_LOG.read_bytes().count(b"\n")

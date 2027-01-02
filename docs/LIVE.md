@@ -1,8 +1,8 @@
 # Rehearse a risky change on the server that runs now
 
-**The question:** a fresh nginx for each test is faster than a copy ([measured](../results/README.md#is-a-copy-cheaper-than-a-new-start-for-nginx-no)). But a fresh nginx is not the server that runs now. Does that ever change the answer?
+**The question:** for a small nginx, a fresh start for each test is as fast as a copy or faster ([measured](../results/README.md#is-a-copy-cheaper-than-a-new-start-for-nginx-no)). But a fresh nginx is not the server that runs now. Does that ever change the answer?
 
-**The answer:** in 11 of 13 states, no. In two, yes: after an update of libc, and in the middle of a change of the configuration. No copy found a case where the upgrade would cut off a customer.
+**The answer:** in 11 of 13 states, no. In two, yes: after an update of libc, and in the middle of a change of the configuration. The first came from a limit of our shield, which is [mended since](#after-the-fix), so one state still differs. No copy found a case where the upgrade would cut off a customer.
 
 ## What `scripts/test-live.sh` does
 1. **A live nginx** in a Virtax machine. 12 to 28 connections from the same machine and 8 from another one stay open to the end, and are used all the time.
@@ -46,10 +46,10 @@ The number of futures is the number of steps and one. It differs because a live 
 Unit tests plant the others: an unknown future, a copy that reaches the outside, a copy of another server, a checker that does not agree.
 
 ## A fault of the shield, found on the way
-After the update of OpenSSL, `shield.py status` says "nginx does not use a shared OpenSSL 3". It does, and `apply` works. Linux adds "(deleted)" to the name of the older file, and the shield does not expect that. From the code, `shield/rehearse.py` would refuse there for the same reason: we did not run that. `demo/live/tests/test_shield_fault.py` shows it, marked as expected to fail. (Until [the fix](#after-the-fix).)
+After the update of OpenSSL, `shield.py status` said "nginx does not use a shared OpenSSL 3". It did, and `apply` worked. Linux adds "(deleted)" to the name of the older file, and the shield did not expect that. From the code, `shield/rehearse.py` would have refused there for the same reason: we did not run that. [It is mended](#after-the-fix), and `demo/live/tests/test_shield_fault.py` repeats the case.
 
 ## After the fix
-Both faults of the shield that are named above are mended: the refusal after an update of libc, and the wrong words of `status` after one of OpenSSL. All that stands above is from before, with its results.
+Both faults of the shield that are named above are mended: the refusal after an update of libc, and the wrong words of `status` after one of OpenSSL. The results above are from before.
 
 The shield now reads the file that nginx really uses, which the kernel still has after an update. If that file is not the same, byte for byte, in nginx's memory, it still refuses ([how](../shield/README.md#how-it-works)).
 

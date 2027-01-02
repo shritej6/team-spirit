@@ -1,5 +1,6 @@
 """How one future of the nginx upgrade gets its verdict. nginx, its customers and
-the upgrade are stand-ins here: only what the verdict is made of is tested."""
+the upgrade are stand-ins here: only what the verdict is made of is tested.
+Run: python3 -m unittest discover -s demo/upgrade/tests"""
 import contextlib
 import io
 import json

@@ -2,8 +2,9 @@
 
 A step is a system call that changes something outside the program: a file, a
 new process, or another process that it holds with ptrace. A row of checks
-over the network counts as one step. The program is not changed for this.
-x86-64 Linux, as root.
+over the network counts as one step. The program is not changed for this: Linux
+stops it at each system call for us, by ptrace. Only for x86-64 Linux, as root,
+because the numbers below are those of its system calls.
 """
 import ctypes
 import os
@@ -14,18 +15,21 @@ import time
 from pathlib import Path
 
 LIBC = ctypes.CDLL(None, use_errno=True)
+# Requests of ptrace(2), as linux/ptrace.h numbers them.
 CONT, NEXT_CALL, SEIZE, LISTEN, SYSCALL_INFO = 7, 24, 0x4206, 0x4208, 0x420E
-# Mark system calls, follow new processes, and end them all if we end.
+# Mark system calls, follow new processes (fork, vfork, clone), and end all if we end.
 OPTIONS = 0x1 | 0x2 | 0x4 | 0x8 | 0x100000
 ENTRY, EVENT_STOP = 1, 128
 STOPS = (signal.SIGSTOP, signal.SIGTSTP, signal.SIGTTIN, signal.SIGTTOU)
 
+# System calls by number, and the word that each gets in the name of a step.
 WRITES = {1: "write", 18: "write", 40: "write", 326: "write", 285: "extend", 77: "cut"}
 TARGET = {40: 0, 326: 2}                  # which argument is the file written to
 PATHS = {82: "rename", 83: "make folder", 84: "remove folder", 87: "remove", 90: "set rights of"}
 PATHS_AT = {258: "make folder", 263: "remove", 268: "set rights of", 452: "set rights of"}
 OPEN, MMAP, MUNMAP, CONNECT, WAIT, KILL, PTRACE = 257, 9, 11, 42, 61, 62, 101
 STARTS = {56, 57, 58, 435}
+# What the program does to nginx with ptrace, by request.
 HOLDS = {SEIZE: "take hold of", 0x4207: "stop", CONT: "let run",
          5: "write the stack of", 4: "write the code of", 13: "set the registers of",
          0x420B: "set the signals of", 17: "let go of"}
@@ -36,6 +40,7 @@ class TraceError(Exception):
 
 
 def _ptrace(request, pid, address=0, data=0):
+    """One call of ptrace(2). TraceError if Linux refuses it."""
     result = LIBC.ptrace(ctypes.c_long(request), ctypes.c_long(pid),
                          ctypes.c_void_p(address), ctypes.c_void_p(data))
     if result < 0:
@@ -54,6 +59,7 @@ def _entered(pid):
 
 
 def _text(pid, address):
+    """The text at this address in the memory of `pid`, up to its end."""
     with open(f"/proc/{pid}/mem", "rb", 0) as memory:
         memory.seek(address)
         text = b""
@@ -66,6 +72,7 @@ def _text(pid, address):
 
 
 def _ours(path):
+    """Whether a path is a file. Devices, pipes and sockets are not counted."""
     return path.startswith("/") and not path.startswith("/dev/")
 
 
@@ -79,12 +86,14 @@ class Namer:
         self.row = None                   # the step before this one
 
     def _plain(self, path):
+        """The path without process numbers, which change from run to run."""
         for pid, name in self.names.items():
             path = path.replace(f"/proc/{pid}/", f"/proc/{name}/").replace(f"/{pid}-", f"/{name}-")
         head, dash, started = path.partition("/master-")
         return head + dash + "/" + started.partition("/")[2] if dash else path
 
     def _hold(self, pid, request, target):
+        """The name of a request of ptrace, or None when it is no new step."""
         who = self.names.get(target, "a process")
         name = f"{HOLDS[request]} {who}" if request in HOLDS else None
         # A signal came while the process ran our call, and is passed on to it:
@@ -95,6 +104,7 @@ class Namer:
         return None if name == self.last.get(pid) == f"stop {who}" else name
 
     def _call(self, pid, number, args):
+        """The name of a system call, or None when it changes nothing outside."""
         if number == OPEN and args[2] & 3 and _ours(path := _text(pid, args[1])):
             return f"open {self._plain(path)}"
         if number in PATHS:
@@ -119,6 +129,7 @@ class Namer:
         return "start a program" if number in STARTS else None
 
     def step(self, pid, number, args):
+        """The name of the step, or None if this call is none or belongs to the last one."""
         name = self._call(pid, number, args)
         if name is None or name == self.row == "check connections":
             return None

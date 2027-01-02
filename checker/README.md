@@ -1,9 +1,13 @@
 # Independent checker
 
-The futures engine says "this software fails between F and F + U of the time". This program checks that without trusting the engine. It shares no code with it, and needs only Python 3.11 or newer.
+The futures engine copies a running machine at each random answer. Each copy is a **world**: one possible future of the software. At the end the engine says "this software fails between F and F + U of the time". This program checks that without trusting the engine. It needs only Python 3.11 or newer.
+
+**F** is the total chance of the worlds that failed, **P** of those that passed, and **U** of all the rest, which is unknown. Together they are exactly 1.
+
+**It shares no code with the engine.** With shared code, one fault could make both wrong in the same way, and they would agree on a wrong result. So the checker has its own reader of records, its own sums and its own quantum simulator. Another member of the team is responsible for it. Only the [format](../docs/INTERFACES.md) is common.
 
 ```bash
-python3 -m checker EXPORT                          # recalculate F, P and U
+python3 -m checker EXPORT                          # calculate F, P and U again
 python3 -m checker --claim 1/2 1/2 0 EXPORT        # also compare with the engine's own totals
 python3 -m checker --models models.json EXPORT -- PROGRAM ARGS   # also repeat every verdict
 python3 -m checker --models models.json --records shots=shots.txt EXPORT    # also count recorded data again
@@ -13,7 +17,7 @@ python3 -m unittest discover -t . -s checker/tests
 Exit code 0: agrees. 1: something disagrees. 2: nothing disagrees, but not all could be checked. Problems are listed on stderr, and then no failure rate is printed.
 
 ## For a program that reads the answer
-On a problem, stdout stays empty. With `--json` it says what is wrong instead:
+When there is a problem, stdout stays empty. With `--json` it says what is wrong:
 ```json
 {"ok": false, "repeated": 149, "differs": ["root:7"], "varies": [],
  "problems": [{"kind": "differs", "text": "the ledger says passed, the repeated run failed", "world": "root:7"}]}
@@ -36,8 +40,17 @@ On a problem, stdout stays empty. With `--json` it says what is wrong instead:
 3. **The worlds, when given PROGRAM.** It runs the software again, twice for each verdict, and plays the quantum device itself. It gives the recorded answers, works out each probability with its own exact simulator, and compares both the probability and the verdict. `--only-failed` skips passed worlds, `--repeat 3` runs each three times, and `--parallel 4` repeats four worlds at one time.
 4. **The recorded data, with `--records TABLE=FILE`.** FILE has one recorded shot on each line, in the original order. The checker numbers the different lines as they first appear, counts them, and compares every chance with the table that the engine used.
 
+## How each chance is calculated again
+| Question | The chance of the recorded answer |
+|---|---|
+| `MEASURE` | The checker applies the same gates in its own simulator ([qsim.py](qsim.py)), which uses whole numbers and does not round. The size of the part of the state that gives this answer, divided by the whole, is the chance |
+| `DRAW` from an error model | The errors are independent. The checker multiplies the chance of each error that happened, and 1 minus the chance of each that did not |
+| `DRAW` from a table | The chance that the table gives this outcome. With `--records`, the checker also counts how often the shot was recorded and divides by all shots |
+
+The chance of a world is the product of the chances along its path. F is the sum for all failed worlds.
+
 ## Groups of machines
-A group has the same records as one machine, so steps 1 and 2 do not change. To repeat its worlds, give one PROGRAM for each machine, with `--` between them. The first is machine 0. The checker carries their messages, as the engine does.
+A group is several machines that are copied together. It has the same records as one machine, so steps 1 and 2 do not change. To repeat its worlds, give one PROGRAM for each machine, with `--` between them. The first is machine 0. The checker carries their messages, as the engine does.
 
 - A machine uses the group's quantum register when it asks for it, and its own otherwise. It may only touch the qubits it holds.
 - The first verdict of any machine ends the world, once every recorded answer is used.
@@ -69,21 +82,31 @@ A group has the same records as one machine, so steps 1 and 2 do not change. To 
 ## Software that can be repeated
 PROGRAM sends one JSON request per line on stdout and reads one reply per line on stdin. The commands are those of `/dev/qpu0`:
 
-```
-{"cmd": "RESET", "qubits": 3}                      -> {"ok": true}
-{"cmd": "GATE", "gate": "CX", "qubits": [0, 1]}    -> {"ok": true}     control first
-{"cmd": "MEASURE", "qubit": 0}                     -> {"value": 1}
-{"cmd": "DRAW", "model": "name"}                   -> {"errors": [3, 7]}  error model
-                                                   -> {"outcome": 7}      table
-{"cmd": "RESET", "qubits": 3, "shared": true}      -> {"ok": true}     the group's register. 0 qubits: as another machine set it up
-{"cmd": "GIVE", "qubit": 2, "to": 1}               -> {"ok": true}     machine 1 now holds this shared qubit
-{"cmd": "SEND", "to": 1, "text": "01"}             -> {"ok": true}
-{"cmd": "RECEIVE"}                                 -> {"text": "01"}   waits for a message
-{"cmd": "VERDICT", "result": "fail", "note": ""}   -> no reply, the run ends
-```
+| Request | Reply | Notes |
+|---|---|---|
+| `{"cmd": "RESET", "qubits": 3}` | `{"ok": true}` | |
+| `{"cmd": "GATE", "gate": "CX", "qubits": [0, 1]}` | `{"ok": true}` | The control comes first |
+| `{"cmd": "MEASURE", "qubit": 0}` | `{"value": 1}` | |
+| `{"cmd": "DRAW", "model": "name"}` | `{"errors": [3, 7]}` or `{"outcome": 7}` | The first for an error model, the second for a table |
+| `{"cmd": "RESET", "qubits": 3, "shared": true}` | `{"ok": true}` | The group's register. With 0 qubits: as another machine set it up |
+| `{"cmd": "GIVE", "qubit": 2, "to": 1}` | `{"ok": true}` | Machine 1 now holds this shared qubit |
+| `{"cmd": "SEND", "to": 1, "text": "01"}` | `{"ok": true}` | |
+| `{"cmd": "RECEIVE"}` | `{"text": "01"}` | Waits for a message |
+| `{"cmd": "VERDICT", "result": "fail", "note": ""}` | None | The run ends |
+
 A line may have up to 1,048,576 letters. At the end of each run the checker stops PROGRAM and the processes that it started. It cannot find one that began a session of its own (`setsid`, as a daemon does): PROGRAM must end that one itself. Run a program that you do not trust in a container.
 
 A bad request gets `{"error": "EINVAL"}`. [teleport.py](tests/teleport.py) is a complete example, and [pair.py](tests/pair.py) one for groups. Software written for `/dev/qpu0` needs a small adapter: [two_shots.py](../demo/nvidia/two_shots.py) speaks both ways.
+
+## Files
+| File | Does |
+|---|---|
+| `__main__.py` | The command line, and the answer in words or JSON |
+| `ledger.py` | Reads the records and calculates F, P and U |
+| `replay.py` | Plays the simulated device `/dev/qpu0`, and compares each chance |
+| `qsim.py` | The exact simulator of quantum gates |
+| `run.py` | Starts PROGRAM, serves it, and tries the orders of a group |
+| `upgrade.py` | One future of the killed upgrade, as a PROGRAM |
 
 ## The upgrade that is killed
 [upgrade.py](upgrade.py) lets the checker run the futures of the killed upgrade again, on a plain x86-64 Linux computer without Virtax. Each run gets a fresh nginx, with its own files, processes and network, and nothing is left behind.
@@ -99,4 +122,4 @@ sudo python3 -m checker --models M RECORDS -- python3 -B checker/upgrade.py now 
 - It needs root, and nginx and OpenSSL of Ubuntu 24.04. A Mac cannot run it.
 
 ## Where it runs
-`./run verify` needs no server: it has the checker recalculate every recorded run in `results/app`, and repeat the 450 payment futures. `scripts/explore.sh` has it recalculate every engine run on real machines. `scripts/test-nvidia.sh` can also have it repeat each failed world, and `scripts/test-chip.sh` has it repeat every world.
+`./run verify` needs no server: the checker calculates every recorded run again that is in `results/app`, and repeats the 450 payment futures. `scripts/explore.sh` has it calculate every engine run on real machines again. `scripts/test-nvidia.sh` can also have it repeat each failed world, and `scripts/test-chip.sh` has it repeat every world.

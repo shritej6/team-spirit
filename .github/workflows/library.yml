@@ -2,6 +2,8 @@ name: library
 # The shield on a server whose libc or OpenSSL was updated on the disk while
 # nginx runs: first on plain Linux, then on copies of a live machine. And the
 # killed upgrade recorded anew, because the evidence names the shield's code.
+# Runs by hand, and for a pull request that changes the code of the shield that is loaded into
+# nginx. Limit: 15 to 45 minutes for each job.
 on:
   pull_request:
     paths: [shield/agent/**, shield/nginx.py, scripts/*-upgrade.sh, .github/workflows/library.yml]

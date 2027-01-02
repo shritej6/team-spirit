@@ -26,6 +26,7 @@ DOWN = {"runs": False, "new": {}, "code": 1, "said": "no such symbol"}
 
 
 def found(versions):
+    """What owner.packages finds when everything is in order, with these versions."""
     return {"audit": {"code": 0, "said": ""}, "damaged": [], "broken": [], "files": {}, "versions": versions}
 
 
@@ -43,6 +44,7 @@ class Virtax(virtax.Virtax):
         return base
 
     def told(self, machine, name, value):
+        """What guest.py does with an order and with the word on its fate."""
         notes = machine["notes"]
         notes[name] = value
         if name == "order" and value.get("only_steps"):
@@ -57,6 +59,7 @@ class Virtax(virtax.Virtax):
                 **self.owner(START, OLD if value == "kill" else NEW)}
 
     def owner(self, start, versions):
+        """What the owner finds and does, when every repair works."""
         clean = {**found(NEW), "start": START}
         return {"start": start, "found": found(versions), "repaired": {**clean, "commands": [{}]},
                 "again": {**clean, "command": {"code": 0, "said": ""}}}
@@ -87,8 +90,11 @@ class Fates(unittest.TestCase):
         self.addCleanup(lambda: vars(power).update(AGES=before[0], SOON=before[1]))
         base = self.virtax.begin()
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            self.ended = None
             try:
                 packages.main(folder, base, how, most, part, of, parallel="1")
+            except SystemExit as error:
+                self.ended = str(error)
             finally:
                 self.assertEqual(list(self.virtax.machines), [base], "every copy is removed")
                 self.assertEqual(self.virtax.points, {})
@@ -99,6 +105,7 @@ class Fates(unittest.TestCase):
         return rows
 
     def states(self, rows, fate):
+        """Every state that the machines of this fate ended in."""
         return {row["state"] for row in rows.values() if row["fate"] == fate}
 
     def test_every_step_has_every_fate_and_the_control(self):
@@ -110,6 +117,15 @@ class Fates(unittest.TestCase):
         self.assertEqual([(rows[3, 0, "kill"][name]) for name in ("step", "time")], ["open /a", 2])
         self.assertEqual(rows[1, 0, "power"]["facts"]["notes"], ["all old"])
         self.assertEqual(rows[1, 0, "end"]["facts"]["notes"], ["all new"])
+
+    def test_a_point_that_stays_loses_no_verdict_and_ends_the_run_with_an_error(self):
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            rows = self.whole("points stay at first")
+        (point,) = {row["left_over"] for row in rows.values() if "left_over" in row}
+        self.assertIn(point, self.ended)
+        self.assertEqual(set(rows), set(self.whole()))
+        self.assertIsNone(self.ended)
+        self.assertIn(f"left over: point {point}: ", said.getvalue())
 
     def test_the_control_has_its_disk_written_before_it_is_stopped(self):
         asked = []

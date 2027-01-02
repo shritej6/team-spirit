@@ -1,4 +1,5 @@
-"""python3 -m unittest discover -s demo/start/tests"""
+"""Tests of summary.py with made-up measurements.
+Run: python3 -m unittest discover -s demo/start/tests"""
 
 import sys
 import unittest

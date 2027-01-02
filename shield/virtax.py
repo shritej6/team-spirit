@@ -1,4 +1,9 @@
-"""A Virtax machine: run a command in it, and make a sealed copy of it."""
+"""A Virtax machine: run a command in it, and make a sealed copy of it.
+
+Everything goes through `vx`, the command line of Virtax. A copy begins from a
+point: the memory and the disk of a running machine, saved at one moment.
+rehearse.py uses this module, and each failure here is a Refused.
+"""
 import json
 import os
 import secrets
@@ -11,15 +16,17 @@ from contextlib import contextmanager
 from nginx import Refused
 
 PATIENCE = 300  # seconds that one call of `vx` may take
-STOPPING = 30
+STOPPING = 30  # seconds for one call that stops or removes something
 CLEARING = 120  # seconds in which all of a rehearsal must be gone
-PAUSE = 2
+PAUSE = 2  # seconds between two looks at what is left
 LABEL = "team-spirit-rehearsal"
-KINDS = ("machine", "disk", "network", "point")  # what is used by another comes after it
+# The order of removal. A machine uses its disk and network, so it goes first.
+KINDS = ("machine", "disk", "network", "point")
 
 
 def _run(*words, timeout):
-    """Runs `vx`. Not being there or not answering is a refusal, not a crash."""
+    """Runs `vx` and returns the finished process, also when it failed.
+    Raises Refused when `vx` is not installed or does not answer in time."""
     try:
         return subprocess.run(["vx", *words], capture_output=True, text=True, timeout=timeout)
     except FileNotFoundError:
@@ -29,6 +36,7 @@ def _run(*words, timeout):
 
 
 def vx(*words, timeout=None):
+    """The output of a `vx` command. Raises Refused when the command fails."""
     done = _run(*words, timeout=timeout or PATIENCE)
     if done.returncode:
         raise Refused(f"vx {' '.join(words[:2])}: {done.stderr.strip()}")
@@ -36,6 +44,7 @@ def vx(*words, timeout=None):
 
 
 def _answer(*words):
+    """The reply of a `vx` command, read as JSON."""
     try:
         return json.loads(vx(*words, "--json"))
     except ValueError:
@@ -48,7 +57,7 @@ def _marked(mark):
     found, unknown = [], []
     for kind in KINDS:
         try:
-            # Looked at again here: what does not carry the label is never removed.
+            # The label is checked here again: what does not carry it is never removed.
             found += [(kind, one["id"]) for one in _answer(kind, "list", "--label", mark)[f"{kind}s"]
                       if (one.get("labels") or {}).get(name) == value]
         except (Refused, KeyError) as error:
@@ -88,7 +97,8 @@ def _clear(mark, looks):
 
 @contextmanager
 def _not_stopped():
-    """A Ctrl-C now leaves nothing half removed. Gives the signals that came, for afterwards."""
+    """Holds back Ctrl-C and other stop signals, so that a removal is not left half done.
+    Gives the list of the signals that came, so that the caller can obey them afterwards."""
     came = []
     before = {name: signal.signal(name, lambda number, _: came.append(number))
               for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
@@ -100,13 +110,17 @@ def _not_stopped():
 
 
 class Machine:
+    """One machine of the cluster, by its name or id."""
+
     def __init__(self, name):
         self.name = name
 
     def run(self, *words, timeout=120):
+        """Runs a command in the machine. Returns the finished process with its output."""
         return _run("machine", "exec", self.name, "--no-terminal", "--", *words, timeout=timeout)
 
     def _wait(self):
+        """Waits up to 30 seconds until the machine runs commands."""
         until = time.monotonic() + 30
         while self.run("true").returncode:
             if time.monotonic() > until:
@@ -122,6 +136,7 @@ class Machine:
         of this rehearsal alone. In every case, what carries that label is removed at
         the end. If something stays, that is a refusal which names it.
         """
+        # Three empty looks in a row: after a call that failed, a thing can still appear.
         mark, looks, first = f"{LABEL}={secrets.token_hex(12)}", 3, ""
         print(f"what this rehearsal makes has the label {mark}", file=sys.stderr)
         try:
@@ -140,7 +155,8 @@ class Machine:
                 raise SystemExit(128 + stopped[0])
 
     def _copied(self, mark):
-        more = ("--label", mark, "--name", f"{os.environ.get('AGENT', 'claude')}-rehearsal-{os.getpid()}")
+        """Saves the live machine as a point, and starts a machine from it. Each thing gets the label."""
+        more = ("--label", mark, "--name", f"{os.environ.get('PREFIX', 'quantum-ready')}-rehearsal-{os.getpid()}")
         point = _answer("machine", "capture", self.name, *more)["id"]
         vx("point", "wait", point)
         disks = _answer("point", "get", point)["disks"]

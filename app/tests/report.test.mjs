@@ -1,4 +1,4 @@
-// node --test app/tests/report.test.mjs
+// Which parts of a report the page shows: node --test app/tests/report.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parts } from "../static/report.js";

@@ -1,18 +1,25 @@
-"""Decides about a rehearsal. Fixed rules on measured facts; AI has no vote."""
+"""Decides whether a rehearsed plan may go to the real server.
+
+trial.py measures facts on the copy, and rehearse.py gives them to problems().
+The rules are fixed. The AI model that can propose a plan has no vote here.
+"""
 from probe import NEW
 
+# The longest time, in microseconds, that the upgrade may hold one nginx process.
 MAX_PAUSE_US = 250_000
 
 
 def problems(facts, plan):
-    """Every reason to refuse. An empty list means the plan may be applied."""
+    """Every reason to refuse. An empty list means the plan may be applied.
+
+    `before`, `during` and `after` are the looks at the copy around the upgrade and its undo."""
     if facts.get("error"):
         return [f"the rehearsal failed: {facts['error']}"]
     before, during, after = facts["before"], facts["during"], facts["after"]
     lost = [g for g in before["accepted"] if g not in during["accepted"]]
     added = [g for g in during["accepted"] if g not in before["accepted"] + [NEW]]
     held = facts["held_connections"]
-    rules = [
+    rules = [  # (what must be true, the reason to refuse when it is not)
         (before["openssl"] == plan["target"]["version"],
          f"the server has OpenSSL {before['openssl']}, not {plan['target']['version']}"),
         (during["chosen"] == NEW, "new clients did not get the new key exchange"),

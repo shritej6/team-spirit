@@ -1,7 +1,8 @@
 """Decides from an evidence package whether a commit may be released.
 
 Exit code 0: PASS. 1: BLOCK. 2: REVIEW, which is also the answer to any error.
-Only 0 may let a release go on."""
+Only 0 may let a release go on.
+"""
 from __future__ import annotations
 
 import argparse
@@ -13,9 +14,11 @@ from .answer import EXIT, REVIEW, Decision
 
 
 def decision(given: argparse.Namespace, program: list[str]) -> Decision:
+    """Reads the policy, finds Git's id of each file that it names, and decides. Every error is a REVIEW."""
     policy = commit = None
     try:
-        # Only here: a checker that is missing or broken must end as a REVIEW too.
+        # Imported here and not above: without the checker, Python would end with code 1,
+        # which means BLOCK. Here it becomes a REVIEW.
         from evidence.pack import code_ids, git_id
 
         from .decide import decide, read_policy
@@ -29,6 +32,7 @@ def decision(given: argparse.Namespace, program: list[str]) -> Decision:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Prints the decision as JSON, and in words on stderr. Returns the exit code."""
     words = sys.argv[1:] if argv is None else argv
     cut = words.index("--") if "--" in words else len(words)
     parser = argparse.ArgumentParser(prog="python3 -m release", description=__doc__, epilog=(

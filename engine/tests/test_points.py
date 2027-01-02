@@ -1,5 +1,10 @@
-"""Many saved points: a pool that is full, a save that never ends, and points
-that no future needs any more. The cluster is simulated (`fake_vx.py`)."""
+"""Many saved points: a full storage pool, a save that never ends, and old points.
+
+With no room in its storage pool, Virtax waits without an end and without an error. So
+the engine must set the end itself and say why. It must also remove each point that no
+world needs any more. The class `Full` has whole runs on the simulated cluster of
+fake_vx.py. The class `Needed` calls the engine directly.
+"""
 
 import json
 import subprocess
@@ -19,6 +24,7 @@ HALF = {"kind": "measure", "one": 1, "of": 2}
 PASS = {"kind": "verdict", "result": "pass"}
 FAIL = {"kind": "verdict", "result": "fail"}
 RARE = {"kind": "measure", "one": 1, "of": 50}
+# A short limit for one save, and a long one for a world.
 QUICK = ("--save-seconds", "2", "--world-seconds", "30")
 
 
@@ -30,6 +36,7 @@ class Full(unittest.TestCase):
         return run
 
     def explore(self, run: Run, *more: str) -> tuple[int, dict, str]:
+        """A whole run: the engine's exit code, its totals and its log. Fails if it does not end."""
         engine = run.engine(*more)
         try:
             out, said = engine.communicate(timeout=40)
@@ -41,6 +48,7 @@ class Full(unittest.TestCase):
         return engine.returncode, json.loads(out), said
 
     def test_a_full_pool_stops_the_run_with_its_reason(self) -> None:
+        """The pool has 20 pieces of 64 MiB, which is 1.25 GiB. A quarter is held back."""
         run = self.begin("endless", FAKE_PIECES=20)
         code, result, said = self.explore(run, *QUICK)
         self.assertEqual(code, 1, said)
@@ -98,7 +106,10 @@ class Full(unittest.TestCase):
 
 
 class Saved:
-    """Stands in for Virtax where only the order of things matters."""
+    """Stands for `engine.cluster.Cluster` where only the order of events matters.
+
+    It knows which points there are, and fails when a copy starts from one that is gone.
+    `gone` has the machines that Virtax gave up, and `few` says that room is short."""
 
     def __init__(self) -> None:
         self.points: set[str] = set()
@@ -130,7 +141,7 @@ class Saved:
 
 
 def conductor(test: unittest.TestCase) -> Conductor:
-    """One with a ledger that begins with the machine `first`, and no cluster."""
+    """An engine on a new ledger that begins with the machine `first`, and on `Saved`."""
     folder = tempfile.TemporaryDirectory()
     test.addCleanup(folder.cleanup)
     ledger = Ledger(Path(folder.name) / "run.db")
@@ -148,6 +159,7 @@ class Needed(unittest.TestCase):
                 world.machines for world in conductor.ledger.running()), 10))
 
     def kept(self, conductor: Conductor) -> set[str]:
+        """The points that are there once the engine has done all its work."""
         conductor._pool.shutdown(wait=True)
         return conductor.virtax.points
 
@@ -169,8 +181,9 @@ class Needed(unittest.TestCase):
         return answers
 
     def deep(self, few: bool) -> tuple[Totals, int]:
-        """A tree with 9 questions, where the second "1" ends a world, run one world
-        at a time. Its totals, and the most points that were kept at once."""
+        """Plays a whole tree, one world at a time: a world ends at its second "1", or after 9
+        questions. Returns the totals, and the most points that were needed at once. With
+        `few` the engine believes that room is short, and starts the newest world next."""
         one, most = conductor(self), 0
         one.virtax.few = few
         one._look()

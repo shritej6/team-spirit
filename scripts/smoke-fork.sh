@@ -2,6 +2,8 @@
 # Proves that a fork carries on from memory: a program keeps a counter and a
 # random token in memory only. The fork must show the same token and a counter
 # past the captured one. A fresh machine (the control) must show another token.
+# A fork is a copy that starts from a point: the saved memory of a running machine.
+# Needs a cluster, and no monitor of ours. Removes what it made.
 #
 # --no-fork stops after the capture. Use it on Apple silicon: there, starting a
 # machine from a point crashes the whole Linux VM (an Apple fault, described in
@@ -15,7 +17,7 @@ ARCH=$(vx node list --json | jq -r '[.. | .architecture? // empty] | map(select(
 if [ "$FORK_TEST" = yes ] && [ "$ARCH" = arm64 ] && [ "${ALLOW_ARM64_FORK:-no}" != yes ]; then
   echo "refused: this arm64 cluster may be nested on a Mac; use --no-fork" >&2; exit 2
 fi
-P="${AGENT:-claude}-smoke-$$"
+P="${PREFIX:-quantum-ready}-smoke-$$"
 MACHINES=(); POINT=""; DISKS=(); NET=""
 
 cleanup() {
@@ -33,6 +35,7 @@ trap cleanup EXIT
 PROGRAM='t=$(cat /proc/sys/kernel/random/uuid); n=0; while :; do n=$((n+1)); echo "$t $n" > /s.new; mv /s.new /state; sleep 0.1; done'
 state() { vx machine exec "$1" -- cat /state; }
 id() { jq -r .id; }
+# A machine with no outside network that runs the counter from its own start.
 fresh() { # name -> sets M
   local d; d=$(vx disk from-image "$BUSYBOX" --architecture "$ARCH" --name "$P-$1-boot" --json | id)
   vx disk wait "$d" >/dev/null

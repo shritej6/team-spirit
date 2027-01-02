@@ -1,6 +1,9 @@
 name: points
 # How many saved points one Virtax keeps at the same time, by the size of its pool.
 # A whole run that stands still fails here; one that stops with its reason does not.
+# docs/POINTS.md has the results. `engine: main` is an older engine, to compare with.
+# Runs by hand, and for a push to quality/points that changes its files.
+# Limit: 30 minutes for each runner.
 on:
   push:
     branches: [quality/points]

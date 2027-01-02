@@ -1,4 +1,8 @@
-"""What is to be removed is gone in the end, or is named. The cluster is simulated."""
+"""What the engine is to remove is gone in the end, or the engine names it.
+
+Virtax can refuse to remove a disk, or its answer can be lost after the removal. The
+cluster is simulated, and the engine waits only a second (hasty.py).
+"""
 
 import json
 import unittest
@@ -8,7 +12,8 @@ from engine.tests.test_points import NOTHING
 
 
 class FromDisk(Run):
-    """Its first machine has a disk of its own, which has no name of ours."""
+    """A run whose first machine has a disk, as a real one has. The disk has no name of the
+    engine, which must know it all the same."""
 
     def _vx(self, *words: str) -> str:
         self.environment["FAKE_BOOT_DISK"] = "1"
@@ -17,6 +22,7 @@ class FromDisk(Run):
 
 class Removals(unittest.TestCase):
     def ended(self, kind: type[Run] = Run, **environment: str) -> tuple[Run, int, str, str]:
+        """A run to its end: the run, the engine's exit code, its output and its log."""
         run = kind("two_halves")
         self.addCleanup(run.close)
         run.module = "engine.tests.hasty"

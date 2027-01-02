@@ -15,7 +15,8 @@ STEP, OTHER = (signal.SIGTRAP | 0x80) << 8 | 0x7F, signal.SIGSTOP << 8 | 0x7F
 
 class Held(unittest.TestCase):
     def steps(self, *came, kill_at=None):
-        """`came`: (process, its status, the step it enters). What was asked, killed, resumed."""
+        """Runs held.py on `came`: (process, its status, the step it enters). Keeps what was
+        asked, killed and resumed."""
         self.asked, self.killed, self.resumed = [], [], []
         left, now = list(came), []
 

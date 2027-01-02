@@ -1,5 +1,7 @@
-"""The engine, which at its end waits a second and not 15 for the disks that a lost
-server holds. All futures have ended by then, and no result depends on it."""
+"""The real engine, but at its end it waits 1 s and not 15 s for disks that a lost
+server still holds. This only saves time in the tests: all futures have ended by
+then, and no result depends on this wait.
+"""
 
 import sys
 

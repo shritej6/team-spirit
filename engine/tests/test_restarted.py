@@ -1,4 +1,10 @@
-"""A guest that restarts itself: no question is given another question's answer."""
+"""A guest that restarts its machine: no question is given another question's answer.
+
+A device numbers its questions, and the engine keeps each answer under that number. If
+a restarted machine counts from 0 again, it asks a new question under an old number.
+The old answer would then be wrong. The engine must refuse, and the world ends as
+unknown. The same question under the same number is no fault: the device asks again.
+"""
 
 import json
 import sqlite3
@@ -16,6 +22,7 @@ NOISE = {"noise": Model((Fraction(1, 1000),) * 2)}
 
 class Restarted(Alone):
     def refused(self, one: Conductor, machine: str, seq: int, question: dict, world: str) -> None:
+        """This question is refused, and `world` ends with no verdict."""
         with self.assertRaisesRegex(Refused, "restarted"):
             one.answer(machine, seq, question)
         self.assertEqual(one.ledger.world(world).state, "silent")
@@ -60,6 +67,8 @@ class Restarted(Alone):
         self.assertEqual(one.ledger.totals().passed, 1)
 
     def test_a_group_s_copy_keeps_what_each_machine_asked_last(self) -> None:
+        """m1 had asked before the group was saved. In the copy it asks the same again, and
+        must hear the same answer."""
         one = self.conductor("m0", "m1")
         word = {"kind": "send", "to": 0, "text": "once"}
         one.answer("m1", 0, word)
@@ -73,6 +82,7 @@ class Restarted(Alone):
             one.answer(second, 0, {**word, "text": "other"})
 
     def test_a_ledger_from_before_goes_on_and_keeps_questions_from_then_on(self) -> None:
+        """Takes the questions out of a ledger, as an older engine would have written it."""
         one, word = self.conductor(), {"kind": "send", "to": 0, "text": "a"}
         one.answer("m0", 0, word)
         one.answer("m0", 1, HALF)
@@ -80,7 +90,7 @@ class Restarted(Alone):
         with closing(sqlite3.connect(self.path)) as old:
             old.execute("ALTER TABLE answers DROP COLUMN question")
             (shared,) = old.execute("SELECT shared FROM splits").fetchone()
-            shared = json.loads(shared) | {"answers": [[0, ""]]}  # two things, not three
+            shared = json.loads(shared) | {"answers": [[0, ""]]}  # no question beside it
             old.execute("UPDATE splits SET shared = ?", (json.dumps(shared),))
             old.commit()
         now = self.conductor(models=NOISE)

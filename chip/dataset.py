@@ -1,8 +1,9 @@
 """Google's recorded surface code experiments, as files that decoders can use.
 
 The data is https://doi.org/10.5281/zenodo.6804040 (CC BY 4.0): one folder for
-each experiment, 50,000 shots of a real chip in each. A shot is which detectors
-fired and whether the logical value flipped.
+each experiment, 50,000 shots of a real chip in each. A surface code keeps one logical
+value in many qubits. A shot is one run: which detectors (alarms) fired, and whether
+the logical value flipped.
 """
 
 from __future__ import annotations
@@ -19,11 +20,14 @@ PUBLISHED = "obs_flips_predicted_by_pymatching.01"
 
 @dataclass(frozen=True)
 class Shot:
+    """One recorded run of the chip."""
+
     detectors: str  # one 0 or 1 for each detector
     flipped: int  # what happened to the logical value
 
     @property
     def line(self) -> str:
+        """The shot as one line of text, which `parse` reads back."""
         return f"{self.detectors} {self.flipped}"
 
     @classmethod
@@ -44,6 +48,7 @@ class Edge:
 
 
 def _answers(path: Path) -> list[int]:
+    """One 0 or 1 for each shot."""
     lines = path.read_text().split()
     if set(lines) - {"0", "1"}:
         raise ValueError(f"{path.name} holds more than one answer for a shot")
@@ -51,6 +56,7 @@ def _answers(path: Path) -> list[int]:
 
 
 def detector_count(folder: Path) -> int:
+    """How many detectors each shot of this recording has."""
     text = (folder / "properties.yml").read_text()
     found = re.search(r"^circuit_detectors: (\d+)$", text, re.M)
     if not found:
@@ -59,8 +65,9 @@ def detector_count(folder: Path) -> int:
 
 
 def shots(folder: Path) -> list[Shot]:
+    """Reads every recorded shot, in order. Raises ValueError when the files do not fit together."""
     count = detector_count(folder)
-    size = (count + 7) // 8
+    size = (count + 7) // 8  # each shot starts at a new byte
     data = (folder / "detection_events.b8").read_bytes()
     flips = _answers(folder / "obs_flips_actual.01")
     if len(data) != size * len(flips):
@@ -70,6 +77,7 @@ def shots(folder: Path) -> list[Shot]:
         packed = int.from_bytes(data[number * size:(number + 1) * size], "little")
         if packed >> count:
             raise ValueError(f"shot {number} has more than {count} detectors")
+        # The lowest bit is detector 0, and our text begins with it.
         found.append(Shot(f"{packed:0{count}b}"[::-1], flipped))
     return found
 
@@ -100,7 +108,11 @@ def edges(model: str) -> list[Edge]:
 
 
 def server_config(errors: list[Edge], detectors: int) -> str:
-    """The decoding server's YAML: NVIDIA's PyMatching plugin, on the CPU."""
+    """The decoding server's YAML: NVIDIA's PyMatching plugin, on the CPU.
+
+    H says which errors fire each detector, O which errors flip the logical value, and D
+    which measurements make each detector. We send detectors, so D is one for one.
+    In each list, -1 ends a row."""
     rows: list[list[int]] = [[] for _ in range(detectors)]
     for column, error in enumerate(errors):
         for detector in error.detectors:
@@ -131,8 +143,8 @@ def table(recorded: list[Shot]) -> tuple[list[Shot], list[str]]:
 
 
 def prepare(folder: Path, out: Path, name: str) -> None:
-    """Writes what a run needs: config.yaml, the error model table for the
-    engine, every recorded shot for the checker, and the different ones."""
+    """Writes what a run needs: config.yaml for the server, models.json (the table of DRAW) for the
+    engine, records.txt (every shot) for the checker, and outcomes.txt (the different ones)."""
     recorded = shots(folder)
     different, shares = table(recorded)
     model = (folder / "circuit_detector_error_model.dem").read_text()

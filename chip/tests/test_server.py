@@ -1,3 +1,8 @@
+"""The client, the comparison and the world program, with a server that stands in for NVIDIA's.
+
+The class `Real` uses NVIDIA's own server, and is skipped when it was not built.
+"""
+
 import json
 import os
 import subprocess
@@ -24,6 +29,7 @@ def environment(fault: str = "", program: str = FAKE) -> dict[str, str]:
 
 class Talking(unittest.TestCase):
     def ask(self, fault: str, *shots: str) -> list[int]:
+        """The answers to these shots from a server with this planted fault."""
         with tempfile.TemporaryDirectory() as work, unittest.mock.patch.dict(
                 os.environ, environment(fault)), Server(FAKE, Path("none"), Path(work) / "log") as server:
             client = Client(server.port, seconds=0.5)
@@ -94,6 +100,7 @@ class Programs(unittest.TestCase):
                     server.peak_memory()
 
     def verdict(self, outcome: int, fault: str = "") -> str:
+        """The verdict of chip.world when this outcome is drawn, or `none`."""
         dataset.prepare(self.folder, self.folder / "out", "shots")
         done = subprocess.run([sys.executable, "-m", "chip.world", str(self.folder / "out")],
                               cwd=ROOT, env=environment(fault), capture_output=True, text=True,

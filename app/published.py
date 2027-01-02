@@ -1,11 +1,11 @@
 """usage: python3 -m app.published
 
-What a recorded run is held against: the checksum of each of its files, and what
-became of the same futures when they ran again elsewhere. Without this a run only
-has to agree with itself, and one that was rewritten with care does.
+Compares a recorded run with what was published: the checksum of each of its files, and
+how the same futures ended when they ran again on plain Linux. Without this, a run that
+somebody rewrote with care would still agree with itself.
 
-Writes results/app.sha256 for the recorded runs. Only for a run that is new: who
-changes a run and this list too is seen in Git's history, and not here."""
+As a command it writes results/app.sha256, the list of checksums. Use it only after you
+add a recorded run. A change of both a run and this list shows only in Git's history."""
 
 from __future__ import annotations
 
@@ -20,15 +20,16 @@ from .cluster import ROOT
 
 LIST = ROOT / "results/app.sha256"
 RECORDED, RELEASED = ROOT / "results/app", ROOT / "app/released.json"
-# A recorded run: the same futures run again by the checker on plain Linux, and the
-# lines that tell of it among those of the one future that ran 2,400 times more.
+# A recorded run: the file of its futures, each run again by the checker on plain Linux, and
+# the version that its lines have in OFTEN. OFTEN holds one future that ran 2,400 times more.
 AGAIN = {"upgrade-before-0101-030518": ("results/upgrade-repeated-before.jsonl", "before"),
          "upgrade-now-0101-020849": ("results/upgrade-repeated-now.jsonl", "now")}
 OFTEN = "results/measures-again.jsonl.gz"
-COPIES = 3  # of each bit in the vote mission, whose verdict follows from the copies that flipped
+COPIES = 3  # of each bit in the vote mission. Copies 3n, 3n+1 and 3n+2 belong to bit n
 
 
 def files(run: Path) -> list[Path]:
+    """The files of a run, without those that a Mac leaves in a folder."""
     return sorted(path for path in run.rglob("*") if path.is_file() and path.name != ".DS_Store" and not path.name.startswith("._"))
 
 
@@ -37,12 +38,12 @@ def _id(path: Path) -> str:
 
 
 def listed() -> dict[str, str]:
-    """The checksum of each file by name, as RUN/FILE."""
+    """The checksum of each published file, by its name: RUN/FILE, or FILE for those of beside()."""
     return {name: number for number, name in (line.split("  ", 1) for line in LIST.read_text().splitlines())}
 
 
 def changed(run: Path) -> list[str]:
-    """What is different in a run from what was published, in words."""
+    """What is different in a run from what was published, one text for each file. Empty: nothing."""
     wanted = {name: number for name, number in listed().items() if name.startswith(f"{run.name}/")}
     if not wanted:
         return [f"{run.name} is not in {LIST.name}"]
@@ -52,7 +53,7 @@ def changed(run: Path) -> list[str]:
 
 
 def beside() -> list[Path]:
-    """What the page also shows, and a run is held against."""
+    """The files outside the runs that the page or a check uses."""
     return [RELEASED, *(ROOT / file for file, _ in AGAIN.values()), ROOT / OFTEN]
 
 
@@ -64,7 +65,8 @@ def beside_changed() -> list[str]:
 
 @lru_cache
 def again(run: str) -> dict[str, dict[str, int]]:
-    """How often each future of a recorded run passed and failed when it ran again, by its answer."""
+    """How often each future of a recorded run passed and failed when it ran again, by its
+    answer. Empty for a run that did not run again."""
     if run not in AGAIN:
         return {}
     file, version = AGAIN[run]
@@ -78,7 +80,8 @@ def again(run: str) -> dict[str, dict[str, int]]:
 
 
 def otherwise(run: str, worlds: list[dict]) -> list[str]:
-    """The futures of a run that mostly ended otherwise when they ran again, or must have."""
+    """What is wrong with the verdicts of a run, in words. For the vote, the flipped copies give
+    the verdict. For an upgrade, more than half of the runs on plain Linux must have ended so."""
     known, found = again(run), []
     if run.startswith("vote-"):
         return [f"{world['name']} is recorded as {world['state']}, and these flips give the other verdict"

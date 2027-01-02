@@ -1,1 +1,1 @@
-"""May this version be released? docs/INTERFACES.md, section 7."""
+"""May this version be released? It answers PASS, BLOCK or REVIEW. docs/INTERFACES.md, section 7."""

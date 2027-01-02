@@ -1,5 +1,5 @@
-"""Writes the engine's table of futures: not killed, or killed at one of the
-steps in FILE. Every one gets the same share, so the failure rate counts
+"""Prints the engine's table of futures: not killed, or killed at one of the steps
+in FILE, which mission.py wrote. Every one gets the same share, so the failure rate counts
 futures. It is not how likely a kill is in real life. usage: model.py FILE
 """
 import json

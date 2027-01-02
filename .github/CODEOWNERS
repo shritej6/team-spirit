@@ -1,0 +1,11 @@
+# Who reviews a change. The last line that fits a file counts.
+*                 @shritej6 @karriv1508
+/engine/          @shritej6
+/driver/          @shritej6
+/virtax/          @shritej6
+/app/             @shritej6
+/checker/         @karriv1508
+/shield/          @karriv1508
+/evidence/        @karriv1508
+/release/         @karriv1508
+/docs/INTERFACES.md @shritej6 @karriv1508

@@ -1,5 +1,5 @@
 """nginx starts and ends workers at any moment, also while the shield looks.
-Runs anywhere, with a folder that stands for /proc."""
+Runs anywhere, with a folder that stands for /proc, where Linux describes each process."""
 import os
 import sys
 import tempfile

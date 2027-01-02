@@ -1,10 +1,10 @@
 # Measurement records from an IBM quantum computer
 
-An IBM quantum computer runs three small circuits and gives a list of results. A classical program reads each different result in its own copy of a Virtax machine, and judges it. Each copy counts as often as its result was seen.
+This folder is about records of runs on IBM's hardware. An IBM quantum computer ran three small circuits and gave a list of results. A classical program reads each different result in its own copy of a Virtax machine, and judges it. Each copy counts as often as its result was seen.
 
-**The quantum computer is never copied or virtualised.** Only the classical computer that reads its results is.
+**The quantum computer is never copied or virtualised.** Only the classical computer that reads its results is. Every quantum device inside our machines is simulated: `/dev/qpu0` only chooses which recorded result a copy gets.
 
-> **There are two data sets, and each says what it is.** [ibm-physical](../results/ibm-physical) is one job on IBM's real quantum computer `ibm_fez`, on 1 January 2027. [ibm-simulated](../results/ibm-simulated) comes from a simulator on a laptop, with the noise of a saved description of the same computer. Our own device `/dev/qpu0` is simulated in both.
+> **There are two data sets, and each says what it is.** [ibm-physical](../results/ibm-physical) is one job on IBM's real quantum computer `ibm_fez`, on 1 January 2027. [ibm-simulated](../results/ibm-simulated) comes from a simulator on a laptop, with the noise of a saved description of the same computer.
 
 ## The circuits
 | Circuit | Qubits | A result is right when |
@@ -15,8 +15,8 @@ An IBM quantum computer runs three small circuits and gives a list of results. A
 
 Each runs 4,096 times. Each qubit is read in one basis only. Bits that agree show a correlation, which is **no proof of entanglement**: that needs a second basis at least.
 
-## For the person with the account
-Claude cannot do these steps: they make an account and accept terms.
+## Set up the account
+A person must do these steps: they make an account and accept terms.
 
 1. Go to [quantum.cloud.ibm.com](https://quantum.cloud.ibm.com) and log in with an IBMid or a Google account. Make an IBM Cloud account when asked, and read and accept its terms. IBM asks for a [credit card to verify who you are](https://cloud.ibm.com/docs/account?topic=account-account-getting-started). A [trial account](https://quantum.cloud.ibm.com/docs/en/guides/support) has an Open Plan for 30 days without billing details.
 2. Choose the region **us-east** at the top. On the page Instances, choose Create instance, and the plan **Open**. Do not make a Pay-As-You-Go instance: its jobs cost money.
@@ -42,7 +42,7 @@ $PY -m ibm.collect --simulate    # the simulator, without an account
 
 It refuses to send when the plan is not the free one, when less than the limit is left of it, when the estimate is above the limit (60 seconds, `--limit`), or when a job that was sent before is not fetched yet. IBM stops the job at the same limit. The estimate is 10.3 seconds of the free 600.
 
-The key is read by IBM's software from the saved account. `QISKIT_IBM_TOKEN` and `QISKIT_IBM_INSTANCE` in the environment go first, and are names of ours. We do not print, log or store the key.
+The key is read by IBM's software from the saved account. `QISKIT_IBM_TOKEN` and `QISKIT_IBM_INSTANCE` in the environment go first: `collect.py` gives them to IBM's software. We do not print, log or store the key.
 
 ## What IBM's documentation says
 Read on 1 January 2027, with `qiskit` 2.6.3, `qiskit-ibm-runtime` 0.53.0 and `qiskit-aer` 0.18.4. The pages have no version of their own.
@@ -87,7 +87,7 @@ The real chip was wrong more often than the simulation in `bell`, and the interv
 | Check | By |
 |---|---|
 | Each world's verdict and share | `reference.py`, written apart from the program in the machines |
-| The table of chances, counted again from all shots, and every world repeated without Virtax | `checker/`, of the other half of the team |
+| The table of chances, counted again from all shots, and every world repeated without Virtax | `checker/`, which shares no code with this folder |
 | Ideal, simulated, recorded and replayed, with the exact 95% interval | `compare.py` |
 
 A replay adds no new measurement. It must give exactly the rate of the records, and does not make that rate more certain.
@@ -99,7 +99,15 @@ A replay adds no new measurement. It must give exactly the rate of the records, 
 - Three small circuits say nothing about quantum speed.
 
 ## Files
-`circuits.py` what is sent, `collect.py` the collector (the only file that uses Qiskit), `record.py` the format and its checks, `prepare.py` the table for the engine, `world.py` and `decode.py` the program in the machine, `reference.py` the second program, `compare.py` the comparison.
+| File | Does |
+|---|---|
+| `circuits.py` | The three circuits that are sent |
+| `collect.py` | Collects the records. The only file that uses Qiskit |
+| `record.py` | The format of a data set, and its checks |
+| `prepare.py` | Writes the table for the engine, and the shots for the checker |
+| `world.py`, `decode.py` | The program in the machine |
+| `reference.py` | The second program, which judges the same records in another way |
+| `compare.py` | Ideal, simulated, recorded and replayed, side by side |
 
 ```bash
 python3 -m unittest discover -t . -s ibm/tests                       # without Qiskit, 8 tests are skipped

@@ -7,6 +7,7 @@ python3 -m ibm.collect --fetch       gets the job that --send did not wait for
 
 Nobody can choose the word "physical": `source_of` takes it from the objects of
 IBM's software. Exit code 0: done. 1: refused or failed. 3: still in the queue.
+This is the only file that needs Qiskit, so it is imported where it is used.
 """
 
 from __future__ import annotations
@@ -48,17 +49,20 @@ class Sent:
 
 
 def estimate(circuits: int, shots: int, shot_seconds: float = SHOT_SECONDS) -> float:
-    """Seconds of the quantum computer, with IBM's formula. IBM may split a job,
-    so each circuit counts as a part with its own fixed cost."""
+    """Seconds of the quantum computer, with IBM's formula.
+
+    IBM may split a job, so each circuit counts as a part with its own fixed cost."""
     return circuits * (JOB_SECONDS + shots * shot_seconds)
 
 
 def check_limit(seconds: float, limit: int) -> None:
+    """Raises Refused when the estimate is above the limit."""
     if seconds > limit:
         raise Refused(f"an estimated {seconds:.1f} s of quantum time is above the limit of {limit} s")
 
 
 def plan(shots: int, limit: int) -> dict:
+    """What --dry-run prints: everything that would be sent."""
     return {"sends": "nothing: this is a dry run", "jobs": 1, "mode": "job", "primitive": "Sampler V2",
             "shots_each": shots, "estimated_quantum_seconds": round(estimate(len(CIRCUITS), shots), 1),
             "limit_seconds": limit, "free_plan_seconds_in_28_days": 600,
@@ -66,8 +70,9 @@ def plan(shots: int, limit: int) -> dict:
 
 
 def source_of(backend, job) -> str:
-    """Physical only for a finished job of IBM's service on a real processor.
-    IBM's `mock` backends answer a dry run with random numbers."""
+    """Physical only for a finished job of IBM's service on a real processor. Else simulated.
+
+    IBM's `mock` backends answer a dry run with random numbers, so they do not count."""
     from qiskit_ibm_runtime import IBMBackend, RuntimeJobV2
     real = (type(backend) is IBMBackend and type(job) is RuntimeJobV2
             and not backend.is_mock and not backend.configuration().simulator
@@ -76,7 +81,7 @@ def source_of(backend, job) -> str:
 
 
 def compiled(backend, seed: int = SEED) -> list:
-    """Our circuits in the gates and on the qubits of this backend."""
+    """Our circuits in the gates and on the qubits of this backend. A fixed seed gives the same result again."""
     from qiskit import qasm2
     from qiskit.transpiler import generate_preset_pass_manager
     manager = generate_preset_pass_manager(backend=backend, optimization_level=3, seed_transpiler=seed)
@@ -84,7 +89,7 @@ def compiled(backend, seed: int = SEED) -> list:
 
 
 def submit(backend, shots: int, options: dict) -> tuple[object, Sent]:
-    """One job with all circuits."""
+    """Sends one job with all circuits. Returns the job, and what was sent."""
     from qiskit import qasm3
     from qiskit_ibm_runtime import SamplerV2
     ready = compiled(backend)
@@ -96,7 +101,7 @@ def submit(backend, shots: int, options: dict) -> tuple[object, Sent]:
 
 
 def original(backend, job, sent: Sent) -> dict:
-    """The data set, from what IBM's software returned."""
+    """The content of original.json, from what IBM's software returned."""
     source, results = source_of(backend, job), job.result()
     if len(results) != len(sent.circuits):
         raise Refused(f"{len(results)} results for {len(sent.circuits)} circuits")
@@ -120,6 +125,7 @@ def original(backend, job, sent: Sent) -> dict:
 
 
 def simulate(shots: int, out: Path) -> Path:
+    """Runs the circuits on this computer, with the noise of a saved description of `ibm_fez`."""
     from qiskit_ibm_runtime.fake_provider import FakeFez
     backend = FakeFez()
     job, sent = submit(backend, shots, {"simulator": {"seed_simulator": SEED}})
@@ -130,15 +136,17 @@ def simulate(shots: int, out: Path) -> Path:
 
 
 def store(data: dict, out: Path) -> Path:
-    """The folder's name says what the data is."""
+    """Writes the data set. The folder's name says whether it is physical or simulated."""
     folder = out / f"ibm-{data['source']}"
     record.save(data, folder)
     return folder
 
 
 def connect():
-    """The key comes from the account that the user saved with IBM's software, or
-    from QISKIT_IBM_TOKEN. We never print or store it."""
+    """Connects to IBM. Raises Refused when no key is saved.
+
+    The key comes from the account that the user saved with IBM's software, or from
+    QISKIT_IBM_TOKEN. We never print or store it."""
     from qiskit_ibm_runtime import QiskitRuntimeService
     from qiskit_ibm_runtime.accounts import AccountNotFoundError
     given = {"token": os.environ.get("QISKIT_IBM_TOKEN"), "instance": os.environ.get("QISKIT_IBM_INSTANCE")}
@@ -150,8 +158,10 @@ def connect():
 
 
 def check_account(service, backend, limit: int) -> None:
-    """Only the free plan, and only when it has the time left. The job is sent
-    to the backend's instance, and the time left is that of the active one."""
+    """Accepts only the free plan, and only when it has the time left.
+
+    The job is sent to the backend's instance, and the time left is that of the active
+    one. So both must be on the free plan."""
     plans = {instance["crn"]: instance["plan"] for instance in service.instances()}
     for used in {service.active_instance(), backend._instance or service.active_instance()}:
         if plans.get(used) != "open":
@@ -164,6 +174,9 @@ def check_account(service, backend, limit: int) -> None:
 
 
 def send(shots: int, limit: int, name: str | None, wait: int, out: Path) -> Path | None:
+    """Sends one job and waits for it. Returns the folder, or None when it is still in the queue.
+
+    The limit is checked before any contact, and again with the speed of the chosen chip."""
     if WAITING.exists():
         raise Refused("a job was already sent and not fetched: use --fetch first")
     check_limit(estimate(len(CIRCUITS), shots), limit)
@@ -171,18 +184,21 @@ def send(shots: int, limit: int, name: str | None, wait: int, out: Path) -> Path
     backend = service.backend(name) if name else service.least_busy(
         min_num_qubits=max(circuit.bits for circuit in CIRCUITS), simulator=False, operational=True)
     check_account(service, backend, limit)
+    # The pause of this chip between two shots, with 0.1 ms more, when that is longer than IBM's usual time.
     shot = max(SHOT_SECONDS, (getattr(backend, "default_rep_delay", None) or 0) + 0.0001)
     seconds = estimate(len(CIRCUITS), shots, shot)
     check_limit(seconds, limit)
     print(f"sending one job to {backend.name}, about {seconds:.1f} s of quantum time", file=sys.stderr)
     job, sent = submit(backend, shots, {"max_execution_time": limit})
     WAITING.parent.mkdir(parents=True, exist_ok=True)
+    # Readable for this user only. O_EXCL fails when another job is already noted.
     with open(os.open(WAITING, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
         json.dump(asdict(sent), file)
     return receive(job, sent, wait, out)
 
 
 def fetch(wait: int, out: Path) -> Path | None:
+    """Waits for the job that an earlier --send left in the queue."""
     if not WAITING.exists():
         raise Refused("no job is waiting to be fetched")
     sent = Sent(**json.loads(WAITING.read_text()))
@@ -190,7 +206,7 @@ def fetch(wait: int, out: Path) -> Path | None:
 
 
 def receive(job, sent: Sent, wait: int, out: Path) -> Path | None:
-    """Waits, then stores the result. None: it is still in the queue."""
+    """Waits, then stores the result. Returns None when the job is still in the queue."""
     from qiskit_ibm_runtime.exceptions import RuntimeJobTimeoutError
     try:
         job.wait_for_final_state(timeout=wait)
@@ -212,7 +228,7 @@ def receive(job, sent: Sent, wait: int, out: Path) -> Path | None:
 
 
 def hide(text: str) -> str:
-    """Takes out what could be a key, an account or a job from a message."""
+    """Takes out of a message what could be a key, an account or a job."""
     return re.sub(r"crn:\S+|[A-Za-z0-9_\-]{20,}|[\w.+-]+@[\w.-]+", "[hidden]", text)
 
 
@@ -233,6 +249,7 @@ def arguments() -> argparse.Namespace:
 
 
 def run(args: argparse.Namespace) -> int:
+    """Does what the options ask. Returns the exit code."""
     if args.dry_run:
         check_limit(estimate(len(CIRCUITS), args.shots), args.limit)
         print(json.dumps(plan(args.shots, args.limit), indent=2))
@@ -248,6 +265,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
+    """Runs the command. An error is printed in one line, without what could be private."""
     args = arguments()
     try:
         return run(args)

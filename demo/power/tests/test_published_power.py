@@ -22,7 +22,7 @@ class Published(unittest.TestCase):
 
     def again(self, program, name, machines):
         """(what `program` says of the published machines, what was published)"""
-        (self.folder / "sleep-1.jsonl").write_bytes(gzip.decompress((RESULTS / machines).read_bytes()))
+        (self.folder / f"{'sleep' if program is slept else 'all'}-1.jsonl").write_bytes(gzip.decompress((RESULTS / machines).read_bytes()))
         published = json.loads((RESULTS / f"{name}.json").read_text())
         for how, count in published.get("steps", {"now": 52}).items():
             (self.folder / f"{how}.steps").write_text(json.dumps(["a step"] * count))

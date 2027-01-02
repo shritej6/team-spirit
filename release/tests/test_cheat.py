@@ -1,8 +1,9 @@
-"""Somebody tries to get a PASS that the evidence does not give. Every attack
-works on a copy, in both formats, through the command line that CI uses.
+"""Somebody tries to get a PASS that the evidence does not give.
 
-An attack is tried twice: with the id of the real package, as in our CI, and
-with the id of the forged one, as if the forger could choose that too."""
+Every attack works on a copy, in both formats, through the command line that CI uses.
+An attack is tried twice: with the id of the real package, as in our CI, and with the
+id of the forged one, as if the forger could choose that too.
+"""
 import contextlib
 import hashlib
 import io
@@ -26,6 +27,8 @@ def prints():
 
 
 class Cheat(Planted):
+    """The attacks on a package of format 1."""
+
     form = "evidence 1"
 
     @classmethod
@@ -50,10 +53,12 @@ class Cheat(Planted):
             shutil.copytree(good, self.folder)
 
     def own_id(self):
+        """The id of the package as it is now, after the forgery."""
         path = self.folder / "manifest.json"
         return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "0" * 64
 
     def answer(self, number, *more):
+        """Decides about the package with this id. The exit code must fit the decision."""
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             code = main([str(word) for word in (self.folder, "--policy", POLICY, "--code", "HEAD", "--id", number, *more)])
@@ -62,6 +67,7 @@ class Cheat(Planted):
         return made
 
     def no_pass(self, what, because=""):
+        """Expects a REVIEW with both ids, because of `because`."""
         for number in (self.id, self.own_id()):
             with self.subTest(what, real_id=number == self.id):
                 made = self.answer(number)
@@ -70,7 +76,7 @@ class Cheat(Planted):
         self.assertIn(because, "; ".join(made["reasons"]))
 
     def test_without_an_attack_it_passes(self):
-        """Else the tests below would show nothing."""
+        """Without this, the tests below would show nothing."""
         self.assertEqual(self.answer(self.id)["decision"], "PASS")
 
     def test_records_that_are_missing_double_or_contradict(self):
@@ -150,6 +156,8 @@ class Cheat(Planted):
 
 
 class CheatFormat2(Cheat):
+    """The same attacks on a package of format 2, and those that only it can have."""
+
     form = "evidence 2"
 
     def test_a_level_that_nobody_reached(self):

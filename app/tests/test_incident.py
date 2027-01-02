@@ -1,4 +1,4 @@
-"""The report of a failed future: python3 -m unittest discover -t . -s app/tests"""
+"""The report of a failed future, app.incident: python3 -m unittest discover -t . -s app/tests"""
 
 from __future__ import annotations
 
@@ -47,10 +47,12 @@ def statements(part: object) -> list[dict]:
 
 
 def words(part: object, kind: str) -> str:
+    """All the text of one kind in a part of a report."""
     return " ".join(one["text"] for one in statements(part) if one["kind"] == kind)
 
 
 class Small(unittest.TestCase):
+    """Small runs made here, and the rules one by one."""
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -66,7 +68,7 @@ class Small(unittest.TestCase):
                          "failed" if number in problems else "passed", f"{what}: {problems.get(number, 'nobody cut off')}"))
         with closing(sqlite3.connect(run / "run.db")) as db, db:
             db.execute("DELETE FROM worlds WHERE parent IS NOT NULL")
-            db.execute(f"PRAGMA user_version = {sum(name.encode())}")  # two real runs never have the same ledger
+            db.execute(f"PRAGMA user_version = {sum(name.encode())}")  # app.compare refuses two equal ledgers, and two real runs never have them
             db.executemany("INSERT INTO worlds VALUES (?,?,?,?,?,?,?,?)", rows)
         (run / "steps.json").write_text(json.dumps(steps))
         (run / "about.json").write_text(json.dumps({"program": program, "title": name, "began": 1, "failed_to_run": False}))
@@ -196,7 +198,7 @@ class Small(unittest.TestCase):
 
 
 class MainProcessDied(unittest.TestCase):
-    """The 11 futures of upgrade-before in which customers are served by a server that lost its main process."""
+    """The 11 futures of upgrade-before in which nginx lost its main process and still served its customers."""
 
     def setUp(self) -> None:
         self.reports = [report(recorded("upgrade-before"), name) for name in failed(recorded("upgrade-before"))]
@@ -244,7 +246,7 @@ class CountedRequests(Small):
 
 
 class Recorded(unittest.TestCase):
-    """Every failed future of every recorded run."""
+    """The recorded runs: every ninth failed future of each, and the likeliest."""
 
     def test_every_statement_has_a_kind_and_a_source(self) -> None:
         for run in sorted(path.parent for path in RECORDED.glob("*/about.json")):
@@ -292,7 +294,7 @@ class Repeating(unittest.TestCase):
                     self.assertEqual(json.loads(self.run_command(again["command"])), json.loads(again["gives"]))
 
     def test_the_upgrade_is_asked_for_the_same_step(self) -> None:
-        """Without nginx and ptrace: only that the mission reads the command as it is meant."""
+        """Without nginx and ptrace. It shows only that the mission reads the command as the report means it."""
         sys.path.insert(0, str(ROOT / "demo/upgrade"))
         self.addCleanup(sys.path.remove, str(ROOT / "demo/upgrade"))
         names = set(sys.modules)

@@ -1,4 +1,8 @@
-"""What a broken or hostile guest can write into the engine's log."""
+"""The engine's socket: what a broken or hostile guest can send, and write into the log.
+
+The log must stay short and must not show a forged line. Each test asks over a real
+socket, and a small class stands for the engine behind it.
+"""
 
 import socket
 import tempfile
@@ -30,6 +34,7 @@ class Log(unittest.TestCase):
         self.path = Path(folder.name) / "s"
 
     def ask(self, **question: object) -> dict | None:
+        """The reply to one question, or none when the server hangs up without one."""
         with socket.socket(socket.AF_UNIX) as stream:
             stream.connect(str(self.path))
             send(stream, question)
@@ -39,6 +44,7 @@ class Log(unittest.TestCase):
                 return None
 
     def warnings(self, *questions: dict, engine: type = Refusing) -> list[str]:
+        """The lines in the log after these questions. The replies are in `self.answers`."""
         with self.assertLogs("engine", "WARNING") as said, Server(self.path, engine()):
             self.answers = [self.ask(**question) for question in questions]
         return said.output
@@ -55,7 +61,7 @@ class Log(unittest.TestCase):
     def test_a_line_is_short_and_is_one_line(self) -> None:
         (line,) = self.warnings({"machine": "a", "seq": 0, "kind": "x\nERROR forged " + "y" * 90_000})
         self.assertLess(len(line), 400)
-        self.assertNotIn("\n", line)
+        self.assertNotIn("\n", line)  # so "ERROR forged" does not look like a line of ours
 
     def test_messages_that_are_no_question_get_one_line_too(self) -> None:
         self.assertEqual(len(self.warnings(*[{"kind": "x"}] * 20)), 1)

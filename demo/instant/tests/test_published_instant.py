@@ -34,6 +34,7 @@ class Published(unittest.TestCase):
         return [self.folder / f"{name}.worlds" for name in sorted(files)]
 
     def same(self, found, published):
+        """`found` is what was published. It goes through JSON first, which has no tuples."""
         published.pop("seconds") if "seconds" not in found else None      # of the whole run, from another file
         self.assertEqual(json.loads(json.dumps(found)), published)
 

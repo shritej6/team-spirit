@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Readies the source of Virtax's guest kernel for building modules.
+# Readies the source of Virtax's guest kernel for building modules. Downloads it from
+# kernel.org, checks its sum, and prints its folder for build-driver.sh.
 # usage: prepare-kernel.sh VIRTAX_CHECKOUT DIRECTORY
 set -euo pipefail
 CONFIGS=$(cd "${1:?usage: prepare-kernel.sh VIRTAX_CHECKOUT DIRECTORY}" && pwd)/guest/linux/configs/6.18.66

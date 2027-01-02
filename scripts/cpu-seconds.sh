@@ -5,6 +5,7 @@
 set -euo pipefail
 [ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 OUT=${1:?file}; shift
+# The first line of /proc/stat: user, nice, system, irq, softirq and steal. Waiting is not in it.
 busy() { awk -v hz="$(getconf CLK_TCK)" '/^cpu /{ print ($2 + $3 + $4 + $7 + $8 + $9) / hz }' /proc/stat; }
 CPU=$(busy); START=$(date +%s%N)
 "$@"

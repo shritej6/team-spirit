@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Counts how many worlds a minute the engine runs from one DRAW, and checks its
-# range against the exact failure rate. Prints one JSON object.
+# range against the exact failure rate. Prints one JSON object. Exit code 1 when the
+# range does not hold the exact rate, or when a world has no verdict.
+# Needs a cluster on x86-64 with our monitor, because each world is a real copy.
 # usage: [OUT=DIRECTORY] bench-worlds.sh PATH_TO_QPU_KO WORLDS PARALLEL [ENGINE_OPTION...]
 # The ledger and its worlds are kept in OUT, if that is given.
 set -euo pipefail
@@ -13,6 +15,7 @@ if [ -n "${OUT:-}" ]; then WORK=$OUT; else WORK=$(mktemp -d); trap 'rm -rf "$WOR
 python3 demo/vote/models.py model >"$WORK/models.json"
 MACHINE=$(scripts/start-machine.sh "vote-$$" "$MODULE" demo/vote/program.sh)
 scripts/explore.sh "$MACHINE" "$WORK" vote --models "$WORK/models.json" --worlds "$WORLDS" --parallel "$PARALLEL" "$@"
+# The true failure rate is between `failed` and `failed` + `unknown`. Fractions keep it exact.
 python3 - "$WORK/vote.json" "$(python3 demo/vote/models.py exact)" "$(cat "$WORK/vote.seconds")" "$PARALLEL" <<'P'
 import json, os, platform, sys
 from fractions import Fraction

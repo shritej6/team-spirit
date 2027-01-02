@@ -1,9 +1,9 @@
 """The upgrade to quantum-safe encryption, saved in the middle.
 
-nginx runs with customers connected. The upgrade runs under a stepper, and while
-it is held just before one of its steps, this program asks /dev/qpu0. So the
-saved machine holds the half-done upgrade, at that very step. Every answer goes
-on from there in a copy.
+Runs in the machine. nginx runs with customers connected. The upgrade runs under a
+stepper, and while it is held just before one of its steps, this program asks
+/dev/qpu0, the simulated quantum device. So the saved machine holds the half-done
+upgrade, at that very step. Every answer goes on from there in a copy.
 
 usage: instant.py walk HOW FROM TO    at each step from FROM to TO: 0 goes on and
                                       is saved again, 1 is killed here, 2 goes on
@@ -43,12 +43,14 @@ SAVED_AGAIN, KILLED, ALONE = 0, 1, 2      # the answers at a step
 
 
 def command(how, master):
+    """The command of this upgrade. `slip` runs the fixed one: its fault is in `saved`."""
     if how == "twice":
         return mission.python(HERE / "twice.py", "apply", "--pid", master)
     return mission.command("now" if how == "slip" else how, master)
 
 
 def start_nginx():
+    """Starts nginx, and waits for its main process and two workers. Returns the main process."""
     subprocess.run(["nginx"], check=True)
     until = time.monotonic() + 30
     while time.monotonic() < until:
@@ -61,7 +63,7 @@ def start_nginx():
 
 def own_randomness(number):
     """Copies of one machine would draw the same random numbers, and nginx would
-    lie at the same addresses. This copy gets its own."""
+    lie at the same addresses. This gives each copy numbers of its own."""
     with open("/dev/urandom", "wb", 0) as device:
         device.write(f"{number} {time.time_ns()}".encode())
         fcntl.ioctl(device, RESEED)
@@ -74,6 +76,7 @@ class Given:
         self.steps = {"here": first, "first": first, "again": again}
 
     def asks(self, model, number):
+        """Whether the upgrade called `model` (here, first or again) is to be killed at this step."""
         return self.steps[model] == number
 
     def draw(self, _model):
@@ -81,6 +84,9 @@ class Given:
 
 
 class Device:
+    """The simulated quantum device. Each question to it saves the machine, and each
+    answer goes on in a copy."""
+
     def __init__(self):
         from qpu import Qpu               # only in a machine with the device
         self.qpu = Qpu()
@@ -158,10 +164,12 @@ class Upgrade:
 
 
 def words_of(killed, done, which=""):
+    """What was done, in words. `which` says which upgrade is meant, when there are two."""
     return f"{which}killed before step {killed}, {done[-1]}" if killed else f"{which}not killed"
 
 
 def one_kill(upgrade, model, first, last):
+    """One upgrade that is killed at one step or not at all. Returns (passed, note)."""
     killed, done = upgrade.run(model, first, last)
     if not killed:
         upgrade.facts["ending"] = look.ending(upgrade.nginx)
@@ -190,6 +198,9 @@ def slow_reporter(seconds):
 
 
 def many(how, step, seconds=None):
+    """Kills at one step in every copy. The first question makes places: machines that start
+    nginx each for itself. The second makes copies of each, all from the same instant.
+    Returns the device and the verdict."""
     device = Device()
     if seconds:
         slow_reporter(seconds)
@@ -210,6 +221,7 @@ def many(how, step, seconds=None):
 
 
 def main(what, how, *numbers):
+    """Runs one of the usages above. `given` prints its verdict, the others tell the device."""
     if what == "given":
         first, _, again = numbers[0].partition(",")
         upgrade = Upgrade(how, Given(int(first), int(again or 0)))

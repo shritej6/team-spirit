@@ -1,7 +1,7 @@
 """One instant of a change, two fates: its program is killed, or the power goes.
 
-A change on a running nginx is held at a step, and the machine is saved there,
-memory and disk of one instant. From that one point start two machines:
+Runs on the host. A change on a running nginx is held at a step, and the machine is
+saved there, memory and disk of one instant. From that one point start two machines:
   kill    with its memory: the change is killed, and the customers look
   power   from a copy of the point's disk alone: nginx must come up by itself
 This is done for each step, and for each step at some ages: a write stays in
@@ -9,7 +9,7 @@ the machine's memory for a while before Linux puts it on the disk.
 
 usage: power.py FOLDER BASE HOW STEPS [PART OF] [PARALLEL]
 BASE is a machine in which `inside.py wait` is ready. STEPS is the file with the
-steps of HOW. Adds one line for each machine to FOLDER/HOW-PART.jsonl.
+steps of HOW. Writes one line for each machine to FOLDER/HOW-PART.jsonl.
 """
 import json
 import subprocess
@@ -35,6 +35,7 @@ class Broken(Exception):
 
 
 def vx(*words, patience=60):
+    """Runs Virtax's command line program. Returns what it prints, or raises ClusterError."""
     done = subprocess.run(["vx", *words], capture_output=True, text=True, timeout=patience, check=False)
     if done.returncode:
         raise ClusterError(f"vx {' '.join(words[:2])}: {done.stderr.strip()[-500:]}")
@@ -54,11 +55,12 @@ class Machines(Cluster):
 
 
 def inside(machine, *words, patience=60):
+    """Runs a command in the machine, and returns what it prints."""
     return vx("machine", "exec", machine, "--no-terminal", "--", *words, patience=patience)
 
 
 def answers(machine):
-    """A machine that was just started needs a moment."""
+    """Waits until the machine runs commands. One that was just started needs a moment."""
     until = time.monotonic() + SOON
     while True:
         try:
@@ -70,12 +72,15 @@ def answers(machine):
 
 
 def put(machine, name, value):
+    """Leaves a note for the program in the machine. The rename at the end makes the
+    note appear whole: that program looks for it at any time."""
     inside(machine, "sh", "-c", 'printf %s "$1" >/run/power/put && mv /run/power/put "/run/power/$2"',
            "x", json.dumps(value), name)
 
 
 def note(machine, name):
-    """What the program in the machine wrote, and the machine's uptime then."""
+    """Waits for a note of the program in the machine. Returns the note, and the uptime of
+    the machine at the time of reading. Raises Broken if that program failed or is silent."""
     look = f"cat {NOTES}/{name} 2>/dev/null && cat /proc/uptime || cat {NOTES}/broken 2>/dev/null || true"
     until = time.monotonic() + SOON
     while time.monotonic() < until:
@@ -90,6 +95,8 @@ def note(machine, name):
 
 
 def killed(cluster, point, world):
+    """The first fate: a copy with memory, in which the change is killed at its step.
+    Returns (passed, words, facts). The program in the machine gives the verdict."""
     machine = cluster.fork(point, world, False)
     try:
         answers(machine)
@@ -103,6 +110,8 @@ def killed(cluster, point, world):
 
 
 def power_cut(cluster, point, world, how, boot_before):
+    """The second fate: a machine from the point's disk alone. after.py collects the facts
+    there, and rules.py gives the verdict. Returns (passed, words, facts)."""
     machine = cluster.boot(point, world)
     try:
         answers(machine)
@@ -114,7 +123,8 @@ def power_cut(cluster, point, world, how, boot_before):
 
 
 def verdict(name, call):
-    """A machine that gave no verdict is tried again. Then it is unknown."""
+    """Calls `call` until it gives a verdict, up to TRIES times, each in a new machine.
+    Returns the row for the record. Without any verdict its state is "unknown"."""
     begun, troubles = time.monotonic(), []
     for tried in range(1, TRIES + 1):
         try:
@@ -128,12 +138,13 @@ def verdict(name, call):
 
 
 def ages(how):
+    """The ages at which a step of this change is saved."""
     return AGES[:1] if how in ONCE else AGES
 
 
 def held(cluster, base, how, number, name):
     """Brings a copy of the base to the step and saves it there at each age.
-    The saves, and the name of the kernel's start in that machine."""
+    Returns the saves, and the boot id of that machine: Linux draws a new one at each start."""
     machine, saves = cluster.fork(base, name, False), []
     try:
         answers(machine)
@@ -141,6 +152,7 @@ def held(cluster, base, how, number, name):
         at, now = note(machine, "held")
         reached = time.monotonic() - (now - at)
         for age in ages(how):
+            # `reached` is on the clock of this host: the note also tells how long ago it was.
             time.sleep(max(0, reached + age - time.monotonic()))
             before = time.monotonic() - reached
             point = cluster.capture(machine, f"{name} at {age}")
@@ -188,6 +200,8 @@ def one_step(cluster, base, how, number, step):
 
 
 def main(folder, base, how, steps, part="1", of="1", parallel="6"):
+    """Tries the steps of one part, several at a time. Number 0 is the change that was not
+    stopped: it is held after its last step."""
     names = ["after its last step", *json.loads(Path(steps).read_text())]
     mine = [number for number in range(len(names)) if number % int(of) == int(part) - 1]
     cluster, lock, left = Machines(f"power-{how}-{part}"), threading.Lock(), set()

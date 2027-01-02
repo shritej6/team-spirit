@@ -2,9 +2,11 @@ name: ibm
 # Measurement records in the format of IBM's quantum computers, read by a
 # classical program in Virtax machines: one copy for each different outcome.
 # Every data set in results/ibm-physical and results/ibm-simulated is run.
+# Runs by hand, and for a push to `main` that changes its files.
+# Limit: 30 minutes for the machines.
 on:
   push:
-    branches: [main, shritej/integration]
+    branches: [main]
     paths: [ibm/**, results/ibm-*/**, engine/**, checker/**, scripts/test-ibm.sh, .github/workflows/ibm.yml]
   workflow_dispatch:
 permissions:

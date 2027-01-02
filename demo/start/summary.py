@@ -1,6 +1,6 @@
 """From how slow a start do copies beat restarts? Reads the lines of
-scripts/test-start.sh, of several runs, and prints the medians and the place
-where the two lines cross. usage: summary.py FILE..."""
+scripts/test-start.sh, of several runs. Prints the medians, and the start at which
+both need the same, by a straight line between two measured starts. usage: summary.py FILE..."""
 
 import json
 import statistics
@@ -9,7 +9,7 @@ import sys
 
 def crossing(points):
     """The start in seconds from which copies need less, between two that were
-    measured. None: they never do, or they always do."""
+    measured. `points` has (start, cost of copies, cost of restarts) for each. None: they never do, or they always do."""
     points = sorted(points)
     for (x0, copies0, restarts0), (x1, copies1, restarts1) in zip(points, points[1:]):
         gap0, gap1 = copies0 - restarts0, copies1 - restarts1
@@ -19,6 +19,7 @@ def crossing(points):
 
 
 def summarize(lines):
+    """The medians of each wanted start, and where copies begin to win."""
     levels = {}
     for line in lines:
         # The rounds differ from server to server, for the same wanted start.
@@ -37,6 +38,7 @@ def summarize(lines):
 
 
 def get(row, path):
+    """The value at a path of names in a line, such as "copies", "seconds"."""
     for name in path:
         row = row[name]
     return row

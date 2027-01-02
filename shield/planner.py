@@ -2,9 +2,10 @@
 """Scans a server and proposes an upgrade plan.
 
 usage: planner.py HOST:PORT --openssl 3.0.13 [--rules]
+Prints JSON: the facts of the scan, the plan, who made it, and a note.
 Claude proposes; the format check, the rehearsal and the judge decide. Without
 a working answer from Claude, the plan comes from fixed rules. Only the OpenSSL
-version and the names of the groups are sent, never an address or a name.
+version and the names of the groups are sent, never an address or a host name.
 Needs `pip install anthropic` and ANTHROPIC_API_KEY for the AI part.
 """
 import argparse
@@ -23,13 +24,14 @@ The first group must be X25519MLKEM768. Facts measured on the server:
 
 
 def scan(address):
+    """The key exchange that the server picks, and each one that it accepts."""
     return {"chosen": chosen(address), "accepted": accepted(address)}
 
 
 def ask_claude(facts):
     """(text of a proposed plan, model that wrote it). Raises when there is no
-    usable answer. Another model may answer when the first one declines."""
-    import anthropic
+    usable answer. Another model can answer when the first one declines."""
+    import anthropic                      # only here: the rules work without this package
     client = anthropic.Anthropic(timeout=60, max_retries=1)
     answer = client.beta.messages.create(
         model=MODEL, max_tokens=16000,
@@ -42,7 +44,9 @@ def ask_claude(facts):
 
 
 def propose(facts, ask=ask_claude):
-    """A plan that passed the format check, who made it, and why not AI."""
+    """A plan, who made it, and a note that says why it is not from AI.
+
+    `ask` is the function that asks the model, or None to use the rules only."""
     fallback = by_rules(facts["openssl"], facts["accepted"])
     if ask is None:
         return {"plan": fallback, "by": "rules", "note": "AI was not asked"}
@@ -63,7 +67,7 @@ def main():
     try:
         facts = {**scan((host.strip("[]"), int(port))), "openssl": args.openssl}
         proposal = propose(facts, None if args.rules else ask_claude)
-        parse(json.dumps(proposal["plan"]))
+        parse(json.dumps(proposal["plan"]))      # the plan of the rules is checked too
     except (NoAnswer, Refused) as error:
         print(json.dumps({"error": str(error)}))
         return 1

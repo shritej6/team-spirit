@@ -1,11 +1,11 @@
 """The machine hibernates in the middle of a change, and wakes.
 
-A change is held at each step. Then Virtax hibernates the whole machine for some
-seconds and wakes it, or, to compare, nothing but the wait happens. The change
-goes on to its end, and the customers in the machine look.
+Runs on the host. A change is held at each step. Then Virtax hibernates the whole
+machine for some seconds and wakes it, or, to compare, nothing but the wait happens.
+The change goes on to its end, and the customers in the machine look.
 
 usage: sleep.py FOLDER BASE HOW STEPS [PART OF] [PARALLEL] [SECONDS...]
-Adds one line for each machine to FOLDER/sleep-HOW-PART.jsonl.
+Writes one line for each machine to FOLDER/sleep-HOW-PART.jsonl.
 """
 import json
 import sys
@@ -21,7 +21,8 @@ WAYS, SECONDS = ("hibernate", "pause"), (1, 10, 60)
 
 
 def asleep(machine, seconds):
-    """How long it took to put the machine away, and to wake it."""
+    """Hibernates the machine for so many seconds and wakes it. Returns how long both took,
+    and the phase that Virtax reported in between: slept.py checks it."""
     begun = time.monotonic()
     power.vx("machine", "hibernate", machine, "--wait")
     away = time.monotonic()
@@ -34,6 +35,8 @@ def asleep(machine, seconds):
 
 
 def one(cluster, base, world, how, number, way, seconds):
+    """One machine: held at the step, away or only paused, and then on to its end.
+    Returns (passed, words, facts). Raises Broken if the machine lost its memory."""
     machine = cluster.fork(base, world, False)
     try:
         power.answers(machine)
@@ -55,6 +58,8 @@ def one(cluster, base, world, how, number, way, seconds):
 
 
 def main(folder, base, how, steps, part="1", of="1", parallel="8", *seconds):
+    """Tries every step, both ways, for each length of time. Both ways of one step are always
+    in the same part, so that one runner does the two that are compared."""
     names = ["after its last step", *json.loads(Path(steps).read_text())]
     plan = [(number, way, int(wait)) for wait in seconds or SECONDS for number in range(len(names)) for way in WAYS]
     mine = [one for at, one in enumerate(plan) if at // len(WAYS) % int(of) == int(part) - 1]

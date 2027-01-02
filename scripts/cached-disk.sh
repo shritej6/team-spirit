@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# As make-disk.sh, but a disk made before from the same files and command is
+# As make-disk.sh, but the disk has a name with a hash of its image, files and command.
+# Prints the id of the disk. Copy it before use: other runs share it.
+# A disk made before from the same files and command is
 # used again. usage: cached-disk.sh NAME IMAGE FOLDER COMMAND
 set -euo pipefail
 [ $# -ge 4 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }

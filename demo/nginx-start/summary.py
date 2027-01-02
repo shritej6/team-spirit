@@ -1,5 +1,6 @@
-"""What copies and new starts cost for the nginx upgrade: reads the lines of
-scripts/test-nginx-start.sh, of several hosts, and prints medians and ranges.
+"""What do copies, plain processes and fresh machines cost for the nginx upgrade?
+Reads the lines that scripts/test-nginx-start.sh made on several hosts, and prints
+medians and ranges as JSON. A setting is an upgrade, a way and how many run at once.
 usage: summary.py FILE..."""
 import gzip
 import json
@@ -17,6 +18,7 @@ def spread(values):
 
 
 def key(line):
+    """The setting of a line: runs without Virtax on the host are a way of their own."""
     bare = line["run"].endswith(BARE)
     return line["how"], line["way"] + (", no Virtax on the host" if bare else ""), line["at_once"]
 
@@ -55,6 +57,7 @@ def stages(rows):
 
 
 def settings(wholes, futures):
+    """One row for each setting, with the medians and ranges over its runs."""
     of_futures, found = grouped(futures), []
     for (how, way, at_once), rows in sorted(grouped(wholes).items()):
         each = of_futures.get((how, way, at_once), [])
@@ -94,6 +97,7 @@ def ratios(wholes, bests):
 
 
 def read(path):
+    """The lines of a file, also of one that is packed with gzip."""
     opened = gzip.open if path.endswith(".gz") else open
     with opened(path, "rt", encoding="utf-8") as file:
         return [json.loads(line) for line in file if line.strip()]

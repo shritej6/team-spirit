@@ -1,6 +1,8 @@
-"""Play the part of /dev/qpu0: give the software the recorded answers of one world.
+"""Plays the part of /dev/qpu0: gives the software the recorded answers of one world.
 
-Each probability is worked out here and compared with the record. `run` starts the software.
+Each chance is calculated here and compared with the record. For MEASURE it comes from
+our own simulator (`qsim`). For DRAW it comes from the error model or the table of the
+run. `run` starts the software and brings its requests here.
 """
 import json
 from collections import Counter, deque
@@ -15,7 +17,7 @@ NOTHING = "none"  # the DRAW answer in which no error happened
 class Mismatch(Exception):
     """The repeated run does not agree with the ledger, or gave nothing to compare.
 
-    `kind` is the reason for a program to read. README.md lists them."""
+    `kind` is the reason, for a program to read. README.md lists them."""
 
     def __init__(self, text, kind="asks"):
         super().__init__(text)
@@ -23,7 +25,9 @@ class Mismatch(Exception):
 
 
 def _chances(name, model):
-    """The fractions of an error model, or of a table: exactly one of its outcomes happens."""
+    """Checks one model and returns its chances.
+
+    A list holds independent errors. A tuple holds the outcomes of a table: exactly one happens."""
     table = isinstance(model, dict)
     if table and set(model) != {"one_of"}:
         raise ValueError(f"table {name!r} needs the field one_of and no other")
@@ -41,7 +45,7 @@ def _chances(name, model):
 
 
 def read_models(text):
-    """{name: chances}. A list holds independent errors, a tuple the outcomes of a table."""
+    """Reads the models of a run as {name: chances}. `_chances` says what a list and a tuple mean."""
     models = json.loads(text, object_pairs_hook=no_repeated_keys)
     if not isinstance(models, dict):
         raise ValueError("models must be a JSON object, by name")
@@ -49,7 +53,9 @@ def read_models(text):
 
 
 def table_problem(name, models, lines):
-    """Count the recorded shots again, one on each line, and compare with table `name`."""
+    """Counts the recorded shots again, one on each line, and compares them with table `name`.
+
+    Returns the first difference in words, or None."""
     table = models.get(name)
     if not isinstance(table, tuple):
         return f"there is no table {name!r} to compare with the records"
@@ -64,7 +70,7 @@ def table_problem(name, models, lines):
 
 
 def outcome_in(answer, count):
-    """'7' means that outcome 7 of a table happened."""
+    """The number of the outcome: '7' means outcome 7 of a table. Other spellings, such as '07', are refused."""
     if not (answer.isascii() and answer.isdigit() and len(answer) < 10
             and str(int(answer)) == answer and int(answer) < count):
         raise Mismatch(f"answer {answer[:40]!r} is not the number of an outcome in the table")
@@ -72,7 +78,7 @@ def outcome_in(answer, count):
 
 
 def errors_in(answer, count):
-    """'3,7' means errors 3 and 7. Only the sorted spelling is accepted."""
+    """The errors that happened: '3,7' means errors 3 and 7. Only the sorted spelling is accepted."""
     if answer == NOTHING:
         return []
     parts = answer.split(",")
@@ -91,6 +97,7 @@ class Answers:
         self.steps, self.used = steps, 0
 
     def next(self):
+        """The next recorded answer. Raises Mismatch when the software asks for more than were recorded."""
         if self.used == len(self.steps):
             raise Mismatch(f"the software asks for more than the {self.used} recorded answers")
         self.used += 1
@@ -105,7 +112,7 @@ class Register:
 
 
 class Group:
-    """What the machines of one world share: the register, and messages under way."""
+    """What the machines of one world share: the register, and the messages on their way."""
 
     def __init__(self, machines):
         self.register = Register(holders=[])
@@ -113,7 +120,7 @@ class Group:
 
 
 class Device:
-    """The quantum device of machine `me`. `random` tells which requests take a recorded answer."""
+    """The simulated quantum device of machine `me`."""
 
     def __init__(self, answers, models, tolerance, group, me):
         self.answers, self.models, self.tolerance = answers, models, tolerance
@@ -124,7 +131,7 @@ class Device:
         return self.register is self.group.register
 
     def _state(self, qubits, count):
-        """The register's state, when this machine may touch these qubits."""
+        """The state of the register, when this machine may use these qubits. Else raises."""
         if self.register.state is None:
             raise ValueError("no RESET yet")
         self.register.state.check(qubits, count)
@@ -133,6 +140,7 @@ class Device:
         return self.register.state
 
     def _reset(self, qubits, shared):
+        """Makes a new register of its own, or joins the register of the group."""
         if not shared:
             self.register = Register(State(qubits))
             return
@@ -142,6 +150,7 @@ class Device:
         self.register = self.group.register
 
     def _give(self, qubit, to):
+        """Lets machine `to` hold this shared qubit from now on."""
         if not self._shared():
             raise ValueError("only a qubit of the shared register can be given away")
         self._state([qubit], 1)
@@ -149,6 +158,7 @@ class Device:
         self.register.holders[qubit] = to
 
     def _letters(self, to):
+        """The messages that wait for machine `to`."""
         if type(to) is not int or not 0 <= to < len(self.group.letters):
             raise Mismatch(f"there is no machine {to!r} in the group")
         return self.group.letters[to]
@@ -159,10 +169,11 @@ class Device:
         self._letters(to).append(text)
 
     def _chance_of_one(self, qubit):
+        """The chance that this qubit reads 1. It is exactly 0 or 1 when the result is certain."""
         return as_fraction(self._state([qubit], 1).probability(qubit, 1))
 
     def random(self, request):
-        """Whether this request has a recorded answer. A certain measurement has none."""
+        """Whether this request takes a recorded answer. A measurement with a certain result takes none."""
         if request.get("cmd") == "MEASURE":
             return self._chance_of_one(request.get("qubit")) not in (0, 1)
         return request.get("cmd") == "DRAW"
@@ -172,6 +183,7 @@ class Device:
         return not self.group.letters[self.me]
 
     def _measure(self, qubit):
+        """Gives the recorded result, after it compared the chance. Then the state follows the result."""
         one = self._chance_of_one(qubit)
         if one in (0, 1):
             return {"value": int(one)}
@@ -180,12 +192,14 @@ class Device:
             raise Mismatch(f"{step.name!r}: a measurement cannot give {step.answer!r}")
         value = int(step.answer)
         exact = one if value else 1 - one
+        # The engine rounds a chance that is no fraction, such as one with sqrt(2).
         if abs(exact - step.p) > self.tolerance:
             raise _wrong_chance(step, exact)
         self.register.state.collapse(qubit, value)
         return {"value": value}
 
     def _draw(self, name):
+        """Gives the recorded errors or outcome, after it compared the chance, which must be equal."""
         if not isinstance(name, str) or name not in self.models:
             raise Mismatch(f"the model {name!r} was not given to the checker", "model")
         chances, step = self.models[name], self.answers.next()
@@ -194,6 +208,7 @@ class Device:
             reply, p = {"outcome": outcome}, chances[outcome]
         else:
             errors, p = set(errors_in(step.answer, len(chances))), Fraction(1)
+            # The errors are independent: multiply the chance of each one, or of its absence.
             for i, chance in enumerate(chances):
                 p *= chance if i in errors else 1 - chance
             reply = {"errors": sorted(errors)}
@@ -202,7 +217,7 @@ class Device:
         return reply
 
     def reply(self, request):
-        """The reply to everything except VERDICT. ValueError stands for EINVAL."""
+        """The reply to every request but VERDICT. A ValueError means that the software gets EINVAL."""
         try:
             return self._reply(request) or {"ok": True}
         except ValueError as error:
@@ -211,6 +226,7 @@ class Device:
             raise
 
     def _reply(self, request):
+        """Does one command. Returns None when the reply is only `ok`."""
         command = request.get("cmd")
         if command == "RESET":
             self._reset(request.get("qubits"), request.get("shared") is True)
@@ -234,4 +250,5 @@ class Device:
 
 
 def _wrong_chance(step, exact):
+    """The Mismatch for a recorded chance that is not the one calculated here."""
     return Mismatch(f"{step.name!r}: p is {float(step.p):.12g}, should be {float(exact):.12g}")

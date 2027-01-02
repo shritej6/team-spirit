@@ -64,6 +64,8 @@ class Held(unittest.TestCase):
 
 
 class Customers:
+    """Stands in for the customers of nginx: `cut` and `main` are what they find wrong."""
+
     def __init__(self, cut=(), main=()):
         self.cut, self.main, self.old = list(cut), list(main), [1]
 
@@ -179,7 +181,7 @@ class Verdict(unittest.TestCase):
         return list(self.again[0])
 
     def held(self, command, names, at, **_):
-        """Runs the steps of the first upgrade, and then those of the second."""
+        """Stands in for held.run: the steps of the first upgrade, and then those of the second."""
         steps, self.kinds = self.kinds[0], self.kinds[1:] or self.kinds
         for number, step in enumerate(steps, 1):
             if at(number, step, {10}):
@@ -187,6 +189,7 @@ class Verdict(unittest.TestCase):
         return steps, 0 if self.code is None else self.code
 
     def upgrade(self, device, customers=None, how="now"):
+        """An Upgrade on an nginx that is not there, with these customers."""
         self.kinds = [STEPS, AGAIN]
         made = Upgrade.__new__(Upgrade)
         made.how, made.device, made.master, made.nginx = how, device, 7, [7, 8]
@@ -284,6 +287,7 @@ class Verdict(unittest.TestCase):
             self.many(2, instant.ALONE)
 
     def main(self, *words, answers=()):
+        """Runs the command. Returns the device, and what was printed."""
         device = Device(*answers)
         with mock.patch.object(instant, "Upgrade", lambda how, device: self.upgrade(device, how=how)), \
                 mock.patch.object(instant, "Device", lambda: device), contextlib.redirect_stdout(io.StringIO()) as said:

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Builds driver/qpu.ko on Linux for Virtax's guest kernel.
+# Builds driver/qpu.ko on Linux for Virtax's guest kernel. The driver gives the
+# programs in a machine the file /dev/qpu0, our simulated quantum device.
+# Leaves qpu.ko in OUTPUT_DIRECTORY and prints the kernel version that it fits.
 # usage: build-driver.sh KERNEL_TREE OUTPUT_DIRECTORY
 # KERNEL_TREE is linux-6.18.66 with Virtax's configuration, after
 # "make modules_prepare". The guest checks neither signatures nor symbol

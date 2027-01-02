@@ -1,4 +1,4 @@
-"""Before and after: python3 -m unittest discover -t . -s app/tests"""
+"""The comparison of two versions, app.compare: python3 -m unittest discover -t . -s app/tests"""
 
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ class Comparing(unittest.TestCase):
 
 
 class Refused(unittest.TestCase):
-    """One wrong record in a copy of a real run. None may change a count in silence."""
+    """One wrong record in a copy of a real run. Each must be refused, or a count would be wrong."""
 
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
@@ -101,10 +101,10 @@ class Refused(unittest.TestCase):
         return Path(shutil.copytree(run, self.folder / program))
 
     def refused(self, why: str, before: str, after: str, *statements: str, steps: object = None) -> None:
-        """Changes the first run with these statements. Each way round must be refused."""
+        """Changes the first run with these statements. The comparison must be refused in both orders."""
         runs = [self.copy(before), self.copy(after)]
         with closing(sqlite3.connect(runs[0] / "run.db")) as db, db:
-            # As a ledger of an app that does not guard its tables as the engine does.
+            # The engine's tables refuse a wrong record. This copy of the table has no such rules.
             db.execute("CREATE TABLE free AS SELECT * FROM worlds")
             db.execute("DROP TABLE worlds")
             db.execute("ALTER TABLE free RENAME TO worlds")
@@ -190,7 +190,7 @@ class Refused(unittest.TestCase):
 
 
 class Recorded(unittest.TestCase):
-    """The runs in results/app."""
+    """The runs in results/app, with the counts that are known for them."""
 
     def counts(self, program: str) -> dict[str, int]:
         [run] = (ROOT / "results/app").glob(f"{program}-[0-9]*")

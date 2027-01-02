@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes a boot disk that holds Python, NVIDIA's cudaq-qec 0.9.1 and the two-shot
-# program, and prints its id.
+# program of demo/nvidia, and prints its id. Needs a cluster. The disk is the caller's.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/images.sh

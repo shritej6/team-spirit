@@ -1,4 +1,5 @@
-"""python3 -m unittest discover -s demo/power/tests"""
+"""The change that waits in the middle: its customers, its verdict, and each check of slept.py.
+Run: python3 -m unittest discover -s demo/power/tests"""
 import json
 import sys
 import tempfile
@@ -16,6 +17,7 @@ CLOCKS = {"before": {"uptime": 5.0, "hour": 100.0}, "after": {"uptime": 5.5, "ho
 
 
 def row(how, number, way, seconds, state="passed", words="finished; nobody cut off"):
+    """One line as sleep.py writes it."""
     away = {"phase_then": "hibernated", "hibernate_s": 0.2, "wake_s": 0.1} if way == "hibernate" else {}
     return {"how": how, "number": number, "step": "x", "way": way, "seconds_away": seconds, "state": state,
             "words": words, "facts": {"end": "finished", "clocks": CLOCKS, "traffic": {"longest_s": 0.1}, **away}}
@@ -67,6 +69,8 @@ class Change(unittest.TestCase):
 
 
 class Slept(unittest.TestCase):
+    """A good run is made first. Each test then breaks one thing in it."""
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

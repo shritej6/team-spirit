@@ -1,11 +1,11 @@
 """usage: python3 -m app.released
 
-Whether a version may be released, for the page. Each run gets the decision of
-`python3 -m release` on its own evidence. A run that did not note which code it
-tested is REVIEW, whatever its futures did. Where the same test also ran on
-GitHub and was packed, that decision is given apart, as one of another run.
+Decides for the page whether a version may be released: PASS, BLOCK or REVIEW (a person
+must look). Each run gets the decision of `python3 -m release` on its own evidence. A run
+that did not note which code it tested is REVIEW, whatever its futures did. The same test
+also ran on GitHub. That decision is kept apart, as the one of another run.
 
-Writes app/released.json, for the recorded runs. A test decides all again, so a
+Writes app/released.json for the recorded runs. A test makes every decision again, so a
 shield that changed cannot keep its old PASS."""
 
 from __future__ import annotations
@@ -21,10 +21,12 @@ from .programs import PROGRAMS
 
 FILE = Path(__file__).resolve().parent / "released.json"
 RECORDED = ROOT / "results/app"
-POLICIES = {"upgrade": "release/upgrade.json"}  # what may be released, by a mission's folder
-# A build of the shield says here from which code it was made, by path: Git's ids.
+POLICIES = {"upgrade": "release/upgrade.json"}  # the rules of a release, by a mission's folder
+# A build of the shield notes here the commit and, by path, Git's ids of the code that it
+# was made from. By a mission's argument.
 MADE_FROM = {"now": "shield/build/made-from.json", "before": "shield/build-before/made-from.json"}
-# A mission: its package, the id that the package must have, and its commit.
+# For a mission: the evidence package of the run on GitHub, the id that the package must
+# have, and the commit of the code that it tested.
 PACKAGES = {
     "upgrade-before": ("results/evidence/upgrade-before", "f6e16c34278d06f54d1ceeef96b872c68ec27431d4f7da95dc6563f9d0a97489",
                        "40eee0fea57fef7587be5977616a89be2e02f76f"),
@@ -33,18 +35,20 @@ PACKAGES = {
 
 
 def policy_of(mission: str) -> str | None:
+    """The file with the release rules of a mission. None: nothing is released by it."""
     return POLICIES.get(PROGRAMS[mission].folder) if mission in PROGRAMS else None
 
 
 def tested(mission: str, root: Path = ROOT) -> dict[str, object] | None:
-    """The commit that a run of this mission is about to test, and Git's ids of its code, if the build
-    says so (scripts/note-build.sh)."""
+    """The commit that a run of this mission tests, and Git's ids of its code. None when the
+    build does not say it. scripts/note-build.sh writes that note."""
     note = MADE_FROM.get(PROGRAMS[mission].argument) if policy_of(mission) else None
     return json.loads((root / note).read_text()) if note and (root / note).is_file() else None
 
 
 def _level(checks: dict[str, dict[str, str]]) -> str:
-    """How far this evidence was checked. Never more than what was really done."""
+    """How far this evidence was checked, in words. The best check that passed gives the level,
+    and one check that failed makes it "inconsistent"."""
     if any(check["state"] == "failed" for check in checks.values()):
         return "inconsistent"
     for name, level in (("repeated", "application replayed"), ("totals", "arithmetic"), ("records", "structure")):
@@ -54,7 +58,7 @@ def _level(checks: dict[str, dict[str, str]]) -> str:
 
 
 def _told(made, policy: str, commit: str, run: str | None, source: str) -> dict[str, object]:
-    """One decision, with all that it is based on."""
+    """One decision as the page gets it, with all that it is based on."""
     shown, file = made.shown(), ROOT / policy
     named = {state: [name for name, check in shown["checks"].items() if check["state"] == state]
              for state in ("passed", "failed", "not done")}
@@ -67,7 +71,8 @@ def _told(made, policy: str, commit: str, run: str | None, source: str) -> dict[
 
 
 def _decide(package: Path, number: str, mission: str, commit: str, run: str | None, source: str) -> dict[str, object]:
-    # Only here: the page itself needs neither Git nor the decision's code.
+    """Runs the release check on a package. An error gives REVIEW."""
+    # Imported only here: to show the page needs neither Git nor the code that decides.
     from evidence.pack import code_ids
     from release.decide import REVIEW, Decision, decide, read_policy
 
@@ -81,13 +86,13 @@ def _decide(package: Path, number: str, mission: str, commit: str, run: str | No
 
 
 def reference(mission: str) -> dict[str, object]:
-    """The decision about another run of the same test, which was packed."""
+    """The decision about the run of the same test on GitHub, from its package."""
     package, number, commit = PACKAGES[mission]
     return _decide(ROOT / package, number, mission, commit, None, package)
 
 
 def own(run: Path) -> dict[str, object] | None:
-    """The decision about this run, from its own evidence. None: nothing is released by it."""
+    """The decision about this run, from its own evidence. None: its mission releases nothing."""
     from evidence.pack import pack, read as left_by
 
     about = json.loads((run / "about.json").read_text())
@@ -99,18 +104,20 @@ def own(run: Path) -> dict[str, object] | None:
         package = Path(folder) / "package"
         try:
             number, _ = pack(left_by(run), package, words, code["code"])
-        except Exception:  # no package: then there is nothing to check, which is REVIEW
+        except Exception:  # without a package there is nothing to check, and that is REVIEW
             number = ""
         return _decide(package, number, about["program"], code["commit"], run.name, "this run")
 
 
 def recorded() -> dict[str, dict[str, object]]:
+    """Every decision for app/released.json, made now."""
     found = {path.parent.name: own(path.parent) for path in sorted(RECORDED.glob("*/about.json"))}
     return {"runs": {name: made for name, made in found.items() if made},
             "references": {mission: reference(mission) for mission in PACKAGES}}
 
 
 def read() -> dict[str, dict[str, dict[str, object]]]:
+    """The decisions that app/released.json holds."""
     return json.loads(FILE.read_text())
 
 

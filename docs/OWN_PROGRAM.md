@@ -1,6 +1,6 @@
 # Put a program of your own under test
 
-You give a small program and the chances of what can go wrong. You get every way that it can go, each with a verdict, and the exact chance that it fails. The quantum device that decides what goes wrong is simulated.
+Can you test a program of your own with this? Yes, if you can change it a little. You give the program and the chances of what can go wrong. You get every way that it can go, a **future**, each with a verdict, and the exact chance that it fails. The quantum device that decides what goes wrong is simulated.
 
 **Your program must be changed for this.** At each uncertain point it has to ask the device what happens, and at the end it has to say whether all was right. We do not claim that any unmodified program works. For a server that you cannot change, a program beside it asks the device and then does the harm from outside: [demo/valkey](../demo/valkey/cluster.py) cuts the links of a Valkey cluster, and [demo/upgrade](../demo/upgrade/mission.py) kills an upgrade of nginx at one of its steps.
 

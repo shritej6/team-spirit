@@ -14,6 +14,8 @@ HELD = "232 0x1 0x2"
 
 
 class Machine(unittest.TestCase):
+    """A folder in the place of / and a clock that goes on only in a sleep."""
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -36,6 +38,7 @@ class Machine(unittest.TestCase):
         """What the machine does between two looks."""
 
     def process(self, pid, state="S (sleeping)", held_by=0, doing=HELD, maps="libc.so", more=""):
+        """Makes /proc/PID for a process in this state."""
         folder = self.folder / "proc" / str(pid)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "status").write_text(f"Name:\tnginx\nState:\t{state}\nTracerPid:\t{held_by}\nSigBlk:\t00ff\n{more}no tab here\n")
@@ -43,6 +46,7 @@ class Machine(unittest.TestCase):
         (folder / "maps").write_text(maps)
 
     def shield(self, name, data):
+        """Makes a file in the folder of the shield."""
         path = look.HOME / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
@@ -109,6 +113,7 @@ class Crash(unittest.TestCase):
     """The states of a process, one after the other, as the watcher sees them."""
 
     def facts(self, *states, last):
+        """What is noted of a process that has these states. The last one stays."""
         left, seen = list(states), look.threading.Event()
 
         def dumping(_):

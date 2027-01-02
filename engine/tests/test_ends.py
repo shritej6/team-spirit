@@ -1,4 +1,9 @@
-"""Why an exploration stopped: said, kept in the ledger, and never as if all had passed."""
+"""Why an exploration stopped: the engine says it, and keeps it in the ledger.
+
+A run that stopped early must say how much is unknown. It must never look like a run
+in which all passed. There is one test for each reason in `engine.limits.Stop`, but
+for a fault of the engine itself.
+"""
 
 import signal
 import time
@@ -7,6 +12,8 @@ from fractions import Fraction
 
 from engine.tests.test_explore import SILENT_IF_ONCE, Run
 
+# For `noisy`, with four errors of 1/10: the chance of no error, and of
+# one given error and no other.
 NONE, ONE = Fraction(9, 10) ** 4, Fraction(1, 10) * Fraction(9, 10) ** 3
 
 
@@ -18,6 +25,7 @@ class Ends(unittest.TestCase):
         return run
 
     def early(self, reason: str, result: dict) -> None:
+        """The run stopped for this reason, something is unknown, and F + P + U is 1."""
         self.assertEqual(result["stopped"]["reason"], reason)
         self.assertGreater(Fraction(result["unknown"]), 0)
         self.assertIn("of the chance is unknown", result["stopped"]["why"])
@@ -38,7 +46,7 @@ class Ends(unittest.TestCase):
         run = self.begin("noisy")
         result = run.finish("--most-failed", "0", "--parallel", "1")
         self.early("too many failures", result)
-        self.assertEqual(Fraction(result["failed"]), ONE / 9)  # the first failure, and no more
+        self.assertEqual(Fraction(result["failed"]), ONE / 9)  # two errors: the first failure, and no more
         self.assertEqual(Fraction(result["passed"]), NONE + 4 * ONE)
         # Without the limit it goes on from there to the whole answer.
         self.assertEqual(run.finish()["stopped"]["reason"], "all explored")

@@ -35,9 +35,11 @@ from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# WIDTHS: how small the unknown part U gets. SEEDS: 20 orders by lot. HAPPENS and NONE: answers.
 WIDTHS = ("1/2", "1/4", "1/10", "1/20", "1/50", "1/100", "1/1000", "1/10000", "1/50000")
 SEEDS = range(20)
 NONE, HAPPENS = "none", "0"
+# The chance of each error in demo/pay, which must be those of its own models.
 CHANCES = {"request_lost": Fraction(1, 100), "killed": Fraction(1, 1000), "answer_lost": Fraction(1, 100)}
 MODELS = {model[0]: model for model in CHANCES}
 VALKEY_COPIES = (105, 16)  # seconds (median of six runs) and copies at once: results/README.md
@@ -110,6 +112,7 @@ LEARNING = ("chance / expected time", "chance / time of its errors")  # their ke
 
 
 def by_lot(seed: int) -> Order:
+    """An order by chance. The same seed and name always give the same place."""
     return lambda one, n, case, seen: (random.Random(f"{seed} {one.name}").random(),)
 
 
@@ -128,6 +131,7 @@ class Waiting:
         heapq.heappush(self.heap, (self.order(one, self.count, self.case, self.seen), self.count, one))
 
     def learn(self, one: Future, seconds: float) -> None:
+        """Notes a length. An order that uses lengths then sorts all that wait again."""
         self.seen.add(one, seconds)
         if self.learns:
             self.heap = [(self.order(each, n, self.case, self.seen), n, each) for _, n, each in self.heap]
@@ -183,6 +187,7 @@ def measure(ended: list[tuple[float, Fraction, bool]], until: float) -> dict[str
 
 
 def compare(case: Case) -> dict[str, object]:
+    """Runs the case in every order and by lot. All are measured up to the same last moment."""
     runs = {name: simulate(case, order, name in LEARNING) for name, order in ORDERS.items()}
     lots = [simulate(case, by_lot(seed)) for seed in SEEDS] if case.lots else []
     until = max(ended[-1][0] for ended in (*runs.values(), *lots))
@@ -200,6 +205,7 @@ def compare(case: Case) -> dict[str, object]:
 
 
 def medians(drawn: list[dict]) -> dict[str, object]:
+    """Joins the results of the orders by lot into one: the median of each number."""
     return {
         "seconds_to_unknown_at_most": {width: middle([one["seconds_to_unknown_at_most"][width] for one in drawn])
                                        for width in WIDTHS},
@@ -225,6 +231,7 @@ def flat(name: str, rows: list[tuple[str, Fraction, float, bool]], slots: int, l
 
 
 def valkey(results: Path) -> Iterator[Case]:
+    """The Valkey elections, with and without what a start of a copy costs besides."""
     times = {}
     for line in (results / "valkey-211-restarts.jsonl").read_text().splitlines():
         one = json.loads(line)
@@ -233,6 +240,7 @@ def valkey(results: Path) -> Iterator[Case]:
     rows = [(one["answer"], Fraction(one["p"]), times[one["answer"]], one["state"] == "failed")
             for one in worlds if one["state"] in ("passed", "failed")]
     seconds, slots = VALKEY_COPIES
+    # What one copy took, less the election itself: that is the cost of a start.
     extra = seconds * slots / len(rows) - statistics.fmean(row[2] for row in rows)
     for slots in (4, 16):
         yield flat(f"valkey, {slots} at once", rows, slots, "measured")
@@ -315,6 +323,7 @@ def pay(results: Path) -> Iterator[Case]:
         case = Case(f"pay-{how}", [Future("", 1.0, 0)], shop.run, about["worlds"], about["parallel"],
                     "measured, as plain processes on one computer", lots=False)
         yield case
+        # As for valkey: what one copy took on a server, less the same future here.
         took = (about["ended"] - about["began"]) * about["parallel"] / about["worlds"]
         alone = shop.run(case.first[0]).seconds
         yield Case(f"{case.name}, with the cost of a start", case.first, case.run, case.futures, case.slots,
@@ -322,6 +331,7 @@ def pay(results: Path) -> Iterator[Case]:
 
 
 def show(found: dict[str, object]) -> None:
+    """Prints one case as a table: a line for each order, and a column for each width."""
     print(f"\n{found['case']}: {found['futures']} futures, {found['at_once']} at once. Lengths: {found['lengths']}."
           f" Same result in every order: {'yes' if found['same_result_in_every_order'] else 'no, other futures ran'}."
           f" The ranges agree: {'yes' if found['ranges_overlap'] else 'NO'}")
@@ -334,6 +344,7 @@ def show(found: dict[str, object]) -> None:
 
 
 def main() -> int:
+    """Compares every case, or those whose name starts with CASE. Returns the exit code."""
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     results = Path(sys.argv[1]).resolve()

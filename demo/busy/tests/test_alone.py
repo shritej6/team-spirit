@@ -1,4 +1,5 @@
-"""python3 -m unittest discover -s demo/busy/tests"""
+"""alone.sh without root: the commands that need it are replaced by ones that print their words.
+Run: python3 -m unittest discover -s demo/busy/tests"""
 
 import os
 import subprocess

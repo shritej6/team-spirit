@@ -5,6 +5,8 @@
 # has the independent checker recalculate the totals. If it fails or is stopped,
 # so is the engine. The run's machines stay then, unless the script that called
 # this one removes them: NAME.db says how far it came.
+# A future, also called a world, is one copy of the machine with its own random
+# answers. Needs a cluster on x86-64 with our monitor, and sudo.
 # usage: explore.sh MACHINE DIRECTORY NAME [ENGINE_OPTION...]
 # MACHINE can be several, "ID ID": a group whose worlds are split together.
 set -euo pipefail
@@ -20,9 +22,11 @@ at_end() {
   [ "$1" = 0 ] || [ -z "$MADE_HERE" ] || [ ! -e "$OUT.db" ] || echo "to remove the machines and points of this run:" \
     "sudo --preserve-env=VIRTAX_API,VIRTAX_API_KEY python3 -m engine clear --ledger $OUT.db" >&2
 }
+# True while the engine runs.
 running() { [ -n "$ENGINE" ] && [ -n "$(jobs -rp)" ]; }
 stop_engine() { # as Ctrl-C does, so that it notes why it stopped. Its ledger is whole either way
   local i signal
+  # Wait until sudo has started the engine, and its process id is in the file.
   for ((i = 0; i < 50; i++)); do running && [ ! -s "$OUT.pid" ] || break; sleep 0.1; done
   for signal in INT KILL; do
     running || return 0
@@ -41,6 +45,7 @@ sudo --preserve-env=VIRTAX_API,VIRTAX_API_KEY sh -c 'echo $$ >"$1"; shift; exec 
   python3 -m engine explore --ledger "$OUT.db" "${MACHINES[@]/#/--machine=}" "$@" >"$OUT.json" 2>"$OUT.log" </dev/null &
 ENGINE=$!
 set +m
+# The program in each machine waits for this file. Now it may begin.
 for MACHINE in "${MACHINES[@]}"; do vx machine exec "$MACHINE" -- touch /go; done
 wait "$ENGINE" || { tail -40 "$OUT.log" >&2; exit 1; }
 awk -v ns=$(($(date +%s%N) - START)) 'BEGIN { printf "%.1f\n", ns / 1e9 }' >"$OUT.seconds"

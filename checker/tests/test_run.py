@@ -29,6 +29,7 @@ def says(*requests):
 
 class Repeating(unittest.TestCase):
     def check(self, rows, *programs, options=()):
+        """Runs the checker as a command. Returns its exit code and its JSON."""
         with tempfile.TemporaryDirectory() as folder:
             records = Path(folder) / "records"
             records.write_text("\n".join(rows) + "\n")
@@ -64,6 +65,7 @@ class Repeating(unittest.TestCase):
 
 class Harm(unittest.TestCase):
     def once(self, program):
+        """Runs one program once. Returns its verdict or the Mismatch."""
         return run.run_once(run.Setup([[sys.executable, "-c", program]], {}, Fraction(0)), [])[0]
 
     def test_a_child_of_the_checked_program_is_stopped(self):

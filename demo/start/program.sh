@@ -1,5 +1,6 @@
-# A program with a start as long as you like: it works for ROUNDS rounds, asks
-# which of the cases it gets, and does a little with both.
+# A made-up program with a start as long as you like. It calculates for ROUNDS
+# rounds and asks which case it gets. The result of both decides if it passes.
+# scripts/test-start.sh runs it by copies and by restarts.
 # usage: sh program.sh ROUNDS         in a machine with /dev/qpu0
 #        sh program.sh ROUNDS CASE    as a plain process, for one given case
 # shellcheck shell=busybox

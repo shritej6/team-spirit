@@ -3,7 +3,8 @@
 # once with the second server cut off like a power cut in mid-run. Every world
 # must end with the same verdict, none lost and none counted twice.
 # usage: test-lost-server.sh PATH_TO_QPU_KO SECOND_ADDRESS WORLDS PARALLEL DIRECTORY
-# The second server is down after it: start it again, and install again.
+# The second server restarts in it. Its link and services are not back by themselves:
+# run rejoin-server.sh. Needs the cluster of install-two-servers.sh.
 set -euo pipefail
 [ $# -ge 5 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."

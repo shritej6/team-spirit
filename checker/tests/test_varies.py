@@ -1,4 +1,4 @@
-"""Software that ends one way or the other from time to time, and worlds that are repeated at one time."""
+"""Software whose verdict changes from run to run, and worlds that are repeated at the same time."""
 import sys
 import tempfile
 from pathlib import Path
@@ -40,6 +40,7 @@ class Varies(test_replay.Checked):
             return self.check(rows, *words, options=["--json", *options])[:2]
 
     def moody(self, recorded, endings):
+        """Repeats one world whose runs end as the letters of `endings` say."""
         file = self.folder / f"{recorded}{endings}"
         return self.repeat(MOODY, [row("root:0", "1/2", recorded)], str(file), endings,
                            options=["--repeat", str(len(endings))])

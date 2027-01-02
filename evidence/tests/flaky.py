@@ -1,4 +1,4 @@
-"""The example of the checker, but every second run of it fails. Needs a file to count in."""
+"""A program under test that fails on every second run. Its argument is a file in which it counts the runs."""
 import json
 import sys
 from pathlib import Path

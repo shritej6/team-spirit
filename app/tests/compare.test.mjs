@@ -1,9 +1,9 @@
-// The words of the comparison: node --test app/tests/compare.test.mjs
+// The words and the cells of "Before and after": node --test app/tests/compare.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-// The browser finds /draw.js on the app. Nothing tested here draws.
+// compare.js imports /draw.js, which only the app serves. Nothing tested here draws, so the line goes.
 const code = readFileSync(new URL("../static/compare.js", import.meta.url), "utf8").replace(/^import .*$/m, "");
 const { cells, verdict, words } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 

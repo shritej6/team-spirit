@@ -1,5 +1,10 @@
 """python3 -m engine explore|report|convergence|export|clear"""
 
+# The commands of the engine. `explore` runs the futures of a machine, and goes on with a
+# run that was stopped. `report`, `convergence` and `export` only read the ledger. `clear`
+# removes what a run left in Virtax. The line above is also the text of --help.
+# Exit codes: 0 done, 1 Virtax failed, 2 could not begin, 130 stopped by a person.
+
 from __future__ import annotations
 
 import argparse
@@ -22,6 +27,8 @@ from .server import SOCKET, Server, remove_stale
 
 
 def summary(ledger: Ledger) -> dict[str, object]:
+    """The result: the failure rate is from F to F + U. The fractions are exact, and the two
+    rates are the same numbers rounded."""
     totals = ledger.totals()
     least, most = totals.failed, totals.failed + totals.unknown
     return {
@@ -33,11 +40,15 @@ def summary(ledger: Ledger) -> dict[str, object]:
 
 
 def cluster_of(options: argparse.Namespace) -> Cluster:
+    """The cluster, with names that come from the full path of the ledger. So the next
+    engine on this ledger finds the machines and points of the one before."""
     run = hashlib.sha256(str(options.ledger.resolve()).encode()).hexdigest()[:8]
     return Cluster(run, options.vx, getattr(options, "save_seconds", SAVING))
 
 
 def explore(options: argparse.Namespace) -> None:
+    """Begins a run or goes on with it. The lock comes before the ledger is opened, so that
+    a second engine changes nothing in it."""
     if not options.machine and not options.ledger.exists():
         raise Unusable(f"there is no ledger {options.ledger} to go on with: name a --machine to begin")
     with alone(options.ledger):
@@ -47,7 +58,8 @@ def explore(options: argparse.Namespace) -> None:
 
 
 def _begin(ledger: Ledger, options: argparse.Namespace) -> None:
-    """Begins with the machines that were named, or sees that the ledger did."""
+    """Writes the named machines as the first world. When the ledger has one already, only
+    checks that the named machines belong to it."""
     if options.machine and ledger.begin(*options.machine):
         return
     known = ledger.machines()
@@ -59,6 +71,8 @@ def _begin(ledger: Ledger, options: argparse.Namespace) -> None:
 
 
 def _explore(ledger: Ledger, options: argparse.Namespace) -> None:
+    """Runs the worlds and prints the result. When none is left, removes what remains of
+    the run in Virtax."""
     cluster = cluster_of(options)
     limits = Limits(options.parallel, options.worlds, options.unknown, options.world_seconds,
                     depth=options.depth, repeat=options.repeat, keep=options.keep_failed,
@@ -76,13 +90,13 @@ def _explore(ledger: Ledger, options: argparse.Namespace) -> None:
     try:
         if ledger.over():
             cluster.clear()
-    finally:  # the result is whole, also if something of the run stays
+    finally:  # the result is complete, also if something of the run could not be removed
         print(json.dumps(summary(ledger), indent=2))
 
 
 def _close(ledger: Ledger, cluster: Cluster, late: Late) -> None:
-    """Ends a run for good. Its points hold the room that it lacks, and it cannot
-    go on without them: so they go, and what has no verdict stays unknown."""
+    """Ends a run for good after a late save. Its own points use the room that it lacks, so
+    they are removed. Without them it cannot go on: what has no verdict stays unknown."""
     try:
         cluster.clear(ledger.machines())
     finally:
@@ -91,7 +105,8 @@ def _close(ledger: Ledger, cluster: Cluster, late: Late) -> None:
 
 
 def clear(options: argparse.Namespace) -> None:
-    """The first machine has no name of ours, so the ledger tells which it was."""
+    """Removes what a run left in Virtax. The engine did not make the first machine, so its
+    name does not show that it is part of the run. The ledger says which it was."""
     if not options.ledger.exists():
         _clear(options, set())
         return
@@ -133,6 +148,7 @@ def _explore_options(command: argparse.ArgumentParser) -> None:
 
 
 def _positive(text: str) -> float:
+    """A number of seconds above 0. `not >` also refuses `nan`."""
     if not (seconds := float(text)) > 0:
         raise argparse.ArgumentTypeError(f"{text} is not above 0")
     return seconds

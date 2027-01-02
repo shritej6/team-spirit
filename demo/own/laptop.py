@@ -43,6 +43,8 @@ class Refused(Exception):
 
 @dataclass(frozen=True)
 class Ending:
+    """How one run of the program ended."""
+
     state: str | None  # passed, failed, or None: it gave no verdict
     note: str
 
@@ -56,6 +58,7 @@ class Program:
         self.env = {**os.environ, "OWN": str(self.folder), "PYTHONPATH": str(ROOT / "demo/played")}
 
     def models(self) -> dict[str, list[Fraction]]:
+        """The chances of each model. Refused: a table, or a list that is too long to play."""
         models = json.loads((self.folder / "models.json").read_text())
         for name, model in models.items():
             if not isinstance(model, list) or len(model) > MOST_ERRORS:
@@ -71,7 +74,8 @@ def _stop(process: subprocess.Popen) -> None:
 
 
 def play(program: Program, answer: Callable[[str], list[int]], seconds: float = 30, show: bool = False) -> Ending:
-    """Runs the program once. `answer` gives the errors that happen at each DRAW."""
+    """Runs the program once. `answer` gives the errors that happen at each DRAW.
+    After `seconds` the program is stopped, and has no verdict."""
     with subprocess.Popen(program.command, env=program.env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=None if show else subprocess.DEVNULL, start_new_session=True) as process:
         late = threading.Timer(seconds, _stop, [process])
@@ -91,6 +95,7 @@ def play(program: Program, answer: Callable[[str], list[int]], seconds: float = 
 
 
 def _request(line: str) -> dict:
+    """One line of the program as a request. Refused if it is anything else."""
     try:
         request = json.loads(line)
     except ValueError:
@@ -114,10 +119,13 @@ def patterns(chances: list[Fraction]) -> list[tuple[str, Fraction]]:
 
 
 def errors(answer: str) -> list[int]:
+    """The numbers in an answer: "0,2" is [0, 2], and "none" is []."""
     return [] if answer == "none" else [int(one) for one in answer.split(",")]
 
 
 def name(path: list[tuple[str, str]]) -> str:
+    """The name of a future, as the engine gives it: "root:" and its answers with points
+    between them. `path` has the model and the answer of each question."""
     return ":".join(["root", *[".".join(answer for _, answer in path)] * bool(path)])
 
 
@@ -127,6 +135,7 @@ class Futures:
     def __init__(self, program: Program):
         self.program, self.models = program, program.models()
         self.records = {"root": {"world": "root", "parent": None, "answer": None, "p": "1", "state": "running", "note": ""}}
+        # A heap gives the smallest first, so the chance is negative. `turn` settles equal ones.
         self.waiting, self.turn = [(Fraction(-1), 0, [])], itertools.count(1)
 
     def run_next(self) -> None:
@@ -195,6 +204,7 @@ def one(program: Program, future: str) -> Ending:
 
 
 def read(path: Path) -> dict[str, dict]:
+    """The records of a file by the name of their world."""
     records = [json.loads(line) for line in Path(path).read_text().splitlines()]
     return {record["world"]: record for record in records}
 
@@ -224,6 +234,8 @@ def check(program: Program, records: Path) -> dict[str, object]:
 
 
 def run_all(program: Program, out: Path, most: int, words: str) -> int:
+    """Runs the futures, has them checked, and prints the totals. Returns the exit code:
+    0 only if the chance to pass is exactly 1."""
     records = explore(program, most)
     out.write_text("".join(json.dumps(record) + "\n" for record in records.values()))
     found = check(program, out)

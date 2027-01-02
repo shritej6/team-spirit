@@ -2,6 +2,7 @@
 # Scripts that fail or are stopped on a real Virtax cluster, and with the real
 # sudo: nothing that they made may be left, and no engine may run on. What was
 # there before must stay. scripts/tests has the same with a stand-in for vx.
+# PASS means that the cluster is as before after each of them.
 # usage: test-ends.sh PATH_TO_QPU_KO
 # Needs the patched monitor (install-vmm.sh) on an x86-64 server.
 set -euo pipefail
@@ -41,6 +42,7 @@ stopped() { # signal, command...: stops it and all it runs once there are copies
   CODE=0; wait "$job" || CODE=$?
 }
 
+# Plays a disk of somebody else, which must still be there after every case.
 vx disk from-image "$BUSYBOX" --architecture x86-64 --name "somebody-$$" "${MINE[@]}" --json >/dev/null
 there >"$WORK/before"
 

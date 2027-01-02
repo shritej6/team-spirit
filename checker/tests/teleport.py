@@ -1,5 +1,6 @@
 """Quantum teleportation as a program under test, for the checker's own tests.
 
+It speaks the JSON requests of checker/README.md, and is an example of them.
 --forget-z leaves out one correction, so half of the worlds fail.
 --draw instead asks for errors from the model "three" and fails when error 1 happened.
 --table instead asks for a recorded shot from the table "shots" and fails on outcome 2.
@@ -12,22 +13,25 @@ import time
 
 
 def ask(cmd, **fields):
+    """Sends one request and returns the reply."""
     print(json.dumps({"cmd": cmd, **fields}), flush=True)
     return json.loads(sys.stdin.readline())
 
 
 def say(result):
-    """The verdict. Nothing comes back."""
+    """Gives the verdict. No reply comes back."""
     print(json.dumps({"cmd": "VERDICT", "result": result, "note": ""}), flush=True)
 
 
 def gates(text):
+    """Applies gates written as 'H-0 CX-1-2': the name, then its qubits."""
     for word in text.split():
         name, *qubits = word.split("-")
         ask("GATE", gate=name, qubits=[int(q) for q in qubits])
 
 
 def teleport(forget_z):
+    """Moves the state of qubit 0 to qubit 2. Returns whether the right state arrived."""
     ask("RESET", qubits=3)
     gates("H-0 T-0 H-1 CX-1-2 CX-0-1 H-0")
     z, x = ask("MEASURE", qubit=0)["value"], ask("MEASURE", qubit=1)["value"]
