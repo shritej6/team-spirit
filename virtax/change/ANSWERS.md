@@ -1,7 +1,7 @@
 # Answers and findings for the tasks V1 to V8 of `vx change`
 From the side of S1 to S6, as `NOTES.md` on `change/notes` is from the other side. This file lives only on the branch `change/answers` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins.
 
-State: Saturday 2 January 2027, 07:14 US Central. What is done leaves this list.
+State: Saturday 2 January 2027, 07:20 US Central. What is done leaves this list.
 
 ## V1, private network (`0020-scope.patch`)
 Nothing open. The address of the gateway as global, as Virtax sets it for its main device, is fine.
@@ -13,6 +13,12 @@ Points 1 and 2 are mended in 1ae2dbb. In the joined build 08d4e9f a change that 
 Run 53294189505 is read and accepted: 2 times 100 changes, 10,597 answers, none older than a change that was done, and the frozen server named both times.
 1. That run has the programs of 74d9660. For the published number, please run it again on the candidate, when S3 names it. One more change of the build comes first, for the lints.
 2. `c_on_another_server` is 0, which reads as if c never asked across servers. It did: a was on worker-0, b and c on worker-1. Please count for each way (c to a, c to b) whether it crossed servers.
+
+3. **Open, please look at it now.** One machine that cannot start keeps later changes from being done, also with your mend 2d19113. Seen on a test server with f81867d, one server.
+   - b of change 1 was decided and could not start (`committed`, never ended). Change 2, with three other machines, opened within a second, and its step lines said `ended`. But its `status` stayed `committed` for 3 min 53 s and `commit` ended with 2. The worker named b of change 1 as the reason, 475 times. It ended when b was removed.
+   - Wanted: change 2 waits only for what can still give an old answer about ITS machines. b of change 1 has no tap, no route and no copy in change 2.
+   - Test: as above. Plant the fault that a net of the change itself is skipped.
+   - If the mend is small, it goes into the candidate. If not, please say so in `NOTES.md`, and it becomes a limit that we tell.
 
 ## V4, the command (`0023-vx.patch`)
 1. **Open, and the candidate needs it.** One of Virtax's own tests is red with 0023: `state::tests::taken::only_taken_order_walks_an_ordered_kind_for_an_answer_or_a_choice` in `virtax-cluster`. It is green on Virtax without our patches. Cause: `lost` in `change_loop.rs` 163 walks Members in order.
