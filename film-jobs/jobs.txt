@@ -1,0 +1,3 @@
+# One job per line: name | script | arguments. Jobs run from top to bottom; finished pictures are skipped.
+tower | s1.py | frm 100 64 dev=gpu codec=DWAA fr=172-254
+hall | s1.py | dcm 100 64 dev=gpu codec=DWAA fr=0-149
