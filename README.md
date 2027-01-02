@@ -23,7 +23,7 @@
 </tr>
 <tr>
 <td width="24%" valign="top"><b>Why Virtax</b></td>
-<td>Virtax saves a whole running machine, with its memory and open connections, and starts copies from that exact moment. We call each way in which the machine can go on a <b>future</b>.</td>
+<td>Virtax saves a whole running machine, with its memory and open connections, and starts copies from that exact moment. We call each way in which the machine can go on a <b>future</b>. <a href="#copies-or-restarts">Plain restarts</a> find the same 33 failures, and are faster for a small server. With the sessions of 4,000 earlier customers, copies took 30 seconds and restarts 119.</td>
 </tr>
 <tr>
 <td width="24%" valign="top"><b>What we built</b></td>
@@ -348,6 +348,8 @@ In our first test, after an update of the library libc on the disk, the fresh se
 
 <p align="center"><a href="docs/images/readme/same-disk-4k.webp"><img src="docs/images/readme/same-disk.webp" alt="Same disk, different realities. A freshly restarted server passes 53 of 53 futures. A copy of the running server, which still holds the older library in memory, refuses the upgrade in all 27." width="90%"></a></p>
 </details>
+
+<a name="copies-or-restarts"></a>
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-restarts-dark.svg"><img src="docs/images/readme/sub-restarts-light.svg" alt="Copies or Restarts?" align="top"></picture>
 
