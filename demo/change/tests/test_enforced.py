@@ -39,6 +39,32 @@ class Notes(unittest.TestCase):
             notes.file.close()
 
 
+class Rest(unittest.TestCase):
+    def test_a_caller_rests_while_the_hold_is_there_and_then_goes_on(self):
+        asked = []
+
+        def ask(*_, **__):
+            asked.append(hold.exists())
+            raise OSError if len(asked) < 3 else KeyboardInterrupt
+
+        def sleep(seconds):               # the pauses of the caller: each looks at the hold once
+            naps.append(seconds)
+            if seconds == enforced.PAUSE:
+                hold.touch()
+            elif naps.count(seconds) % 3 == 0:
+                self.assertTrue(hold.with_name("a.rests").exists())
+                hold.unlink()
+
+        naps = []
+        with tempfile.TemporaryDirectory() as folder:
+            hold = Path(folder) / "hold"
+            with (mock.patch.object(enforced.urllib.request, "urlopen", ask), mock.patch.object(enforced.time, "sleep", sleep),
+                  self.assertRaises(KeyboardInterrupt)):
+                enforced.call("c:1", "a", str(hold))
+            self.assertFalse(hold.with_name("a.rests").exists())
+        self.assertEqual(asked, [False] * 3, "it never asks while the hold is there")
+
+
 class Practice:
     """A site whose command says what `codes` has, and whose callers noted `old`."""
 

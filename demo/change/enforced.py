@@ -2,10 +2,11 @@
 
 Machines a and b change together. c asks them from inside their network, and callers outside ask
 them through the public ports. Each question opens a connection of its own, so the routes that the
-kernel holds at that moment decide who answers.
+kernel holds at that moment decide who answers. c rests while a change is open: an answer to a
+connection of c would be a contact with c, and so the change would be given up without it.
 
 usage: enforced.py frozen|changes FOLDER IMAGE [ROUNDS]
-       enforced.py call ADDRESS PATH (for itself: one caller)
+       enforced.py call ADDRESS PATH [HOLD] (for itself: one caller, that rests while HOLD exists)
   frozen   the worker program of a server that has no part in the change stands still: the commit
            must name that server and not say done. When the program goes on, the change is done
   changes  ROUNDS changes in a row (200): no question that is asked after the command said done may
@@ -48,10 +49,17 @@ class Broken(RuntimeError):
     """The test itself did not work. It says nothing about the change."""
 
 
-def call(address, path):
+def call(address, path, hold=None):
     """One caller, until it is stopped. Prints a line for each answer: when it was asked, the
-    version, the life."""
+    version, the life. Its name with `.rests` is there while it has no question on the way."""
+    hold = hold and Path(hold)
+    rests = hold and hold.with_name(f"{path}.rests")
     while True:
+        if hold and hold.exists():
+            rests.touch()
+            while hold.exists():
+                time.sleep(0.002)
+            rests.unlink()
         asked = time.monotonic()
         try:
             with urllib.request.urlopen(f"http://{address}/{path}", timeout=2 * PATIENCE) as answer:
@@ -107,6 +115,7 @@ class Site:
         vx("disk", "wait", base, seconds=300)
         net = vx("network", "create", "--name", name, "--json")[1]["id"]
         self.ids, self.notes, self.callers, self.dones, doors = {}, {}, [], [], {}
+        self.hold = folder / "hold"
         for letter, server in {"a": 0, "b": 0, "c": 1}.items():
             disk = vx("disk", "copy", base, "--name", f"{name}-{letter}", "--json")[1]["id"]
             vx("disk", "wait", disk)
@@ -121,8 +130,8 @@ class Site:
             log = folder / f"{way}.jsonl"
             with log.open("w") as out:
                 self.callers.append(subprocess.Popen(
-                    ["sudo", "ip", "netns", "exec", "ts-client", sys.executable, "-B", __file__, "call", doors[door], path],
-                    stdout=out))
+                    ["sudo", "ip", "netns", "exec", "ts-client", sys.executable, "-B", __file__, "call", doors[door], path,
+                     *([str(self.hold)] if path else [])], stdout=out))
             self.notes[way] = Notes(log)
         self.answered(0, 90)
 
@@ -138,11 +147,27 @@ class Site:
         """The server that a machine is on."""
         return vx("machine", "get", machine, "--json")[1].get("on")
 
+    def rest(self, seconds=30):
+        """Lets c finish its questions and ask no more, until `go_on`."""
+        self.hold.touch()
+        end = time.monotonic() + seconds
+        while not all(self.hold.with_name(f"{letter}.rests").exists() for letter in "ab"):
+            if time.monotonic() > end:
+                raise Broken(f"c still asks after {seconds} s")
+            time.sleep(0.01)
+
+    def go_on(self):
+        self.hold.unlink()
+
     def begin(self, version):
         """A change of a and b, with the new version in both copies."""
+        self.rest()
         change = vx("change", "begin", self.ids["a"], self.ids["b"], "--limit", "120", "--json")[1]
         for letter in "ab":
-            vx("change", "exec", change["id"], self.ids[letter], "--", "python3", "-c", TO, str(version))
+            code, _ = vx("change", "exec", change["id"], self.ids[letter], "--", "python3", "-c", TO, str(version), codes=range(256))
+            if code:
+                seen = vx("change", "status", change["id"], "--json", codes=(0, 1, 2))[1]
+                raise Broken(f"no new version in the copy of {letter}: {code}, {seen}")
         return change
 
     def commit(self, change, version):
@@ -150,6 +175,7 @@ class Site:
         code, said = vx("change", "commit", change["id"], "--json", codes=(0, 1, 2))
         if code == 0:
             self.dones.append((time.monotonic(), version))
+            self.go_on()
         return code, said
 
     def judged(self):

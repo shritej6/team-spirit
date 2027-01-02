@@ -1,7 +1,8 @@
 name: change done
 # Is "done" true on every server? A frozen worker program must be named and "done" must wait for
 # it, and after "done" no old answer may come, in 200 changes. Two virtual servers inside one
-# runner, with the programs that the workflow `change build` made. Limit: 75 minutes.
+# runner, with the programs that the workflow `change build` made. Two runners do 100 changes each.
+# Limit: 75 minutes.
 on:
   push:
     branches: [change/v3]
@@ -21,6 +22,9 @@ jobs:
   servers:
     runs-on: ubuntu-26.04
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 -m unittest discover -s demo/change/tests
@@ -36,14 +40,14 @@ jobs:
         run: |
           . scripts/images.sh
           python3 -B demo/change/enforced.py frozen out/frozen "$PYTHON_SLIM" | tee out-frozen.jsonl
-      - name: No old answer after done, 200 times
+      - name: No old answer after done, 100 times in each part
         if: success() || failure()
         run: |
           . scripts/images.sh
-          python3 -B demo/change/enforced.py changes out/changes "$PYTHON_SLIM" 200 | tee out-changes.jsonl
+          python3 -B demo/change/enforced.py changes out/changes "$PYTHON_SLIM" 100 | tee out-changes.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: change-done, path: "out*" }
+        with: { name: "change-done-${{ matrix.part }}", path: "out*" }
       - name: What the cluster did with the change
         if: failure()
         run: |
