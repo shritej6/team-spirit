@@ -1,9 +1,9 @@
 diff --git a/cli/src/change.rs b/cli/src/change.rs
 new file mode 100644
-index 0000000..aebe061
+index 0000000..79c949c
 --- /dev/null
 +++ b/cli/src/change.rs
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,68 @@
 +use clap::{Args, Subcommand};
 +
 +use crate::Ran;
@@ -21,10 +21,6 @@ index 0000000..aebe061
 +        help = "your own name of the change: the same name answers the same change"
 +    )]
 +    key: Option<String>,
-+    #[arg(long, value_name = "SECONDS", default_value_t = 30, help = "give the change up after this long")]
-+    limit: u64,
-+    #[arg(long, value_name = "N", default_value_t = 8, help = "the most machines it may have")]
-+    most: u32,
 +}
 +
 +#[derive(Args)]
@@ -65,9 +61,7 @@ index 0000000..aebe061
 +            Self::Begin(begin) => failure
 +                .detail("machines", begin.machines)
 +                .detail("ripple", begin.ripple)
-+                .detail("key", begin.key)
-+                .detail("limit", begin.limit)
-+                .detail("most", begin.most),
++                .detail("key", begin.key),
 +            Self::Exec(exec) => failure
 +                .detail("change", exec.change)
 +                .detail("machine", exec.machine)
@@ -525,7 +519,7 @@ index d8bace2..2f403b2 100644
  
  /// Writes `HELD` out for the crate to name, after checking each is a field
 diff --git a/cluster/src/apply.rs b/cluster/src/apply.rs
-index 00374b6..06bee4f 100644
+index 00374b6..f3703ec 100644
 --- a/cluster/src/apply.rs
 +++ b/cluster/src/apply.rs
 @@ -153,6 +153,7 @@ named! {
@@ -616,14 +610,14 @@ index 00374b6..06bee4f 100644
          )
          | None => Err(malformed("what was reported")),
      }
-@@ -6751,6 +6777,7 @@ fn transitioned(state: &mut State, transition: proto::Transition) -> Applied {
+@@ -6749,6 +6775,7 @@ fn transitioned(state: &mut State, transition: proto::Transition) -> Applied {
+     Ok(answer)
+ }
  
++pub mod change;
  #[cfg(test)]
  mod collect_tests;
-+pub mod change;
  pub(crate) mod eleventh;
- #[cfg(test)]
- mod granted_set_tests;
 diff --git a/cluster/src/apply/change.rs b/cluster/src/apply/change.rs
 new file mode 100644
 index 0000000..437c8b3
@@ -829,15 +823,15 @@ index 0000000..ba583f2
 +}
 diff --git a/cluster/src/apply/change/open.rs b/cluster/src/apply/change/open.rs
 new file mode 100644
-index 0000000..bca4b4b
+index 0000000..19bd5ad
 --- /dev/null
 +++ b/cluster/src/apply/change/open.rs
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,45 @@
 +//! The ticket: after the decision one worker, and only one, lets a machine
 +//! run.
 +
-+use super::super::{Applied, proto};
-+use super::not_built;
++use super::super::{Applied, Phase, machine_at, proto};
++use super::{change_at, not_built};
 +use crate::state::State;
 +
 +/// Gives the ticket of a machine to the worker that holds it paused.
@@ -864,10 +858,19 @@ index 0000000..bca4b4b
 +    super::super::stayed(state, stayed, by)
 +}
 +
-+/// Whether every machine of the change `id` was let run and runs or is
-+/// paused: never yet, while no ticket can be given.
-+pub fn opened_all(_state: &State, _id: &str) -> bool {
-+    false
++/// Whether every machine of the change `id` came out of it: it was let run,
++/// and is in the phase it is wanted in.
++pub fn opened_all(state: &State, id: &str) -> bool {
++    change_at(state, id).is_ok_and(|change| {
++        !change.members.is_empty()
++            && change.members.iter().all(|member| {
++                machine_at(state, &member.machine).is_ok_and(|machine| {
++                    machine.opening.is_none()
++                        && machine.phase == machine.wanted
++                        && machine.wanted() != Phase::Hibernated
++                })
++            })
++    })
 +}
 diff --git a/cluster/src/apply/change/safe.rs b/cluster/src/apply/change/safe.rs
 new file mode 100644
@@ -1479,10 +1482,10 @@ index 1f35f8d..b83a95b 100644
      )?;
 diff --git a/control/api/proto/virtax/control/change.proto b/control/api/proto/virtax/control/change.proto
 new file mode 100644
-index 0000000..9ddc2fc
+index 0000000..cbfefba
 --- /dev/null
 +++ b/control/api/proto/virtax/control/change.proto
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,51 @@
 +syntax = "proto3";
 +
 +package virtax.control.change;
@@ -1493,34 +1496,27 @@ index 0000000..9ddc2fc
 +// copies, or none does.
 +service Change {
 +  rpc Begin(BeginRequest) returns (ChangeSeen);
-+  rpc Status(StatusRequest) returns (ChangeSeen);
++  rpc Get(GetRequest) returns (ChangeSeen);
 +  rpc Commit(CommitRequest) returns (ChangeSeen);
 +  rpc Abort(AbortRequest) returns (ChangeSeen);
 +}
 +
 +message BeginRequest {
-+  // By id, each once.
 +  repeated string machines = 1;
-+  // Whether a machine that a copy reaches joins, or the change is given up.
 +  bool ripple = 2;
-+  // The caller's own name of the change: a begin with the key of a change
-+  // there is answers that change.
-+  optional string key = 3;
-+  // How long the change may take, in milliseconds: 30000 when not given.
-+  optional uint64 limit_ms = 4;
-+  // The most machines it may have: 8 when not given, and never more.
-+  optional uint32 most = 5;
++  // In milliseconds; the cluster's own limit when not given.
++  optional uint64 limit_ms = 3;
++  optional uint32 most = 4;
++  string key = 5;
 +}
 +
-+message StatusRequest {
++message GetRequest {
 +  string change = 1;
 +}
 +
 +message CommitRequest {
 +  string change = 1;
-+  // The membership the caller saw: when a machine joined since, the commit is
-+  // refused. When not given, whatever the change has now is committed.
-+  optional uint64 membership = 2;
++  uint64 membership = 2;
 +}
 +
 +message AbortRequest {
@@ -1528,43 +1524,18 @@ index 0000000..9ddc2fc
 +  string why = 2;
 +}
 +
-+enum MemberState {
-+  // Being hibernated, or waiting for its copy.
-+  MEMBER_STATE_HOLDING = 0;
-+  // Its copy is made.
-+  MEMBER_STATE_COPIED = 1;
-+  // Its copy is hibernated and whole in the pool.
-+  MEMBER_STATE_SAVED = 2;
-+  // A worker was let run it after the decision.
-+  MEMBER_STATE_OPENED = 3;
-+}
-+
-+message MemberSeen {
-+  string machine = 1;
-+  string name = 2;
-+  optional string copy = 3;
-+  // The worker it is on.
-+  optional string on = 4;
-+  // The copy that reached for it; none for a machine the caller named.
-+  optional string asked_by = 5;
-+  MemberState state = 6;
-+  bool memory_kept = 7;
++// A node that has not said that the change is in force on it.
++message Silent {
++  string node = 1;
++  string why = 2;
 +}
 +
 +message ChangeSeen {
-+  string id = 1;
-+  virtax.cluster.ChangeState state = 2;
-+  // Whether nothing of it is left to do. One given up stays aborted.
-+  bool ended = 3;
-+  string why = 4;
-+  string key = 5;
-+  bool ripple = 6;
-+  uint64 membership = 7;
-+  // The position of the log it was read at.
-+  uint64 position = 8;
-+  // The nodes it waits for, by name.
-+  repeated string waiting_for = 9;
-+  repeated MemberSeen members = 10;
++  virtax.cluster.WholeChange change = 1;
++  // Whether the change is over and in force on every node that matters.
++  bool done = 2;
++  // The nodes that keep it from being done.
++  repeated Silent silent = 3;
 +}
 diff --git a/control/api/src/lib.rs b/control/api/src/lib.rs
 index 89fb8e2..eb1a1f2 100644
@@ -1634,19 +1605,21 @@ index 0000000..9bcc806
 +
 +pub async fn watch(_api: Api, _stop: CancellationToken) {}
 diff --git a/control/bin/src/given.rs b/control/bin/src/given.rs
-index 3ff72de..df69ed2 100644
+index 3ff72de..086874d 100644
 --- a/control/bin/src/given.rs
 +++ b/control/bin/src/given.rs
-@@ -6,7 +6,7 @@
+@@ -6,8 +6,8 @@
  use tonic::Status;
  use virtax_cluster::proto::{HostTarget, Learner, Target, learner};
  use virtax_control_api::{
 -    access, certificate, cluster, disk, fs, gateway, guest_service, host, host_service, inside,
-+    access, certificate, change, cluster, disk, fs, gateway, guest_service, host, host_service, inside,
-     issuer, license, machine, network, point, port, range, registry, secret, zone,
+-    issuer, license, machine, network, point, port, range, registry, secret, zone,
++    access, certificate, change, cluster, disk, fs, gateway, guest_service, host, host_service,
++    inside, issuer, license, machine, network, point, port, range, registry, secret, zone,
  };
  use virtax_machine::proto::{
-@@ -881,3 +881,38 @@ impl Given for cluster::EventsRequest {
+     Device, Egress, Environment, PortOrRange, SecretRef, Size, Start, UsesService, device,
+@@ -881,3 +881,34 @@ impl Given for cluster::EventsRequest {
          some_filled(self.node.as_ref(), &of("node"))
      }
  }
@@ -1657,7 +1630,6 @@ index 3ff72de..df69ed2 100644
 +            return Err(not_given(&of("machines")));
 +        }
 +        each_filled(&self.machines, &of("machines"))?;
-+        some_filled(self.key.as_ref(), &of("key"))?;
 +        self.limit_ms
 +            .map_or(Ok(()), |limit| more_than_nothing(limit, &of("limit_ms")))?;
 +        self.most
@@ -1665,7 +1637,7 @@ index 3ff72de..df69ed2 100644
 +    }
 +}
 +
-+impl Given for change::StatusRequest {
++impl Given for change::GetRequest {
 +    fn given(&self) -> Result<(), Status> {
 +        filled(&self.change, &of("change"))
 +    }
@@ -1673,10 +1645,7 @@ index 3ff72de..df69ed2 100644
 +
 +impl Given for change::CommitRequest {
 +    fn given(&self) -> Result<(), Status> {
-+        filled(&self.change, &of("change"))?;
-+        self.membership.map_or(Ok(()), |membership| {
-+            more_than_nothing(membership, &of("membership"))
-+        })
++        filled(&self.change, &of("change"))
 +    }
 +}
 +
@@ -1897,7 +1866,7 @@ index 0000000..ff3db90
 +    }
 +}
 diff --git a/worker/network/src/lib.rs b/worker/network/src/lib.rs
-index 17b3231..dcf2696 100644
+index 17b3231..791300d 100644
 --- a/worker/network/src/lib.rs
 +++ b/worker/network/src/lib.rs
 @@ -5,6 +5,7 @@ mod entries;
@@ -1908,15 +1877,13 @@ index 17b3231..dcf2696 100644
  mod model;
  mod naming;
  mod netlink;
-@@ -14,6 +15,7 @@ mod programs;
- mod shut;
- mod single_node;
+@@ -16,11 +17,13 @@ mod single_node;
  mod system;
-+mod wanted;
  #[cfg(test)]
  mod tests;
++mod wanted;
  
-@@ -21,6 +23,7 @@ pub use edge::edge_programs;
+ pub use edge::edge_programs;
  pub use entries::{egress_entries, lets_reach};
  pub use error::Error;
  pub use forward::{Dropping, look_at_the_forward_path};
@@ -1924,14 +1891,14 @@ index 17b3231..dcf2696 100644
  pub use model::{
      Action, Block, CardName, ConnectedRoute, Connections, Edge, Egress, Endpoint, Flow, HostKind,
      HostRoute, NetRoute, NetworkId, Outside, OutsideFlow, Place, Ports, Position, Protocol,
-@@ -40,6 +43,7 @@ pub use single_node::{
-     SERVED_HERE, SingleNodePorts, SingleNodeSide, hand_across, masquerade_span, port_span,
+@@ -41,6 +44,7 @@ pub use single_node::{
      reserved_by_up, single_node_programs, take_back, widest_outside,
  };
-+pub use wanted::Wanted;
  pub use virtax_network_maps::{MOST_RULES, MTU, PIN_DIRECTORY, SINGLE_NODE_PIN_DIRECTORY};
++pub use wanted::Wanted;
  
  /// Whether the host has the worker's outside table as it was last written
+ /// (the rule for `card`, and the set of exactly `nets`): read from nft, by a
 diff --git a/worker/network/src/wanted.rs b/worker/network/src/wanted.rs
 new file mode 100644
 index 0000000..60b1439

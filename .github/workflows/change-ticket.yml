@@ -79,6 +79,9 @@ jobs:
         run: cd ~/virtax && time cargo clippy --locked --keep-going --all-targets -p virtax-worker -p virtax-control
       - name: The tests of the change
         run: cd ~/virtax && time cargo test --locked --no-fail-fast -p virtax-worker -p virtax-control -- change
+      - name: All tests of the worker and the control node
+        if: success() || failure()
+        run: cd ~/virtax && time cargo test --locked --no-fail-fast -p virtax-worker -p virtax-control
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
