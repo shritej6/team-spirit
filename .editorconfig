@@ -1,3 +1,4 @@
+# How editors save the files here. C and the Makefiles use tabs, as Linux does.
 root = true
 
 [*]
