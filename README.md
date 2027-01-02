@@ -32,12 +32,37 @@
 <td>A flaw in our own upgrade to post-quantum key exchange, which 3,000 successful runs had not shown.</td>
 </tr>
 <tr>
+<td width="24%" valign="top"><b>Who it is for</b></td>
+<td>Teams that must change a server while people are connected to it. If a restart disturbs nobody, a restart is simpler.</td>
+</tr>
+<tr>
 <td width="24%" valign="top"><b>Check it yourself</b></td>
 <td><code>./run verify</code> checks eight recorded runs again, with both nginx results, in about a minute.</td>
 </tr>
 </table>
 
 *Quantum-ready* means prepared for the day when quantum computers can break today's key exchange. The servers and the encryption here are real; the quantum device `/dev/qpu0` is simulated. The 1,000 futures ran a small test program. Made for the [Virtax Holiday Hackathon 2026](https://virtax.dev/hackathon/).
+
+### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-judges-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-judges-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-judges-dark.svg"><img src="docs/images/readme/sub-judges-light.svg" alt="For Judges" align="top"></picture>
+
+<table>
+<tr>
+<td width="24%" valign="top"><b>The three questions</b></td>
+<td><a href="#contributions">What it does with Virtax</a> | <a href="#hard-problems">How hard the problem is</a> | <a href="#quality">How well it is built</a></td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>With one minute</b></td>
+<td><a href="https://shritej6.github.io/team-spirit/">Open the demonstration</a> and follow its tour. It needs only a browser.</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>With five minutes</b></td>
+<td>Run <code>./run verify</code>, and read <a href="#failure-windows">the three failure windows</a>.</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Reading the code</b></td>
+<td><a href="https://github.com/shritej6/team-spirit/blob/main/virtax/patches/0001-give-machines-a-quantum-device.patch?plain=1#L893">The device</a>, and how a question stays open while the machine is saved. <a href="engine/ledger.py">The ledger</a>, which is written before any answer is given. <a href="shield/agent/inject.c">The routine inside nginx</a>. <a href="checker/upgrade.py">The check without Virtax</a>.</td>
+</tr>
+</table>
 
 <br>
 
@@ -85,6 +110,8 @@ Virtax could save the machine before each of the 52 steps of our corrected upgra
 
 <p align="center"><a href="docs/images/readme/pipeline-4k.webp"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/pipeline-phone.webp"><img src="docs/images/readme/pipeline.webp" alt="One request in eight stages: program, Linux driver, device in the machine monitor, saved machine, copies on two servers, ledger, independent checker, release decision. We built the driver, the device, the ledger, the checker and the release decision." width="90%"></picture></a><br><sub>One request, from a program to a decision. Gold marks what we built.</sub></p>
 
+<a name="contributions"></a>
+
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-contributions-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-contributions-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-contributions-dark.svg"><img src="docs/images/readme/sub-contributions-light.svg" alt="Our Contributions to Virtax" align="top"></picture>
 
 Virtax already saves running machines, starts copies and places them on servers. We wrote two main patches for its machine monitor, version 0.1.29, and a [small third one](virtax/patches/0003-log-a-refusal-once.patch) for its log. The rest is built around them.
@@ -126,6 +153,8 @@ Virtax already saves running machines, starts copies and places them on servers.
 
 Virtax, Linux, nginx and OpenSSL are not ours. The post-quantum algorithm comes from [oqs-provider](https://github.com/open-quantum-safe/oqs-provider) with liboqs.
 
+<a name="hard-problems"></a>
+
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-hard-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-hard-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-hard-dark.svg"><img src="docs/images/readme/sub-hard-light.svg" alt="Four Hard Problems" align="top"></picture>
 
 <table>
@@ -146,6 +175,8 @@ Virtax, Linux, nginx and OpenSSL are not ours. The post-quantum algorithm comes 
 <td>A checker that shares no code with the engine adds up the records again, and repeats the nginx futures without Virtax. Both use one test for pass and fail, so a mistake in it would escape them.</td>
 </tr>
 </table>
+
+<a name="quality"></a>
 
 <p align="center"><a href="docs/VALIDATION.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-quality-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-quality-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-quality-dark.svg"><img src="docs/images/readme/band-quality-light.svg" alt="1,258 lines added to Virtax. More than 1,000 automatic tests. 177 of 177 planted mistakes caught. 0 of 1,677 double kills failed." width="100%"></picture></a><br><sub>And 996 lines of tests in Virtax. Of wrong changes drawn at random, our tests noticed about 88%.</sub></p>
 
@@ -193,6 +224,8 @@ ptrace(PTRACE_CONT, pid, 0, 0);
 Three versions of our upgrade had each passed 1,000 uninterrupted runs on plain Linux. We then killed the upgrade before each of its 94 steps, each time in a separate copy of one running machine. A step is one action of the upgrade, such as writing a file or setting the registers of a process.
 
 <p align="center"><a href="docs/images/readme/anatomy-4k.webp"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/anatomy-phone.webp"><img src="docs/images/readme/anatomy.webp" alt="The anatomy of a failure. 95 futures in order. Steps 30 to 40, 54 to 64 and 78 to 88 failed. Below, the corrected upgrade: 53 futures, none failed." width="90%"></picture></a><br><sub>Every solid bar is one recorded future, <a href="results/upgrade-killed-before.jsonl">before</a> and <a href="results/upgrade-killed-now.jsonl">after</a>. Outlines and dots mark steps that no longer exist.</sub></p>
+
+<a name="failure-windows"></a>
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-windows-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-windows-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-windows-dark.svg"><img src="docs/images/readme/sub-windows-light.svg" alt="Three Failure Windows" align="top"></picture>
 
@@ -318,7 +351,7 @@ During the save, each outside customer waited once, for 105 to 195 milliseconds.
 </tr>
 <tr>
 <td width="24%" valign="top"><b>2. Verify</b><br><sub>About a minute</sub></td>
-<td><p>Run the lines below, with Git and Python 3.11 or newer, on Linux or a Mac. The last line must say:</p><p><code>All agree. Complete: all 8 recorded runs were checked.</code></p><p>This adds up the <a href="results/app">raw records</a> again, compares published checksums, and reruns 450 payment futures. It does not repeat the nginx upgrade or start a Virtax machine.</p></td>
+<td><p>Run the lines below, with Git and Python 3.11 or newer, on Linux or a Mac. The last line must say:</p><p><code>All agree. Complete: all 8 recorded runs were checked.</code></p><p>This adds up the <a href="results/app">raw records</a> again, compares published checksums, and reruns 450 payment futures. Then it changes one failed future to passed on purpose, and the checker must find it. It does not repeat the nginx upgrade or start a Virtax machine.</p></td>
 </tr>
 <tr>
 <td width="24%" valign="top"><b>3. Reproduce</b><br><sub>Linux with KVM</sub></td>
@@ -398,6 +431,8 @@ cd team-spirit
 <summary><b>How we test our own work</b></summary>
 
 - Each pull request starts real Virtax machines in GitHub Actions.
+- With our patches in place, 312 tests of Virtax's machine monitor pass, our own among them, and none fails. Another 109 are skipped by default. [A recorded run](https://github.com/shritej6/team-spirit/actions/runs/53254584172)
+- With our patches in place, 312 tests of Virtax's machine monitor pass, our own among them, and none fails. Another 109 are skipped by default. [A recorded run](https://github.com/shritej6/team-spirit/actions/runs/53254584172)
 - We plant 177 wrong changes in our own code. The tests notice all of them.
 - Almost all runs are nested: our machines ran inside the virtual machine of a GitHub runner. So the times are slower than on a real server.
 - [What was tested](docs/VALIDATION.md), with every fault that we found.
