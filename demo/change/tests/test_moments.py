@@ -3,6 +3,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from pathlib import Path
 
@@ -54,6 +55,32 @@ class Because(unittest.TestCase):
     def test_the_validator_refuses_the_rest(self):
         for said in (self.SAID, "mch_0b stopped", "no way to 10.64.0.5"):
             self.assertFalse(record.TRIAL["because"](said), said)
+
+
+class AfterAHang(unittest.TestCase):
+    """ripple3-015: nothing was wrong with its change, but it could not end while the one before hung."""
+
+    def made(self, ended):
+        class Made:
+            """A trial whose change ends as told."""
+            def __init__(self, folder, name, plan, place, options):
+                self.why, self.row = [], {"asked": "commit", "planned": "none", "target": None, "step_at_hit": None, "calls": [],
+                                          "state": "done", "left_over": [], "why": "", "ended": ended.pop(0)}
+
+            def run(self, length):
+                return length
+
+            def end(self):
+                pass
+        return Made
+
+    def test_no_later_trial_runs_on_a_cluster_with_a_change_that_hangs(self):
+        place = types.SimpleNamespace(kinds=("worker",), clean=lambda: [])
+        options = types.SimpleNamespace(minutes=1, kinds="", trials=5, seed=1, prefix="x", all_named=True)
+        for ended, began in (([True, False, True, True, True], 2), ([True, None, True, True, True], 5)):
+            with tempfile.TemporaryDirectory() as folder:
+                trial.several(Path(folder), place, options, self.made(list(ended)))
+                self.assertEqual(len(record.read(Path(folder) / "plan.jsonl")), began)
 
 
 class Early(unittest.TestCase):

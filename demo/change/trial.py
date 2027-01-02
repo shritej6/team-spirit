@@ -239,7 +239,8 @@ class Trial:
 
 
 def one(folder, name, plan, place, options, length, made=Trial):
-    """Runs one trial and always writes its line. Returns (length or None, whether it was watched)."""
+    """Runs one trial and always writes its line. Returns (length or None, whether it was watched,
+    whether the next trial would stand for its own failure alone)."""
     record.begin(folder, name, plan.promise)
     print(f"== {name} begins", flush=True)
     trial, took, good = made(folder, name, plan, place, options), None, False
@@ -260,7 +261,7 @@ def one(folder, name, plan, place, options, length, made=Trial):
             print(f"{name}: new, and still there: {still}", flush=True)
     except (places.Broken, ValueError, KeyError) as error:
         print(f"{name}: nothing more was removed: {error}", flush=True)
-    return took, good
+    return took, good, row.get("ended") is not False
 
 
 def several(folder, place, options, made=Trial, planned=kill.plan):
@@ -275,8 +276,13 @@ def several(folder, place, options, made=Trial, planned=kill.plan):
         if time.monotonic() > end:
             break                              # no new one. The one that ran has ended by itself
         plan = planned(options.seed, number, kinds, never=("joined",) if options.all_named else ())
-        took, good = one(folder, f"{options.prefix}-{number:03}", plan, place, options, length, made)
+        took, good, free = one(folder, f"{options.prefix}-{number:03}", plan, place, options, length, made)
         length, lost = took or length, lost + (not good)
+        if not free:
+            # The server of a machine that never starts cannot say that later changes are in force
+            # there. So each later change would hang too, by this failure and not by its own.
+            print("STOPPED: a change hangs, so no later trial here would stand for one failure", flush=True)
+            break
     return lost
 
 
