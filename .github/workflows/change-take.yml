@@ -1,0 +1,40 @@
+name: change take
+# For the film, not a test: a terminal is recorded while `vx change` waits for a server that
+# stands still. Two virtual servers inside one runner, with the programs that the workflow
+# `change build` made. The recording is printed too, packed in one line. Limit: 30 minutes.
+on:
+  push:
+    branches: [change/v3]
+    paths: [demo/change/take.py, .github/workflows/change-take.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency: # a newer push ends the older run
+  group: change-take-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BUILD: "53295278330" # the run of `change build` on change/next that made the programs
+  SCRIPTS: 08d4e9f567ef149ed79d9f9aa2fdd34dedffc6ba # change/next, the commit of that run
+defaults:
+  run: { shell: bash }
+jobs:
+  terminal:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: change-programs, path: programs, run-id: "${{ env.BUILD }}", github-token: "${{ github.token }}" }
+      - name: The scripts of that build
+        run: |
+          git fetch -q --depth 1 origin "$SCRIPTS"
+          git checkout -q "$SCRIPTS" -- scripts
+      - run: demo/change/servers.sh up
+      - run: scripts/install-programs-servers.sh programs ubuntu@192.168.77.20 ubuntu@192.168.77.21
+      - name: A server stands still, and done waits for it
+        run: |
+          . scripts/images.sh
+          python3 -B demo/change/take.py out "$PYTHON_SLIM"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: change-take, path: out }
