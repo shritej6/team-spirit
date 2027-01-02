@@ -52,10 +52,6 @@ class Plan:
     promise: str = "memory"
 
 
-# The promise when a program is killed. Machines live on without it, and nothing is lost.
-PROMISES = {"ingress": "no mix"}   # until we know if Virtax as it is keeps connections then (door.py)
-
-
 def plan(seed, number, kinds, every=10):
     """The plan of one trial. Each tenth is left alone: it gives the length of a change."""
     chance = random.Random(f"{seed}/{number}")
@@ -67,8 +63,10 @@ def plan(seed, number, kinds, every=10):
     kind, nth, after = chance.choice(kinds), chance.randint(1, 2), round(chance.uniform(0, LATEST), 4)
     steps = COMMIT_STEPS if asked == "commit" else ABORT_STEPS
     aim = chance.choice(steps) if chance.random() < 0.5 else None
+    # Machines live on without these programs. An open connection through a public port does too,
+    # also without the ingress program. One through a host does not: tests/door.py measures both.
     if kind not in record.SERVERS:
-        return Plan(number, asked, kind, aim, nth, after, target, 0.0, wait, PROMISES.get(kind, "memory"))
+        return Plan(number, asked, kind, aim, nth, after, target, 0.0, wait, "memory")
     way, away = chance.choice(WAYS), round(chance.uniform(*AWAY), 1)
     if way == "no mix":
         return Plan(number, asked, kind, aim, nth, after, target, away, wait, way)
