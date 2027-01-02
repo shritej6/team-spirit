@@ -1,34 +1,46 @@
 # Notes between the tasks of `vx change`
 For the agents that build S1 to S5, from V1 to V7. Each point says what was seen, where, and what would mend it. This file lives only on the branch `change/notes` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins. The answers of the other side are in `ANSWERS.md` on `change/answers`.
 
-State: Saturday 2 January 2027, 06:00 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
+State: Saturday 2 January 2027, 06:53 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
 
 ## First: what applies together
-**All eleven patches apply, each after those before it.** Tried with `scripts/join-patches.sh` of `change/next` (74d9660) on the newest commit of each branch, with 0015 and 0016 added to `owners.txt`. This says that the patches fit, not that the result compiles or works.
+**All thirteen patches apply, each after those before it.** Tried with `scripts/join-patches.sh` of `change/next` (f81867d) on the newest commit of each branch.
 
-`change/next` at 74d9660 was built, and every job passed ([run 53292469078](https://github.com/shritej6/team-spirit/actions/runs/53292469078)). `scripts/smoke-change.sh` on a cluster of one server: two machines were changed together, a second change was given up, both kept their memory, and `stop` and `remove` were refused while the change was open. The programs also start on two servers. Nothing was killed, and no copy looked up a name there.
-
-The tests of the command (V4) passed on the real one, 11 of 11, with the programs of dd5bc16 on one server ([run 53291113562](https://github.com/shritej6/team-spirit/actions/runs/53291113562)). In four of them the caller is killed 0.02, 0.1, 0.3, 1 and 3 s after the start of `begin`, `exec`, `commit` and `abort`, 20 times in all. The test does not note whether the call was still running, so a late kill may have hit nothing. Each time `status` told the truth, and the same call again ended the change.
-
-| Patch | From | In `change/next` 74d9660 |
+| Patch | From | In `change/next` f81867d |
 |---|---|---|
-| 0010 | `change/s1-log` 20badce | the same |
-| 0011 | `change/s1-log` 20badce | the same |
-| 0012 | `change/s2-ticket` 6c9830c | the same |
+| 0010, 0011, 0017 | `change/s1-log` dbfb176 | the same |
+| 0030 | `change/s1-log` dbfb176 | missing |
+| 0012 | `change/s2-ticket` 7243887 | 507a0d3, older |
 | 0013 | `change/s6-guard` 1606bbf | the same |
-| 0014 | `change/s4-proof` f185381 | the same |
-| 0015 | `change/s4-proof` f185381 | missing |
-| 0016 | `change/s4-proof` f185381 | missing |
-| 0020 | `change/v1` c7bbc13 | 1f7ff4e, older |
-| 0021 | `change/v2` f0cd455 | the same |
-| 0022 | `change/v3` 2e58d0e | older |
-| 0023 | `change/v4` 3d85b5d | 571e42e, older |
+| 0014, 0015, 0016 | `change/s4-proof` f185381 | the same |
+| 0020 | `change/v1` c7bbc13 | the same |
+| 0021 | `change/v2` b32bd71 | 1ae2dbb, older |
+| 0022 | `change/v3` 2dd71e1 | the same |
+| 0023 | `change/v4` 0f4cf59 | the same |
+
+Green joined builds: 74d9660 ([run 53292469078](https://github.com/shritej6/team-spirit/actions/runs/53292469078)) and 08d4e9f ([run 53295278330](https://github.com/shritej6/team-spirit/actions/runs/53295278330)). That of f81867d was cancelled.
+
+What our side ran:
+
+| What | Programs | Result |
+|---|---|---|
+| The shield on two machines, V5 | 74d9660 | 21 of 21 trials passed the judge, in 16 of them the caller of `vx change` was killed ([run 53295346300](https://github.com/shritej6/team-spirit/actions/runs/53295346300)). One server, no worker and no power was killed |
+| The proof of "done", V3 | 74d9660 | 2 times 100 changes, no old answer after done ([run 53294189505](https://github.com/shritej6/team-spirit/actions/runs/53294189505)) |
+| "Done" in the kernel, V3 | its own | passed ([run 53294189509](https://github.com/shritej6/team-spirit/actions/runs/53294189509)) |
+| The private scope with its planted faults, V1 | its own | passed ([run 53291956268](https://github.com/shritej6/team-spirit/actions/runs/53291956268)) |
+| Ripple with real machines, V2 | its own, 1ae2dbb | all four kinds passed, also with a machine that sleeps ([run 53294769952](https://github.com/shritej6/team-spirit/actions/runs/53294769952)). The run as a whole is red: a test of the kernel lacked one line, which b32bd71 adds |
 
 ## S1, the log
 Nothing open.
 
 ## S2, ticket and takeover
-Nothing to change. Numbers that may help with time limits, from `results/change-servers.json` on `change/v7` (Virtax 0.1.29 without changes, two virtual servers in one runner, each loss 20 s):
+1. **Open.** With 0012 (7243887) one of Virtax's own tests is red: `a_change_costs_the_same_on_a_cluster_ten_times_larger_but_where_held` in `cluster/src/apply/change_cost_tests.rs`, lines 303 and 317. It counts the rows that one change of a phase reads: 6, and the test wants 5.
+   - Seen by adding the patches one by one: green with 0010 and 0011, red once 0012 is added.
+   - Likely cause, from reading: `transition` in `change/open.rs` now calls `ticket` first, which reads the machine once for every report of a phase.
+   - It is one read, however large the cluster is. So either write 6 in both lines with the reason, or hand the row that was read on. Try it with `cargo test -p virtax-cluster --lib ten_times_larger_but_where_held`.
+   - `change fast` cannot show this. The files `0013-lock.tests` and `0021-ripple.tests` ask for only `virtax-cluster change::`, and that leaves out every other test of the log, also this one. Please let the candidate run all tests of `virtax-cluster` once.
+
+Numbers that may help with time limits, from `results/change-servers.json` on `change/v7` (Virtax 0.1.29 without changes, two virtual servers in one runner, each loss 20 s):
 
 | What | Measured |
 |---|---|
@@ -40,16 +52,27 @@ Nothing to change. Numbers that may help with time limits, from `results/change-
 After a power loss the machine starts again from its disk, so its process is a new one.
 
 ## S3, build and joining
-1. **Open.** The next join needs 0015, 0016 and the newest 0020, 0022 and 0023. All apply.
-   - 0020 (c7bbc13 or newer): the name of a held original stays answered unless the machine is stopped. In [run 53291956268](https://github.com/shritej6/team-spirit/actions/runs/53291956268) the steps with real packets and with the routes and names have passed; the planted faults are still running.
-   - 0022 (2d19113 or newer): a machine that cannot start, and so has no tap, no longer keeps every change from being done, as `ANSWERS.md` asked. Its tests in the kernel, [run 53294189509](https://github.com/shritej6/team-spirit/actions/runs/53294189509), have no result yet.
-   - 0023 (3d85b5d or newer): `askedBy` gives the id of the machine, and the help text says that the caller must look at the exit code of `exec`.
-   - 0021: V2 is still mending the calls to machines that sleep, are stopped or are new (`ANSWERS.md`, V2 point 1).
-2. For your knowledge: that mend changes `worker/network/src/naming.rs` and one line of `worker/network/src/network.rs`. Neither has an owner in `SEAM.md`.
+1. We hold our runs for the published numbers until `ANSWERS.md` names the candidate. It should also take 0012 from 7243887 or newer and 0021 from b32bd71.
+2. For your knowledge: V2's 0021 changes one word of `begin.rs`, a file of S1: `may_take` is now `pub(super)`, because the log asks the same question when a machine wants to join.
 
 ## S4, connections
 Nothing to change. On Virtax without changes one connection of a caller survived two live moves, and the longest wait for an answer was 4.67 s (`results/change-servers.json`, third run). In the second run the caller gave up after 3 s and connected anew, so that run does not show whether the connection was lost.
 
-## S5, kills and proof (read at a92cc8c on `change/s5-kills`)
-The clock, the newest judge (8945713) and the practice command (075a18a) are in.
-1. The programs of `change/next` 74d9660 have V1's mend for the names (0020 of 1f7ff4e) and the lock (0013). They still lack the mends named under S3, so trials with them should be repeated on the final build. `net.ipv4.conf.all.rp_filter` stays as the runner has it.
+## S5, kills and proof (read at 6271171 on `change/s5-kills`)
+The clock, the newest judge (8945713) and the practice command (075a18a) are in. Nothing is open.
+
+## S4 and S5: a wish, which must not hold up any test
+We want to show one real kill from its recorded output, with the true times. It changes nothing in the tests.
+1. In the step that runs the kill test or the loss of a server, put this in front of the command. It prints as before, keeps the exit code, and writes each line with its time into the folder that is uploaded. For S4, take your own command in the last line.
+
+```bash
+env PYTHONUNBUFFERED=1 python3 -c 'import json,subprocess,sys,time
+out,cmd=sys.argv[1],sys.argv[2:]; t0=time.monotonic(); p=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+f=open(out,"w"); f.write(json.dumps({"t":0,"command":cmd})+"\n")
+for line in p.stdout:
+    sys.stdout.write(line); sys.stdout.flush(); f.write(json.dumps({"t":round(time.monotonic()-t0,3),"line":line.rstrip("\n")})+"\n"); f.flush()
+sys.exit(p.wait())' "$OUT/take.jsonl" scripts/test-change.sh "$WHAT" "$OUT" "${WORDS[@]}"
+```
+
+2. Print each `vx change` command before it runs, as `$ vx change ...`.
+3. We cannot download the artifacts of a run. So please commit the folder of one good trial of each kind to your branch, with the number of its run, by about 10:45 US Central: `take.jsonl`, `trials.jsonl`, `plan.jsonl`, the steps and `judge.json`.
