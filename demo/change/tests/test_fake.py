@@ -145,8 +145,10 @@ class CallerKilled(Calls):
     `status` must tell the truth then, and the same call made again must end the change."""
 
     def after(self, make, words):
-        """Kills the call `words(change)` after each of these times. Yields the time and the change."""
-        for wait in (0.02, 0.1, 0.3, 1, 3):
+        """Kills the call `words(change)` after each of these times. Yields the time and the change.
+        Says how many kills hit a call that still ran: a later one shows nothing."""
+        hit, waits = [], (0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 1)
+        for wait in waits:
             self.doCleanups()
             self.setUp()
             change = make()
@@ -154,8 +156,11 @@ class CallerKilled(Calls):
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             time.sleep(wait)
             process.kill()
-            process.wait()
+            if process.wait() == -signal.SIGKILL:
+                hit.append(wait)
             yield wait, change
+        print(f"{words(change)[1]}: {len(hit)} of {len(waits)} kills hit it while it ran, after {hit} s", file=sys.stderr)
+        self.assertTrue(hit, "no kill came while the call ran")
 
     def truth(self, change):
         """The state that `status` gives, which must fit its code and the machines."""
