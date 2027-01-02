@@ -25,6 +25,7 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [ibm-physical](ibm-physical), [worlds](ibm-physical-virtax), [comparison](ibm-comparison.json) | Three small circuits on IBM's **real** quantum computer `ibm_fez`, each different outcome in a machine of its own | `python3 -m ibm.collect --send`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
 | [ibm-simulated](ibm-simulated), [worlds](ibm-simulated-virtax), [comparison](ibm-comparison.json) | Three small circuits, **simulated**, each different outcome in a machine of its own | `python3 -m ibm.collect --simulate`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
 | [group.json](group.json), [each save](group-copies.jsonl), [both logs of each world](group-logs.jsonl.gz), [with a network](group-network.worlds) | Three machines that send each other messages, copied together: what is lost, doubled, reordered or impossible | `scripts/test-group.sh`, `group.yml` |
+| [live-after.json](live-after.json), [every future](live-after.jsonl.gz) | The same 13 states after the shield was mended | `library.yml`, `scripts/test-live.sh` |
 | [live.json](live.json), [every future](live.jsonl.gz), [first run](live-first.json), [its futures](live-first.jsonl.gz), [packages](live-packages.txt) | The killed upgrade on copies of a live server in 13 states, and on a fresh start from the same disk | `scripts/test-live.sh`, `live.yml` |
 | [power.json](power.json), [each machine](power-machines.jsonl.gz), [first run](power-machines-first.jsonl.gz) | Each step of the upgrade saved once, then two fates from that instant: the upgrade is killed, or the machine loses its power | `scripts/test-power.sh`, `power.yml` |
 | [points.json](points.json), [calls and samples](points.jsonl.gz) | How many saved points fit, by the size of the pool, with the engine before and now | `scripts/test-points.sh` |
@@ -48,7 +49,7 @@ Each upgrade is a fresh nginx with 20 open connections and new ones arriving all
 | 2 | 0 of 1,000 | 0 of 20,000 | 3,224,530 | 2.6 ms, 21 ms |
 | 1 | 0 of 1,000 | 0 of 20,000 | 2,013,110 | 2.3 ms, 23 ms |
 
-Nested x86-64, plain Linux, not in a Virtax machine. The number of answers depends on how busy the computer was: it is not a speed test. The `code` in a summary is Git's id of the folder that was tested: `git rev-parse COMMIT:shield`. Version 4 is the first after the fault below was fixed, and has the files of [pull request 21](https://github.com/shritej6/team-spirit/pull/21); only the README and one test have changed since. Version 3 is the first commit of [pull request 15](https://github.com/shritej6/team-spirit/pull/15/commits), `a975384`; only one test has changed since. Version 1 names its commit instead, `b0155aa`, which has the same files as `44e1312` here.
+Nested x86-64, plain Linux, not in a Virtax machine. The number of answers depends on how busy the computer was: it is not a speed test. The `code` in a summary is Git's id of the folder that was tested: `git rev-parse COMMIT:shield`. Version 4 is the first after the fault below was fixed, and has the files of [pull request 21](https://github.com/shritej6/team-spirit/pull/21); it was the shield until 1 January. It changed then, and the 1,000 upgrades were not repeated with the newer one. Version 3 is the first commit of [pull request 15](https://github.com/shritej6/team-spirit/pull/15/commits), `a975384`; only one test has changed since. Version 1 names its commit instead, `b0155aa`, which has the same files as `44e1312` here.
 
 ## The upgrade killed at each of its steps
 nginx runs in one machine with 20 customers connected. The machine is copied once for each step of the upgrade, and the upgrade is killed just before that step. Then every old connection must answer, 8 new customers must be served, and a second upgrade must finish the work.
@@ -60,6 +61,8 @@ nginx runs in one machine with 20 customers connected. The machine is copied onc
 | Planted fault: ends one worker process of nginx | 6 | 3, as it must | 3.1 s |
 
 [Run](https://github.com/shritej6/team-spirit/actions/runs/53070070526), on a GitHub runner with 4 CPUs (nested). Every future gave a verdict. In 22 of the 33, customers with an open connection were cut off. In the other 11, nginx's main process had died, so the upgrade could not be run again. The older shield called into nginx step by step, and nginx crashed when the shield was killed in between. Now nginx loads the agent alone, which also takes fewer steps. Without Virtax the same counts came out. So they did on two boxd servers, started from Mission Control: [33 of 95](app/upgrade-before-0101-030518) before, and [0 of 53](app/upgrade-now-0101-020849) now.
+
+The shield changed on 1 January, so this was [recorded again](https://github.com/shritej6/team-spirit/actions/runs/53143440636): 0 of 53 failed, 33 of 95 with the older shield, and 3 of 6 with the planted fault. [The package](evidence/README.md).
 
 **Repeated without Virtax:** the checker ran all 148 futures again on a plain GitHub runner, three times each ([run](https://github.com/shritej6/team-spirit/actions/runs/53120179613)). Every run ended as in its Virtax machine, and for the same reason: 33 of 95 failed with the older shield, 0 of 53 with the fixed one. Only the number of connections cut off changed, 4 or 16 of 20, because it depends on which worker process held them. In the 11 futures without a main process, its workers still served pages: a check that only asks for a page would have missed them. It is the same mission on both sides, so this does not check how the mission judges.
 
@@ -285,7 +288,9 @@ A fresh nginx is faster to test, but it is not the server that runs now. So we b
 | A change of the configuration is not finished | passed, 53 of 53 | nginx does not start |
 | The 11 others | all passed | all passed |
 
-In the first, the shield refuses without harm, and it would have done so on the live server too. In no state did a copy find customers cut off that a fresh start missed. Both differences can also be found by simpler checks: a look at the files that nginx uses, and `nginx -t`.
+**After the fix:** the shield now reads the libc file that nginx really uses. In [the same test again](https://github.com/shritej6/team-spirit/actions/runs/53143440636) (nested), all 53 copies passed after an update of libc, and the live server was upgraded. So one state still differs: nginx does not start from a disk with an unfinished configuration. [More](../docs/LIVE.md#after-the-fix). The table and the rest of this section are from before.
+
+In the first, the shield refused without harm, and it would have done so on the live server too. In no state did a copy find customers cut off that a fresh start missed. Both differences can also be found by simpler checks: a look at the files that nginx uses, and `nginx -t`.
 
 The live machine was saved once for each test. Each customer in another machine then waited once, for 105 to 195 ms. It was upgraded only after every copy had passed, and the same connections still answered. Two runs gave the same verdicts ([second](https://github.com/shritej6/team-spirit/actions/runs/53133817221), [first](https://github.com/shritej6/team-spirit/actions/runs/53132437141)), nested. The first is marked as failed because of a fault in our own check. [All states, planted faults and limits](../docs/LIVE.md).
 

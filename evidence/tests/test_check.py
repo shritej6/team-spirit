@@ -13,7 +13,7 @@ class Checks(Planted):
         return [name for name, one in report.checks.items() if one["state"] == "failed"]
 
     def test_the_real_packages_are_sound(self):
-        for self.kind, futures in (("upgrade-now", 53), ("upgrade-before", 95)):
+        for self.kind, futures in (("upgrade-now", 53), ("upgrade-now-1", 53), ("upgrade-before", 95)):
             self.fresh()
             report = check(self.folder)
             states = {name: one["state"] for name, one in report.checks.items()}
@@ -134,6 +134,7 @@ class Checks(Planted):
         self.assertEqual(self.failed(), ["files"])
 
     def test_a_manifest_that_is_not_in_the_format(self):
+        self.kind = "upgrade-now-1"         # test_origin.py does the same with format 2
         for change in (lambda m: m.update(more=1), lambda m: m.pop("totals"), lambda m: m.update(format="evidence 2"), lambda m: m.pop("format"),
                        lambda m: m["run"].update(ended_well="yes"), lambda m: m.update(code={}),
                        lambda m: m.update(code={"shield": "HEAD"}), lambda m: m["run"].update(link="https://example.com"),

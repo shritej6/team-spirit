@@ -28,6 +28,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "other_libc.h"
 
 #define LIMIT_US 5000000
 /* Signals of a crash, as a string of their numbers. */
@@ -126,21 +127,24 @@ __asm__(
   ".popsection\n");
 extern const char routine[], routine_end[];
 
-/* Start and file identity of libc in a process. */
-static uint64_t libc_base(pid_t pid, char *file, size_t n) {
+struct mapping { unsigned long start, end; char file[64]; };
+
+/* Where libc begins in a process, and which file it is. */
+static int libc_of(pid_t pid, struct mapping *m) {
   char path[64], line[512], dev[16], name[256];
-  unsigned long start, inode;
-  uint64_t base = 0;
+  unsigned long inode;
+  int found = 0;
   snprintf(path, sizeof path, "/proc/%d/maps", pid);
   FILE *f = fopen(path, "r");
-  while (f && !base && fgets(line, sizeof line, f)) {
-    if (sscanf(line, "%lx-%*x %*s %*x %15s %lu %255s", &start, dev, &inode, name) != 4) continue;
+  while (f && !found && fgets(line, sizeof line, f)) {
+    if (sscanf(line, "%lx-%lx %*s %*x %15s %lu %255s", &m->start, &m->end, dev, &inode, name) != 5)
+      continue;
     if (!strstr(name, "/libc.so.6")) continue;
-    snprintf(file, n, "%s %lu", dev, inode);
-    base = start;
+    snprintf(m->file, sizeof m->file, "%s %lu", dev, inode);
+    found = 1;
   }
   if (f) fclose(f);
-  return base;
+  return found;
 }
 
 /* The unused rest of the last page of libc's code, in this program. */
@@ -156,15 +160,66 @@ static int find_room(struct dl_phdr_info *info, size_t size, void *room) {
   return 1;
 }
 
-/* Puts the routine there. Each byte must be unused, or ours from before. */
-static int put_routine(int mem, uint64_t at) {
+enum { TAKEN, UNUSED, OURS };
+
+/* What is in the room: each byte must be unused, or ours from before. */
+static int look_at_room(int mem, uint64_t at) {
   size_t size = routine_end - routine;
   char now[512];
-  if (size > sizeof now || pread(mem, now, size, (off_t)at) != (ssize_t)size) return 0;
+  if (size > sizeof now || pread(mem, now, size, (off_t)at) != (ssize_t)size) return TAKEN;
   for (size_t i = 0; i < size; i++)
-    if (now[i] && now[i] != routine[i]) return 0;
-  return !memcmp(now, routine, size) ||
-         pwrite(mem, routine, size, (off_t)at) == (ssize_t)size;
+    if (now[i] && now[i] != routine[i]) return TAKEN;
+  return memcmp(now, routine, size) ? UNUSED : OURS;
+}
+
+static int put_routine(int mem, uint64_t at) {
+  ssize_t size = routine_end - routine;
+  int is = look_at_room(mem, at);
+  return is == OURS || (is == UNUSED && pwrite(mem, routine, size, (off_t)at) == size);
+}
+
+/* The process must find our files under the same names. In a container it
+ * would find nothing there, or something else. */
+static int sees(pid_t pid, const char *path) {
+  char theirs[1200];
+  struct stat a, b;
+  int n = snprintf(theirs, sizeof theirs, "/proc/%d/root%s", pid, path);
+  return *path == '/' && n < (int)sizeof theirs && !stat(path, &a) && !stat(theirs, &b) &&
+         a.st_dev == b.st_dev && a.st_ino == b.st_ino;
+}
+
+/* The process uses another libc file than we do. Its name can belong to a newer
+ * file by now, so the kernel gives us the one that is mapped. */
+static const char *other_libc(pid_t pid, const struct mapping *m, char **paths, struct libc *to) {
+  char path[96];
+  uint64_t size;
+  const char *error = "its libc file could not be read";
+  snprintf(path, sizeof path, "/proc/%d/map_files/%lx-%lx", pid, m->start, m->end);
+  uint8_t *bytes = read_whole(path, &size);
+  snprintf(path, sizeof path, "/proc/%d/mem", pid);
+  int mem = open(path, O_RDONLY | O_CLOEXEC);
+  if (bytes && mem >= 0)
+    error = find_libc(bytes, size, mem, m->start, routine_end - routine, to);
+  if (!error && !look_at_room(mem, to->room)) error = "the room in its libc is in use";
+  for (int i = 0; i < 3 && !error; i++)
+    if (!sees(pid, paths[i])) error = "it does not see the files of the shield, as in a container";
+  if (mem >= 0) close(mem);
+  free(bytes);
+  return error;
+}
+
+/* Where the routine finds what it needs. Nothing is stopped or changed here. */
+static const char *locate(pid_t pid, char **paths, struct libc *to) {
+  struct mapping theirs, ours;
+  uint64_t room = 0;
+  if (!libc_of(pid, &theirs) || !libc_of(getpid(), &ours)) return "no libc.so.6 was found: glibc 2.34 or newer is needed";
+  if (strcmp(theirs.file, ours.file)) return other_libc(pid, &theirs, paths, to);
+  uint64_t shift = theirs.start - ours.start;
+  dl_iterate_phdr(find_room, &room);
+  if (!room) return "libc has no room for the routine";
+  *to = (struct libc){(uint64_t)dlopen + shift, (uint64_t)dlsym + shift,
+                      (uint64_t)dlclose + shift, room + shift};
+  return NULL;
 }
 
 /* Where the thread goes on. A wait that we interrupted ends as if a signal had
@@ -179,17 +234,15 @@ static void fill_return(struct job *j, const struct user_regs_struct *r) {
 }
 
 /* Writes the job at address `at`. Its strings follow it. */
-static int put_job(pid_t pid, int mem, uint64_t at, uint64_t shift, char **paths,
-                   const struct user_regs_struct *regs) {
+static int put_job(pid_t pid, int mem, uint64_t at, const struct libc *libc,
+                   char **paths, const struct user_regs_struct *regs) {
   static struct job j;
   const char *strings[] = {paths[0], paths[1], paths[2], "shield_start"};
   uint64_t *to[] = {&j.agent, &j.control, &j.provider, &j.start};
   size_t used = 0;
   fill_return(&j, regs);
   ptrace(PTRACE_GETSIGMASK, pid, 8, &j.old_mask);
-  j.dlopen = (uint64_t)dlopen + shift;
-  j.dlsym = (uint64_t)dlsym + shift;
-  j.dlclose = (uint64_t)dlclose + shift;
+  j.dlopen = libc->dlopen; j.dlsym = libc->dlsym; j.dlclose = libc->dlclose;
   j.code = NO_START;
   j.mask = ~(1ULL << (SIGURG - 1));
   for (const char *f = FAULTS; *f; f++) j.mask &= ~(1ULL << (*f - 1));
@@ -223,19 +276,17 @@ static int finish(pid_t pid, int mem, uint64_t at, struct job *j) {
 
 /* Loads and starts the agent. It is unloaded again when it refuses. */
 static const char *load(pid_t pid, const struct user_regs_struct *regs,
-                        uint64_t shift, char **paths) {
+                        const struct libc *libc, char **paths) {
   struct user_regs_struct r = *regs;
   struct job j;
   char path[64];
-  uint64_t room = 0, at = (regs->rsp - 128 - sizeof j) & ~63ULL;
+  uint64_t at = (regs->rsp - 128 - sizeof j) & ~63ULL;
   int mem, ended;
   snprintf(path, sizeof path, "/proc/%d/mem", pid);
-  dl_iterate_phdr(find_room, &room);
-  if (!room) return "libc has no room for the routine";
   if ((mem = open(path, O_RDWR | O_CLOEXEC)) < 0) return "could not open its memory";
-  if (!put_routine(mem, room + shift) || !put_job(pid, mem, at, shift, paths, regs))
+  if (!put_routine(mem, libc->room) || !put_job(pid, mem, at, libc, paths, regs))
     return "could not write its memory";
-  r.rip = room + shift; r.rbx = at; r.rsp = at; r.orig_rax = -1; r.eflags = 0x202;
+  r.rip = libc->room; r.rbx = at; r.rsp = at; r.orig_rax = -1; r.eflags = 0x202;
   if (ptrace(PTRACE_SETREGS, pid, 0, &r)) return "could not set its registers";
   ptrace(PTRACE_CONT, pid, 0, 0);
   ended = finish(pid, mem, at, &j);
@@ -267,16 +318,15 @@ static int check(char **paths) {
 
 int main(int argc, char **argv) {
   struct user_regs_struct regs;
-  char mine[64] = "", theirs[64] = "";
+  struct libc libc;
   if (argc != 5) { fprintf(stderr, "usage: inject PID AGENT CONTROL PROVIDER\n"); return 2; }
   if (!strcmp(argv[1], "check")) return check(argv + 2);
   pid_t pid = atoi(argv[1]);
-  uint64_t base = libc_base(pid, theirs, sizeof theirs);
-  uint64_t own = libc_base(getpid(), mine, sizeof mine);
-  if (!base || !own || strcmp(mine, theirs)) { fprintf(stderr, "refused: libc differs\n"); return 1; }
+  const char *error = locate(pid, argv + 2, &libc);
+  if (error) { fprintf(stderr, "refused: %s\n", error); return 1; }
   if (!stop_safely(pid, &regs)) { fprintf(stderr, "refused: no safe moment to stop\n"); return 1; }
   long long begin = now_us();
-  const char *error = load(pid, &regs, base - own, argv + 2);
+  error = load(pid, &regs, &libc, argv + 2);
   ptrace(PTRACE_DETACH, pid, 0, 0);
   if (error) { fprintf(stderr, "refused: %s\n", error); return 1; }
   printf("paused_us %lld\n", now_us() - begin);

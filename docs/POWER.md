@@ -22,7 +22,7 @@ Each step of the upgrade was held and saved after about 0, 8 and 50 seconds. 1,1
 - **The planted settings fault passes every kill**, because nginx has its settings in memory. After a power cut nginx does not start. A test that only kills programs does not see it.
 - **The time of the save matters.** At 0 s that fault passes the power cut too: the damage is not on the disk yet.
 - **What was on the disk:** a file that was written at the save and never synced was absent in 219 of 219 machines at 0 s, empty in 166 of 166 at 8 s, and whole in 166 of 166 at 50 s.
-- **A fault in the shield, still open:** if the upgrade is killed after it makes its control file and before it fills it (step 16), `undo` ends with a Python error. Nobody is cut off, and `apply` works. 1 of 53 steps. `KnownFault` in `demo/power/tests/test_power.py` repeats it.
+- **A fault in the shield, found here and now fixed:** if the upgrade was killed after it made its control file and before it filled it (step 16), `undo` ended with a Python error. Nobody was cut off, and `apply` worked. 1 of 53 steps. The numbers on this page are from before the fix. `Undo` in `demo/power/tests/test_power.py` and `shield/tests/test_control.py` repeat the case.
 
 ## Hibernated in the middle
 At each step of the fixed upgrade the machine was hibernated for 1, 10 or 60 seconds and woken. Then the upgrade went on. To compare, only the upgrade was paused for the same time. 14 busy customers kept asking, and 20 more held a connection ([numbers](../results/power-sleep.json), [each machine](../results/power-sleep-machines.jsonl.gz), same run).
@@ -63,5 +63,7 @@ At each step of the fixed upgrade the machine was hibernated for 1, 10 or 60 sec
 In the [first run](../results/power-sleep-machines-first.jsonl.gz) every pause of 60 s failed. That was a fault of our test: the busy customers reached nginx's normal limit of 1,000 requests on one connection. They now ask less often.
 
 If a saved point cannot be removed after its step, both verdicts stay, the row names the point (`left_over`), and the run ends with an error.
+
+**The numbers and the check of `undo`:** `demo/power/summary.py` now has a check named `undo_works`. `results/power.json` is the record of the run as it was made, from before that check and before the shield was mended, and it says `ok: true`. Calculated again from [each machine](../results/power-machines.jsonl.gz), it differs: `undo_works` is false because of step 16, so `ok` is false. Every other check and every number is the same.
 
 Repeat it: `scripts/test-power.sh DIRECTORY now before cut config page part undo clean`, then `python3 demo/power/summary.py DIRECTORY`. For the second part: `scripts/test-power.sh DIRECTORY sleep-now sleep-cut`, `python3 demo/power/slept.py DIRECTORY`, and `demo/power/device.sh PATH_TO_QPU_KO DIRECTORY`. `.github/workflows/power.yml` runs all of it.

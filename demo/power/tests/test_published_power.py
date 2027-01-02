@@ -29,7 +29,11 @@ class Published(unittest.TestCase):
         return json.loads(json.dumps(program.summarize(self.folder, published["run"]))), published
 
     def test_the_power_cuts(self):
-        self.assertEqual(*self.again(summary, "power", "power-machines.jsonl.gz"))
+        found, published = self.again(summary, "power", "power-machines.jsonl.gz")
+        # Published before there was this check, and before the shield was mended (docs/POWER.md).
+        self.assertIs(found["checks"].pop("undo_works"), False)
+        self.assertEqual({**found, "ok": True}, published)
+        self.assertTrue(all(found["checks"].values()), found["checks"])
 
     def test_the_machines_that_slept(self):
         found, published = self.again(slept, "power-sleep", "power-sleep-machines.jsonl.gz")

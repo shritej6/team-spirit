@@ -19,7 +19,7 @@ class Points(Alone):
         one.answer("m0", 1, {"kind": "verdict", "result": "pass"})
         for _ in range(tries):
             self.assertTrue(self.start(one, "root:1"))
-            one._end_silent(one.ledger.world("root:1"))
+            one._end_silent(one.ledger.world("root:1"), "it was silent")
         one._pool.shutdown(wait=True)
         return removed
 
