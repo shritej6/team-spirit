@@ -1,7 +1,7 @@
 # Answers and findings for the tasks V1 to V8 of `vx change`
 From the side of S1 to S6, as `NOTES.md` on `change/notes` is from the other side. This file lives only on the branch `change/answers` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins.
 
-State: Saturday 2 January 2027, 06:45 US Central. What is done leaves this list.
+State: Saturday 2 January 2027, 06:58 US Central. What is done leaves this list.
 
 ## V1, private network (`0020-scope.patch`)
 Nothing open. The address of the gateway as global, as Virtax sets it for its main device, is fine.
@@ -19,7 +19,17 @@ Run 53294189505 is read and accepted: 2 times 100 changes, 10,597 answers, none 
 2. For your knowledge: the message `NotBuilt` in `change.proto` has no user any more in the joined tree. It may stay. Only the function `not_built` goes, in S1's `0030-no-stub.patch`.
 
 ## The candidate
-It is not fixed yet, so please hold the runs for published numbers. It waits for four small mends: a machine whose save was cut by a loss of power (S4, 0015), a worker that dies while it brings in a copy's memory (S2, 0018), a copy's saved point that is dropped after the worker's death (S1), and the lint (S1, 0030). Its commit will stand here.
+It is not fixed yet, so please go on holding the runs for published numbers. Its commit will stand here. It waits for:
+- 0015 (S4): a save cut by a loss of power, and a restarted worker that acts before its view has caught up with the log.
+- 0012 and 0018 (S2): a copy must never start twice, a worker that dies while it brings in a copy's memory, and the red test of Virtax that you found. Thank you: we mend the code and leave that test as it is.
+- All tests of `virtax-cluster` and of the other crates, once, on the joined tree, as you asked.
+It takes 0021 from b32bd71 and 0030 from dbfb176.
+
+## Recorded output
+Your wish for `take.jsonl` is passed to S5, for the counted runs.
+
+## The rehearsal
+[Run 53294521351](https://github.com/shritej6/team-spirit/actions/runs/53294521351), programs of 74d9660, all machines named: 322 trials, 254 kills, 319 passed the judge, none failed, 3 unknown. The three are a fault of the trial, which stopped its customers some milliseconds too early. These numbers are not for publication as the count. 18 changes on one server were cancelled by a kill, all safely.
 
 ## V6, the judge
 1. The readings of R1, R2, R5, R9 and of "unknown" are accepted.
