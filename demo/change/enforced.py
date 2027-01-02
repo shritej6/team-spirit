@@ -228,7 +228,7 @@ def frozen(site, _):
 
 def changes(site, rounds):
     """One change after the other, with callers that never stop asking."""
-    apart = 0
+    across = {"c-a": 0, "c-b": 0}         # after how many changes the two were on different servers
     for version in range(2, rounds + 2):
         began = time.monotonic()
         code, said = site.commit(site.begin(version), version)
@@ -237,9 +237,10 @@ def changes(site, rounds):
             return False
         site.answered(site.dones[-1][0])
         servers = [site.on(site.ids[letter]) for letter in "abc"]
-        apart += servers[2] not in servers[:2]
+        across["c-a"] += servers[2] != servers[0]
+        across["c-b"] += servers[2] != servers[1]
         print(json.dumps({"change": version - 1, "seconds": round(time.monotonic() - began, 1), "on": servers}), flush=True)
-    row = {"test": "changes", "done": len(site.dones), "c_on_another_server": apart} | site.judged()
+    row = {"test": "changes", "done": len(site.dones), "across_servers": across} | site.judged()
     row["good"] = len(site.dones) == rounds and row["lives_kept"] and not any(row["old"].values())
     print(json.dumps(row), flush=True)
     return row["good"]

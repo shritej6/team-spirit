@@ -124,5 +124,26 @@ class Frozen(unittest.TestCase):
         self.assertFalse(self.ran(Practice([2, 0], ["worker-1"], [[3, 1, "x"]])), "an old answer came")
 
 
+class Changes(unittest.TestCase):
+    def ran(self, old=()):
+        site = Practice([0, 0], [], old)
+        site.ids, site.dones = {letter: letter for letter in "abc"}, []
+        site.answered = lambda _: None
+        site.on = {"a": "worker-0", "b": "worker-1", "c": "worker-1"}.get
+        commit = site.commit
+        site.commit = lambda *words: (site.dones.append((1.0, 2)), commit(*words))[1]
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            good = enforced.changes(site, 2)
+        return good, json.loads(out.getvalue().splitlines()[-1])
+
+    def test_each_way_from_c_is_counted_when_it_crosses_servers(self):
+        good, row = self.ran()
+        self.assertTrue(good)
+        self.assertEqual(row["across_servers"], {"c-a": 2, "c-b": 0})
+
+    def test_one_old_answer_is_enough_to_fail(self):
+        self.assertFalse(self.ran([[3, 1, "x"]])[0])
+
+
 if __name__ == "__main__":
     unittest.main()
