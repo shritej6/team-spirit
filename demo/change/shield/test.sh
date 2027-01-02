@@ -3,7 +3,8 @@
 # program that changes it is killed. `script` changes one machine after the other, as an
 # ordinary script does, and needs only Virtax's own programs: it must leave a mix.
 # `change` uses `vx change`, and must leave none. demo/change/shield/trials.py has the rules.
-# usage: test.sh script|change DIRECTORY [TRIALS] [SEED]
+# `film` records a few commands in a terminal instead (film/takes.py), and tests nothing.
+# usage: test.sh script|change|film DIRECTORY [TRIALS] [SEED]
 # Needs an x86-64 cluster with public ports, vx, jq, python3, and the shield in
 # shield/build. DIRECTORY gets what the customers wrote. All machines are removed at the end.
 set -euo pipefail
@@ -13,7 +14,7 @@ cd "$(dirname "$0")/../../.."
 . scripts/images.sh
 . scripts/made.sh
 WAY=$1; OUT=$2; TRIALS=${3:-21}; SEED=${4:-1}
-P=change-$$; PORTS=(); TMP=$(mktemp -d)
+P=change-$$; [ "$WAY" != film ] || P=web; PORTS=(); TMP=$(mktemp -d)
 at_end() {
   local port kind
   for port in ${PORTS[@]+"${PORTS[@]}"}; do vx port release "$port" >/dev/null || echo "left over: port $port" >&2; done
@@ -62,5 +63,9 @@ for _ in $(seq 60); do # until an order would get through both machines
   sleep 1
 done
 jq -e '.a == [] and .b == []' "$TMP/first" >/dev/null || { echo "FAIL: the site does not answer: $(cat "$TMP/first")" >&2; exit 1; }
+if [ "$WAY" = film ]; then
+  python3 -B demo/change/shield/film/takes.py "$OUT" "$P-a" "$P-b" "$CUSTOMERS" "${PLACES[1]}" "${PLACES[3]}"
+  exit
+fi
 python3 -B demo/change/shield/trials.py "$WAY" "$OUT" --a "$A" --b "$B" --client "$CUSTOMERS" "${PLACES[@]}" \
   --trials "$TRIALS" --seed "$SEED"
