@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -67,7 +68,7 @@ class Contract(Calls):
         change = self.begin()
         self.assertEqual(self.status(change, 2)["state"], "open")
         answer = self.vx("change", "commit", change, "--json")
-        self.assertEqual((answer["state"], answer["waiting_for"]), ("done", []))
+        self.assertEqual((answer["state"], answer["waitingFor"]), ("done", []))
         self.assertEqual(self.versions(), ["new", "new"])
         self.assertEqual(self.status(change, 0)["state"], "done")
 
@@ -96,12 +97,15 @@ class Contract(Calls):
         change = self.begin()
         self.vx("change", "exec", change, "a", "--", "sh", "-c", "exit 9", ends=9)
         self.vx("change", "commit", change)
-        self.vx("change", "exec", change, "a", "--", "true", ends=4)
+        self.vx("change", "exec", change, "a", "--", "true", ends=125)
 
     def test_wrong_calls_are_refused_and_hold_nothing(self):
         self.vx("change", "begin", "a", "nobody", ends=3)
         self.vx("change", "begin", "a", "a", ends=2)
         self.vx("change", "begin", ends=2)
+        self.vx("change", "begin", "a", "b", "--most", "1", ends=5)
+        for wrong in (["--most", "9"], ["--most", "0"], ["--limit", "soon"]):
+            self.vx("change", "begin", "a", *wrong, ends=2)
         for word in ("commit", "abort", "status"):
             self.vx("change", word, "nothing", ends=3)
         self.assertEqual(self.versions(), ["old", "old"])
@@ -110,10 +114,9 @@ class Contract(Calls):
 
     def test_the_answer_has_the_agreed_fields(self):
         answer = self.vx("change", "begin", "a", "b", "--json")
-        self.assertEqual(set(answer), {"id", "state", "ended", "why", "key", "ripple", "membership",
-                                       "position", "waiting_for", "members"})
-        self.assertEqual(set(answer["members"][0]), {"machine", "name", "copy", "on", "asked_by", "state",
-                                                     "memory_kept"})
+        self.assertEqual(set(answer), {"id", "state", "ended", "key", "ripple", "membership", "waitingFor",
+                                       "members"})
+        self.assertEqual(set(answer["members"][0]), {"machine", "name", "copy", "on", "state", "memoryKept"})
 
 
 class CallerDies(Calls):
@@ -166,13 +169,13 @@ class ServerDies(Calls):
         for step in range(1, 7):  # CommitChange, 2 x Saved, 2 x OpenMember, EndChange
             with self.subTest(step=step):
                 self.setUp()
-                change = self.begin(FAKE_LIMIT_MS="700")
+                change = self.begin(FAKE_LIMIT_MS="1500")
                 done = step == 6
                 answer = self.vx("change", "commit", change, ends=0 if done else 2, FAKE_LOSES=f"{step} worker-1")
-                self.assertEqual(answer["waiting_for"], [] if done else ["worker-1"])
+                self.assertEqual(answer["waitingFor"], [] if done else ["worker-1"])
                 if step < 3:  # not all saves are whole: nothing is decided yet, and time runs out
                     self.assertEqual(answer["state"], "closing")
-                    self.env["FAKE_WAIT"] = "1"
+                    self.env["FAKE_WAIT"] = "3"
                     self.assertEqual(self.vx("change", "commit", change, ends=1)["state"], "aborted")
                     self.assertEqual(self.versions(), ["old", "old"])
                     continue
@@ -185,7 +188,7 @@ class ServerDies(Calls):
         change = self.begin()
         answer = self.vx("change", "commit", change, ends=2, FAKE_LOSES="3 worker-1")
         self.assertEqual([one["on"] for one in answer["members"]], ["worker-0", "worker-0"])
-        self.assertTrue(all(one["memory_kept"] for one in answer["members"]))
+        self.assertTrue(all(one["memoryKept"] for one in answer["members"]))
         self.assertEqual(self.versions(), ["new", "new"])
         self.assertEqual(len(self.entries("OpenMember")), 2)
 
@@ -197,11 +200,19 @@ class ServerDies(Calls):
     def test_a_machine_that_was_never_saved_loses_its_memory(self):
         answer = self.vx("change", "begin", "a", "b", ends=1, FAKE_LOSES="1 worker-1", FAKE_LIMIT_MS="100",
                          FAKE_WAIT="1")
-        self.assertEqual([one["memory_kept"] for one in answer["members"]], [True, False])
+        self.assertEqual([one["memoryKept"] for one in answer["members"]], [True, False])
+        self.assertEqual(self.versions(), ["old", "old"])
+
+    def test_all_memory_is_safe_once_begin_has_returned(self):
+        change = self.begin()
+        self.vx("server", "lose", "worker-1")
+        answer = self.vx("change", "abort", change)
+        self.assertEqual([(one["on"], one["memoryKept"]) for one in answer["members"]], [("worker-0", True)] * 2)
         self.assertEqual(self.versions(), ["old", "old"])
 
     def test_an_open_change_ends_when_its_time_is_over(self):
-        change = self.vx("change", "begin", "a", FAKE_LIMIT_MS="1")["id"]
+        change = self.vx("change", "begin", "a", FAKE_LIMIT_MS="500")["id"]
+        time.sleep(0.5)
         self.assertEqual(self.status(change, 1)["why"], "the time limit has passed")
 
 
@@ -220,7 +231,7 @@ class Ripple(Calls):
         self.reach(change, "b")
         members = self.vx("change", "commit", change)["members"]
         self.assertEqual([one["name"] for one in members], ["a", "b"])
-        self.assertEqual(members[1]["asked_by"], members[0]["machine"])
+        self.assertEqual(members[1]["askedBy"], members[0]["machine"])
         self.assertEqual(self.versions(), ["old", "new"])
 
     def test_nobody_answers_without_it(self):
@@ -228,6 +239,11 @@ class Ripple(Calls):
         self.reach(change, "b", ends=7)
         self.vx("change", "abort", change)
         self.assertEqual(self.versions()[1], "old")
+
+    def test_one_more_than_most_cancels_all(self):
+        change = self.vx("change", "begin", "a", "--ripple", "--most", "1")["id"]
+        self.reach(change, "b", ends=4)
+        self.assertEqual(self.status(change, 1)["why"], "it reaches more than 1 machines")
 
     def test_the_ninth_machine_cancels_all(self):
         change = self.vx("change", "begin", "a", "--ripple")["id"]
@@ -244,11 +260,11 @@ class Planted(Calls):
     def test_early_done_is_a_success_that_is_not_true(self):
         change = self.begin()
         answer = self.vx("change", "commit", change, FAKE_LOSES="5 worker-1", FAKE_PLANT="early-done")
-        self.assertEqual((answer["state"], answer["waiting_for"]), ("committed", ["worker-1"]))
+        self.assertEqual((answer["state"], answer["waitingFor"]), ("committed", ["worker-1"]))
 
     def test_one_by_one_leaves_a_mix(self):
-        change = self.begin(FAKE_LIMIT_MS="700")
-        self.vx("change", "commit", change, ends=1, FAKE_LOSES="2 worker-1", FAKE_PLANT="one-by-one", FAKE_WAIT="2")
+        change = self.begin(FAKE_LIMIT_MS="1500")
+        self.vx("change", "commit", change, ends=1, FAKE_LOSES="2 worker-1", FAKE_PLANT="one-by-one", FAKE_WAIT="3")
         self.assertEqual(self.versions(), ["new", "old"])
 
 

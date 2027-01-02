@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Stands for `vx change`, the command that changes several machines or none, in tests.
 
-  vx change begin MACHINE... [--ripple] [--key TEXT] --json
+  vx change begin MACHINE... [--ripple] [--key TEXT] [--limit 30] [--most 8] [--wait 30s] --json
   vx change exec ID MACHINE -- COMMAND
-  vx change commit ID | abort ID | status ID --json
+  vx change commit ID | abort ID [--wait 30s] | status ID --json
 
 Everything is in the folder FAKE_CHANGE. A machine is a folder of files, a copy is a copy
 of that folder, and the log is a list in the file `things`. Each entry of the log is
@@ -21,8 +21,9 @@ These words exist only here, to set up a test:
 
   FAKE_DIES=N         kills this call when it has written N entries, 0 is before the first
   FAKE_LOSES="N S"    server S is silent once this call has written N entries
-  FAKE_LIMIT_MS       the time limit of a change, 30000 unless given
-  FAKE_WAIT           seconds that a call waits for the servers, 1 unless given
+  FAKE_LIMIT_MS       the time limit of a change, in place of --limit
+  FAKE_WAIT           seconds that a call waits for the servers, 1 unless given. It stands
+                      for --wait, which the fake takes and does not use
   FAKE_PLANT          wrong on purpose. `early-done`: success while a server is silent.
                       `one-by-one`: each machine is decided alone
 """
@@ -48,9 +49,10 @@ COMMITTED, ABORTED, DONE = "committed", "aborted", "done"
 CANCELLED, NOT_KNOWN = 1, 2  # and 0 is done
 # Virtax's own codes for a call that it refuses: cli/src/failure.rs in version 0.1.29.
 REFUSED = {"invalid": 2, "missing": 3, "conflict": 4, "exhausted": 5, "unavailable": 7}
+NOT_RUN = 125  # an exec whose command was not run
 
 FOLDER = Path(os.environ.get("FAKE_CHANGE", "."))
-MOST = 8  # machines in one change
+MOST, LIMIT = 8, 30  # machines in one change, and the seconds it may take to its decision
 INGRESS = "ingress-0"
 SERVERS = ("worker-0", "worker-1", INGRESS)
 PLANT = os.environ.get("FAKE_PLANT")
@@ -238,15 +240,16 @@ def settle(identity: str, until: tuple[str, ...] = ()) -> dict:
 
 
 def shown(things: dict, change: dict) -> dict:
-    """What `--json` prints."""
-    return {
+    """What `--json` prints, in the form of Virtax: what does not apply is left out."""
+    answer = {
         "id": change["id"], "state": change["state"], "ended": change["ended"], "why": change["why"],
         "key": change["key"], "ripple": change["ripple"], "membership": len(change["members"]),
-        "position": len(things["log"]), "waiting_for": waiting_for(things, change),
+        "waitingFor": waiting_for(things, change),
         "members": [{
             "machine": one["machine"], "name": things["machines"][one["machine"]]["name"], "copy": one["copy"],
-            "on": things["machines"][one["machine"]]["on"], "asked_by": one["asked_by"], "state": one["state"],
-            "memory_kept": one["memory_kept"]} for one in change["members"]]}
+            "on": things["machines"][one["machine"]]["on"], "state": one["state"], "memoryKept": one["memory_kept"],
+            **({"askedBy": one["asked_by"]} if one["asked_by"] else {})} for one in change["members"]]}
+    return {name: value for name, value in answer.items() if value is not None}
 
 
 def found(things: dict, identity: str) -> dict:
@@ -274,28 +277,39 @@ def join(change: dict, machine: dict, asked_by: str | None) -> None:
     machine.update(state="hibernated", change=change["id"], opening=None)
 
 
-def begin(words: list[str], ripple: bool, key: str | None) -> tuple[dict, int]:
-    """Holds and copies the machines. The same key finds the same change again."""
+def number(options: dict, name: str, most: int, unless: int) -> int:
+    """The value of an option that is a number from 1 to `most`."""
+    given = options.get(name, str(unless))
+    if not given.isdecimal() or not 1 <= int(given) <= most:
+        raise Refused("invalid", f"{name} is a number from 1 to {most}")
+    return int(given)
+
+
+def begin(words: list[str], options: dict) -> tuple[dict, int]:
+    """Holds and copies the machines. It returns when all originals are saved whole. The same
+    key finds the same change again. Without one the command makes a key of its own."""
+    ripple, key = "--ripple" in options, options.get("--key") or uuid.uuid4().hex
+    most, limit = number(options, "--most", MOST, MOST), number(options, "--limit", 600, LIMIT)
     with cluster() as things:
         machines = [machine_of(things, word) for word in words]
         names = {machine["id"] for machine in machines}
         if not machines or len(names) != len(machines):
             raise Refused("invalid", "name each machine once, and at least one")
-        if len(machines) > MOST:
-            raise Refused("exhausted", f"a change has at most {MOST} machines")
-        change = next((one for one in things["changes"].values() if key and one["key"] == key), None)
+        if len(machines) > most:
+            raise Refused("exhausted", f"this change has at most {most} machines")
+        change = next((one for one in things["changes"].values() if one["key"] == key), None)
         if change and (names != set(change["first"]) or ripple != change["ripple"]):
             raise Refused("conflict", "this key belongs to a change of other machines")
         if change is None:
-            limit_ms = int(os.environ.get("FAKE_LIMIT_MS", 30000))
+            limit_ms = int(os.environ.get("FAKE_LIMIT_MS", 1000 * limit))
             change = {"id": f"change_{uuid.uuid4().hex[:12]}", "state": HOLDING, "key": key, "ripple": ripple,
-                      "first": sorted(names), "members": [], "servers": [INGRESS], "why": None, "ended": False,
+                      "first": sorted(names), "most": most, "members": [], "servers": [INGRESS], "why": None, "ended": False,
                       "until": time.time() + limit_ms / 1000}
             for machine in machines:
                 join(change, machine, None)
             things["changes"][change["id"]] = change
             log(things, "BeginChange", change, machines=[one["id"] for one in machines], ripple=ripple,
-                limit_ms=limit_ms, most=MOST, key=key)
+                limit_ms=limit_ms, most=most, key=key)
     die_if_asked()
     answer = settle(change["id"], (OPEN,))
     return answer, 0 if answer["state"] == OPEN else code(answer)
@@ -371,8 +385,8 @@ def call(word: str, command: list[str]) -> int:
                 raise Refused("unavailable", f"{word} has no copy, and nothing leaves the change")
             if change["state"] != OPEN:
                 raise Refused("conflict", f"the change is {change['state']}, and not open")
-            if len(change["members"]) == MOST:
-                abort(things, change, f"it reaches more than {MOST} machines")
+            if len(change["members"]) == change["most"]:
+                abort(things, change, f"it reaches more than {change['most']} machines")
             else:
                 join(change, machine, os.environ["FAKE_FROM"])
                 change["state"] = HOLDING
@@ -420,7 +434,7 @@ def act(words: list[str], options: dict, command: list[str]) -> tuple[object, in
     """Does one command. Returns what it prints, or None, and its exit code."""
     match words:
         case ["change", "begin", *machines]:
-            return begin(machines, "--ripple" in options, options.get("--key"))
+            return begin(machines, options)
         case ["change", "exec", identity, machine]:
             return None, execute(identity, machine, command)
         case ["change", "commit", identity]:
@@ -452,7 +466,7 @@ def read(given: list[str]) -> tuple[list[str], dict, list[str]]:
     place = given.index("--") if "--" in given else len(given)
     words, options, before = [], {}, iter(given[:place])
     for word in before:
-        if word in ("--key", "--on"):
+        if word in ("--key", "--on", "--wait", "--limit", "--most"):
             options[word] = next(before, None)
             if options[word] is None:
                 raise Refused("invalid", f"{word} needs a value")
@@ -473,7 +487,7 @@ def main() -> int:
     except Refused as refused:
         kind, reason = refused.args
         print(json.dumps({"failure": kind, "reason": reason}), file=sys.stderr)
-        return REFUSED[kind]
+        return NOT_RUN if "exec" in sys.argv[2:3] else REFUSED[kind]
     if answer is not None:
         print(json.dumps(answer))
     return ends_with
