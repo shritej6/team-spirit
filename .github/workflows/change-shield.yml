@@ -43,7 +43,8 @@ jobs:
         if: failure()
         run: scripts/virtax-log.sh journal
   change:
-    if: false # until change/joined is built with the newest patch of each owner. Then fill in JOINED and BUILD
+    if: false # until change/joined is built with 0020-scope.patch of change/v1 at 1f7ff4e or newer: before
+      # that a copy on a runner cannot look up names. Then fill in JOINED and BUILD
     needs: shield
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -66,14 +67,8 @@ jobs:
       - name: A cluster of our programs
         run: scripts/ci-cluster.sh programs
         env: { RAISE_AFTER: "0", DEAD_AFTER: "10" }
-      # TEMPORARY. The kernel of this runner drops the question of a copy for the name of its
-      # neighbour (virtax/change/NOTES.md on change/notes). Goes when 0020-scope.patch mends
-      # it. The result says that this was used.
-      - name: Let a copy look up names
-        run: |
-          sudo sysctl -w net.ipv4.conf.all.rp_filter=0
-          mkdir -p out
-          jq '{commit, patches, host_setting: "net.ipv4.conf.all.rp_filter=0, so that a copy can look up names"}' programs/build.json >out/host.json
+      - name: Which commit and patches these programs are, for the result
+        run: mkdir -p out && jq '{commit, patches}' programs/build.json >out/build.json
       - name: Change the site with vx change, and kill the caller
         run: |
           chmod +x shield/build/inject
