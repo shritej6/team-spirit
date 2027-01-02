@@ -1023,10 +1023,10 @@ index 2dd5675..fa88e56 100644
 +#[path = "change_tests.rs"]
 +mod tests;
 diff --git a/control/bin/src/change_loop.rs b/control/bin/src/change_loop.rs
-index a89523e..135718f 100644
+index a89523e..12e6f70 100644
 --- a/control/bin/src/change_loop.rs
 +++ b/control/bin/src/change_loop.rs
-@@ -1,9 +1,238 @@
+@@ -1,9 +1,236 @@
  //! What the leader does for each change of several machines: has the copies
  //! made, lets in the machines they reach, gives a change up that takes too
 -//! long, and ends one that is decided. Not built: it ends at once.
@@ -1147,22 +1147,20 @@ index a89523e..135718f 100644
 +}
 +
 +/// What is due for one change that is not decided: copies of what is safe,
-+/// and, while it is open, a machine that a copy reached. A machine that may
-+/// not join ends the change in the log itself, when the note arrives.
++/// and, while it is open, each machine that a copy reached: one that cannot
++/// join yet does not hold up the others. A machine that may not join ends the
++/// change in the log itself, when the note arrives.
 +fn undecided(state: &State, change: &WholeChange, facts: &Facts) -> Result<Vec<Change>, Status> {
 +    let room = change.ripple && change.members.len() < change.most as usize;
-+    let joins = (change.state() == ChangeState::Open && room)
-+        .then(|| {
-+            change.asked.iter().find_map(|asked| {
-+                Some(Change::JoinChange(JoinChange {
-+                    id: change.id.clone(),
-+                    machine: meant(state, change, asked)?.id.clone(),
-+                    asked_by: asked.from.clone(),
-+                    address: asked.address.clone(),
-+                }))
-+            })
-+        })
-+        .flatten();
++    let open = change.state() == ChangeState::Open && room;
++    let joins = change.asked.iter().filter(|_| open).filter_map(|asked| {
++        Some(Change::JoinChange(JoinChange {
++            id: change.id.clone(),
++            machine: meant(state, change, asked)?.id.clone(),
++            asked_by: asked.from.clone(),
++            address: asked.address.clone(),
++        }))
++    });
 +    let machines = state.table::<Machines>();
 +    let copies = change
 +        .members
@@ -1170,7 +1168,7 @@ index a89523e..135718f 100644
 +        .filter(|member| member.copy.is_none() && (facts.safe)(state, &member.machine))
 +        .filter_map(|member| machines.get(&member.machine))
 +        .map(|machine| copied(change, machine));
-+    joins.into_iter().map(Ok).chain(copies).collect()
++    joins.map(Ok).chain(copies).collect()
 +}
 +
 +/// Whether nothing is left to do for the machines of a decided change. One
@@ -1270,10 +1268,10 @@ index a89523e..135718f 100644
 +mod tests;
 diff --git a/control/bin/src/change_loop_tests.rs b/control/bin/src/change_loop_tests.rs
 new file mode 100644
-index 0000000..85e85be
+index 0000000..c3a57fc
 --- /dev/null
 +++ b/control/bin/src/change_loop_tests.rs
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,230 @@
 +use virtax_cluster::proto::{self, ChangeMember};
 +use virtax_machine::proto::{BlockDevice, Device, NetDevice, Shape};
 +
@@ -1336,7 +1334,11 @@ index 0000000..85e85be
 +fn cluster(change: WholeChange) -> State {
 +    let mut state = crate::machines_held::with(
 +        proto::State::default(),
-+        vec![machine("a", "10.0.0.2"), machine("b", "10.0.0.3")],
++        vec![
++            machine("a", "10.0.0.2"),
++            machine("b", "10.0.0.3"),
++            machine("c", "10.0.0.4"),
++        ],
 +    );
 +    let Ok(_) = state.put::<Changes>(change);
 +    state
@@ -1395,6 +1397,20 @@ index 0000000..85e85be
 +        panic!("one join, and not {due:?}");
 +    };
 +    assert_eq!((join.machine.as_str(), join.asked_by.as_str()), ("b", "a2"));
++}
++
++/// Which of them can join, the log alone says: one that is refused now must not
++/// keep the next from being asked for.
++#[test]
++fn each_machine_that_a_copy_reaches_is_asked_for() {
++    let mut two = asking(change(ChangeState::Open), "10.0.0.3");
++    let also = asking(change(ChangeState::Open), "10.0.0.4").asked;
++    two.asked.extend(also);
++    let due = due_now(two, &SAFE);
++    let [Change::JoinChange(one), Change::JoinChange(other)] = due.as_slice() else {
++        panic!("two joins, and not {due:?}");
++    };
++    assert_eq!((one.machine.as_str(), other.machine.as_str()), ("b", "c"));
 +}
 +
 +#[test]
