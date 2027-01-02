@@ -50,7 +50,7 @@ What was seen:
   its time limit is told apart by this
   ended: whether Virtax called the change ended at the last look. ends_within_s: how long the lab
   asked at most, since the begin or the kill. A change that had not ended by then is red (`ended`)
-  called_off: why the worker did not hold a machine, in its own words: ["a: ..."]. null when nobody looked
+  called_off: why the worker did not hold a machine, in its own words: ["a: ...", "a copy: ..."]. null when nobody looked
   members: the machines that it listed then, as letters, "?" for a strange one, or null
   same_change: all begins with the one key gave one id (null when fewer than two answered)
   left_over: names of what stayed, or null when nobody could look

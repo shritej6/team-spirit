@@ -157,14 +157,14 @@ class Waits(unittest.TestCase):
 class CalledOff(unittest.TestCase):
     """A machine "could not be held": only the worker's log tells why."""
 
-    def test_the_words_of_the_worker_are_kept_for_our_machines(self):
+    def test_the_words_of_the_worker_are_kept_for_machines_and_their_copies(self):
         says = "1.{} \x1b[33m WARN\x1b[0m virtax_worker::work: the hibernation is called off: {} \x1b[3mid\x1b[0m\x1b[2m=\x1b[0m{}"
         steps = kill.Steps([["printf", "%s\\n", says.format(1, "no state of mch_0a1 at 10.0.0.7: gone", "mch_0a1"),
                              says.format(2, "another", "mch_0b2"), "1.3 change step=held id=x member=mch_0a1"]], {"mch_0a1"})
         self.addCleanup(steps.stop)
         self.assertTrue(steps.wait_for("held", 1, 0, threading.Event()))
         found = trial.called_off(steps.off, 0, {"mch_0a1": "a"})
-        self.assertEqual(found, ["a: no state of a at an address: gone"])
+        self.assertEqual(found, ["a: no state of a at an address: gone", "a copy: another"])
         self.assertEqual(trial.called_off(steps.off, time.monotonic_ns(), {"mch_0a1": "a"}), [])
 
 

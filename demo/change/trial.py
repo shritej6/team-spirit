@@ -57,9 +57,9 @@ def plain(said, letters):
 
 
 def called_off(off, since, letters):
-    """Why the worker did not hold a machine of this trial, with the machine's letter."""
-    return [f"{letters[machine]}: {plain(why, letters)}" for at, _, why, machine in off
-            if at >= since and machine in letters]
+    """Why the worker did not hold a machine since the trial began, with the machine's letter.
+    One that we did not make is a copy: nothing else runs beside a trial."""
+    return [f"{letters.get(machine, 'a copy')}: {plain(why, letters)}" for at, _, why, machine in off if at >= since]
 
 
 class Trial:
