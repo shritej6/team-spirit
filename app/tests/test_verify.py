@@ -1,4 +1,4 @@
-"""./run verify never says "fine" when it does not know: python3 -m unittest discover -t . -s app/tests"""
+"""./run verify never says that all agree when it does not know that: python3 -m unittest discover -t . -s app/tests"""
 
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ RECORDED = ROOT / "results/app"
 
 
 class Folders(unittest.TestCase):
-    """Copies of the real runs, with something wrong. The shop does not run again
-    here, which takes a minute and `./run verify` itself does in CI."""
+    """Copies of the real runs, in which a test makes something wrong. Steps 3 and 4 are replaced:
+    the shop takes about a minute, and CI runs `./run verify` itself."""
 
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
@@ -41,6 +41,7 @@ class Folders(unittest.TestCase):
                 shutil.copytree(path, self.folder / path.name)
 
     def one(self, program: str) -> Path:
+        """The copied run of this mission."""
         [path] = self.folder.glob(f"{program}-[0-9]*")
         return path
 
@@ -52,6 +53,7 @@ class Folders(unittest.TestCase):
         return code, out.getvalue(), out.getvalue().splitlines()[-1]
 
     def refused(self, word: str, why: str, *only: str) -> None:
+        """The check must end with 2, name what is wrong, and not say that anything agrees at the end."""
         code, text, last = self.verify(*only)
         self.assertEqual(code, 2, text)
         self.assertRegex(text, f"(?m)^{word.upper()}  .*{why}")
@@ -109,7 +111,7 @@ class NotWhole(Folders):
 
 
 class Damaged(Folders):
-    """One short run of each kind is enough, and quick."""
+    """Damage in one short run."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -128,7 +130,7 @@ class Damaged(Folders):
             db.execute(statement)
 
     def test_a_file_is_missing(self) -> None:
-        for name in ("steps.json", "run.db", "about.json"):  # the one checked last goes first
+        for name in ("steps.json", "run.db", "about.json"):  # in this order each missing file is noticed before the last one
             (self.run_folder / name).unlink()
             with self.subTest(name):
                 self.invalid(name)
@@ -183,6 +185,7 @@ class Rewritten(Folders):
         self.copy("upgrade-before", "nvidia", "vote", "chip")
 
     def found(self, program: str, why: str) -> None:
+        """The check of this mission must end with 1, and name what disagrees."""
         code, text, last = self.verify(program)
         self.assertEqual(code, 1, text)
         self.assertRegex(text, f"(?m)^DISAGREED  .*{why}")
@@ -265,7 +268,7 @@ class Rewritten(Folders):
 
 
 class Control(unittest.TestCase):
-    """Step 3 with the real checker and the real shop, on three futures of the real run."""
+    """Steps 3 and 4 with the real checker and the real shop, on three futures of the real run."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -302,7 +305,7 @@ class Control(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def not_found(self, why: str) -> None:
-        """Neither "found", nor "not found": the control could not run."""
+        """Step 4 must say that it could not run. It may not say that the checker missed the change."""
         with self.assertRaisesRegex(verify.Problem, why) as caught:
             verify.control(self.records, self.work)
         self.assertIs(type(caught.exception), verify.Problem)

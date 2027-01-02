@@ -1,4 +1,5 @@
-// The report of one failed future. Each statement says how well it is known.
+// The window with the report of one failed future, which app/incident.py makes. Each statement says how
+// well it is known.
 
 const node = (kind, text, name = "") => Object.assign(document.createElement(kind), { textContent: text, className: name });
 const TITLES = { work: "The work", expected: "What should happen", observed: "What happened", killed_before: "Killed before",
@@ -13,6 +14,7 @@ export function parts(report) {
   return found.filter(([, said]) => said.length);
 }
 
+/** `get` asks the app for a report, by the run and the world. */
 export class Report {
   constructor(get) {
     Object.assign(this, { get, box: document.getElementById("report") });

@@ -1,4 +1,6 @@
-"""The one run that goes on in a folder, also after the app that started it was ended."""
+"""Knows which run goes on in a folder, also when the app that started it has ended.
+
+Only one run at a time goes on in a folder. The lock of a file says whether there is one."""
 
 from __future__ import annotations
 
@@ -13,15 +15,15 @@ except ImportError:  # Windows, where the app only shows runs
 
 
 class Going:
-    """A file that the processes of a run hold locked until the last of them ends. It has the
-    run's name. The system lets go of it however they end, so nothing is left to clear."""
+    """A file that holds the name of the run. The processes of the run inherit it open and locked.
+    The system ends the lock when the last of them ends, however it ends."""
 
     def __init__(self, folder: Path) -> None:
         self._path = folder / ".going-on"
-        self._looking = threading.Lock()  # a look takes the lock too, for a moment
+        self._looking = threading.Lock()  # to look is to take the lock for a moment, so two may not look at once
 
     def begin(self, name: str) -> BinaryIO | None:
-        """The locked file, to be given to the run's first process. None: a run goes on."""
+        """The locked file, for the first process of the new run. None: another run goes on."""
         with self._looking:
             file = self._path.open("ab")
             if not _take(file):
@@ -33,7 +35,7 @@ class Going:
             return file
 
     def name(self) -> str | None:
-        """The run that goes on now."""
+        """The run that goes on now, or None."""
         if fcntl is None or not self._path.exists():
             return None
         with self._looking, self._path.open("rb") as file:
@@ -45,6 +47,7 @@ class Going:
 
 
 def _take(file: BinaryIO) -> bool:
+    """Takes the lock if it is free, and never waits for it."""
     try:
         fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:

@@ -1,12 +1,15 @@
-// The picture of the futures. Each server has one half: a copy is on the side of
-// the server it ran on, and crosses over when it starts again on the other one.
-export const MANY = 24; // more answers than this to one question are drawn as a field
-const SETTLE = 160; // ms: how fast a copy goes to its place
+// The picture of the futures, on a canvas. A few futures are a tree, and many are a field around the
+// machine. In a field each server has one half. A copy is on the side of the server that it ran on,
+// and crosses over when it starts again on the other one.
+export const MANY = 24; // more ends of the tree than this are drawn as a field
+const SETTLE = 160; // ms in which a copy goes 63% of the way that is left to its place
 
+/** A colour of style.css, where all colours are set. */
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 export const colours = () => Object.fromEntries(["passed", "failed", "running", "unknown", "text", "quiet", "back"]
   .map((name) => [name, css(`--${name}`)]));
 
+/** The children of each world, by its name. */
 function families(worlds) {
   const children = new Map();
   for (const world of worlds) {
@@ -17,8 +20,9 @@ function families(worlds) {
   return children;
 }
 
-/** Where each world belongs. `seats` remembers the place of each copy, so that
- *  one does not move while others arrive. `most` is how many the run may have. */
+/** Where each world belongs: {field, places}, with {x, y, r} by name. `size` holds the size of the canvas,
+ *  the servers, and `most`, how many futures the run may have. `seats` keeps the seat of each copy
+ *  between calls, so that one does not move while others arrive. */
 export function layout(worlds, size, seats) {
   const children = families(worlds);
   const leaves = worlds.filter((world) => !children.has(world.name)).length;
@@ -26,7 +30,8 @@ export function layout(worlds, size, seats) {
     : { field: false, places: tree(worlds, children, size) };
 }
 
-/** Arcs around the machine, cut by the edges of one half: [x, y] from the middle. */
+/** The seats of one half, as [x, y] from the middle. They are on arcs around the machine, the nearest
+ *  arc first, and `gap` apart. Those outside the half are left out. */
 function arcs(gap, { inner, wide, high }) {
   const found = [];
   for (let far = inner; far < Math.hypot(wide, high); far += gap) {
@@ -42,7 +47,8 @@ function arcs(gap, { inner, wide, high }) {
   return found;
 }
 
-/** The widest gap at which one half has room for `count` copies. */
+/** The widest gap, up to `most`, at which one half has room for `count` copies. Each turn halves the
+ *  search, so 12 are exact enough. */
 function roomFor(count, half, most) {
   let least = 2, gap = most;
   for (let turn = 0; turn < 12; turn++) {
@@ -52,24 +58,28 @@ function roomFor(count, half, most) {
   return { gap: least, spots: arcs(least, half) };
 }
 
-/** Gives each copy a seat on its server's side, the first to start nearest to the machine. */
+/** Gives each copy a seat on the side of its server. The first to start is nearest to the machine. Gives
+ *  the number of seats on the fuller side. */
 function seat(leaves, servers, seats) {
   const taken = [0, 0];
   for (const { side, number } of seats.values()) taken[side] = Math.max(taken[side], number + 1);
   for (const world of leaves) {
     const on = servers.indexOf(world.server), had = seats.get(world.name);
     if (had && (on < 0 || had.side === on % 2)) continue;
-    // A future that splits again leaves its seat to the first copy on its side.
+    // A future that splits again gives its seat to its first child on the same side.
     const left = seats.get(world.parent);
     if (!had && left && (on < 0 || left.side === on % 2)) {
       seats.delete(world.parent); seats.set(world.name, left); continue;
     }
+    // Without a server (not known) a copy goes to the side with more room.
     const side = on < 0 ? Number(taken[1] < taken[0]) : on % 2;
     seats.set(world.name, { side, number: taken[side]++ });
   }
   return Math.max(...taken);
 }
 
+/** Many futures. The seats are planned for the whole run (0.55 of it on one side), so the dots do not
+ *  become smaller while copies arrive. */
 function field(worlds, { width, height, rem, servers, most }, seats) {
   const places = new Map(), middle = { x: width / 2, y: height / 2 + 0.75 * rem };
   const leaves = worlds.filter((world) => world.state !== "split")
@@ -85,8 +95,10 @@ function field(worlds, { width, height, rem, servers, most }, seats) {
   return places;
 }
 
+/** How many answers a world has had: "root:0.2" had two. */
 const depthOf = (name) => (name.includes(":") ? name.split(":")[1].split(".").length : 0);
 
+/** A few futures, from left to right. Each end has a row, and a parent is in the middle of its children. */
 function tree(worlds, children, { width, height, rem }) {
   const places = new Map();
   const leaves = worlds.filter((world) => !children.has(world.name)).length || 1;
@@ -104,7 +116,7 @@ function tree(worlds, children, { width, height, rem }) {
   return places;
 }
 
-/** Draws the picture, and goes on until every copy is in its place. */
+/** Draws the picture, again in each frame until every copy is in its place. `now` is where each is. */
 export class Picture {
   constructor(canvas) {
     this.canvas = canvas;
@@ -113,6 +125,7 @@ export class Picture {
     this.frame = null;
   }
 
+  /** Shows these worlds. A new one begins at its parent and goes to its place. */
   show(worlds, picture, chosen, rem, nameOf) {
     Object.assign(this, { worlds, picture, chosen, rem, nameOf, paint: colours() });
     const from = picture.places.get("root");
@@ -125,6 +138,7 @@ export class Picture {
 
   forget() { this.now.clear(); }
 
+  /** One frame. With "reduce motion" every copy is in its place at once. */
   step(at) {
     const part = this.still.matches ? 1 : 1 - Math.exp(-Math.max(0, at - this.last) / SETTLE);
     this.last = at;
@@ -152,6 +166,7 @@ export class Picture {
     pen.clearRect(0, 0, width, height);
     pen.font = `500 ${rem}px "Avenir Next", "Segoe UI", sans-serif`;
     if (!picture.field) for (const world of worlds) this.branch(pen, world);
+    // What matters most is drawn last, so that nothing covers a failed future.
     const order = { planned: 0, passed: 1, running: 2, split: 3, failed: 4 };
     for (const world of [...worlds].sort((a, b) => (order[a.state] ?? 0) - (order[b.state] ?? 0))) {
       const at = now.get(world.name);
@@ -160,7 +175,7 @@ export class Picture {
     this.point(pen, chosen && now.get(chosen), now.get("root"));
   }
 
-  /** The line from the machine to the chosen future. */
+  /** A ring around the chosen future and, in a field, a line to it from the machine. */
   point(pen, at, from) {
     if (!at || !from) return;
     pen.strokeStyle = this.paint.text; pen.lineWidth = this.rem / 9;
@@ -172,6 +187,7 @@ export class Picture {
     pen.lineTo(from.x + (at.x - from.x) * part, from.y + (at.y - from.y) * part); pen.stroke();
   }
 
+  /** One branch of the tree, with its answer and its chance. A likelier branch is wider. */
   branch(pen, world) {
     const { paint, rem, now } = this;
     const from = now.get(world.parent), to = now.get(world.name);
@@ -187,7 +203,8 @@ export class Picture {
   }
 }
 
-/** One world. A failed one has another shape too, not only another colour. */
+/** The mark of one world. A failed one also has a cross, so colour is not its only sign. An empty
+ *  ring is a future that is not known: not run yet, or without a clear verdict. */
 export function mark(pen, state, { x, y, r }, paint, field) {
   const size = state === "failed" && field ? Math.max(r * 1.4, 4) : r;
   pen.beginPath(); pen.arc(x, y, size, 0, 2 * Math.PI);
@@ -202,7 +219,7 @@ export function mark(pen, state, { x, y, r }, paint, field) {
   pen.beginPath(); pen.moveTo(x - arm, y - arm); pen.lineTo(x + arm, y + arm); pen.moveTo(x + arm, y - arm); pen.lineTo(x - arm, y + arm); pen.stroke();
 }
 
-/** The world nearest to a point of the picture, if one is near. */
+/** The name of the world nearest to a point of the picture, or null when none is within `within` pixels. */
 export function nearest(picture, x, y, within) {
   let found = null, best = within;
   for (const [name, at] of picture.places) {

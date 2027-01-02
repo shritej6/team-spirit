@@ -1,5 +1,5 @@
-"""What the page may ask for, which runs belong together, and how far a decision was
-checked: python3 -m unittest discover -t . -s app/tests"""
+"""How a run starts, ends and is read, what the page may ask for, and how far a release decision
+was checked: python3 -m unittest discover -t . -s app/tests"""
 
 from __future__ import annotations
 
@@ -20,10 +20,12 @@ from app.programs import PROGRAMS, VERSIONS
 from app.runs import NotAllowed, Runs
 from app.tests.test_app import make_run
 
+# The server whose power may be cut.
 B = {"name": "b", "address": "10.0.0.2", "health": "alive"}
 
 
 class Case(unittest.TestCase):
+    """A folder for runs, and a cluster that answers nothing."""
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -31,6 +33,7 @@ class Case(unittest.TestCase):
         self.replace(cluster, "vx", lambda *_: {})
 
     def replace(self, where: object, name: str, other: object) -> None:
+        """Puts `other` in the place of a name until the test ends."""
         patch = unittest.mock.patch.object(where, name, other)
         patch.start()
         self.addCleanup(patch.stop)
@@ -43,7 +46,7 @@ class Case(unittest.TestCase):
 
 
 class Starting(Case):
-    """A run that is begun here is a small script, which ends when the test says so."""
+    """Runs started by the app. In place of the real script `cat` runs, until the test ends it."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -53,6 +56,7 @@ class Starting(Case):
         self.runs = Runs(self.folder / "runs", self.folder / "qpu.ko", "b")
 
     def begin(self, run: Path, chosen: object, numbers: list[str], going: int) -> subprocess.Popen[bytes]:
+        """Stands in for Runs._begin, and keeps the numbers that it was given."""
         self.began.append(numbers)
         self.child = subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, pass_fds=[going])
         self.addCleanup(self.child.wait)
@@ -60,7 +64,7 @@ class Starting(Case):
         return self.child
 
     def followed(self) -> None:
-        """Waits for who notes the end of a run: it writes into the folder of this test."""
+        """Waits for the thread that notes the end of a run, because it writes into the folder of this test."""
         for thread in threading.enumerate():
             if "_follow" in thread.name:
                 thread.join(30)
@@ -175,7 +179,7 @@ class Names(Case):
 
 
 class Versions(Case):
-    """Which two runs the page sets side by side."""
+    """Which two runs the page shows side by side."""
 
     def test_a_run_is_held_against_the_newest_good_one_of_the_other_version(self) -> None:
         first, last = VERSIONS[0][0], VERSIONS[0][-1]
@@ -212,6 +216,7 @@ class Following(Case):
     """What is written down when a run has ended."""
 
     def follow(self, code: int) -> tuple[dict, Path]:
+        """Follows a run to its end with this exit code. Gives its about.json and its folder."""
         run = self.run_of("one", "vote")
         about = json.loads((run / "about.json").read_text())
         del about["failed_to_run"]

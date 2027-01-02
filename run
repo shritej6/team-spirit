@@ -10,6 +10,7 @@ cd "$(dirname "$0")"
 PYTHON=${PYTHON:-python3}
 export PYTHON
 
+# Stops with what scripts/doctor.sh says is missing when Python is too old or not there.
 need_python() { # SECOND_NUMBER of the oldest Python 3 that works
   "$PYTHON" -c "import sys; sys.exit(sys.version_info < (3, $1))" 2>/dev/null || { scripts/doctor.sh >&2 || true; exit 2; }
 }
@@ -22,5 +23,6 @@ case "${1:-}" in
     need_python 11
     [ -n "${2:-}" ] || { echo "usage: ./run live PATH_TO_QPU_KO [--second SERVER]" >&2; exit 2; }
     exec "$PYTHON" -m app --driver "${@:2}" ;;
+  # The help is lines 2 to 7 of this file.
   *) sed -n '2,7s/^# \{0,1\}//p' run; exit 2 ;;
 esac

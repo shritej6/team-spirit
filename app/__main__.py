@@ -1,8 +1,9 @@
 """python3 -m app [--runs FOLDER] [--driver PATH_TO_QPU_KO [--second SERVER]]
 
-Serves the app on this computer only. Without --driver it shows the runs in the
-folder, which needs neither Virtax nor Linux. With it, it starts new ones, opens a
-terminal in a failed machine, and can cut the power of the second server."""
+Serves Mission Control to browsers on this computer only. Without --driver it shows the
+runs in the folder, which needs neither Virtax nor Linux. With --driver it also starts
+new runs and opens a terminal in a failed machine. With --second too, it can cut the
+power of that server."""
 
 from __future__ import annotations
 
@@ -25,10 +26,11 @@ FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascrip
          "/draw.js": ("draw.js", "text/javascript"), "/closing.js": ("closing.js", "text/javascript"),
          "/terminal.js": ("terminal.js", "text/javascript"), "/report.js": ("report.js", "text/javascript"), "/compare.js": ("compare.js", "text/javascript"),
          "/style.css": ("style.css", "text/css")}
-MOST_BYTES = 4096
+MOST_BYTES = 4096  # of one request's body
 
 
 class App(ThreadingHTTPServer):
+    """The server, its runs, and the key that a request to change something must carry."""
     daemon_threads = True
 
     def __init__(self, port: int, runs: Runs) -> None:
@@ -36,10 +38,12 @@ class App(ThreadingHTTPServer):
         self.runs = runs
         self.key = secrets.token_urlsafe(24)  # only a page this app gave has it
         port = self.server_address[1]
+        # A browser sends the name that it opened. Any other name than these is refused.
         self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
 
 class Handler(BaseHTTPRequestHandler):
+    """Answers one request. GET only reads. POST starts a run, runs a command in a machine or cuts the power."""
     server: App
 
     def do_GET(self) -> None:
@@ -68,6 +72,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
+        """Needs the key from our page. Another site can send a request here, but cannot read the key."""
         if not self._ours():
             return
         if not secrets.compare_digest(self.headers.get("X-Key", ""), self.server.key):
@@ -85,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
 
     def _asked(self, **kinds: type) -> list[object]:
-        """The named values from the request's JSON, each of its kind."""
+        """The named values from the request's JSON, each changed to its type. NotAllowed when that fails."""
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size <= MOST_BYTES:
@@ -96,13 +101,15 @@ class Handler(BaseHTTPRequestHandler):
             raise NotAllowed("the request cannot be read") from error
 
     def _ours(self) -> bool:
-        """Refuses a page elsewhere that has its own name lead to this computer."""
+        """False, and the refusal is sent, when the request names another host. So a site
+        whose own name leads to this computer cannot read the runs."""
         if self.headers.get("Host") in self.server.hosts:
             return True
         self._json({"error": "wrong host"}, HTTPStatus.FORBIDDEN)
         return False
 
     def _try(self, do) -> None:
+        """Sends what `do` gives. What the app does not allow is 400, a damaged run is 500."""
         try:
             self._json(do())
         except NotAllowed as error:
@@ -125,6 +132,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def log_message(self, format: str, *words: object) -> None:
+        """Each request goes to the debug log, which is off, and not to the terminal."""
         logging.getLogger("app").debug(format, *words)
 
 
