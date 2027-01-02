@@ -220,6 +220,10 @@ class Waves(unittest.TestCase):
         self.assertEqual(self.wave(what="stock")[0]["how"], "")
         self.assertEqual(self.wave(what="one", how="named", reset=False)[0]["how"], "--all-named --no-reset")
         self.assertEqual(self.wave(what="one", how="ripple", reset=False)[0]["how"], "--no-reset")
+        self.assertEqual(self.wave(what="one", how="named", moment="late")[0]["how"], "--all-named --moment late")
+        for bad in ({"how": "named", "moment": "never"}, {"how": "asleep", "moment": "late"}):
+            with self.assertRaises(SystemExit):
+                self.wave(what="one", **bad)
         with self.assertRaises(SystemExit):         # a real wave must name its build
             wave.matrix({"seed": 1, "runners": [{"what": "one", "how": "named", "count": 1, "minutes": 1}]})
         for bad in ({"what": "one"}, {"what": "two", "how": "maybe"}, {"what": "stock", "how": "named"}):

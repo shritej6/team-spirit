@@ -5,6 +5,7 @@ wave.json: {"seed": 1, "build": BUILD, "runners": [{"what": "stock"|"one"|"two",
 "kinds": "caller,worker", "how": "named"|"ripple"|"asleep"}]}. `how` says who finds machine c
 (trial.py explains it), and real trials must have it: named ones do not prove Ripple.
 `build` is the one build that real trials may run on: any other is refused.
+"moment": "early" kills before the decision alone, "late" after it (trial.py --moment).
 "reset": false leaves the long pauses of systemd after many kills (trial.py --no-reset). Each
 runner gets a seed and a prefix of its own. So no trial has the name of another, and each can be
 run again alone.
@@ -14,6 +15,7 @@ import sys
 from pathlib import Path
 
 MOST_RUNNERS, MOST_MINUTES = 12, 50
+MOMENTS = ("any", "early", "late")
 HOW = {"named": "--all-named", "ripple": "", "asleep": "--asleep"}
 
 
@@ -27,10 +29,13 @@ def matrix(wave):
             raise SystemExit(f"wave.json: {group} is not as agreed")
         if (group["what"] == "stock") != (group.get("how") is None) or group.get("how") not in (None, *HOW):
             raise SystemExit(f"wave.json: {group} must say how machine c is found, and stock must not")
+        if group.get("moment", "any") not in MOMENTS or ("moment" in group and group.get("how") not in ("named", "ripple")):
+            raise SystemExit(f"wave.json: {group} asks for a moment that there is not")
         for _ in range(group["count"]):
             number = len(rows) + 1
             rows.append({"what": group["what"], "minutes": group["minutes"], "kinds": group.get("kinds", ""),
-                         "how": " ".join(filter(None, [HOW.get(group.get("how")), "" if group.get("reset", True) else "--no-reset"])),
+                         "how": " ".join(filter(None, [HOW.get(group.get("how")), "" if group.get("reset", True) else "--no-reset",
+                                                  f"--moment {group['moment']}" if "moment" in group else ""])),
                          "build": build if group["what"] != "stock" else "",
                          "seed": wave["seed"] * 1000 + number, "prefix": f"{group['what']}{number}"})
     if not 0 < len(rows) <= MOST_RUNNERS:
