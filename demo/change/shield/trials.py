@@ -9,7 +9,7 @@ get the same customers and are killed at the same kind of moments:
   between  killed at once when it has said that the first machine is changed
   any      killed at a moment by chance, from the start up to 1.2 times that length
 FOLDER gets trials.jsonl, a line for each trial that began, and for each trial what its
-customers wrote: answers-TRIAL.jsonl.gz and visits-TRIAL.jsonl.gz. plan.jsonl gets a line before
+customers wrote: answers-TRIAL, visits-TRIAL and others-TRIAL.jsonl.gz. plan.jsonl gets a line before
 each change begins, with what it promises. All times are of the customers' clock, which is
 never set back (time.monotonic_ns). `verdict` stays null: that is for checker/whole.py. Exit code 0: each
 trial ended as this test wants it; 1: one did not; 2: for one it is not known.
@@ -123,19 +123,19 @@ class Customers:
             self.process.kill()
 
     def end(self, folder, name):
-        """Lets them take their last look, and saves their two files here. Returns the lines."""
+        """Lets them take their last look, and saves their files here. Returns the lines."""
         try:
             self.process.communicate("end\n", timeout=PATIENCE)
         except subprocess.TimeoutExpired:
             self.process.kill()
             raise Failed("the customers do not end") from None
         files = []
-        for kind in ("answers", "visits"):
+        for kind in ("answers", "visits", "others"):
             with tempfile.TemporaryDirectory() as here:
                 vx("machine", "fs", "read", self.machine, f"{NOTES}/{kind}.jsonl", "--output", f"{here}/notes")
                 files.append(folder / f"{kind}-{name}.jsonl.gz")
                 files[-1].write_bytes(gzip.compress(Path(here, "notes").read_bytes(), mtime=0))
-        return mix.read(*files)
+        return mix.read(*files[:2])
 
 
 class Caller:

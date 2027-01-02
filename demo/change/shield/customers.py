@@ -8,7 +8,8 @@ quantum-safe one, and get it from a machine that was upgraded.
 usage: customers.py FOLDER A B D       (each is ADDRESS:PORT of the nginx of one machine)
 FOLDER/answers.jsonl is that of client.py. Its lines also have `who`, "old" or "new", and
 `group`, the key exchange of the connection, as read from the first message of nginx.
-FOLDER/visits.jsonl has a line for each visitor, with the machine as `m`, and the marks.
+FOLDER/visits.jsonl has a line for each visitor of a and b, with the machine as `m`, and the marks.
+FOLDER/others.jsonl has the same for d, which nobody changes.
 It is steered by lines on its standard input, and answers each on its standard output:
   mark WORDS   notes this moment in the visits, as op "mark", and prints it: time.monotonic_ns()
   end          ends as client.py does
@@ -126,7 +127,7 @@ class Reader:
 
 class Customers(client.Client):
     """All customers of the site."""
-    files = ("answers", "visits")
+    files = ("answers", "visits", "others")
 
     def line(self, place, who):
         """What opens a connection of this kind to this machine."""
@@ -145,13 +146,14 @@ class Customers(client.Client):
         line, row = self.request(line, {"op": "visit", "m": machine, "who": who}, "GET", "/who", connect=self.line(machine, who))
         if line:
             line.close()
-        self.write("visits", row)
+        self.write("others" if machine == "d" else "visits", row)
         return None, row
 
     def customers(self, ready):
         kinds = [who for who in ("old", "new") for _ in range(client.KEPT // 2)]
         return [*[(self.give, ready, who) for who in kinds],
-                *[(self.visit, who, place) for who in ("old", "new") for place in ("a", "b")]]
+                *[(self.visit, who, place) for who in ("old", "new") for place in ("a", "b")],
+                (self.watch, "d")]
 
     def give(self, ready, who):
         """A kept customer of one kind."""
