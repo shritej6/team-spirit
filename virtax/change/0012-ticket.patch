@@ -1,0 +1,1565 @@
+diff --git a/cluster/src/apply/change.rs b/cluster/src/apply/change.rs
+index 437c8b3..7655128 100644
+--- a/cluster/src/apply/change.rs
++++ b/cluster/src/apply/change.rs
+@@ -75,3 +75,8 @@ pub(super) fn at_seventeen<C>(
+     }
+     apply(state, change)
+ }
++
++#[cfg(test)]
++mod ticket_rig;
++#[cfg(test)]
++mod ticket_model_tests;
+diff --git a/cluster/src/apply/change/open.rs b/cluster/src/apply/change/open.rs
+index bca4b4b..f16cca2 100644
+--- a/cluster/src/apply/change/open.rs
++++ b/cluster/src/apply/change/open.rs
+@@ -1,36 +1,165 @@
+ //! The ticket: after the decision one worker, and only one, lets a machine
+-//! run.
++//! run from its saved state.
++//!
++//! The worker takes the saved state paused and asks for the ticket with a
++//! token that names the vmm that holds it. It lets that vmm run only once its
++//! own view of the record shows that token. So the record knows, before the
++//! guest runs one instruction, that the saved state is used up: whoever finds
++//! the ticket given and no such vmm starts the machine from its disks.
+ 
+-use super::super::{Applied, proto};
+-use super::not_built;
+-use crate::state::State;
++use super::super::{Answer, Applied, Phase, Refusal, change_machine, disks_of, machine_at, proto};
++use super::change_at;
++use crate::state::{Changes, State, Volumes};
+ 
+-/// Gives the ticket of a machine to the worker that holds it paused.
+-pub fn open(_state: &mut State, _change: proto::OpenMember) -> Applied {
+-    Err(not_built("the ticket of a machine"))
++fn not_yours(machine: &str, why: &str) -> Refusal {
++    proto::NotYours {
++        machine: String::from(machine),
++        why: String::from(why),
++    }
++    .into()
+ }
+ 
+-/// A worker's word of a machine's phase, which a machine that waits for its
+-/// ticket takes only from the worker it is on.
++/// The ticket `machine` waits for under the change `id`.
++pub(super) fn opening_of<'s>(
++    state: &'s State,
++    id: &str,
++    machine: &str,
++) -> Result<(&'s proto::Placed, &'s proto::Opening), Refusal> {
++    change_at(state, id)?;
++    let placed = machine_at(state, machine)?;
++    match &placed.opening {
++        Some(opening) if opening.change == id => Ok((placed, opening)),
++        _ => Err(not_yours(machine, "it waits for no ticket of this change")),
++    }
++}
++
++/// Why the ticket is not given; `None` when it may be.
++fn refused(placed: &proto::Placed, turn: u32, open: &proto::OpenMember) -> Option<&'static str> {
++    if placed.on.as_deref() != Some(open.on.as_str()) {
++        return Some("it is not on this worker");
++    }
++    // A machine taken from a worker and given back to it has new live
++    // layers: what the worker took before writes to the old ones.
++    if open.turn != turn {
++        return Some("it was placed anew since this worker took it");
++    }
++    if placed.phase() != Phase::Hibernated || placed.wanted() != Phase::Running {
++        return Some("it is not hibernated and wanted running");
++    }
++    None
++}
++
++/// Gives the ticket of a machine to the worker that holds it paused. Asked
++/// again with the token it was given to, it answers the same.
++pub fn open(state: &mut State, open: proto::OpenMember) -> Applied {
++    super::super::given(&open.token, "the token of the vmm that holds the machine")?;
++    let (placed, opening) = opening_of(state, &open.id, &open.machine)?;
++    if let Some(by) = &opening.by {
++        if *by == open.on && opening.token.as_deref() == Some(open.token.as_str()) {
++            return Ok(Answer::of(placed));
++        }
++        return Err(proto::AlreadyOpened {
++            machine: open.machine,
++            by: by.clone(),
++        }
++        .into());
++    }
++    if let Some(why) = refused(placed, opening.tries, &open) {
++        return Err(not_yours(&open.machine, why));
++    }
++    let disks = disks_of(placed);
++    let answer = change_machine(state, &open.machine, |machine| {
++        if let Some(opening) = machine.opening.as_mut() {
++            opening.by = Some(open.on.clone());
++            opening.token = Some(open.token.clone());
++        }
++        Answer::of(&*machine)
++    })?;
++    // From here on the guest may write: its disks are this worker's.
++    for disk in disks {
++        state.update::<Volumes, _>(&disk, |volume| {
++            volume.open = Some(open.on.clone());
++            volume.held = Some(open.on.clone());
++        });
++    }
++    state.update::<Changes, _>(&open.id, |change| {
++        for member in &mut change.members {
++            if member.machine == open.machine {
++                member.opened = Some(open.on.clone());
++            }
++        }
++    });
++    Ok(answer)
++}
++
++/// Whether `machine` waits for its ticket, and whether it has it.
++fn ticket(state: &State, machine: &str) -> Option<bool> {
++    let opening = machine_at(state, machine).ok()?.opening.as_ref()?;
++    Some(opening.by.is_some())
++}
++
++/// The record as it is, for a word that changes nothing.
++fn unchanged(state: &State, machine: &str) -> Applied {
++    Ok(Answer::of(machine_at(state, machine)?))
++}
++
++/// A worker's word of a machine's phase. While the machine waits for its
++/// ticket such a word changes nothing: nobody may run it yet. The first
++/// phase after the ticket ends the opening, and with it the saved state: a
++/// machine that ran is never started from there again, however it ended.
+ pub(in crate::apply) fn transition(
+     state: &mut State,
+     transition: proto::Transition,
+-    _by: &str,
++    by: &str,
+ ) -> Applied {
+-    super::super::transitioned(state, transition)
++    let machine = transition.machine.clone();
++    let to = transition.to();
++    match ticket(state, &machine) {
++        None => return super::super::transitioned(state, transition),
++        Some(given) if !given || to == Phase::Hibernated => {
++            tracing::warn!(machine, by, ?to, "a phase of a machine that was not let run yet is ignored");
++            return unchanged(state, &machine);
++        }
++        Some(_) => {}
++    }
++    super::super::transitioned(state, transition)?;
++    change_machine(state, &machine, |machine| {
++        machine.opening = None;
++        machine.from = None;
++        Answer::of(&*machine)
++    })
+ }
+ 
+-/// A worker's word that it called something off, guarded as [`transition`].
++/// A worker's word that it called something off. A machine on its way out of
++/// a change is not called off: it must run in the end, so before its ticket
++/// another worker may take it, and after it its worker tries again.
+ pub(in crate::apply) fn stayed(
+     state: &mut State,
+     stayed: proto::reported::Stayed,
+     by: &str,
+ ) -> Applied {
++    if ticket(state, &stayed.machine).is_some() {
++        tracing::warn!(machine = stayed.machine, by, why = stayed.why, "a machine that a change lets run is not called off");
++        return unchanged(state, &stayed.machine);
++    }
+     super::super::stayed(state, stayed, by)
+ }
+ 
+-/// Whether every machine of the change `id` was let run and runs or is
+-/// paused: never yet, while no ticket can be given.
+-pub fn opened_all(_state: &State, _id: &str) -> bool {
+-    false
++/// Whether every machine of the change `id` came out of it: it was let run,
++/// and is in the phase it is wanted in.
++pub fn opened_all(state: &State, id: &str) -> bool {
++    change_at(state, id).is_ok_and(|change| {
++        !change.members.is_empty()
++            && change.members.iter().all(|member| {
++                machine_at(state, &member.machine).is_ok_and(|machine| {
++                    machine.opening.is_none()
++                        && machine.phase == machine.wanted
++                        && machine.wanted() != Phase::Hibernated
++                })
++            })
++    })
+ }
++
++#[cfg(test)]
++#[path = "open_tests.rs"]
++mod open_tests;
+diff --git a/cluster/src/apply/change/open_tests.rs b/cluster/src/apply/change/open_tests.rs
+new file mode 100644
+index 0000000..6e8754e
+--- /dev/null
++++ b/cluster/src/apply/change/open_tests.rs
+@@ -0,0 +1,118 @@
++use super::super::super::{Outcome, volume};
++use super::super::ticket_rig::*;
++use super::*;
++use super::super::super::Change;
++use proto::reported::{Reported, Stayed};
++
++const ALREADY: &str = "virtax.cluster.AlreadyOpened";
++const NOT_YOURS: &str = "virtax.cluster.NotYours";
++
++#[test]
++fn the_worker_the_machine_is_on_gets_the_ticket_and_its_disks() {
++    let mut state = let_run();
++    done(apply(&mut state, ask("w1", "vmm.a", 0)));
++    let opening = opening_now(&state);
++    assert_eq!(opening.by.as_deref(), Some("w1"));
++    assert_eq!(opening.token.as_deref(), Some("vmm.a"));
++    let disk = volume(&state, DISK).expect("the disk is known");
++    assert_eq!(disk.open.as_deref(), Some("w1"));
++    assert_eq!(disk.held.as_deref(), Some("w1"));
++    let change = change_at(&state, CHANGE).expect("the change is known");
++    assert_eq!(change.members[0].opened.as_deref(), Some("w1"));
++    assert!(!opened_all(&state, CHANGE), "it does not run yet");
++}
++
++/// A worker that lost the answer asks again and is not taken for another.
++#[test]
++fn the_same_token_is_answered_again_and_any_other_is_refused() {
++    let mut state = let_run();
++    done(apply(&mut state, ask("w1", "vmm.a", 0)));
++    done(apply(&mut state, ask("w1", "vmm.a", 0)));
++    for (on, token) in [("w1", "vmm.b"), ("w2", "vmm.a")] {
++        let refused = refusal(apply(&mut state, ask(on, token, 0)));
++        assert_eq!(refused.as_deref(), Some(ALREADY), "{on} {token}");
++    }
++    assert_eq!(opening_now(&state).token.as_deref(), Some("vmm.a"));
++}
++
++#[test]
++fn a_ticket_for_another_place_turn_or_change_is_refused() {
++    let other_change = Change::OpenMember(proto::OpenMember {
++        id: String::from("c2"),
++        machine: String::from(MACHINE),
++        on: String::from("w1"),
++        token: String::from("vmm.a"),
++        turn: 0,
++    });
++    let cases = [
++        (ask("w2", "vmm.a", 0), NOT_YOURS),
++        (ask("w1", "vmm.a", 1), NOT_YOURS),
++        (ask("w1", "", 0), "virtax.cluster.Malformed"),
++        (other_change, "virtax.cluster.NoSuchChange"),
++    ];
++    for (asked, name) in cases {
++        let mut state = let_run();
++        assert_eq!(refusal(apply(&mut state, asked.clone())).as_deref(), Some(name), "{asked:?}");
++        assert_eq!(opening_now(&state).by, None, "{asked:?}");
++    }
++}
++
++/// Before the ticket nobody may run the machine, so nobody's word of a phase
++/// or of a start given up is taken, not even that of its own worker.
++#[test]
++fn no_word_of_a_phase_counts_before_the_ticket() {
++    let stayed = Reported::Stayed(Stayed {
++        machine: String::from(MACHINE),
++        why: String::from("no room"),
++        doing: proto::Doing::Start.into(),
++        ..Default::default()
++    });
++    for word in [
++        phase(Phase::Running, "w1"),
++        phase(Phase::Stopped, "w1"),
++        phase(Phase::Hibernated, "w1"),
++        stayed,
++    ] {
++        let mut state = let_run();
++        let before = machine_now(&state).clone();
++        done(says(&mut state, "w1", 1, word));
++        assert_eq!(*machine_now(&state), before);
++    }
++}
++
++/// The first phase after the ticket ends the opening and uses the saved
++/// state up, also when the guest ended at once.
++#[test]
++fn the_first_phase_after_the_ticket_uses_the_saved_state_up() {
++    for to in [Phase::Running, Phase::Paused, Phase::Stopped] {
++        let mut state = let_run();
++        done(apply(&mut state, ask("w1", "vmm.a", 0)));
++        done(says(&mut state, "w1", 1, phase(to, "w1")));
++        let machine = machine_now(&state);
++        assert_eq!(machine.phase(), to);
++        assert_eq!(machine.opening, None, "{to:?}");
++        assert_eq!(machine.from, None, "{to:?}");
++        assert!(state.table::<crate::state::Taken>().get(&String::from(SAVED)).is_none(), "{to:?}");
++    }
++}
++
++#[test]
++fn a_change_has_opened_all_once_its_machine_runs() {
++    let mut state = let_run();
++    done(apply(&mut state, ask("w1", "vmm.a", 0)));
++    done(says(&mut state, "w1", 1, phase(Phase::Running, "w1")));
++    assert!(opened_all(&state, CHANGE));
++    assert!(!opened_all(&state, "c2"), "a change nobody knows opened nothing");
++}
++
++/// The words of a worker the machine was taken from are not its words.
++#[test]
++fn a_worker_the_machine_left_reports_nothing_of_it() {
++    let mut state = let_run();
++    done(apply(&mut state, take("w1", "d1-live-2")));
++    done(apply(&mut state, ask("w2", "vmm.b", 1)));
++    let before = machine_now(&state).clone();
++    let said = says(&mut state, "w1", 1, phase(Phase::Running, "w1"));
++    assert!(matches!(said, Outcome::Refused(_)), "{said:?}");
++    assert_eq!(*machine_now(&state), before);
++}
+diff --git a/cluster/src/apply/change/steps.rs b/cluster/src/apply/change/steps.rs
+index 856b165..0e6a1c1 100644
+--- a/cluster/src/apply/change/steps.rs
++++ b/cluster/src/apply/change/steps.rs
+@@ -1,2 +1,152 @@
+-//! The lines that say how far each machine of a change came. Not built: none
+-//! is written yet.
++//! The lines that say how far each machine of a change came, for whoever
++//! judges the change from the logs alone.
++//!
++//! A line is written only once its fact is true: what the record shows is
++//! read from the record as this node applied it, and the ticket and the
++//! resume are told by the worker that did them. `member` is always the
++//! machine itself, for its copy too. A program started again may write a line
++//! a second time.
++
++use std::collections::BTreeSet;
++use std::fmt;
++
++use super::super::{Phase, machine_at, proto};
++use super::safe;
++use crate::state::{Changes, State};
++use proto::ChangeState;
++
++/// One step of one machine through its change.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
++pub enum Step {
++    /// The machine is hibernated and no worker has it.
++    Held,
++    /// Everything of it is whole in the pool.
++    Saved,
++    /// Its copy runs.
++    Copied,
++    /// It came into the change because a copy reached for it.
++    Joined,
++    /// Its copy is hibernated, and everything of that is whole in the pool.
++    Closed,
++    /// The decision is in this node's view: every machine is as its copy.
++    DecidedNew,
++    /// The decision is in this node's view: every machine is as it was.
++    DecidedOld,
++    /// The worker that holds it paused sees its own ticket.
++    Ticket,
++    /// That worker let it run.
++    Opened,
++    /// The leader took it from a silent worker.
++    Taken,
++    /// The change is over and the losing side is gone.
++    Ended,
++}
++
++impl fmt::Display for Step {
++    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
++        formatter.write_str(match self {
++            Self::Held => "held",
++            Self::Saved => "saved",
++            Self::Copied => "copied",
++            Self::Joined => "joined",
++            Self::Closed => "closed",
++            Self::DecidedNew | Self::DecidedOld => "decided",
++            Self::Ticket => "ticket",
++            Self::Opened => "opened",
++            Self::Taken => "taken",
++            Self::Ended => "ended",
++        })
++    }
++}
++
++/// The line of `step` of `machine` in the change `id`.
++pub fn line(step: Step, id: &str, machine: &str) -> String {
++    let side = match step {
++        Step::DecidedNew => " side=new",
++        Step::DecidedOld => " side=old",
++        _ => "",
++    };
++    format!("change step={step} id={id} member={machine}{side}")
++}
++
++/// Writes the line of `step`, which is true by now.
++pub fn write(step: Step, id: &str, machine: &str) {
++    tracing::info!("{}", line(step, id, machine));
++}
++
++fn is_in(state: &State, machine: &str, phase: Phase) -> bool {
++    machine_at(state, machine).is_ok_and(|found| found.phase() == phase)
++}
++
++/// The steps of `member` that `state` shows.
++fn shown(state: &State, change: &proto::WholeChange, member: &proto::ChangeMember) -> Vec<Step> {
++    let at = change.state();
++    let committed = at == ChangeState::Committed;
++    let undecided = matches!(
++        at,
++        ChangeState::Holding | ChangeState::Open | ChangeState::Closing
++    );
++    let copy = member.copy.as_deref();
++    let held = undecided
++        && is_in(state, &member.machine, Phase::Hibernated)
++        && machine_at(state, &member.machine).is_ok_and(|machine| machine.on.is_none());
++    let closed = at == ChangeState::Closing && copy.is_some_and(|copy| safe(state, copy).is_ok());
++    // A commit is decided only by all that comes before it, so a node that
++    // sees the decision first still knows that each of these was true.
++    let facts = [
++        (Step::Held, held || committed),
++        (Step::Saved, (held && safe(state, &member.machine).is_ok()) || committed),
++        (
++            Step::Copied,
++            (undecided && copy.is_some_and(|copy| is_in(state, copy, Phase::Running))) || committed,
++        ),
++        (Step::Joined, member.asked_by.is_some()),
++        (Step::Closed, closed || committed),
++        (Step::DecidedNew, committed),
++        (Step::DecidedOld, at == ChangeState::Aborted),
++        (
++            Step::Ended,
++            at == ChangeState::Done && copy.is_none_or(|copy| machine_at(state, copy).is_err()),
++        ),
++    ];
++    facts
++        .into_iter()
++        .filter_map(|(step, is_so)| is_so.then_some(step))
++        .collect()
++}
++
++/// The steps a program has written, so that each is written once.
++#[derive(Debug, Default)]
++pub struct Said(BTreeSet<(String, String, Step)>);
++
++impl Said {
++    /// The steps that `state` shows and that were not written yet, in the
++    /// order of the changes, of their machines and of the steps.
++    pub fn news(&mut self, state: &State) -> Vec<(Step, String, String)> {
++        let changes = state.table::<Changes>();
++        self.0.retain(|(id, _, _)| changes.get(id).is_some());
++        let mut news = Vec::new();
++        for change in changes.in_order() {
++            for member in &change.members {
++                for step in shown(state, change, member) {
++                    let key = (change.id.clone(), member.machine.clone(), step);
++                    if self.0.insert(key) {
++                        news.push((step, change.id.clone(), member.machine.clone()));
++                    }
++                }
++            }
++        }
++        news
++    }
++
++    /// Writes what is new in `state`.
++    pub fn write(&mut self, state: &State) {
++        for (step, id, machine) in self.news(state) {
++            write(step, &id, &machine);
++        }
++    }
++}
++
++#[cfg(test)]
++#[path = "steps_tests.rs"]
++mod steps_tests;
+diff --git a/cluster/src/apply/change/steps_tests.rs b/cluster/src/apply/change/steps_tests.rs
+new file mode 100644
+index 0000000..481f21d
+--- /dev/null
++++ b/cluster/src/apply/change/steps_tests.rs
+@@ -0,0 +1,100 @@
++use super::*;
++
++/// The judge reads these lines: their text is fixed.
++#[test]
++fn each_step_has_its_exact_line() {
++    let lines = [
++        (Step::Held, "change step=held id=c1 member=m1"),
++        (Step::Saved, "change step=saved id=c1 member=m1"),
++        (Step::Copied, "change step=copied id=c1 member=m1"),
++        (Step::Joined, "change step=joined id=c1 member=m1"),
++        (Step::Closed, "change step=closed id=c1 member=m1"),
++        (Step::DecidedNew, "change step=decided id=c1 member=m1 side=new"),
++        (Step::DecidedOld, "change step=decided id=c1 member=m1 side=old"),
++        (Step::Ticket, "change step=ticket id=c1 member=m1"),
++        (Step::Opened, "change step=opened id=c1 member=m1"),
++        (Step::Taken, "change step=taken id=c1 member=m1"),
++        (Step::Ended, "change step=ended id=c1 member=m1"),
++    ];
++    for (step, text) in lines {
++        assert_eq!(line(step, "c1", "m1"), text);
++    }
++}
++
++fn at(at: ChangeState) -> State {
++    let placed = |id: &str, phase: Phase| proto::Placed {
++        id: String::from(id),
++        phase: phase.into(),
++        wanted: phase.into(),
++        ..Default::default()
++    };
++    let machines = match at {
++        ChangeState::Done => vec![placed("m1", Phase::Running)],
++        ChangeState::Open => vec![
++            placed("m1", Phase::Hibernated),
++            placed("c1-m1", Phase::Running),
++        ],
++        _ => vec![
++            placed("m1", Phase::Hibernated),
++            placed("c1-m1", Phase::Hibernated),
++        ],
++    };
++    State::from(proto::State {
++        rules: crate::rules::SEVENTEENTH,
++        machines,
++        changes: vec![proto::WholeChange {
++            id: String::from("c1"),
++            state: at.into(),
++            members: vec![proto::ChangeMember {
++                machine: String::from("m1"),
++                copy: Some(String::from("c1-m1")),
++                asked_by: Some(String::from("c1-m0")),
++                ..Default::default()
++            }],
++            ..Default::default()
++        }],
++        ..Default::default()
++    })
++}
++
++fn steps(said: &mut Said, state: &State) -> Vec<Step> {
++    let news = said.news(state);
++    assert!(
++        news.iter().all(|(_, id, member)| id == "c1" && member == "m1"),
++        "the member is the machine itself, never its copy: {news:?}"
++    );
++    news.into_iter().map(|(step, _, _)| step).collect()
++}
++
++/// A step is told when the record shows it and once, and a decision tells
++/// what must have come before it.
++#[test]
++fn a_step_is_told_once_and_only_when_the_record_shows_it() {
++    let mut said = Said::default();
++    let open = at(ChangeState::Open);
++    assert_eq!(steps(&mut said, &open), [Step::Held, Step::Copied, Step::Joined]);
++    assert_eq!(steps(&mut said, &open), []);
++    assert_eq!(
++        steps(&mut said, &at(ChangeState::Committed)),
++        [Step::Saved, Step::Closed, Step::DecidedNew]
++    );
++    assert_eq!(steps(&mut said, &at(ChangeState::Done)), [Step::Ended]);
++}
++
++#[test]
++fn a_cancelled_change_says_the_old_side_and_nothing_of_closed() {
++    let mut said = Said::default();
++    assert_eq!(
++        steps(&mut said, &at(ChangeState::Aborted)),
++        [Step::Joined, Step::DecidedOld]
++    );
++}
++
++/// Once the record forgets a change, so does the list of what was written.
++#[test]
++fn what_was_said_of_a_forgotten_change_is_forgotten() {
++    let mut said = Said::default();
++    said.news(&at(ChangeState::Done));
++    said.news(&State::default());
++    assert!(said.0.is_empty());
++}
+diff --git a/cluster/src/apply/change/takeover.rs b/cluster/src/apply/change/takeover.rs
+index 162e8c0..00146be 100644
+--- a/cluster/src/apply/change/takeover.rs
++++ b/cluster/src/apply/change/takeover.rs
+@@ -1,10 +1,136 @@
+ //! A machine of a decided change is taken from a silent worker.
++//!
++//! No proof that the worker is dead is needed: it holds the machine paused at
++//! most, and its ticket is refused once this entry is in the log. Its guest
++//! never ran, so the live layers of its disks hold nothing. They get new
++//! names here, so that whatever the old worker still writes under the old
++//! names is nobody's data.
+ 
+-use super::super::{Applied, proto};
+-use super::not_built;
+-use crate::state::State;
++use super::super::{
++    Answer, Applied, Is, Refusal, change_machine, disk_layer, disks_of, forget_regions, given,
++    known_layer, malformed, place, pool, proto, stored_layer, volume,
++};
++use super::open::opening_of;
++use crate::state::{Changes, State, Volumes};
+ 
+-/// Places the machine elsewhere, unless it has its ticket.
+-pub fn take_over(_state: &mut State, _change: proto::TakeOver) -> Applied {
+-    Err(not_built("the takeover of a machine"))
++fn refused(machine: &str, why: &str) -> Refusal {
++    proto::NotYours {
++        machine: String::from(machine),
++        why: String::from(why),
++    }
++    .into()
+ }
++
++/// The live layer `disk` has now, once it is sure that nothing is lost with
++/// it: no worker has the disk, and every place under the layer is one that
++/// the silent worker holds and never sealed.
++fn droppable(state: &State, take: &proto::TakeOver, disk: &str) -> Result<String, Refusal> {
++    let no = |why: &str| Err(refused(&take.machine, why));
++    let Some(known) = volume(state, disk) else {
++        return no("a disk of it is not known");
++    };
++    if known.open.is_some() || known.held.is_some() {
++        return no("a worker still has a disk of it");
++    }
++    let Some(live) = known.chain.last().filter(|top| top.is() == Is::Live) else {
++        return no("a disk of it has no live layer");
++    };
++    let layer = disk_layer(&live.layer);
++    let places = state.segments().count_of(&layer);
++    if places != state.segments().held_by(&take.from, &layer).count() {
++        return no("the live layer of a disk holds data");
++    }
++    Ok(live.layer.clone())
++}
++
++/// Each disk of the machine with its live layer now and the new name for it.
++fn renames(
++    state: &State,
++    take: &proto::TakeOver,
++    disks: &[String],
++) -> Result<Vec<(String, String, String)>, Refusal> {
++    if take.lives.len() != disks.len() {
++        return Err(malformed("a new live layer for each disk of the machine"));
++    }
++    let mut renames: Vec<(String, String, String)> = Vec::with_capacity(disks.len());
++    for disk in disks {
++        let Some(new) = take.lives.iter().find(|live| live.disk == *disk) else {
++            return Err(malformed("a new live layer for each disk of the machine"));
++        };
++        given(&new.live, "the disk's new live layer")?;
++        let used = stored_layer(state, &disk_layer(&new.live)).is_some()
++            || renames.iter().any(|(_, _, named)| *named == new.live);
++        if used {
++            return Err(malformed("a name for the live layer that nothing has"));
++        }
++        renames.push((disk.clone(), droppable(state, take, disk)?, new.live.clone()));
++    }
++    Ok(renames)
++}
++
++/// Places the machine on another worker, unless it has its ticket or no other
++/// worker has room: then nothing changes, and it stays where it is.
++pub fn take_over(state: &mut State, take: proto::TakeOver) -> Applied {
++    let (placed, opening) = opening_of(state, &take.id, &take.machine)?;
++    if let Some(by) = &opening.by {
++        return Err(proto::AlreadyOpened {
++            machine: take.machine,
++            by: by.clone(),
++        }
++        .into());
++    }
++    if placed.on.as_deref() != Some(take.from.as_str()) {
++        return Err(refused(&take.machine, "it is not on the worker it is taken from"));
++    }
++    let disks = disks_of(placed);
++    let renames = renames(state, &take, &disks)?;
++    let to = place::pick(
++        state,
++        &place::Need::of_machine(state, placed),
++        Some(&take.from),
++        place::MadeFrom {
++            point: placed.from.as_deref(),
++            disks: &disks,
++        },
++    )?;
++    for (disk, _, new) in &renames {
++        rename_live(state, disk, new);
++    }
++    let dropped: Vec<_> = renames.iter().map(|(_, old, _)| disk_layer(old)).collect();
++    pool::release(state, &dropped, pool::Release::unsaid(state));
++    forget_regions(state, &take.machine);
++    placed_on(state, &take, to)
++}
++
++fn rename_live(state: &mut State, disk: &str, new: &str) {
++    state.update::<Volumes, _>(&String::from(disk), |volume| {
++        volume.left = None;
++        if let Some(top) = volume.chain.last_mut() {
++            top.layer = String::from(new);
++        }
++    });
++    known_layer(state, disk_layer(new));
++}
++
++fn placed_on(state: &mut State, take: &proto::TakeOver, to: String) -> Applied {
++    tracing::warn!(machine = take.machine, from = take.from, to, why = take.why, "a machine that a change lets run is taken from a silent worker");
++    state.update::<Changes, _>(&take.id, |change| {
++        for member in &mut change.members {
++            if member.machine == take.machine {
++                member.takeovers += 1;
++            }
++        }
++    });
++    change_machine(state, &take.machine, |machine| {
++        machine.on = Some(to);
++        machine.waiting = None;
++        if let Some(opening) = machine.opening.as_mut() {
++            opening.tries += 1;
++        }
++        Answer::of(&*machine)
++    })
++}
++
++#[cfg(test)]
++#[path = "takeover_tests.rs"]
++mod takeover_tests;
+diff --git a/cluster/src/apply/change/takeover_tests.rs b/cluster/src/apply/change/takeover_tests.rs
+new file mode 100644
+index 0000000..1f3108f
+--- /dev/null
++++ b/cluster/src/apply/change/takeover_tests.rs
+@@ -0,0 +1,136 @@
++use super::super::ticket_rig::*;
++use super::*;
++use crate::state::Regions;
++use proto::change::Change;
++use proto::reported::Reported;
++use proto::stored_layer_name::Name;
++
++const ALREADY: &str = "virtax.cluster.AlreadyOpened";
++const NOT_YOURS: &str = "virtax.cluster.NotYours";
++
++#[test]
++fn a_machine_without_a_ticket_goes_to_another_worker_with_new_live_layers() {
++    let mut state = let_run();
++    let saved = machine_now(&state).from.clone();
++    done(apply(&mut state, take("w1", "d1-live-2")));
++    let machine = machine_now(&state);
++    assert_eq!(machine.on.as_deref(), Some("w2"));
++    assert_eq!(machine.from, saved, "it still starts from its saved state");
++    assert_eq!(opening_now(&state).tries, 1);
++    assert_eq!(live_now(&state), "d1-live-2");
++    let members = &super::super::change_at(&state, CHANGE).expect("known").members;
++    assert_eq!(members[0].takeovers, 1);
++    done(apply(&mut state, ask("w2", "vmm.b", 1)));
++}
++
++/// The ticket is the fence: after it the guest may have run.
++#[test]
++fn a_machine_with_its_ticket_is_not_taken_over() {
++    let mut state = let_run();
++    done(apply(&mut state, ask("w1", "vmm.a", 0)));
++    let refused = refusal(apply(&mut state, take("w1", "d1-live-2")));
++    assert_eq!(refused.as_deref(), Some(ALREADY));
++    assert_eq!(machine_now(&state).on.as_deref(), Some("w1"));
++    assert_eq!(live_now(&state), "d1-live");
++}
++
++/// The same after a cancelled change: it lets its machines run as they were.
++#[test]
++fn a_takeover_works_after_a_cancelled_change_too() {
++    let mut state = let_run();
++    state.update::<Changes, _>(&String::from(CHANGE), |change| {
++        change.set_state(proto::ChangeState::Aborted);
++    });
++    done(apply(&mut state, take("w1", "d1-live-2")));
++    assert_eq!(machine_now(&state).on.as_deref(), Some("w2"));
++}
++
++#[test]
++fn a_ticket_asked_before_the_takeover_is_refused_after_it_even_back_on_its_worker() {
++    let mut state = let_run();
++    done(apply(&mut state, take("w1", "d1-live-2")));
++    let late = refusal(apply(&mut state, ask("w1", "vmm.a", 0)));
++    assert_eq!(late.as_deref(), Some(NOT_YOURS));
++    done(apply(&mut state, take("w2", "d1-live-3")));
++    assert_eq!(machine_now(&state).on.as_deref(), Some("w1"));
++    let late = refusal(apply(&mut state, ask("w1", "vmm.a", 0)));
++    assert_eq!(late.as_deref(), Some(NOT_YOURS), "its vmm has the old live layer open");
++}
++
++/// What the silent worker was given under the old live layer is dropped with
++/// it: those places stay that worker's until it gives them back.
++#[test]
++fn places_the_silent_worker_holds_for_the_live_layer_do_not_stop_the_takeover() {
++    let mut state = let_run();
++    let old = Name::Disk(live_now(&state));
++    done(says(&mut state, "", 0, granted("w1", 1 << 30, old.clone())));
++    done(apply(&mut state, take("w1", "d1-live-2")));
++    let old = proto::StoredLayerName { name: Some(old) };
++    assert_eq!(state.segments().held_by("w1", &old).count(), 1, "nobody else gets the place");
++    assert!(!state.segments().has_layer(&disk_layer("d1-live-2")));
++}
++
++fn nothing_changes(mut state: State, taken: Change, name: &str) {
++    let before = (machine_now(&state).clone(), live_now(&state));
++    let refused = refusal(apply(&mut state, taken));
++    assert_eq!(refused.as_deref(), Some(name));
++    assert_eq!((machine_now(&state).clone(), live_now(&state)), before);
++}
++
++/// A live layer with data of anyone else would be lost with its name.
++#[test]
++fn a_live_layer_that_holds_data_is_never_dropped() {
++    let mut state = let_run();
++    let live = Name::Disk(live_now(&state));
++    done(says(&mut state, "", 0, granted("w2", 1 << 30, live)));
++    nothing_changes(state, take("w1", "d1-live-2"), NOT_YOURS);
++}
++
++#[test]
++fn a_takeover_that_names_the_wrong_worker_or_layers_changes_nothing() {
++    const MALFORMED: &str = "virtax.cluster.Malformed";
++    nothing_changes(let_run(), take("w2", "d1-live-2"), NOT_YOURS);
++    nothing_changes(let_run(), take("w1", "d1-live"), MALFORMED);
++    nothing_changes(let_run(), take("w1", ""), MALFORMED);
++    let mut none = take("w1", "d1-live-2");
++    if let Change::TakeOver(take) = &mut none {
++        take.lives.clear();
++    }
++    nothing_changes(let_run(), none, MALFORMED);
++}
++
++#[test]
++fn with_no_other_worker_the_machine_stays_where_it_is() {
++    let mut state = let_run();
++    done(apply(
++        &mut state,
++        Change::Health(proto::FoundHealth {
++            node: String::from("w2"),
++            found: proto::Found::Dead.into(),
++        }),
++    ));
++    nothing_changes(state, take("w1", "d1-live-2"), "virtax.machine.NoRoom");
++}
++
++/// The memory the silent worker told of is not the machine's any more.
++#[test]
++fn the_regions_of_the_silent_worker_are_forgotten() {
++    let mut state = let_run();
++    done(says(
++        &mut state,
++        "w1",
++        1,
++        Reported::Regions(proto::Regions {
++            machine: String::from(MACHINE),
++            are: vec![proto::MemoryRegion {
++                at: 0,
++                size: 1 << 20,
++                layers: vec![String::from("m1.a")],
++            }],
++            ..Default::default()
++        }),
++    ));
++    assert_eq!(state.table::<Regions>().of_machine(MACHINE).count(), 1);
++    done(apply(&mut state, take("w1", "d1-live-2")));
++    assert_eq!(state.table::<Regions>().of_machine(MACHINE).count(), 0);
++}
+diff --git a/cluster/src/apply/change/ticket_model_tests.rs b/cluster/src/apply/change/ticket_model_tests.rs
+new file mode 100644
+index 0000000..3b6f61a
+--- /dev/null
++++ b/cluster/src/apply/change/ticket_model_tests.rs
+@@ -0,0 +1,437 @@
++//! Every order of placement, ticket, takeover, late ticket, lost vmm, lost
++//! server and restart, over the real apply code: the saved state runs at most
++//! once, and whoever runs it writes the live layer the record names.
++//!
++//! The record is the real one. What stands in is the worker: it sees the
++//! record at its own pace, takes the saved state paused, asks for the ticket
++//! and lets its vmm run when its own view shows that vmm's token. A ticket it
++//! asked for lands at any later time, or never.
++//!
++//! [`Rules`] takes one rule away at a time. Each that is needed then breaks.
++//! One is not needed for safety, and is kept for another reason: see
++//! `without_using_the_saved_state_up_nothing_runs_twice_but_a_machine_stays_down`.
++
++use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
++use std::rc::Rc;
++
++use super::ticket_rig::*;
++use super::*;
++use crate::apply::{Outcome, Phase};
++
++const WORKERS: [&str; 2] = ["w1", "w2"];
++const TURNS: u32 = 2;
++const VMMS: u8 = 3;
++
++#[derive(Debug, Clone, Copy)]
++struct Rules {
++    /// A vmm runs only after its ticket.
++    ticket: bool,
++    /// The token says which try it is of.
++    token: bool,
++    /// The token names the vmm, not only the program that asks.
++    of_the_vmm: bool,
++    /// The ticket names the placement it is asked for.
++    turn: bool,
++    /// Nobody takes the saved state once a ticket was given.
++    used_up: bool,
++    /// A machine with its ticket is not taken over.
++    fence: bool,
++}
++
++const ALL: Rules = Rules {
++    ticket: true,
++    token: true,
++    of_the_vmm: true,
++    turn: true,
++    used_up: true,
++    fence: true,
++};
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++enum Entry {
++    Take,
++    Open(Ask),
++    Up(usize),
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
++struct Ask {
++    worker: usize,
++    token: String,
++    turn: u32,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++struct Vmm {
++    name: u8,
++    turn: u32,
++    live: String,
++    asked: bool,
++    ran: bool,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++struct Worker {
++    up: bool,
++    seen: usize,
++    vmm: Option<Vmm>,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++struct World {
++    log: Vec<Entry>,
++    workers: [Worker; 2],
++    asked: BTreeSet<Ask>,
++    vmms: u8,
++    restarts: u8,
++    deaths: u8,
++    ran: u8,
++    cold: u8,
++}
++
++/// What the record says of the machine, for a worker that reads it.
++struct Shown {
++    on: Option<String>,
++    turn: u32,
++    live: String,
++    ticket: Option<(String, String)>,
++    over: bool,
++}
++
++/// The real states, one for each log met.
++struct Record {
++    rules: Rules,
++    states: HashMap<Vec<Entry>, Rc<State>>,
++}
++
++impl Record {
++    fn new(rules: Rules) -> Self {
++        let states = HashMap::from([(Vec::new(), Rc::new(let_run()))]);
++        Self { rules, states }
++    }
++
++    fn at(&self, log: &[Entry]) -> Rc<State> {
++        Rc::clone(self.states.get(log).expect("a log is met before it is read"))
++    }
++
++    /// `log` with `entry` applied to it; `log` itself when it is refused.
++    fn with(&mut self, log: &[Entry], entry: Entry) -> Vec<Entry> {
++        let mut longer = log.to_vec();
++        longer.push(entry.clone());
++        if self.states.contains_key(&longer) {
++            return longer;
++        }
++        let mut state = (*self.at(log)).clone();
++        if matches!(self.apply(&mut state, entry), Outcome::Refused(_)) {
++            return log.to_vec();
++        }
++        self.states.insert(longer.clone(), Rc::new(state));
++        longer
++    }
++
++    fn apply(&self, state: &mut State, entry: Entry) -> Outcome {
++        let turn = opening_now(state).tries;
++        match entry {
++            Entry::Take => {
++                if !self.rules.fence {
++                    forget_ticket(state);
++                }
++                let from = machine_now(state).on.clone().expect("it is placed");
++                apply(state, take(&from, &format!("live-{}", turn + 1)))
++            }
++            Entry::Open(asked) => {
++                let turn = if self.rules.turn { asked.turn } else { turn };
++                apply(state, ask(WORKERS[asked.worker], &asked.token, turn))
++            }
++            Entry::Up(worker) => {
++                let on = WORKERS[worker];
++                says(state, on, 1, phase(Phase::Running, on))
++            }
++        }
++    }
++}
++
++/// The fault of a takeover that does not look at the ticket: as if none had
++/// been given, and the disks were nobody's.
++fn forget_ticket(state: &mut State) {
++    let _ = crate::apply::change_machine(state, MACHINE, |machine| {
++        if let Some(opening) = machine.opening.as_mut() {
++            opening.by = None;
++            opening.token = None;
++        }
++    });
++    state.update::<crate::state::Volumes, _>(&String::from(DISK), |volume| {
++        volume.open = None;
++        volume.held = None;
++    });
++}
++
++fn shown(state: &State) -> Shown {
++    let machine = machine_now(state);
++    let opening = machine.opening.clone();
++    Shown {
++        on: machine.on.clone(),
++        turn: opening.as_ref().map_or(0, |opening| opening.tries),
++        live: live_now(state),
++        ticket: opening.as_ref().and_then(|found| Some((found.by.clone()?, found.token.clone()?))),
++        over: opening.is_none(),
++    }
++}
++
++fn first() -> World {
++    let worker = Worker {
++        up: true,
++        seen: 0,
++        vmm: None,
++    };
++    World {
++        log: Vec::new(),
++        workers: [worker.clone(), worker],
++        asked: BTreeSet::new(),
++        vmms: 0,
++        restarts: 0,
++        deaths: 0,
++        ran: 0,
++        cold: 0,
++    }
++}
++
++/// What the leader, the log and the losses may do next.
++fn around(world: &World, record: &mut Record, next: &mut Vec<World>) {
++    let now = shown(&record.at(&world.log));
++    if now.turn < TURNS && !now.over {
++        let log = record.with(&world.log, Entry::Take);
++        next.push(World { log, ..world.clone() });
++    }
++    if !now.over {
++        for asked in &world.asked {
++            let mut world = world.clone();
++            world.asked.remove(asked);
++            world.log = record.with(&world.log, Entry::Open(asked.clone()));
++            next.push(world);
++        }
++    }
++    for at in 0..WORKERS.len() {
++        losses(world, at, next);
++    }
++}
++
++fn losses(world: &World, at: usize, next: &mut Vec<World>) {
++    let mut after = world.clone();
++    after.workers[at] = Worker {
++        up: !world.workers[at].up,
++        seen: 0,
++        vmm: None,
++    };
++    if !world.workers[at].up {
++        if world.restarts == 0 {
++            after.restarts = 1;
++            next.push(after);
++        }
++        return;
++    }
++    next.push(after);
++    if world.workers[at].vmm.is_some() && world.deaths == 0 {
++        let mut after = world.clone();
++        after.workers[at].vmm = None;
++        after.deaths = 1;
++        next.push(after);
++    }
++    if world.workers[at].seen < world.log.len() {
++        let mut after = world.clone();
++        after.workers[at].seen += 1;
++        next.push(after);
++    }
++}
++
++/// What worker `at` does by its own view of the record.
++fn works(
++    world: &World,
++    at: usize,
++    record: &mut Record,
++    next: &mut Vec<World>,
++) -> Result<(), &'static str> {
++    let worker = &world.workers[at];
++    if !worker.up {
++        return Ok(());
++    }
++    let seen = shown(&record.at(&world.log[..worker.seen]));
++    if seen.over {
++        return Ok(());
++    }
++    let mut after = world.clone();
++    let here = seen.on.as_deref() == Some(WORKERS[at]);
++    match &worker.vmm {
++        None if here => without_a_vmm(world, at, &seen, record, next),
++        None => {}
++        Some(_) if !here => {
++            after.workers[at].vmm = None;
++            next.push(after);
++        }
++        Some(vmm) if vmm.ran => {}
++        Some(vmm) => return with_a_paused_vmm(world, at, &seen, vmm, record, next),
++    }
++    Ok(())
++}
++
++fn without_a_vmm(
++    world: &World,
++    at: usize,
++    seen: &Shown,
++    record: &mut Record,
++    next: &mut Vec<World>,
++) {
++    let mut after = world.clone();
++    if seen.ticket.is_none() || !record.rules.used_up {
++        if world.vmms < VMMS {
++            after.vmms += 1;
++            after.workers[at].vmm = Some(Vmm {
++                name: world.vmms,
++                turn: seen.turn,
++                live: seen.live.clone(),
++                asked: false,
++                ran: false,
++            });
++            next.push(after);
++        }
++    } else if !shown(&record.at(&world.log)).over {
++        after.log = record.with(&world.log, Entry::Up(at));
++        after.cold = 1;
++        next.push(after);
++    }
++}
++
++fn with_a_paused_vmm(
++    world: &World,
++    at: usize,
++    seen: &Shown,
++    vmm: &Vmm,
++    record: &Record,
++    next: &mut Vec<World>,
++) -> Result<(), &'static str> {
++    let rules = record.rules;
++    let token = match (rules.token, rules.of_the_vmm) {
++        (false, _) => String::from("any"),
++        (true, true) => format!("vmm.{}", vmm.name),
++        (true, false) => format!("start.{}", world.restarts),
++    };
++    let mine = Some((String::from(WORKERS[at]), token.clone()));
++    let mut after = world.clone();
++    if !rules.ticket || seen.ticket == mine {
++        if vmm.live != shown(&record.at(&world.log)).live {
++            return Err("a run writes a live layer that is not the record's");
++        }
++        after.ran += 1;
++        after.workers[at].vmm = Some(Vmm {
++            ran: true,
++            ..vmm.clone()
++        });
++    } else if seen.ticket.is_none() && (vmm.turn == seen.turn || !rules.turn) {
++        if vmm.asked {
++            return Ok(());
++        }
++        after.workers[at].vmm = Some(Vmm {
++            asked: true,
++            ..vmm.clone()
++        });
++        after.asked.insert(Ask {
++            worker: at,
++            token,
++            turn: vmm.turn,
++        });
++    } else {
++        after.workers[at].vmm = None;
++    }
++    next.push(after);
++    Ok(())
++}
++
++/// How often the saved state ran and the machine started from its disks,
++/// over every world met.
++#[derive(Debug, Default, PartialEq, Eq)]
++struct Met {
++    worlds: usize,
++    ran: usize,
++    cold: usize,
++}
++
++fn every_order(rules: Rules) -> Result<Met, &'static str> {
++    let mut record = Record::new(rules);
++    let mut met = HashSet::from([first()]);
++    let mut queue = VecDeque::from([first()]);
++    let mut counts = Met::default();
++    while let Some(world) = queue.pop_front() {
++        counts.worlds += 1;
++        counts.ran += usize::from(world.ran > 0);
++        counts.cold += usize::from(world.cold > 0);
++        let mut next = Vec::new();
++        around(&world, &mut record, &mut next);
++        for at in 0..WORKERS.len() {
++            works(&world, at, &mut record, &mut next)?;
++        }
++        for world in next {
++            if world.ran > 1 {
++                return Err("the saved state ran twice");
++            }
++            if met.insert(world.clone()) {
++                queue.push_back(world);
++            }
++        }
++    }
++    Ok(counts)
++}
++
++#[test]
++fn in_every_order_the_saved_state_runs_at_most_once() {
++    let met = every_order(ALL).expect("every rule is kept");
++    println!("{met:?}");
++    assert!(met.worlds > 10_000, "the search stopped early: {met:?}");
++    assert!(met.ran > 0 && met.cold > 0, "both ways to run were met: {met:?}");
++}
++
++#[test]
++fn a_run_before_its_ticket_is_found() {
++    let found = every_order(Rules { ticket: false, ..ALL });
++    assert!(found.is_err(), "{found:?}");
++}
++
++/// Two vmms of one worker cannot be told apart: the second reads the ticket
++/// of the first as its own.
++#[test]
++fn a_ticket_without_a_token_is_found() {
++    let found = every_order(Rules { token: false, ..ALL });
++    assert_eq!(found, Err("the saved state ran twice"));
++}
++
++#[test]
++fn a_takeover_after_a_ticket_is_found() {
++    let found = every_order(Rules { fence: false, ..ALL });
++    assert!(found.is_err(), "{found:?}");
++}
++
++/// A machine taken from w1 and back again has new live layers. The older
++/// model knew no layers and so did not miss this rule.
++#[test]
++fn a_ticket_without_its_turn_is_found() {
++    let found = every_order(Rules { turn: false, ..ALL });
++    assert_eq!(found, Err("a run writes a live layer that is not the record's"));
++}
++
++/// With a token that names the vmm, a saved state taken again after a ticket
++/// never runs, so this rule is not what keeps it from running twice. But then
++/// a machine whose vmm is lost after its ticket never starts again.
++#[test]
++fn without_using_the_saved_state_up_nothing_runs_twice_but_a_machine_stays_down() {
++    let met = every_order(Rules { used_up: false, ..ALL }).expect("nothing runs twice");
++    assert_eq!(met.cold, 0, "nobody starts it from its disks");
++}
++
++/// The rule keeps it from running twice where the token names no more than
++/// the program: a vmm lost alone is then followed by one with its token.
++#[test]
++fn a_token_of_the_program_alone_needs_the_saved_state_used_up() {
++    let weak = Rules { of_the_vmm: false, ..ALL };
++    assert!(every_order(weak).is_ok());
++    let found = every_order(Rules { used_up: false, ..weak });
++    assert_eq!(found, Err("the saved state ran twice"));
++}
+diff --git a/cluster/src/apply/change/ticket_rig.rs b/cluster/src/apply/change/ticket_rig.rs
+new file mode 100644
+index 0000000..64f778f
+--- /dev/null
++++ b/cluster/src/apply/change/ticket_rig.rs
+@@ -0,0 +1,239 @@
++//! A hibernated machine that a decided change lets run, on a cluster of two
++//! workers, for the tests of the ticket and of the takeover.
++#![allow(deprecated, reason = "tests build and read agreed states whole")]
++
++use super::super::*;
++use crate::state::Changes;
++
++pub const CHANGE: &str = "c1";
++pub const MACHINE: &str = "m1";
++pub const DISK: &str = "d1";
++pub const SAVED: &str = "m1.hibernate.1";
++
++pub fn apply(state: &mut State, change: Change) -> Outcome {
++    apply_to(
++        state,
++        proto::Change {
++            change: Some(change),
++        },
++    )
++}
++
++pub fn done(outcome: Outcome) {
++    if let Outcome::Refused(refusal) = outcome {
++        panic!("refused: {refusal:?}");
++    }
++}
++
++/// The name of the refusal `outcome` is, and none when it is none.
++pub fn refusal(outcome: Outcome) -> Option<String> {
++    match outcome {
++        Outcome::Done(_) => None,
++        Outcome::Refused(refusal) => Some(refusal.detail_type),
++    }
++}
++
++pub fn says(state: &mut State, by: &str, sequence: u64, reported: Reported) -> Outcome {
++    apply(
++        state,
++        Change::Reported(proto::Reported {
++            reported: Some(reported),
++            by: String::from(by),
++            incarnation: u64::from(sequence > 0),
++            sequence,
++            made_of: None,
++        }),
++    )
++}
++
++pub fn phase(to: Phase, on: &str) -> Reported {
++    Reported::Transition(proto::Transition {
++        machine: String::from(MACHINE),
++        to: to.into(),
++        on: String::from(on),
++    })
++}
++
++pub fn granted(by: &str, at: u64, name: proto::stored_layer_name::Name) -> Reported {
++    Reported::Granted(proto::reported::Granted {
++        runs: Vec::new(),
++        granted: Some(proto::Segment {
++            on: String::from("pool-a"),
++            at,
++            r#use: None,
++        }),
++        to: Some(proto::StoredLayerName { name: Some(name) }),
++        by: String::from(by),
++        also: Vec::new(),
++    })
++}
++
++fn worker(state: &mut State, name: &str, at: &str) {
++    done(apply(
++        state,
++        Change::Join(proto::JoinNode {
++            name: String::from(name),
++            at: String::from(at),
++            kind: proto::NodeKind::Worker.into(),
++            applies: None,
++            has: Some(virtax_machine::proto::Has {
++                architecture: virtax_machine::proto::Architecture::X8664.into(),
++                interrupt_controllers: Vec::new(),
++            }),
++        }),
++    ));
++    done(apply(
++        state,
++        Change::Health(proto::FoundHealth {
++            node: String::from(name),
++            found: proto::Found::Alive.into(),
++        }),
++    ));
++}
++
++fn machine(state: &mut State) {
++    done(apply(
++        state,
++        Change::CreateDisk(proto::CreateDisk {
++            id: String::from(DISK),
++            size: 1 << 30,
++            live: String::from("d1-live"),
++            base: String::from("d1-base"),
++            ..Default::default()
++        }),
++    ));
++    done(says(
++        state,
++        "",
++        0,
++        Reported::Ready(proto::ReadyDisk {
++            disk: String::from(DISK),
++            ..Default::default()
++        }),
++    ));
++    done(apply(
++        state,
++        Change::CreateMachine(proto::CreateMachine {
++            id: String::from(MACHINE),
++            start: Some(model::Start {
++                from: Some(model::start::From::Efi(model::FromEfi {
++                    architecture: None,
++                    disk: String::from(DISK),
++                    size: Some(model::Size {
++                        cpus: 2,
++                        memory: 1 << 30,
++                        most: None,
++                    }),
++                })),
++            }),
++            on: String::from("w1"),
++            ..Default::default()
++        }),
++    ));
++    done(says(state, "", 0, phase(Phase::Running, "w1")));
++}
++
++/// The machine hibernated on w1, all of it in the pool and let go.
++fn hibernated(state: &mut State) {
++    done(apply(
++        state,
++        Change::HibernateMachine(proto::HibernateMachine {
++            machine: String::from(MACHINE),
++        }),
++    ));
++    done(says(
++        state,
++        "",
++        0,
++        Reported::Taken(proto::TakenHere {
++            point: String::from(SAVED),
++            of: Some(proto::Taken::default()),
++            machine: String::from(MACHINE),
++        }),
++    ));
++    let saved = proto::stored_layer_name::Name::State(String::from(SAVED));
++    done(says(state, "", 0, granted("w1", 0, saved)));
++    done(says(state, "", 0, Reported::Kept(String::from(SAVED))));
++    done(says(state, "", 0, phase(Phase::Hibernated, "w1")));
++    done(says(
++        state,
++        "",
++        0,
++        Reported::Dropped(proto::reported::Dropped {
++            node: String::from("w1"),
++            volumes: vec![String::from(DISK)],
++        }),
++    ));
++}
++
++/// The machine as the decision of a change leaves it, placed on w1: wanted
++/// running from its saved state, and waiting for its ticket.
++pub fn let_run() -> State {
++    let mut state = State::default();
++    worker(&mut state, "w1", "10.0.0.1");
++    worker(&mut state, "w2", "10.0.0.2");
++    machine(&mut state);
++    hibernated(&mut state);
++    state.set_rules(crate::rules::SEVENTEENTH);
++    let Ok(_) = state.put::<Changes>(proto::WholeChange {
++        id: String::from(CHANGE),
++        state: proto::ChangeState::Committed.into(),
++        members: vec![proto::ChangeMember {
++            machine: String::from(MACHINE),
++            held: Some(String::from(SAVED)),
++            ..Default::default()
++        }],
++        membership: 1,
++        most: 8,
++        ..Default::default()
++    });
++    let placed = change_machine(&mut state, MACHINE, |machine| {
++        machine.set_wanted(Phase::Running);
++        machine.on = Some(String::from("w1"));
++        machine.change = Some(String::from(CHANGE));
++        machine.opening = Some(proto::Opening {
++            change: String::from(CHANGE),
++            connections_from: String::from(SAVED),
++            ..Default::default()
++        });
++    });
++    assert!(placed.is_ok(), "the machine is in the record");
++    state
++}
++
++pub fn machine_now(state: &State) -> &proto::Placed {
++    machine_at(state, MACHINE).expect("the machine is in the record")
++}
++
++pub fn opening_now(state: &State) -> proto::Opening {
++    machine_now(state).opening.clone().expect("it waits for its ticket")
++}
++
++/// The name of the live layer of the machine's disk.
++pub fn live_now(state: &State) -> String {
++    let top = volume(state, DISK).and_then(|volume| volume.chain.last());
++    top.expect("the disk has a chain").layer.clone()
++}
++
++pub fn ask(on: &str, token: &str, turn: u32) -> Change {
++    Change::OpenMember(proto::OpenMember {
++        id: String::from(CHANGE),
++        machine: String::from(MACHINE),
++        on: String::from(on),
++        token: String::from(token),
++        turn,
++    })
++}
++
++pub fn take(from: &str, live: &str) -> Change {
++    Change::TakeOver(proto::TakeOver {
++        id: String::from(CHANGE),
++        machine: String::from(MACHINE),
++        from: String::from(from),
++        lives: vec![proto::LiveName {
++            disk: String::from(DISK),
++            live: String::from(live),
++        }],
++        why: String::from("it is silent"),
++    })
++}
