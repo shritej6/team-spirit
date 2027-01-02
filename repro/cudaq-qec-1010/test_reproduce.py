@@ -1,4 +1,8 @@
-"""Run: python -m unittest discover -s repro/cudaq-qec-1010"""
+"""Tests reproduce.py with NVIDIA's real library: the bug is there, the control has none, and
+the script says "broken" when the experiment itself is wrong.
+
+Run: python -m unittest discover -s repro/cudaq-qec-1010
+"""
 import random
 import unittest
 

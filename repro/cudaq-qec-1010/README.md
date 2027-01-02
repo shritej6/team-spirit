@@ -1,8 +1,13 @@
 # NVIDIA cudaq-qec #1010, reproduced without Virtax
 
-**The bug.** Quantum error correction watches a stream of check results and decides what to correct. NVIDIA's `sliding_window` decoder keeps the latest rounds in memory. When a run ("shot") ends and `clear_corrections()` starts the next one, the old rounds stay there. The next shot is decoded with them and can get a wrong correction.
+**The bug.** Quantum error correction reads check results round by round. A program, the decoder, decides from them what to correct. One run of the experiment is a shot. NVIDIA's `sliding_window` decoder keeps only the latest rounds in memory. `clear_corrections()` is called between two shots, but the old rounds stay there. The next shot is decoded with them and can get a wrong correction.
 
 Reported by fedonman on 18 December 2026 in [issue 1010](https://github.com/NVIDIA/cudaq-qec/issues/1010). We did not find it. On 31 December the issue was open and its fix, [PR 1011](https://github.com/NVIDIA/cudaq-qec/pull/1011), was not merged. We tested the released 0.9.1 only, not the fix.
+
+## Files
+- [reproduce.py](reproduce.py): the experiment, with a control that must be right.
+- [test_reproduce.py](test_reproduce.py): its tests, which use NVIDIA's real library.
+- [requirements.txt](requirements.txt): the exact versions that we used.
 
 ## Run it
 Linux x86-64, Python 3.11 to 3.13 (we ran 3.13), about 4 GB of disk, no graphics card:
@@ -14,7 +19,7 @@ python3 -m venv .venv
 .venv/bin/python -m unittest discover -s repro/cudaq-qec-1010
 ```
 
-Exit code 0 means reproduced, 1 not reproduced, 2 that the experiment itself is broken. `--between reset_decoder` swaps in the correct call and must give 1.
+Exit code 0 means reproduced, 1 not reproduced, 2 that the experiment itself is broken: the control or the first shot is wrong. `--between reset_decoder` swaps in the correct call and must give 1.
 
 ## Result
 Shot 1 has one flip in its last round. Shot 2 has none, so its right answer is 0.
@@ -42,4 +47,4 @@ Raw output: [results/cudaq-qec-1010.json](../../results/cudaq-qec-1010.json), fr
 - `reset_decoder()` between shots avoids the bug.
 
 ## The same bug in Virtax
-[two_shots.py](../../demo/nvidia/two_shots.py) runs the decoder setup of `reproduce.py` in a Virtax machine. Instead of random shots, each likely set of errors gets a copy of the machine, so the rate becomes a range with exact ends. [Results](../../results/README.md#nvidia-cudaq-qec-1010-1000-worlds-for-each-row), made by `scripts/test-nvidia.sh`.
+[two_shots.py](../../demo/nvidia/two_shots.py) runs the decoder setup of `reproduce.py` in a Virtax machine. Instead of random shots, each likely set of errors gets a copy of the machine, so the failure rate is a range with exact ends. [Results](../../results/README.md#nvidia-cudaq-qec-1010-1000-worlds-for-each-row), made by `scripts/test-nvidia.sh`.

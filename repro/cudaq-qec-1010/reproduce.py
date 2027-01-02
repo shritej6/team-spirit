@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Reproduce NVIDIA cudaq-qec issue 1010 on a CPU, without Virtax.
 
-A sliding-window decoder should start each shot with an empty window. After a
-FINAL round, clear_corrections() leaves the old shot's last rounds in it, so
-the next shot is decoded with them. reset_decoder() empties it: our control.
+A decoder reads the check results of a quantum error correction code, round by round,
+and says whether the stored value must be corrected. One run of the experiment is a
+shot. A sliding-window decoder keeps only the latest rounds, and should start each shot
+with an empty window. After a FINAL round, clear_corrections() leaves the last rounds of
+the old shot in it, so the next shot is decoded with them. reset_decoder() empties it,
+and is our control. All errors are simulated. README.md says how to run this.
 
 Exit code: 0 reproduced, 1 not reproduced, 2 the experiment itself is broken.
 """
@@ -25,7 +28,8 @@ BUG, CONTROL = "clear_corrections", "reset_decoder"
 
 
 def make_decoder(p):
-    """The guarded window from NVIDIA's own tests, built with the public API."""
+    """The decoder of NVIDIA's own tests for this window, built with the public API. `p` is
+    the chance of each error."""
     import cudaq_qec as qec
 
     def phase(name, faults, h_rows):
@@ -42,6 +46,7 @@ def make_decoder(p):
         c.from_phase, c.to_phase = qec.SeamId(a), qec.SeamId(b)
         return c
 
+    # Each row is one check: the numbers of the faults that change it, and -1 as its end.
     rows = [0, 1, 5, -1, 1, 2, 6, -1, 2, 3, 7, -1, 3, 4, 8, -1]
     last = [0, 1, -1, 1, 2, -1, 2, 3, -1, 3, 4, -1]
     model = qec.DemChunksSpec()
@@ -62,6 +67,7 @@ def make_decoder(p):
 
 
 def decode(decoder, shot):
+    """Gives one shot to the decoder. Returns 1 if the logical value must be flipped, or 0."""
     import cudaq_qec as qec
     for i, record in enumerate(shot):
         kind = qec.round_type.FINAL if i == len(shot) - 1 else qec.round_type.BULK
@@ -70,7 +76,8 @@ def decode(decoder, shot):
 
 
 def two_shots(between):
-    """A shot with one flip, then a clean shot. The clean one needs 0."""
+    """The answers to a shot with one flip and then to a clean shot, in one decoder. `between`
+    is the call made between them. The right answers are 1 and 0."""
     decoder = make_decoder(0.02)
     first = decode(decoder, DIRTY)
     getattr(decoder, between)()
@@ -78,7 +85,8 @@ def two_shots(between):
 
 
 def sample_shot(rng, p):
-    """Random faults: (detector rounds, whether the logical value flipped)."""
+    """One shot with random errors: its check results for each round, and whether the logical
+    value really flipped. The last round has no measurement errors."""
     before, shot, logical = [0] * CHECKS, [], 0
     for r in range(ROUNDS):
         data = [int(rng.random() < p) for _ in range(CHECKS + 1)]
@@ -91,7 +99,8 @@ def sample_shot(rng, p):
 
 
 def random_shots(between, p, shots, seed):
-    """Same random shots to the decoder under test and to the control."""
+    """Gives the same random shots to the decoder under test and to the control, and counts
+    where the two differ and where each is wrong."""
     rng = random.Random(seed)
     tested, control = make_decoder(p), make_decoder(p)
     out = {"p": p, "shots": shots, "seed": seed, "answers_differ": 0,
