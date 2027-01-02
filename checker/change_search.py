@@ -62,11 +62,14 @@ def strangers(state):
     return len(members(state.log)) < len(state.log.machines)
 
 
-def finished(state):
-    """The change is over, and each machine that the log released has its ticket."""
+def finished(state, world):
+    """The change is over, and each of its machines goes on: it has its ticket, or it never
+    stopped, or its server is down with the only part of its memory."""
     log = state.log
     return log.phase in ("endC", "endA") and all(
-        log.machines[at].by or not log.machines[at].won for at in members(log))
+        member.by or not member.won and (
+            member.old in "RL" or state.servers[world.home[at]].up is not True)
+        for at, member in enumerate(log.machines) if log.members >> at & 1)
 
 
 def trace_of(state, came):
@@ -96,12 +99,12 @@ def search(world, rules=Rules(), most=3_000_000):
                 queue.append(after)
         if len(came) > most:
             raise MemoryError(f"more than {most} states")
-    return stuck(came, back)
+    return stuck(came, back, world)
 
 
-def stuck(came, back):
+def stuck(came, back, world):
     """A state from which the change cannot end, unless a dead server returns."""
-    can = {state for state in came if finished(state)}
+    can = {state for state in came if finished(state, world)}
     queue = deque(can)
     while queue:
         for before in back.get(queue.popleft(), ()):
@@ -142,6 +145,7 @@ NEEDED = {
     "turn": ("one machine, all faults", LOST),
     "change_named": ("one machine, all faults", LOST),
     "token_kept": ("one machine, all faults", LOST),
+    "whole_save": ("two machines, a server lost", NO_END),
     "takeover": ("window A", NO_END),
     "takeover_after_abort": ("window A", NO_END),
     "takeover_opening": ("one machine, all faults", TWO_LIVES),

@@ -31,6 +31,7 @@ class Rules:
     turn: bool = True  # the ticket names the placement that it is for
     change_named: bool = True  # the ticket names its change
     token_kept: bool = True  # a restarted worker knows the token of a program it finds
+    whole_save: bool = True  # half a save that lost its server is a lost memory, not a hold
     takeover: bool = True  # a silent server without a ticket is replaced
     takeover_after_abort: bool = True  # also when the change was cancelled
     takeover_opening: bool = True  # only for a member that the log released
@@ -62,7 +63,7 @@ class World:
 class Member(NamedTuple):
     """One machine in the log."""
 
-    old: str  # R runs, H hold asked, K saved, S safe, A called off, L runs again
+    old: str  # R runs, H hold asked, P half saved, K saved, S safe, A called off, L runs again
     new: str  # its copy: - none, R runs, H, K, S, X to be removed, G gone
     won: str  # the released side: '' none, o old, n new
     on: int
@@ -156,7 +157,7 @@ def dead(message, log, rules):
     if kind in ("wanted", "routes", "runs"):
         return kind == "wanted" and log.phase != "open"
     member = log.machines[message[1]]
-    return {"saved": member.old not in "RH", "gone": member.old not in "RHKA", "stays": member.old not in "HK",
+    return {"saved": member.old not in "RH", "gone": member.old not in "RHKA", "half": member.old not in "RH", "stays": member.old not in "HK",
             "copy saved": member.new not in "-RH", "copy gone": member.new not in "-RHKX",
             "copy lost": log.phase not in ("open", "closing"),
             "open": rules.turn and len(message) > 3 and message[-1] < member.turn}[kind]
@@ -271,6 +272,8 @@ def report(log, message, rules):
         return settle(machine(log, at, old="K" if rules.let_go else "S", hold=message[2]), rules)
     if kind == "gone" and member.old in "KA":
         return settle(machine(log, at, old="S"), rules)
+    if kind == "half" and member.old == "H":
+        return machine(log, at, old="P")
     if kind == "stays" and member.old in "HK":
         return machine(log, at, old="L")
     if kind == "copy saved" and member.new == "H":
@@ -339,7 +342,8 @@ class Hand:
             yield (f"{at} runs on", self.next(
                 at, ("r", copy, winner), ran_on=self.state.ran_on | bit))
         if vm == "-" and member.old == "H":  # its memory is lost
-            yield f"{at} says that it is lost", self.next(at, (vm, copy, winner), [("stays", at)])
+            said = "stays" if self.rules.whole_save else "half"
+            yield f"{at} finds half a save and says: {said}", self.next(at, (vm, copy, winner), [(said, at)])
         if vm == "-" and member.old in "RLA" and not winner:
             wrong = "memory was lost in a window" if self.world.window and at in members(self.state.log) else ""
             yield (f"{at} starts from its disk", self.next(
