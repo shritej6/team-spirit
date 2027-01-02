@@ -55,8 +55,8 @@ test("a run that just ended is not called wrong before the checker has answered"
 
 test("a replay, like a live run, does not say that nothing failed before it has ended", () => {
   assert.equal(failedWords(0, 0, true), "None failed so far.");
-  assert.equal(failedWords(3, 0, true), "3 futures failed so far.");
+  assert.equal(failedWords(3, 0, true), "3 copies failed so far.");
   assert.equal(failedWords(0, 0, false), "None failed.");
-  assert.equal(failedWords(33, 0, false), "33 futures failed.");
-  assert.equal(failedWords(1, 2, false), "1 future failed. 2 have no result.");
+  assert.equal(failedWords(33, 0, false), "33 copies failed.");
+  assert.equal(failedWords(1, 2, false), "1 copy failed. 2 have no result.");
 });

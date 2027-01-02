@@ -100,11 +100,11 @@ PROGRAMS = {
     "pay-before": Program(
         "Online payment, no fix", "Three customers pay. Messages get lost, and the service can be killed. Is anyone charged twice?",
         "pay", "before", exact="0.032608954824", futures=150, events=PAY, look=LOOK_PAY, **SHOP,
-        caution=f"Most failed futures are rare. {ASSUMED}"),
+        caution=f"Most failed copies are rare. {ASSUMED}"),
     "pay-usual": Program(
         "Online payment, the usual fix", "Each order has a receipt number, so nobody pays twice. Is that enough?",
         "pay", "usual", exact="0.0000243096318061", futures=150, events=PAY, look=LOOK_PAY, **SHOP,
-        caution=f"Most failed futures are rare. {ASSUMED}"),
+        caution=f"Most failed copies are rare. {ASSUMED}"),
     "pay-now": Program(
         "Online payment, the full fix", "A customer without an answer now hears \"not known yet\", and never \"failed\".",
         "pay", "now", exact="0", futures=150, events=PAY, look=LOOK_PAY, **SHOP, caution=ASSUMED),

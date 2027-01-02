@@ -15,10 +15,10 @@ const $ = (id) => document.getElementById(id);
 const canvas = $("canvas"), picture = new Picture(canvas);
 const key = document.querySelector("meta[name=key]").content;
 // The states of a world in the ledger, in the words of the page.
-const WORDS = { passed: "This future passed", failed: "This future failed", running: "Running now", planned: "Not known yet",
+const WORDS = { passed: "This copy passed", failed: "This copy failed", running: "Running now", planned: "Not known yet",
   split: "The running machine", silent: "No answer, so not known", unstable: "Two answers, so not known" };
 const SHORT = { passed: "passed", failed: "failed", running: "running" }; // in the list of the latest copies
-const LEGEND = { split: "The running machine", passed: "A future that passed", failed: "A future that failed", running: "Running now", planned: "Not known yet" };
+const LEGEND = { split: "The running machine", passed: "A copy that passed", failed: "A copy that failed", running: "Running now", planned: "Not known yet" };
 // What the page shows now. `said` is the sentence of this moment of a replay. `chosen` is the name of a world. `replay` is null, or the number of
 // the last copy that has begun at this moment of a replay. `health` is the health of each
 // server by name, `view` is the last layout, and `seats` is the place of each copy in it.
@@ -102,7 +102,7 @@ function toggleFilm(on) { document.body.classList.toggle("film", on); renderLege
 const forget = () => { picture.forget(); state.seats.clear(); };
 
 function emptyWords() {
-  if (state.run?.active) return "The machine is starting. Its futures appear here.";
+  if (state.run?.active) return "The machine is starting. Its copies appear here.";
   return state.canStart ? "Choose a mission and press Start." : "No recorded run was found.";
 }
 
@@ -116,7 +116,7 @@ function renderHead() {
 
 /** For a chance below 1%, also "1 in N", with N rounded to two digits. */
 const rare = (value) => (value > 0 && value < 0.01 ? `, 1 in ${count(Number((1 / value).toPrecision(2)))}` : "");
-const some = (number, thing) => `${count(number)} ${thing}${number === 1 ? "" : "s"}`;
+const some = (number, one, more = `${one}s`) => `${count(number)} ${number === 1 ? one : more}`;
 
 /** The power cut of this run, or null while it has not happened yet. `order` is how many machines had started. */
 function cut() {
@@ -130,7 +130,7 @@ function cutWords(worlds) {
   if (!lost) return "";
   const again = worlds.filter((world) => world.tries > 1).length, { active, about } = state.run;
   const all = !active && state.replay === null && worlds.filter(ended).length >= Math.min(about.most, about.worlds);
-  return ` ${serverName(lost.server)} lost its power${film() ? "" : " during the run"}${again ? `${film() ? ", " : ", and "}${some(again, "future")} started again` : ""}`
+  return ` ${serverName(lost.server)} lost its power${film() ? "" : " during the run"}${again ? `${film() ? ", " : ", and "}${some(again, "copy", "copies")} started again` : ""}`
     + (all ? film() ? ", and no result is missing." : ". No result is missing." : ".");
 }
 
@@ -149,9 +149,10 @@ function renderStory(worlds) {
   if (state.replay !== null && state.said) return $("story").replaceChildren(state.said);
   if (film() && cut()) return $("story").replaceChildren(`${cutWords(worlds).trim()}${going ? " The run goes on." : ""}`);
   if (film() && failed && state.run.about.steps && !going) return $("story").replaceChildren(summary(state.run));
-  if (futures.length && film()) return $("story").replaceChildren(`${some(futures.length, "copy").replace("copys", "copies")} of 1 running machine${state.run.about.steps ? ", killed at different steps" : ""}.${cutWords(worlds)} ${failedWords(failed, futures.length - futures.filter(ended).length, going).replace(/ futures? failed/, " failed")}`);
-  $("story").textContent = futures.length ? `We copied 1 running machine into ${some(futures.length, "possible future")}`
-    + `${servers ? ` on ${some(servers, "server")}` : ""}${state.run.about.steps ? ", and killed its upgrade at a different step in each" : ""}.${cutWords(worlds)} ${failedWords(failed, futures.length - futures.filter(ended).length, going)}` : "";
+  const made = some(futures.length, "copy", "copies"), result = failedWords(failed, futures.length - futures.filter(ended).length, going);
+  if (futures.length && film()) return $("story").replaceChildren(`${made} of 1 running machine${state.run.about.steps ? ", killed at different steps" : ""}.${cutWords(worlds)} ${result.replace(/ cop(y|ies) failed/, " failed")}`);
+  $("story").textContent = futures.length ? `1 running machine went on as ${made}`
+    + `${servers ? ` on ${some(servers, "server")}` : ""}${state.run.about.steps ? ", with the upgrade killed at a different step in each" : ""}.${cutWords(worlds)} ${result}` : "";
 }
 
 /** The servers are called "Server A", "Server B" and so on, in the order of their names. */
@@ -166,7 +167,7 @@ function renderSides(worlds) {
     const health = state.run.active ? state.health.get(server) ?? "alive" : "alive";
     const how = cut()?.server === server ? "lost its power" : health === "alive" ? "" : `is ${health}`;
     const box = node("div", "", how ? "lost" : "");
-    box.append(node("b", `${serverName(server)} ${how}`), node("span", `${count(on)} futures ran here (${server})`));
+    box.append(node("b", `${serverName(server)} ${how}`), node("span", `${count(on)} copies ran here (${server})`));
     return box;
   }));
 }
@@ -175,7 +176,7 @@ function renderSides(worlds) {
 function renderRate(worlds, rem) {
   if (!state.run?.worlds) return;
   const steps = closing(worlds), { about, exact } = state.run;
-  $("measure").textContent = about.steps ? "Futures that failed" : "Chance of failure";
+  $("measure").textContent = about.steps ? "Copies that failed" : "Chance of failure";
   $("closing").toggleAttribute("hidden", about.steps || film());
   if (about.steps) return renderSteps(worlds, about);
   if (film()) {
@@ -194,7 +195,7 @@ function renderRate(worlds, rem) {
   $("range").replaceChildren(...words);
   drawClosing($("closing"), steps, about.exact ? valueOf(about.exact) : 0, rem);
   $("exact").textContent = about.exact ? `The right answer, known from theory: ${percent(valueOf(about.exact))}${rare(valueOf(about.exact))}` : "";
-  $("meaning").textContent = `${settled ? "Every future has a result, so this is exact, not an estimate."
+  $("meaning").textContent = `${settled ? "Every copy has a result, so this is exact, not an estimate."
     : "The true chance is always inside this range. Each new result makes it narrower."} ${about.caution ?? ""}`.trim();
 }
 
@@ -210,9 +211,9 @@ function renderSteps(worlds, { most }) {
 }
 
 // Plain words for checks that were not done, and the sentence for each release decision.
-const CHECKS = { repeated: "to repeat it without Virtax", chances: "the chance of each future" };
-const DECIDED = { PASS: ({ passed }) => `Yes: all ${count(passed)} futures passed.`,
-  BLOCK: ({ failed, passed }) => `No: ${count(failed)} of ${count(failed + passed)} futures failed, and none may.`,
+const CHECKS = { repeated: "to repeat it without Virtax", chances: "the chance of each copy" };
+const DECIDED = { PASS: ({ passed }) => `Yes: all ${count(passed)} copies passed.`,
+  BLOCK: ({ failed, passed }) => `No: ${count(failed)} of ${count(failed + passed)} copies failed, and none may.`,
   REVIEW: () => "Not clear: a person must look at the evidence." };
 
 /** May this version be released? Shows the decision about the run on GitHub, if there is one, and then
@@ -236,7 +237,7 @@ function renderFacts(worlds) {
   if (!run?.worlds) return $("facts").replaceChildren();
   const { about, active, now } = run;
   const facts = [[active ? "Live" : "Recorded run", active ? "now" : new Date(about.began * 1000).toLocaleString("en", { dateStyle: "long", timeStyle: "short" })],
-    ["Futures with a result", count(worlds.filter(ended).length)],
+    ["Copies with a result", count(worlds.filter(ended).length)],
     ["Time with set-up", `${((about.ended ?? now) - about.began).toFixed(0)} s`],
     ["Independent checker", checkerSays(run)]];
   if (state.replay !== null) facts.unshift(["Replay", "not at the real speed"]);
@@ -255,7 +256,7 @@ function renderFuture(worlds) {
   $("gone").hidden = world?.state !== "failed" || world.kept || world.seen || !run.worlds.some((some) => some.kept);
   if (run?.output) return box.replaceChildren(node("h2", "The run did not finish", "failed"), node("pre", run.output));
   if (!world && (state.replay !== null || run?.active)) return renderLatest(worlds);
-  if (!world) return box.replaceChildren(...(run?.worlds ? [node("p", "Click a dot to see what happened in that future.")] : []));
+  if (!world) return box.replaceChildren(...(run?.worlds ? [node("p", "Click a dot to see what happened in that copy.")] : []));
   const byName = new Map(run.worlds.map((some) => [some.name, some]));
   const steps = []; // from the beginning to this world
   for (let at = world; at?.parent != null; at = byName.get(at.parent)) steps.unshift(at);
@@ -270,7 +271,7 @@ function renderFuture(worlds) {
   const why = world.state === "failed" && (because || sentence(world.note));
   if (world.note && why !== sentence(world.note)) list.append(node("li", `The program reported: ${world.note}`));
   box.replaceChildren(node("h2", WORDS[world.state] ?? world.state, world.state === "failed" ? "failed" : ""), ...(why ? [node("p", why, "why")] : []), list,
-    node("p", `Chance of this whole future: ${percent(world.chance)}`),
+    node("p", `Chance of exactly this copy: ${percent(world.chance)}`),
     ...(world.machine ? [node("p", `Machine ${world.machine}${world.server ? ` on ${serverName(world.server)}` : ""}`)] : []),
     ...(world.tries > 1 ? [node("p", `Started ${world.tries} times`)] : []));
 }

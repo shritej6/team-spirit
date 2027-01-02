@@ -16,11 +16,11 @@ test("a new failure is said first, and the verdict does not say that there is no
 });
 test("a future without a result is never silently good", () => {
   const half = found({ unknown: 3, same: 5 }, 0, 0);
-  assert.match(words(half)[0], /3 futures have no result/);
+  assert.match(words(half)[0], /3 copies have no result/);
   assert.doesNotMatch(verdict(half), /No failure is new/);
 });
 test("a clean fix", () => {
-  assert.equal(verdict(found({ fixed: 27, same: 123 }, 27, 0)), "27 futures failed before the fix, and none after it. No failure is new.");
+  assert.equal(verdict(found({ fixed: 27, same: 123 }, 27, 0)), "27 copies failed before the fix, and none after it. No failure is new.");
 });
 test("every future has a place inside the field", () => {
   for (const [number, wide, high] of [[1, 600, 700], [95, 648, 700], [150, 400, 300], [2000, 900, 200]]) {

@@ -75,7 +75,7 @@ export function drawClosing(svg, steps, exact, rem) {
 
 /** How many futures failed. It says "so far" while more can come, and names those without a result. */
 export function failedWords(failed, open, going) {
-  const many = `${failed.toLocaleString("en")} future${failed === 1 ? "" : "s"} failed`;
+  const many = `${failed.toLocaleString("en")} ${failed === 1 ? "copy" : "copies"} failed`;
   if (going) return `${failed ? many : "None failed"} so far.`;
   const rest = open ? ` ${open.toLocaleString("en")} ${open === 1 ? "has" : "have"} no result.` : "";
   return `${failed ? many : "None failed"}.${rest}`;

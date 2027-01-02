@@ -75,7 +75,7 @@ This button is there when two versions of one program have a finished run. It pu
 | Name of the mission             [list of runs] [Replay] [Before and after]|
 | What it asks, in one sentence                                             |
 |                                                                           |
-| We copied 1 running machine into 1,000 possible futures on 2 servers. ... |
+| 1 running machine went on as 1,000 copies on 2 servers. ... |
 +-------------------------------------------------------+-------------------+
 | Server A                                     Server B | CHANCE OF FAILURE |
 |                                                       | 0.35% to 1.19%    |
@@ -96,7 +96,7 @@ The numbers in the drawing are an example.
 |---|---|---|
 | The futures | One dot for each future. Up to 24 ends are a tree, and more are a field | `worlds` in the ledger |
 | Chance of failure | The range from F to F + U ([what they mean](ARCHITECTURE.md#23-the-result)), and the rate known from theory when there is one. With every result known, it is one exact number | Sums of exact fractions |
-| Futures that failed | In place of the chance, for the upgrade: how many of its steps failed | The ledger |
+| Copies that failed | In place of the chance, for the upgrade: how many of its steps failed | The ledger |
 | Servers | How many futures ran on each, and whether one lost its power or is not alive | `vx node list`, `vx machine list` |
 | Release decision | PASS, BLOCK or REVIEW, for the upgrade only | [The release check](../release/README.md) |
 | The chosen future | Each thing that went wrong and its chance, the program's own note, its machine and server | The ledger |
@@ -128,7 +128,7 @@ The page is black, calm and exact. It uses no logo, colour or picture of another
 | Shape | The field of an upgrade is a slightly flat circle. Its shape depends on the run alone, not on the window: in a small window the dots are smaller |
 | Motion | A copy moves from its parent to its place in about a second. A replay takes up to 30 seconds, with its stops. "Before and after" changes one side in about two seconds. No motion of copies with "reduce motion" |
 | Speed | The goal is 60 frames a second with 5,000 futures. It is not yet measured in a real window |
-| Words | Short everyday words. "Future", not "world" |
+| Words | Short everyday words. The page says "copy", not "world" or "future". The command line and the records say "future" for the same thing. One of them is the saved machine itself, which goes on too: 95 are 94 new machines and that one |
 
 ## Honest by rule
 - The page opens the ledger for reading only, so it cannot change a result.
