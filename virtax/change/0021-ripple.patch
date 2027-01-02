@@ -1437,7 +1437,7 @@ index 60b1439..b82263c 100644
      }
  }
 diff --git a/worker/network/tests/programs.rs b/worker/network/tests/programs.rs
-index 8101e84..503dfc5 100644
+index 8101e84..ee1b7e5 100644
 --- a/worker/network/tests/programs.rs
 +++ b/worker/network/tests/programs.rs
 @@ -12,7 +12,7 @@ use tempfile::TempDir;
@@ -1449,7 +1449,7 @@ index 8101e84..503dfc5 100644
      wrapped,
  };
  
-@@ -3373,6 +3373,184 @@ fn a_machine_of_a_connected_network_reaches_nothing_of_the_clusters_own() {
+@@ -3373,6 +3373,185 @@ fn a_machine_of_a_connected_network_reaches_nothing_of_the_clusters_own() {
      }
  }
  
@@ -1541,6 +1541,7 @@ index 8101e84..503dfc5 100644
 +        assert!(kernel.wanted().contains(&(noted, SENDER)));
 +    }
 +
++    kernel.served_as(GATEWAY, [255, 192, 0, 0]);
 +    kernel.copied(NEIGHBOUR, SCOPED_NEIGHBOUR_TAP);
 +    let run = kernel.sent_by_the_copy_of(SENDER, &packet);
 +    redirected(&run, SCOPED_NEIGHBOUR_TAP);

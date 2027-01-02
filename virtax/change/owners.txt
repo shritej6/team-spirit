@@ -7,7 +7,9 @@
 0015-lost-save.patch change/s4-proof
 0016-two-worker-test.patch change/s4-proof
 0017-copy-disk.patch change/s1-log
+0018-cut-start.patch change/s2-ticket
 0020-scope.patch change/v1
 0021-ripple.patch change/v2
 0022-enforced.patch change/v3
 0023-vx.patch change/v4
+0030-no-stub.patch change/s1-log
