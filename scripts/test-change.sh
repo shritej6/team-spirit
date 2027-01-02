@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Trials of `vx change` on real machines: something is killed at a moment of a fixed seed,
+# and the record is written. Then the judge (checker/whole.py) reads the record.
+# stock: the control. A script upgrades two machines on Virtax as it is, and is killed.
+# usage: test-change.sh stock|one|two DIRECTORY [words of demo/change/trial.py]
+# one needs the cluster of demo/hold/cluster.sh, two that of demo/change/servers.sh.
+# BOOK and CLIENT name other programs for the machines and for the client outside.
+# Exit code for one and two: that of the judge. 0 only when every trial passed: unknown is no
+# pass. For stock: 0 when each trial was watched and at least one killed script left a mix.
+set -euo pipefail
+[ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
+cd "$(dirname "$0")/.."
+. scripts/env.sh
+. scripts/images.sh
+WHAT=$1 OUT=$2; shift 2
+[ "$(uname -m)" = x86_64 ] || { echo "refused: starting a machine from a point crashes the Linux VM on a Mac" >&2; exit 2; }
+WORDS=(--image "$PYTHON_SLIM" --book "${BOOK:-demo/change/tests/small_book.py}"
+  --client "${CLIENT:-demo/change/tests/small_client.py}" "$@")
+case $WHAT in
+stock)
+  python3 -B demo/change/stock.py "$OUT" --place one "${WORDS[@]}"
+  python3 -B demo/change/record.py check "$OUT"
+  python3 -B demo/change/stock.py count "$OUT" | tee "$OUT/mixes.json"
+  jq -e '[to_entries[] | select(.key != "not killed") | .value.mix // 0] | add > 0' "$OUT/mixes.json" >/dev/null ||
+    { echo "FAIL: no killed script left a mix, so this control shows nothing" >&2; exit 1; }
+  ;;
+one | two)
+  WATCHED=0
+  python3 -B demo/change/trial.py "$OUT" --place "$WHAT" "${WORDS[@]}" || WATCHED=$?
+  FORM=0; python3 -B demo/change/record.py check "$OUT" || FORM=$?
+  python3 -B checker/whole.py "$OUT" >"$OUT/judge.json" || JUDGED=$?
+  jq 'del(.each)' "$OUT/judge.json"
+  jq -c '.each[] | select(.verdict != "passed")' "$OUT/judge.json"
+  [ "$WATCHED$FORM" = 00 ] || echo "FAIL: a trial was not watched to its end ($WATCHED), or the record is not well formed ($FORM)" >&2
+  [ "${JUDGED:-0}" = 0 ] || exit "$JUDGED"
+  [ "$WATCHED$FORM" = 00 ]
+  ;;
+*) echo "no $WHAT here" >&2; exit 2 ;;
+esac

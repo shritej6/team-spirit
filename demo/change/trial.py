@@ -1,0 +1,266 @@
+"""Tries to break a change, again and again, and writes down what happened.
+
+One trial: machines a and b, c that b asks, and d that nobody asks. A client outside asks
+them all the time. A caller begins a change of a and b, changes the copies, then commits or
+aborts. Something is killed by the plan of the seed (kill.py). New callers ask again with the
+same key until the change has ended. Then the client reads all once more.
+
+This program never says if a trial was right. checker/whole.py does, from the record alone.
+A trial that went wrong in itself keeps its line, with `why`, and no number is used twice.
+
+usage: trial.py FOLDER --place one|two [--prefix r1] [--seed 1] [--trials N] [--minutes M]
+                [--kinds caller,worker,...] [--book FILE] [--client FILE] [--image IMAGE]
+Exit code: 0 when every trial could be watched to its end. That is NOT a verdict. 1 when one
+could not. 2 for wrong words.
+"""
+import argparse
+import gzip
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+from pathlib import Path
+
+import kill
+import place as places
+import record
+
+HERE = Path(__file__).resolve().parent
+
+
+def caller_vx():
+    """The name of the program `vx`, for those who call it."""
+    return os.environ.get("VX", "vx")
+
+
+class Trial:
+    killer_kind = kill.Killer
+
+    def __init__(self, folder, name, plan, place, options):
+        self.folder, self.name, self.plan, self.place, self.options = folder, name, plan, place, options
+        self.row = {**record.empty(name, ""), "seed": options.seed, "shape": place.shape, "asked": plan.asked,
+                    "planned": plan.kind, "aim": plan.aim, "promise": plan.promise}
+        self.work = Path(tempfile.mkdtemp(prefix="change-trial-"))
+        self.why, self.machines = [], {}
+        self.client = self.steps = self.killer = self.gate = None
+
+    # The client outside
+
+    def start_client(self, doors):
+        self.client = subprocess.Popen(
+            [*self.place.client, sys.executable, "-B", str(self.options.client), str(self.work),
+             *(doors[letter] for letter in places.OUTSIDE)], stdin=subprocess.DEVNULL)
+        end = time.monotonic() + 60
+        while not (self.work / "ready").exists():
+            if time.monotonic() > end or self.client.poll() is not None:
+                raise places.Broken("the client outside gets no answers")
+            time.sleep(0.05)
+
+    def stop_client(self):
+        """Lets the client wait for the answers that are due, and read all once."""
+        (self.work / "stop").touch()
+        try:
+            if self.client.wait(150):
+                self.why.append("the client ended with an error")
+        except subprocess.TimeoutExpired:
+            self.why.append("the client did not end: answers are still due")
+            subprocess.run(["sudo", "pkill", "-KILL", "-f", str(self.work)] if self.place.client else
+                           ["kill", "-KILL", str(self.client.pid)], check=False)
+
+    # The callers
+
+    def caller_words(self, who):
+        return [sys.executable, "-B", str(HERE / "caller.py"), str(self.work), who, self.name,
+                self.plan.asked, self.machines["a"], self.machines["b"], "--", *self.place.change]
+
+    def call(self, who, seconds):
+        """Starts a caller in a session of its own, so that it can be killed with its `vx`."""
+        self.place.caller = subprocess.Popen(self.caller_words(who), start_new_session=True, stdin=subprocess.DEVNULL)
+        try:
+            self.place.caller.wait(max(1, seconds))
+        except subprocess.TimeoutExpired:
+            self.place.hit_caller(0)
+            self.why.append(f"{who} had no answer in time and was stopped")
+
+    def calls(self):
+        """The calls so far, each once: with its end when it had one."""
+        path, found = self.work / "calls", {}
+        for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else ():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue                       # the caller was killed while it wrote
+            found[row["who"], row["t0"]] = {"t1": None, "exit": None, **row}
+        return list(found.values())
+
+    def until_ended(self, began):
+        """Asks again with the same key until the change has ended, or the time is over."""
+        end, number = began / 1e9 + self.place.deadline, 1
+        while True:
+            self.call(f"caller-{number}", end - time.time())
+            number += 1
+            if self.status().get("ended"):
+                return
+            if time.time() > end:
+                self.why.append("the change has not ended in time")
+                return
+            time.sleep(self.plan.wait if number == 2 else 0.5)
+
+    def status(self):
+        """What Virtax tells of the change now. {} when it cannot be asked, or knows none."""
+        ids = {row["id"] for row in self.calls() if row["call"] == "begin" and row.get("id")}
+        return self.place.status(sorted(ids)[-1]) if ids else {}
+
+    # One trial
+
+    def run(self, length):
+        """Does all of it. Returns how long the change took, when nothing was hit."""
+        self.machines, doors = self.place.start(self.name, self.plan.target)
+        self.steps = kill.Steps(self.place.logs())
+        self.start_client(doors)
+        self.gate = kill.Gate(self.work, self.plan)
+        began = self.row["began_ns"] = time.time_ns()
+        self.killer = self.killer_kind(self.plan, self.steps, self.place, began, length, self.gate,
+                                       self.status)
+        self.killer.start()
+        self.until_ended(began)
+        took = (time.time_ns() - began) / 1e9
+        if self.killer.hit_ns:
+            self.killer.back.wait(300)         # a server that was lost is back and healthy
+            self.until_ended(time.time_ns())
+        elif self.plan.kind != "none":         # a moment after the end is a moment too
+            self.killer.back.wait(0.5 if self.plan.aim else max(0.0, self.plan.after * length - took) + 1)
+        self.killer.cancelled.set()
+        self.killer.back.wait(300)
+        last = self.status()
+        letters = {machine: letter for letter, machine in self.machines.items()}
+        self.row["state"] = last.get("state") or "unknown"
+        if "members" in last:
+            self.row["members"] = sorted(letters.get(one.get("machine"), "?") for one in last["members"])
+        self.stop_client()
+        self.row["left_over"] = self.look_for_rest()
+        return took if self.plan.kind == "none" and self.row["state"] == "done" else None
+
+    def look_for_rest(self):
+        """What is left over. Virtax may need a moment to remove things."""
+        end, left = time.monotonic() + self.place.settles, None
+        while left != [] and time.monotonic() < end:
+            try:
+                left = self.place.left_over(self.machines)
+            except (places.Broken, ValueError) as error:
+                self.why.append(f"nobody could look for what is left: {error}")
+                return None
+            time.sleep(0.3)
+        return left
+
+    def settle(self):
+        """Fills the line from what was noted, and writes the files of the trial."""
+        row, calls = self.row, self.calls()
+        row["calls"] = [{key: one.get(key) for key in ("who", "call", "t0", "t1", "exit", "state")} for one in calls]
+        commits = [one for one in calls if one["call"] == "commit" and one["exit"] is not None]
+        known = [one["exit"] for one in commits if one["exit"] in (0, 1)]
+        # Any other code than 0 and 1 says nothing about the change.
+        row["caller_exit"] = known[0] if known else 2 if commits else None
+        row["said_done_ns"] = next((one["t1"] for one in commits if one["exit"] == 0), None)
+        ids = [one["id"] for one in calls if one["call"] == "begin" and one.get("id")]
+        row["same_change"] = len(set(ids)) == 1 if len(ids) > 1 else None
+        if self.killer:
+            row["hit_ns"], row["step_at_hit"], row["target"] = self.killer.hit_ns, self.killer.step, self.killer.target
+            row["kind"] = self.plan.kind if self.killer.hit_ns else "none"
+            self.why += filter(None, [self.killer.error])
+        letters = {machine: letter for letter, machine in self.machines.items()}
+        steps = self.steps.lines(row["began_ns"], letters, self.name) if self.steps and row["began_ns"] else ""
+        (self.folder / f"steps-{self.name}.txt").write_text(steps, encoding="utf-8")
+        for name in ("answers", "others"):
+            source = self.work / f"{name}.jsonl"
+            with gzip.open(self.folder / f"{name}-{self.name}.jsonl.gz", "wb") as file:
+                file.write(source.read_bytes() if source.exists() else b"")
+        row["why"] = "; ".join(self.why)[:2000]
+        record.append(self.folder / "trials.jsonl", row)
+
+    def end(self):
+        """Stops what still runs, and writes the line."""
+        if self.killer:
+            self.killer.cancelled.set()
+            self.killer.back.wait(300)
+        if self.client and self.client.poll() is None:
+            self.stop_client()
+        if self.steps:
+            self.steps.stop()
+        self.settle()
+        shutil.rmtree(self.work, ignore_errors=True)
+
+
+def one(folder, name, plan, place, options, length, made=Trial):
+    """Runs one trial and always writes its line. Returns (length or None, whether it was watched)."""
+    record.begin(folder, name, plan.promise)
+    trial, took, good = made(folder, name, plan, place, options), None, False
+    try:
+        took = trial.run(length)
+        good = True
+    except (places.Broken, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        trial.why.append(f"the trial itself went wrong: {error}")
+        traceback.print_exc()
+    finally:
+        trial.end()
+    row = trial.row
+    print(f"{name}: {row['asked']}, planned {row['planned']}{f' at {plan.aim}' if plan.aim else ''}, hit {row['target']} "
+          f"after {row['step_at_hit']}, state {row['state']}, calls {len(row['calls'])}, left {row['left_over']}"
+          f"{', ' + row['why'] if row['why'] else ''}", flush=True)
+    if stuck := place.clean():
+        print(f"{name}: could not be removed: {stuck}", flush=True)
+    return took, good
+
+
+def several(folder, place, options, made=Trial, planned=kill.plan):
+    """Runs trials until the number or the time is reached. Returns how many were not watched to the end."""
+    end = time.monotonic() + options.minutes * 60
+    kinds = tuple(options.kinds.split(",")) if options.kinds else place.kinds
+    if unknown := set(kinds) - set(place.kinds):
+        raise SystemExit(f"this place has no {', '.join(sorted(unknown))}")
+    length, lost = 5.0, 0
+    for number in range(1, options.trials + 1):
+        if time.monotonic() > end:
+            break                              # no new one. The one that ran has ended by itself
+        plan = planned(options.seed, number, kinds)
+        took, good = one(folder, f"{options.prefix}-{number:03}", plan, place, options, length, made)
+        length, lost = took or length, lost + (not good)
+    return lost
+
+
+def words(argv, names):
+    parser = argparse.ArgumentParser(prog="trial.py", description="Trials of vx change. It gives no verdict.")
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--place", choices=names, required=True)
+    parser.add_argument("--prefix", default="r1")
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--trials", type=int, default=999)
+    parser.add_argument("--minutes", type=float, default=50)
+    parser.add_argument("--kinds", default="")
+    parser.add_argument("--book", type=Path, default=HERE / "book.py")
+    parser.add_argument("--client", type=Path, default=HERE / "client.py")
+    parser.add_argument("--image")
+    return parser.parse_args(argv)
+
+
+def main(argv=None, known=places.PLACES, made=Trial, planned=kill.plan):
+    """Runs the trials that the words ask for. The control (stock.py) gives its own kind of trial."""
+    options = words(argv, sorted(known))
+    options.folder.mkdir(parents=True, exist_ok=True)
+    print(f"seed {options.seed}, prefix {options.prefix}", flush=True)
+    place = known[options.place](options)
+    place.prepare()
+    try:
+        lost = several(options.folder, place, options, made, planned)
+    finally:
+        if (options.folder / "plan.jsonl").exists():
+            record.close(options.folder)
+    return 1 if lost else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

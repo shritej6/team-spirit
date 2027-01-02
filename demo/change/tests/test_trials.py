@@ -1,0 +1,227 @@
+"""The trials write a true record, on a practice cluster with no machine.
+
+Two things are not ours here and decide: the practice command and the judge, both by
+Venkata. A door that lies breaks one rule on purpose. The judge must then find that rule in
+the record: so the record shows what happened, also when it is wrong.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+import borrowed  # noqa: E402
+import kill  # noqa: E402
+import record  # noqa: E402
+
+KINDS = (*record.PROGRAMS, *record.SERVERS)
+
+
+def practice(folder, *words, **more):
+    """Runs trials on the practice cluster. Returns its exit code and what it said."""
+    done = subprocess.run([sys.executable, "-B", str(HERE / "practice.py"), str(folder), *words], text=True, check=False,
+                          env=os.environ | more, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+    return done.returncode, done.stdout
+
+
+def judged(folder):
+    """What the judge says of a record."""
+    done = subprocess.run([sys.executable, "-B", str(borrowed.part("checker/whole.py")), str(folder)],
+                          capture_output=True, text=True, check=False)
+    return json.loads(done.stdout)
+
+
+def first_seed(good, number=2, kinds=KINDS):
+    """A seed whose plan for this trial is as wanted."""
+    return next(str(seed) for seed in range(2000) if good(kill.plan(seed, number, kinds)))
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def rows(self, name="t"):
+        return record.read(self.folder / name / "trials.jsonl")
+
+
+class Trials(Folder):
+    def test_each_kind_of_kill_is_survived_and_recorded(self):
+        def go(kind):
+            folder = self.folder / kind
+            seed = first_seed(lambda plan: plan.asked == "commit" and not plan.aim or plan.promise == "no mix", kinds=(kind,))
+            return practice(folder, "--trials", "2", "--seed", seed, "--kinds", kind)
+        with ThreadPoolExecutor(3) as pool:
+            for kind, (code, said) in zip(KINDS, pool.map(go, KINDS), strict=True):
+                with self.subTest(kind):
+                    self.assertEqual(code, 0, said)
+                    self.assertEqual(record.problems(self.folder / kind), [])
+                    found = judged(self.folder / kind)
+                    self.assertEqual((found["passed"], found["trials"]), (2, 2), found)
+
+    def test_each_broken_rule_is_in_the_record(self):
+        rules = [f"R{number}" for number in range(1, 10)]
+        with ThreadPoolExecutor(3) as pool:
+            list(pool.map(lambda rule: practice(self.folder / rule, "--trials", "1", PRACTICE_LIE=rule), rules))
+        for rule in rules:
+            with self.subTest(rule):
+                self.assertIn(rule, judged(self.folder / rule)["each"][0]["broken"])
+                self.assertEqual(record.problems(self.folder / rule), [])
+
+    def test_a_false_done_is_in_the_record(self):
+        """The planted fault of the fake: success while a server is silent."""
+        seed = first_seed(lambda plan: plan.aim == "window B", kinds=("power",))
+        code, said = practice(self.folder / "t", "--trials", "2", "--seed", seed, "--kinds", "power",
+                              FAKE_PLANT="early-done", FAKE_WAIT="0.2")
+        self.assertEqual(code, 0, said)
+        row = self.rows()[1]
+        done = next(one for one in row["calls"] if one["call"] == "commit" and one["exit"] == 0)
+        self.assertEqual(done["state"], "committed")         # told as it was: 0, and not done
+
+    def test_window_b_loses_a_server_that_has_no_ticket(self):
+        seed = first_seed(lambda plan: plan.aim == "window B", kinds=("power",))
+        code, said = practice(self.folder / "t", "--trials", "2", "--seed", seed, "--kinds", "power")
+        self.assertEqual(code, 0, said)
+        row = self.rows()[1]
+        self.assertEqual((row["kind"], row["promise"], row["state"]), ("power", "memory", "done"))
+        steps = (self.folder / "t" / f"steps-{row['trial']}.txt").read_text()
+        taken = [line for line in steps.splitlines() if "step=taken" in line]
+        self.assertTrue(taken, "the other server took nothing over, so the loss was not in the window")
+
+    def test_a_trial_program_that_is_killed_leaves_a_line(self):
+        words = [sys.executable, "-B", str(HERE / "practice.py"), str(self.folder / "t"), "--trials", "3"]
+        program = subprocess.Popen(words, stdout=subprocess.DEVNULL, start_new_session=True)
+        while not (self.folder / "t" / "plan.jsonl").exists():
+            time.sleep(0.01)
+        os.killpg(program.pid, signal.SIGKILL)
+        program.wait()
+        self.assertNotEqual(record.problems(self.folder / "t"), [])
+        self.assertEqual(len(record.close(self.folder / "t")), 1)
+        self.assertEqual(record.close(self.folder / "t"), [])
+        found = judged(self.folder / "t")
+        self.assertEqual((found["ok"], found["unknown"], found["passed"]), (False, 1, 0))
+
+
+class Plans(unittest.TestCase):
+    def test_a_seed_gives_the_same_plans_again(self):
+        first, again = ([kill.plan(5, number, KINDS) for number in range(1, 200)] for _ in range(2))
+        self.assertEqual(first, again)
+        self.assertNotEqual(first, [kill.plan(6, number, KINDS) for number in range(1, 200)])
+
+    def test_half_of_the_program_kills_aim_and_every_step_is_aimed_at(self):
+        plans = [kill.plan(1, number, record.PROGRAMS) for number in range(1, 1001)]
+        hit = [plan for plan in plans if plan.kind != "none"]
+        self.assertAlmostEqual(sum(plan.aim is not None for plan in hit) / len(hit), 0.5, delta=0.06)
+        self.assertEqual({plan.aim for plan in hit} - {None}, set(kill.COMMIT_STEPS))
+        self.assertAlmostEqual(sum(plan.asked == "abort" for plan in plans) / len(plans), 0.25, delta=0.05)
+
+    def test_a_server_loss_says_before_what_is_promised(self):
+        plans = [kill.plan(1, number, record.SERVERS) for number in range(1, 400)]
+        for plan in plans:
+            if plan.kind != "none":
+                self.assertEqual(plan.promise, "memory" if plan.aim in record.WINDOWS else "no mix")
+        self.assertEqual({plan.aim for plan in plans} & set(record.WINDOWS), set(record.WINDOWS))
+
+
+class WindowB(unittest.TestCase):
+    """The order in which the lab works decides if a ticket is possible."""
+
+    class Place:
+        def __init__(self):
+            self.did = []
+
+        def members_on(self, _):
+            return {"m"}
+
+        def expected(self):
+            return {"m", "n"}
+
+        def stop_worker(self, number):
+            self.did.append(f"stop {number}")
+
+        def go_on(self, number):
+            self.did.append(f"go on {number}")
+
+        def hit(self, *_):
+            self.did.append("lose")
+            return "worker-0"
+
+        def undo(self, *_):
+            self.did.append("back")
+
+    def go(self, folder, decided):
+        place = self.Place()
+        plan = kill.Plan(2, "commit", "power", "window B", target=0)
+        gate = kill.Gate(Path(folder), plan)
+        (Path(folder) / "at-changed").touch()
+        steps = kill.Steps([])
+        steps._add("change step=closed id=x member=m")
+        members = [{"machine": machine, "state": "copied"} for machine in "mn"]
+        asked = []
+
+        def status():
+            asked.append(1)
+            return {"state": "open", "members": members} if len(asked) == 1 else {"state": decided(place) and "committed"}
+        killer = kill.Killer(plan, steps, place, 0, 1, gate, status)
+        killer.run()
+        return place.did, killer
+
+    def test_both_workers_stand_still_before_a_decision_is_possible(self):
+        with tempfile.TemporaryDirectory() as folder:
+            did, killer = self.go(folder, lambda place: "go on 1" in place.did)
+        self.assertEqual(did, ["stop 1", "stop 0", "go on 1", "lose", "back"])
+        self.assertIsNone(killer.error)
+
+    def test_a_decision_that_came_too_early_is_no_kill(self):
+        with tempfile.TemporaryDirectory() as folder:
+            did, killer = self.go(folder, lambda place: True)
+        self.assertNotIn("lose", did)
+        self.assertEqual((killer.hit_ns, did[-1]), (None, "go on 0"))
+        self.assertIn("decided while", killer.error)
+
+
+class Records(Folder):
+    def good(self):
+        return {**record.empty("r1-001", ""), "seed": 1, "shape": "1 server"}
+
+    def test_each_field_is_looked_at(self):
+        self.assertEqual(record.trial_problems(self.good()), [])
+        for field in record.TRIAL:
+            row = self.good()
+            del row[field]
+            self.assertTrue(record.trial_problems(row), field)
+            self.assertTrue(record.trial_problems(self.good() | {field: {"strange": 1}}), field)
+
+    def test_a_verdict_of_our_own_is_refused(self):
+        for verdict in ("passed", "failed", "unknown"):
+            self.assertTrue(record.trial_problems(self.good() | {"verdict": verdict}))
+
+    def test_a_kill_that_did_not_happen_is_not_counted(self):
+        self.assertTrue(record.trial_problems(self.good() | {"planned": "worker", "kind": "worker"}))
+        self.assertTrue(record.trial_problems(self.good() | {"hit_ns": 5, "step_at_hit": "held"}))
+
+    def test_no_name_is_used_twice(self):
+        record.begin(self.folder, "r1-001", "memory")
+        with self.assertRaises(ValueError):
+            record.begin(self.folder, "r1-001", "no mix")
+
+    def test_answers_that_are_not_as_agreed(self):
+        good = {"c": 1, "n": 1, "op": "add", "t0": 1, "t1": 2, "ok": True, "va": 1, "vb": 2, "life": "x", "seq": 1,
+                "life_b": "y", "seq_b": 1, "err": None}
+        self.assertIsNone(record.answer_problem(good))
+        for field in set(good) - {"err"}:
+            self.assertIsNotNone(record.answer_problem({key: value for key, value in good.items() if key != field}), field)
+        self.assertIsNotNone(record.answer_problem(good | {"op": "all", "a": [1], "b": [1]}))      # no vd
+        self.assertIsNone(record.answer_problem({**good, "ok": False, "err": "lost"}))
+
+
+if __name__ == "__main__":
+    unittest.main()

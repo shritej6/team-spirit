@@ -1,0 +1,68 @@
+name: change
+# Trials of `vx change`: something is killed at a moment of a fixed seed, again and again.
+# demo/change/wave.json says how many runners, for how long, and with which seed. `stock` is
+# the control on Virtax as it is, without `vx change`.
+# Runs for a push to its own branch. Limit: 75 minutes for each runner.
+on:
+  push:
+    branches: [change/s5-kills]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: "change-${{ github.ref }}", cancel-in-progress: true }
+defaults:
+  run: { shell: bash } # so that a check that fails before a pipe stops the job
+jobs:
+  tests:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    outputs: { wave: "${{ steps.wave.outputs.wave }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/check.sh --all
+      - run: python3 -m unittest discover -s demo/change/tests
+      - id: wave
+        run: echo "wave=$(python3 demo/change/wave.py demo/change/wave.json)" >>"$GITHUB_OUTPUT"
+  trials:
+    needs: tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix: { run: "${{ fromJSON(needs.tests.outputs.wave) }}" }
+    env:
+      WHAT: ${{ matrix.run.what }}
+      OUT: trials-${{ matrix.run.prefix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Parts of others that are not joined with this branch yet
+        run: python3 demo/change/tests/borrowed.py demo/hold/cluster.sh demo/change/servers.sh demo/change/lose.sh checker/whole.py
+      - if: matrix.run.what == 'two'
+        run: demo/change/servers.sh up
+      - if: matrix.run.what != 'two'
+        run: demo/hold/cluster.sh
+      - name: Kill it, and write down what happens
+        run: |
+          WORDS=(--prefix "$PREFIX" --seed "$SEED" --minutes "$MINUTES")
+          [ -z "$KINDS" ] || WORDS+=(--kinds "$KINDS")
+          scripts/test-change.sh "$WHAT" "$OUT" "${WORDS[@]}"
+        env:
+          PREFIX: ${{ matrix.run.prefix }}
+          SEED: ${{ matrix.run.seed }}
+          MINUTES: ${{ matrix.run.minutes }}
+          KINDS: ${{ matrix.run.kinds }}
+      - if: matrix.run.prefix == 'stock1' && !cancelled()
+        name: Does a connection live on when the ingress program is killed, without any change
+        run: |
+          . scripts/images.sh
+          python3 -B demo/change/tests/door.py "$OUT/ingress.json" "$PYTHON_SLIM"
+      - name: A trial that was cut off gets its line too
+        if: always()
+        run: "[ ! -e \"$OUT/plan.jsonl\" ] || python3 demo/change/record.py close \"$OUT\""
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "trials-${{ matrix.run.prefix }}", path: "trials-${{ matrix.run.prefix }}" }
+      - name: Logs when it fails
+        if: failure()
+        run: scripts/virtax-log.sh journal
