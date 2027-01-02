@@ -1,3 +1,5 @@
+"""A data set that contradicts itself is refused, and the published ones are sound."""
+
 import json
 import tempfile
 import unittest
@@ -18,6 +20,7 @@ class Folder(unittest.TestCase):
 
 class Original(Folder):
     def refused(self, change, words: str, source: str = record.SIMULATED) -> None:
+        """Changes sound data, and expects that it is refused with these words and not written."""
         data = made_up(source)
         self.assertEqual(record.problems(data), [])
         change(data)

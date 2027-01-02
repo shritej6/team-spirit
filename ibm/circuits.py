@@ -19,7 +19,7 @@ class Circuit:
 
     @property
     def qasm(self) -> str:
-        """OpenQASM 2.0."""
+        """The whole circuit as OpenQASM 2.0, the text that is sent."""
         return (f'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[{self.bits}];\ncreg c[{self.bits}];\n'
                 f"{self.body}measure q -> c;\n")
 
