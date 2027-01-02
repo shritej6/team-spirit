@@ -10,7 +10,8 @@ A trial that went wrong in itself keeps its line, with `why`, and no number is u
 
 usage: trial.py FOLDER --place one|two [--prefix r1] [--seed 1] [--trials N] [--minutes M]
                 [--kinds caller,worker,...] [--book FILE] [--client FILE] [--image IMAGE]
-                [--all-named | --asleep] [--no-reset]
+                [--all-named | --asleep] [--no-reset] [--moment any|early|late]
+--moment early: each kill before the decision of a commit. late: while it is carried out.
 With --all-named the caller names a, b and c, and Ripple is off. --kinds none kills nothing.
 With --asleep machine c is hibernated before the change, and each copy calls it and goes on
 without an answer. Such a change must be cancelled: c cannot join, and it was called. Kills come during that call.
@@ -165,6 +166,7 @@ class Trial:
         last = self.status()
         letters = {machine: letter for letter, machine in self.machines.items()}
         self.row["state"], self.row["because"] = last.get("state") or "unknown", plain(last.get("why"), letters)
+        self.row["ended"], self.row["ends_within_s"] = last.get("ended"), self.place.deadline
         if "members" in last:
             self.row["members"] = sorted(letters.get(one.get("machine"), "?") for one in last["members"])
         if self.options.asleep:
@@ -278,6 +280,9 @@ def several(folder, place, options, made=Trial, planned=kill.plan):
     return lost
 
 
+MOMENTS = {"any": kill.plan, "early": kill.early, "late": kill.late}
+
+
 def words(argv, names):
     parser = argparse.ArgumentParser(prog="trial.py", description="Trials of vx change. It gives no verdict.")
     parser.add_argument("folder", type=Path)
@@ -290,6 +295,7 @@ def words(argv, names):
     parser.add_argument("--book", type=Path, default=HERE / "book.py")
     parser.add_argument("--client", type=Path, default=HERE / "client.py")
     parser.add_argument("--image")
+    parser.add_argument("--moment", choices=MOMENTS, default="any")
     ways = parser.add_mutually_exclusive_group()
     ways.add_argument("--all-named", action="store_true")
     ways.add_argument("--asleep", action="store_true")
@@ -300,7 +306,7 @@ def words(argv, names):
 def main(argv=None, known=places.PLACES, made=Trial, planned=None):
     """Runs the trials that the words ask for. The control (stock.py) gives its own kind of trial."""
     options = words(argv, sorted(known))
-    planned = planned or (kill.while_called if options.asleep else kill.plan)
+    planned = planned or (kill.while_called if options.asleep else MOMENTS[options.moment])
     options.folder.mkdir(parents=True, exist_ok=True)
     print(f"seed {options.seed}, prefix {options.prefix}", flush=True)
     place = known[options.place](options)

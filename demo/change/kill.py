@@ -37,6 +37,8 @@ OFF = re.compile(r"the hibernation is called off: (.*?) id=(\S+)")
 COLOURS = re.compile(r"\x1b\[[0-9;]*m")
 LATEST = 1.2          # of the length of a change that is not disturbed
 AWAY = (12.0, 20.0)   # seconds that a server stays away: longer than dead_after, which is 10
+EARLY = ("held", "saved", "copied", "joined", "closed")      # the steps before the decision
+LATE = ("decided", "ticket", "opened")
 PATIENCE = 40         # seconds for one part of window B
 
 
@@ -75,6 +77,28 @@ def plan(seed, number, kinds, every=10, never=()):
     if way == "no mix":
         return Plan(number, asked, kind, aim, nth, after, target, away, wait, way)
     return Plan(number, "commit" if way == "window B" else asked, kind, way, 1, 0.0, target, away, wait)
+
+
+def early(seed, number, kinds, never=()):
+    """Trials that ask for a commit, with each kill before the decision, when it can still cost
+    the change. The moments are those of plan(), without the ones that come too late."""
+    return chosen(seed, number, kinds, never, lambda made: made.aim in EARLY if made.aim else made.after < 0.85)
+
+
+def late(seed, number, kinds, never=()):
+    """The same with each kill while the decided change is carried out. It must still come to its end."""
+    return chosen(seed, number, kinds, never, lambda made: made.aim in LATE)
+
+
+def chosen(seed, number, kinds, never, good):
+    """The first of many plans for this trial that asks for a commit and is good."""
+    for again in range(1000):
+        made = plan(f"{seed}/{again}", number, kinds, never=never)
+        if made.kind == "none":
+            return replace(made, asked="commit")
+        if made.asked == "commit" and good(made):
+            return made
+    raise ValueError("no such moment was found")
 
 
 def while_called(seed, number, kinds, never=()):

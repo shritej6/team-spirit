@@ -5,6 +5,7 @@ work of checker/whole.py, which shares no code with this. Only the judge fills `
 
 usage: record.py check FOLDER     exit code 0: every trial that began has one good record
        record.py close FOLDER     gives each trial that began and has no line its line
+       record.py ended FOLDER     exit code 1: a change had not ended within the told time
        record.py counts FOLDER [BUILD]    exit code 0: no trial had help, and each ran on this
                                   build, so each may be counted
 
@@ -47,6 +48,8 @@ What was seen:
   without `vx change` (stock.py)
   because: why Virtax cancelled the change, in its own words without ids and addresses, or null. A change that ran into
   its time limit is told apart by this
+  ended: whether Virtax called the change ended at the last look. ends_within_s: how long the lab
+  asked at most, since the begin or the kill. A change that had not ended by then is red (`ended`)
   called_off: why the worker did not hold a machine, in its own words: ["a: ..."]. null when nobody looked
   members: the machines that it listed then, as letters, "?" for a strange one, or null
   same_change: all begins with the one key gave one id (null when fewer than two answered)
@@ -109,7 +112,7 @@ TRIAL = {
     "asked": lambda value: value in ("commit", "abort"), "planned": lambda value: value in KINDS,
     "kind": lambda value: value in KINDS, "aim": or_null(lambda value: value in (*STEPS, *WINDOWS, "called", "stock: between")), "target": or_null(text),
     "ripple": or_null(lambda value: type(value) is bool),
-    "limit_s": or_null(number),
+    "limit_s": or_null(number), "ends_within_s": or_null(number), "ended": or_null(lambda value: type(value) is bool),
     "called_off": or_null(lambda value: type(value) is list and all(text(one) and not PRIVATE.search(one) for one in value)),
     "build": or_null(text), "reset": or_null(lambda value: type(value) is bool), "restarts": or_null(lambda value: number(value) and value >= 0),
     "asleep": or_null(lambda value: type(value) is bool), "because": or_null(lambda value: text(value) and not PRIVATE.search(value)),
@@ -233,6 +236,13 @@ def not_counted(folder, build=None):
     return found
 
 
+def not_ended(folder):
+    """Changes that Virtax itself calls unfinished when the told time was over. Each is red, whatever
+    the judge says: the answers of a change that hangs half done can all be right, or missing."""
+    return [f"{row['trial']}: still {row['state']}, {row['ends_within_s']} s after it was last asked or hit"
+            for row in read(Path(folder) / "trials.jsonl") if row.get("ended") is False]
+
+
 def append(path, row):
     """Adds one line, and returns only when it is on the disk."""
     with open(path, "a", encoding="utf-8") as file:
@@ -254,7 +264,7 @@ def begin(folder, name, promise):
 def empty(name, why, promise="memory"):
     """The line of a trial of which nothing is known. The judge must call it unknown."""
     return {"format": FORMAT, "trial": name, "seed": None, "shape": "unknown", "asked": "commit", "planned": "none",
-            "kind": "none", "aim": None, "ripple": None, "limit_s": None, "called_off": None, "build": None, "reset": None, "restarts": None, "asleep": None, "because": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
+            "kind": "none", "aim": None, "ripple": None, "limit_s": None, "ends_within_s": None, "ended": None, "called_off": None, "build": None, "reset": None, "restarts": None, "asleep": None, "because": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
             "said_done_ns": None, "caller_exit": None, "calls": [], "state": "unknown", "members": None, "same_change": None,
             "left_over": None, "why": why, "verdict": None}
 
@@ -271,7 +281,7 @@ def close(folder):
 
 
 def main(words):
-    if words[:1] not in (["check"], ["close"], ["counts"]) or len(words) not in ((2, 3) if words[0] == "counts" else (2,)):
+    if words[:1] not in (["check"], ["close"], ["counts"], ["ended"]) or len(words) not in ((2, 3) if words[0] == "counts" else (2,)):
         sys.exit(__doc__[__doc__.index("usage:"):].split("\n\n")[0])
     if words[0] == "close":
         print(f"lines added for trials that were cut off: {close(words[1]) or 'none'}")
@@ -279,6 +289,10 @@ def main(words):
     if words[0] == "counts":
         found = not_counted(*words[1:])
         print("\n".join(f"NOT COUNTED {one}" for one in found) or "no trial had help: each may be counted")
+        return 1 if found else 0
+    if words[0] == "ended":
+        found = not_ended(words[1])
+        print("\n".join(f"RED {one}" for one in found) or "each change that was watched came to its end")
         return 1 if found else 0
     found = problems(words[1])
     print("\n".join(found[:50]) or "the record is well formed. This does not say that the trials passed")
