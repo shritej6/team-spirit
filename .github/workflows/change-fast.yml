@@ -4,7 +4,7 @@ name: change fast
 on:
   push:
     # These three are tested whole by `change whole`.
-    branches: ["change/**", "!change/next", "!change/joined", "!change/s3-tests"]
+    branches: ["change/**", "!change/next", "!change/joined", "!change/s3-tests", "!change/s3-repeat"]
     paths: [virtax/change/**, scripts/test-change-fast.sh, scripts/change-patches.sh, .github/workflows/change-fast.yml]
 permissions:
   contents: read
