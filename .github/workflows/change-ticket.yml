@@ -37,7 +37,9 @@ jobs:
       - name: Form
         run: cd ~/virtax && cargo fmt --all && git diff | tee ~/form.diff
       - name: The ticket, the takeover and the model
-        run: cd ~/virtax && time cargo test --locked -p virtax-cluster --lib -- change:: --nocapture
+        run: |
+          cd ~/virtax
+          time cargo test --locked -p virtax-cluster --lib -- change:: --nocapture
       - name: Lints
         if: success() || failure()
         run: cd ~/virtax && CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p virtax-cluster --all-targets

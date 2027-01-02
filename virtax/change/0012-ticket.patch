@@ -587,10 +587,10 @@ index 0000000..481f21d
 +    assert!(said.0.is_empty());
 +}
 diff --git a/cluster/src/apply/change/takeover.rs b/cluster/src/apply/change/takeover.rs
-index 162e8c0..00146be 100644
+index 162e8c0..8dd38d1 100644
 --- a/cluster/src/apply/change/takeover.rs
 +++ b/cluster/src/apply/change/takeover.rs
-@@ -1,10 +1,136 @@
+@@ -1,10 +1,140 @@
  //! A machine of a decided change is taken from a silent worker.
 +//!
 +//! No proof that the worker is dead is needed: it holds the machine paused at
@@ -607,7 +607,7 @@ index 162e8c0..00146be 100644
 +    known_layer, malformed, place, pool, proto, stored_layer, volume,
 +};
 +use super::open::opening_of;
-+use crate::state::{Changes, State, Volumes};
++use crate::state::{Changes, State, Taken, Volumes};
  
 -/// Places the machine elsewhere, unless it has its ticket.
 -pub fn take_over(_state: &mut State, _change: proto::TakeOver) -> Applied {
@@ -681,6 +681,10 @@ index 162e8c0..00146be 100644
 +    if placed.on.as_deref() != Some(take.from.as_str()) {
 +        return Err(refused(&take.machine, "it is not on the worker it is taken from"));
 +    }
++    let saved = placed.from.as_ref().and_then(|from| state.table::<Taken>().get(from));
++    if !saved.is_some_and(|saved| saved.kept) {
++        return Err(refused(&take.machine, "its saved state is not kept in the pool"));
++    }
 +    let disks = disks_of(placed);
 +    let renames = renames(state, &take, &disks)?;
 +    let to = place::pick(
@@ -735,10 +739,10 @@ index 162e8c0..00146be 100644
 +mod takeover_tests;
 diff --git a/cluster/src/apply/change/takeover_tests.rs b/cluster/src/apply/change/takeover_tests.rs
 new file mode 100644
-index 0000000..1f3108f
+index 0000000..c2326b5
 --- /dev/null
 +++ b/cluster/src/apply/change/takeover_tests.rs
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,161 @@
 +use super::super::ticket_rig::*;
 +use super::*;
 +use crate::state::Regions;
@@ -874,6 +878,31 @@ index 0000000..1f3108f
 +    assert_eq!(state.table::<Regions>().of_machine(MACHINE).count(), 1);
 +    done(apply(&mut state, take("w1", "d1-live-2")));
 +    assert_eq!(state.table::<Regions>().of_machine(MACHINE).count(), 0);
++}
++
++/// After a cancelled change a machine whose hold is not over may still have
++/// its program on its server: it waits for no ticket, so nobody takes it.
++/// Otherwise it would have two lives.
++#[test]
++fn a_machine_that_was_not_released_is_not_taken_over() {
++    let mut state = let_run();
++    state.update::<Changes, _>(&String::from(CHANGE), |change| {
++        change.set_state(proto::ChangeState::Aborted);
++    });
++    let forgotten = change_machine(&mut state, MACHINE, |machine| machine.opening = None);
++    assert!(forgotten.is_ok());
++    let before = machine_now(&state).clone();
++    let refused = refusal(apply(&mut state, take("w1", "d1-live-2")));
++    assert_eq!(refused.as_deref(), Some(NOT_YOURS));
++    assert_eq!(*machine_now(&state), before);
++}
++
++/// Another server could not read a state that is not in the pool.
++#[test]
++fn a_machine_whose_saved_state_is_not_in_the_pool_is_not_taken_over() {
++    let mut state = let_run();
++    state.update::<Taken, _>(&String::from(SAVED), |taken| taken.kept = false);
++    nothing_changes(state, take("w1", "d1-live-2"), NOT_YOURS);
 +}
 diff --git a/cluster/src/apply/change/ticket_model_tests.rs b/cluster/src/apply/change/ticket_model_tests.rs
 new file mode 100644
