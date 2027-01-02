@@ -56,6 +56,7 @@ class Place:
     client = ()                    # words before the command of the client outside
     change = CHANGE
     settles = 30                   # seconds in which Virtax may remove what it no longer needs
+    limit = 30                     # seconds: Virtax cancels a change that is not decided by then
     deadline = 120                 # seconds from the begin until a change must have ended
 
     def __init__(self, options):
@@ -281,6 +282,9 @@ class TwoServers(Place):
     shape = "2 servers"
     client = ("sudo", "ip", "netns", "exec", "ts-client")
     kinds = (*record.PROGRAMS, *record.SERVERS)
+    # Virtax's own 30 is too tight here. Two servers inside one runner need 24 s with nothing
+    # killed (two7-001), most of it for the first command in each copy. It is the same in each trial.
+    limit = 120
     deadline = 240
     there = tuple(("ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", f"ubuntu@192.168.77.2{number}")
                   for number in (0, 1))

@@ -32,6 +32,9 @@ COMMIT_STEPS = ("held", "saved", "copied", "joined", "closed", "decided", "ticke
 ABORT_STEPS = ("held", "saved", "copied", "joined", "decided", "ticket", "opened", "ended")
 WAYS = ("window A", "window B", "window B", "no mix")     # of losing a server, each as likely
 LINE = re.compile(r"change step=(\w+) id=(\S+) member=(\S+)(?: .*?side=(new|old))?")
+# Why the worker did not hold a machine. Its log has colours.
+OFF = re.compile(r"the hibernation is called off: (.*?) id=(\S+)")
+COLOURS = re.compile(r"\x1b\[[0-9;]*m")
 LATEST = 1.2          # of the length of a change that is not disturbed
 AWAY = (12.0, 20.0)   # seconds that a server stays away: longer than dead_after, which is 10
 PATIENCE = 40         # seconds for one part of window B
@@ -89,7 +92,7 @@ class Steps:
 
     def __init__(self, commands, machines):
         self.machines = machines
-        self.seen, self.news, self.over = [], threading.Condition(), False
+        self.seen, self.off, self.news, self.over = [], [], threading.Condition(), False
         self.programs = [None] * len(commands)
         for number, command in enumerate(commands):
             threading.Thread(target=self._read, args=(number, command), daemon=True).start()
@@ -107,6 +110,10 @@ class Steps:
             time.sleep(0.2)
 
     def _add(self, line):
+        if off := OFF.search(COLOURS.sub("", line)):
+            with self.news:
+                if line not in (one[1] for one in self.off):
+                    self.off.append((time.monotonic_ns(), line, *off.groups()))
         if found := LINE.search(line):
             with self.news:
                 # A log that is read again after a cut gives the same lines. They are kept once.

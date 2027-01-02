@@ -55,6 +55,12 @@ def plain(said, letters):
     return re.sub(r"\d+(?:\.\d+){3}", "an address", said) or None
 
 
+def called_off(off, since, letters):
+    """Why the worker did not hold a machine of this trial, with the machine's letter."""
+    return [f"{letters[machine]}: {plain(why, letters)}" for at, _, why, machine in off
+            if at >= since and machine in letters]
+
+
 class Trial:
     killer_kind = kill.Killer
 
@@ -94,7 +100,7 @@ class Trial:
 
     def caller_words(self, who):
         return [sys.executable, "-B", str(HERE / "caller.py"), str(self.work), who, self.name,
-                self.plan.asked, *(("named",) if self.options.all_named else ("ripple",)),
+                self.plan.asked, *(("named",) if self.options.all_named else ("ripple",)), str(self.place.limit),
                 *(self.machines[letter] for letter in ("abc" if self.options.all_named else "ab")), "--", *self.place.change]
 
     def call(self, who, seconds):
@@ -140,6 +146,7 @@ class Trial:
     def run(self, length):
         """Does all of it. Returns how long the change took, when nothing was hit."""
         helped = self.place.helped()
+        self.row["limit_s"] = self.place.limit
         self.row["build"] = self.place.build()
         self.row["restarts"] = self.place.rest(not self.options.no_reset)
         self.machines, doors = self.place.start(self.name, self.plan.target)
@@ -207,6 +214,7 @@ class Trial:
             self.why += filter(None, [self.killer.error])
         letters = {machine: letter for letter, machine in self.machines.items()}
         steps = self.steps.lines(row["began_ns"], letters, self.name, set(ids)) if self.steps and row["began_ns"] else ""
+        row["called_off"] = called_off(self.steps.off, row["began_ns"], letters) if self.steps and row["began_ns"] else None
         (self.folder / f"steps-{self.name}.txt").write_text(steps, encoding="utf-8")
         for name in ("answers", "others"):
             source = self.work / f"{name}.jsonl"

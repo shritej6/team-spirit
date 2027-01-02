@@ -4,8 +4,9 @@ It is a program of its own, so that a trial can kill it at any moment. It keeps 
 second one with the same key must find the same change and bring it to its end, so each step
 here can be done again. Each call is noted in FOLDER/calls when it starts, and when it ends.
 
-usage: caller.py FOLDER WHO KEY commit|abort ripple|named MACHINE... -- COMMAND
+usage: caller.py FOLDER WHO KEY commit|abort ripple|named LIMIT MACHINE... -- COMMAND
 ripple: Virtax itself finds the machines that nobody named. named: it is off.
+LIMIT: the seconds after which Virtax cancels a change that is not decided.
 COMMAND runs in the copy of each named machine. VX names the program `vx`. While the file
 FOLDER/stop-changed is there, it waits before the commit, and says so.
 Exit code: that of `vx change commit`, or of `vx change abort`. 2: not known yet. Of these only
@@ -68,9 +69,9 @@ class Caller:
 
 def main(words):
     split = words.index("--")
-    (folder, who, key, asked, how, *machines), command = words[:split], words[split + 1:]
+    (folder, who, key, asked, how, limit, *machines), command = words[:split], words[split + 1:]
     caller = Caller(folder, who)
-    change = caller.vx("begin", *machines, *(["--ripple"] if how == "ripple" else []), "--key", key, "--json")[1].get("id")
+    change = caller.vx("begin", *machines, *(["--ripple"] if how == "ripple" else []), "--limit", limit, "--key", key, "--json")[1].get("id")
     state = change and caller.until_open(change)
     if not state:
         return UNKNOWN
@@ -86,6 +87,6 @@ def main(words):
 
 
 if __name__ == "__main__":
-    if "--" not in sys.argv or len(sys.argv) < 9:
+    if "--" not in sys.argv or len(sys.argv) < 10:
         sys.exit(__doc__[__doc__.index("usage:"):])
     sys.exit(main(sys.argv[1:]))

@@ -4,6 +4,7 @@ Two things are not ours here and decide: the practice command and the judge, bot
 Venkata. A door that lies breaks one rule on purpose. The judge must then find that rule in
 the record: so the record shows what happened, also when it is wrong.
 """
+import argparse
 import gzip
 import json
 import os
@@ -22,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import borrowed  # noqa: E402
 import kill  # noqa: E402
+import place as places  # noqa: E402
 import quiet  # noqa: E402
 import record  # noqa: E402
 import trial  # noqa: E402
@@ -125,6 +127,16 @@ class Trials(Folder):
         kept = [max(times) for times in last.values() if len(times) > 1]
         self.assertTrue(kept)
         self.assertGreater(min(kept), row["said_done_ns"] + 200_000_000)
+
+    def test_the_time_limit_is_given_and_told(self):
+        self.assertEqual(practice(self.folder / "t", "--trials", "1")[0], 0)
+        self.assertEqual(self.rows()[0]["limit_s"], 30)
+        self.assertEqual(self.rows()[0]["called_off"], [])
+        self.assertEqual(places.TwoServers.limit, 120)
+        made = trial.Trial(self.folder, "x-001", kill.Plan(1, "commit", "none", None), places.TwoServers(None),
+                           argparse.Namespace(all_named=True, seed=1, asleep=False, no_reset=False))
+        made.machines = {"a": "1", "b": "2", "c": "3"}
+        self.assertEqual(made.caller_words("me")[7:13], ["named", "120", "1", "2", "3", "--"])
 
     def test_another_build_is_not_counted(self):
         self.assertEqual(practice(self.folder / "t", "--trials", "1")[0], 0)
@@ -303,6 +315,20 @@ class OldSteps(unittest.TestCase):
         text = self.steps.lines(0, {"m1": "a", "m2": "b"}, "r1-001", {"ours"})
         self.assertEqual([line.split(" ", 2)[2] for line in text.splitlines()],
                          ["step=held id=r1-001 member=a", "step=copied id=r1-001 member=?"])
+
+
+class CalledOff(unittest.TestCase):
+    """A machine "could not be held": only the worker's log tells why."""
+
+    def test_the_words_of_the_worker_are_kept_for_our_machines(self):
+        says = "1.{} \x1b[33m WARN\x1b[0m virtax_worker::work: the hibernation is called off: {} \x1b[3mid\x1b[0m\x1b[2m=\x1b[0m{}"
+        steps = kill.Steps([["printf", "%s\\n", says.format(1, "no state of mch_0a1 at 10.0.0.7: gone", "mch_0a1"),
+                             says.format(2, "another", "mch_0b2"), "1.3 change step=held id=x member=mch_0a1"]], {"mch_0a1"})
+        self.addCleanup(steps.stop)
+        self.assertTrue(steps.wait_for("held", 1, 0, threading.Event()))
+        found = trial.called_off(steps.off, 0, {"mch_0a1": "a"})
+        self.assertEqual(found, ["a: no state of a at an address: gone"])
+        self.assertEqual(trial.called_off(steps.off, time.monotonic_ns(), {"mch_0a1": "a"}), [])
 
 
 class WindowB(unittest.TestCase):

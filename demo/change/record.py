@@ -28,6 +28,7 @@ TRIAL. What ran:
   target: the program or server that was hit
   ripple: whether the change had to find machine c by itself. false: the caller named a, b and
   c, and Ripple was off. null in the control
+  limit_s: the time limit that the caller gave the change. null in the control
   build: that of the cluster when the trial began, or null
   reset: systemd's count of the worker's restarts was set back before the trial. restarts: that
   count when the trial began. systemd waits longer the higher it is. null when nobody looked
@@ -46,6 +47,7 @@ What was seen:
   without `vx change` (stock.py)
   because: why Virtax cancelled the change, in its own words without ids and addresses, or null. A change that ran into
   its time limit is told apart by this
+  called_off: why the worker did not hold a machine, in its own words: ["a: ..."]. null when nobody looked
   members: the machines that it listed then, as letters, "?" for a strange one, or null
   same_change: all begins with the one key gave one id (null when fewer than two answered)
   left_over: names of what stayed, or null when nobody could look
@@ -107,6 +109,8 @@ TRIAL = {
     "asked": lambda value: value in ("commit", "abort"), "planned": lambda value: value in KINDS,
     "kind": lambda value: value in KINDS, "aim": or_null(lambda value: value in (*STEPS, *WINDOWS, "called", "stock: between")), "target": or_null(text),
     "ripple": or_null(lambda value: type(value) is bool),
+    "limit_s": or_null(number),
+    "called_off": or_null(lambda value: type(value) is list and all(text(one) and not PRIVATE.search(one) for one in value)),
     "build": or_null(text), "reset": or_null(lambda value: type(value) is bool), "restarts": or_null(lambda value: number(value) and value >= 0),
     "asleep": or_null(lambda value: type(value) is bool), "because": or_null(lambda value: text(value) and not PRIVATE.search(value)),
     "helped": or_null(lambda value: type(value) is list and all(map(text, value))),
@@ -250,7 +254,7 @@ def begin(folder, name, promise):
 def empty(name, why, promise="memory"):
     """The line of a trial of which nothing is known. The judge must call it unknown."""
     return {"format": FORMAT, "trial": name, "seed": None, "shape": "unknown", "asked": "commit", "planned": "none",
-            "kind": "none", "aim": None, "ripple": None, "build": None, "reset": None, "restarts": None, "asleep": None, "because": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
+            "kind": "none", "aim": None, "ripple": None, "limit_s": None, "called_off": None, "build": None, "reset": None, "restarts": None, "asleep": None, "because": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
             "said_done_ns": None, "caller_exit": None, "calls": [], "state": "unknown", "members": None, "same_change": None,
             "left_over": None, "why": why, "verdict": None}
 
