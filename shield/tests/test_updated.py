@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import linux  # noqa: E402
 import test_killed  # noqa: E402  (it also makes demo/upgrade known)
 from bench import HOME, SHIELD, Load, Nginx, wait_for  # noqa: E402
 
@@ -71,6 +72,7 @@ class Waiting:
         return json.loads(out)
 
 
+@linux.only
 class Updated(unittest.TestCase):
     def setUp(self):
         install("old", *FILES)

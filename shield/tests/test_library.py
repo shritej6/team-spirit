@@ -11,6 +11,7 @@ import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import linux  # noqa: E402
 from nginx import Refused, Server  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -63,6 +64,7 @@ class Elf:
         return next(at for at, version in self.symbols(name) if not self.data[version + 1] & 0x80)
 
 
+@linux.only
 class OtherLibc(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

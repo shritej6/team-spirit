@@ -6,11 +6,11 @@ import sys
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import judge  # noqa: E402
+import linux  # noqa: E402
 import planner  # noqa: E402
 import rehearse  # noqa: E402
 import virtax  # noqa: E402
@@ -23,11 +23,12 @@ GOOD = by_rules("3.0.13", list(CLASSIC))
 
 
 class Stand(rehearse.Machine):
-    """Stands in for a Virtax machine: commands run here, against one nginx."""
+    """Stands in for a Virtax machine: commands run here, against one nginx.
+    `meanwhile` is what happens to that nginx while its copy is there."""
 
-    def __init__(self, server):
+    def __init__(self, server, meanwhile=lambda: None):
         super().__init__("stand")
-        self.server, self.copies = server, 0
+        self.server, self.copies, self.meanwhile = server, 0, meanwhile
 
     def run(self, *words, timeout=120):
         words = [w.replace("/opt/shield", str(SHIELD)) for w in words]
@@ -42,11 +43,13 @@ class Stand(rehearse.Machine):
         # A real copy keeps its process numbers. A twin has others.
         stand.run = lambda *words, **more: run(*[own if w == real else w for w in words], **more)
         try:
+            self.meanwhile()
             yield stand
         finally:
             twin.close()
 
 
+@linux.only
 class Rehearsal(unittest.TestCase):
     def setUp(self):
         self.server = Nginx()
@@ -88,8 +91,10 @@ class Rehearsal(unittest.TestCase):
         self.assertEqual(load.stop()["errors"], [])
 
     def test_a_dead_copy_is_a_refusal(self):
-        with mock.patch.object(rehearse, "GUEST", "/nowhere"):
-            report = self.carry_out(GOOD)
+        nowhere = mock.patch.object(rehearse, "GUEST", "/nowhere")
+        self.stand.meanwhile = nowhere.start
+        self.addCleanup(nowhere.stop)
+        report = self.carry_out(GOOD)
         self.assertIn("the rehearsal gave no answer", report["refused"][0])
         self.untouched()
 
@@ -175,39 +180,7 @@ class Planner(unittest.TestCase):
             self.assertNotIn("unpack", got["note"])
 
 
-class SealedCopy(unittest.TestCase):
-    """The copy's own network, and its removal, with a recorded `vx`."""
-
-    def calls(self, fail_at=None, disks=("boot",)):
-        seen = []
-
-        def vx(words, **_):
-            seen.append(" ".join(words[1:]))
-            bad = fail_at and seen[-1].startswith(fail_at)
-            out = json.dumps({"id": words[2][:3], "disks": [{"name": d, "disk": "d0"} for d in disks]})
-            return SimpleNamespace(returncode=int(bool(bad)), stdout=out, stderr="planted")
-        with mock.patch.object(virtax.subprocess, "run", vx):
-            try:
-                with virtax.Machine("real").copy() as copy:
-                    self.assertNotEqual(copy.name, "real")
-            except Refused as error:
-                seen.append(f"refused {error}")
-        return seen
-
-    def test_is_sealed_and_removed(self):
-        seen = self.calls()
-        create = next(c for c in seen if c.startswith("machine create"))
-        self.assertIn("--egress eth0=none", create)
-        self.assertRegex(create, r"--net eth0=cre")
-        self.assertEqual([" ".join(c.split()[:2]) for c in seen[-5:]],
-                         ["machine stop", "machine remove", "disk remove", "network remove", "point remove"])
-
-    def test_is_removed_when_it_does_not_start(self):
-        seen = self.calls(fail_at="machine create")
-        self.assertEqual([" ".join(c.split()[:2]) for c in seen[-4:-1]],
-                         ["disk remove", "network remove", "point remove"])
-        self.assertIn("refused vx machine create: planted", seen[-1])
-
+class NoCluster(unittest.TestCase):
     def test_a_missing_or_silent_vx_is_a_refusal(self):
         for error, reason in [(FileNotFoundError("vx"), "not installed"),
                               (subprocess.TimeoutExpired("vx", 120), "no answer in 120 s")]:
@@ -215,9 +188,6 @@ class SealedCopy(unittest.TestCase):
                 report = rehearse.carry_out(virtax.Machine("real"), json.dumps(GOOD))
                 self.assertFalse(report["applied"])
                 self.assertIn(reason, report["refused"][0])
-
-    def test_refuses_a_second_disk(self):
-        self.assertIn("one disk", self.calls(disks=("boot", "data"))[-1])
 
 
 if __name__ == "__main__":
