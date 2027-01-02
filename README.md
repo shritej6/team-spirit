@@ -387,7 +387,7 @@ During the save, each outside customer waited once, for 105 to 195 milliseconds.
 </tr>
 <tr>
 <td width="24%" valign="top"><b>2. Verify</b><br><sub>About a minute</sub></td>
-<td><p>Run the lines below, with Git and Python 3.11 or newer, on Linux or a Mac. The last line must say:</p><p><code>All agree. Complete: all 8 recorded runs were checked.</code></p><p>This adds up the <a href="results/app">raw records</a> again, compares published checksums, and reruns 450 payment futures. Then it changes one failed future to passed on purpose, and the checker must find it. It does not repeat the nginx upgrade or start a Virtax machine.</p></td>
+<td><p>Run the three lines under this table, with Git and Python 3.11 or newer, on Linux or a Mac. The last line must say:</p><p><code>All agree. Complete: all 8 recorded runs were checked.</code></p><p>This adds up the <a href="results/app">raw records</a> again, compares published checksums, and reruns 450 payment futures. Then it changes one failed future to passed on purpose, and the checker must find it. It does not repeat the nginx upgrade or start a Virtax machine.</p></td>
 </tr>
 <tr>
 <td width="24%" valign="top"><b>3. Reproduce</b><br><sub>On GitHub, no server needed</sub></td>
