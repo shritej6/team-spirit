@@ -42,7 +42,7 @@ What was seen:
   calls: each call of the callers {"who","call","t0","t1","exit"}; t1 and exit are null when killed
   state: as `vx change status` said at the end, or "unknown". "no change" in the control
   without `vx change` (stock.py)
-  because: why Virtax cancelled the change, in its own words, or null. A change that ran into
+  because: why Virtax cancelled the change, in its own words without ids and addresses, or null. A change that ran into
   its time limit is told apart by this
   members: the machines that it listed then, as letters, "?" for a strange one, or null
   same_change: all begins with the one key gave one id (null when fewer than two answered)
@@ -65,6 +65,7 @@ SERVERS = ("power", "cut", "freeze")
 KINDS = ("none", *PROGRAMS, *SERVERS)
 WINDOWS = ("window A", "window B")
 PROMISES = ("memory", "no mix")
+PRIVATE = re.compile(r"mch_|\d+(?:\.\d+){3}")
 NAME = re.compile(r"[a-z][\w]*-\d{3,}")
 STEP_LINE = re.compile(r"\d+ change step=(\w+) id=[\w-]+ member=([abcd])(?: side=(?:new|old))?")
 MEMBER = {"va": "version", "vb": "version", "life": "text", "life_b": "text", "seq": "number", "seq_b": "number"}
@@ -105,7 +106,7 @@ TRIAL = {
     "kind": lambda value: value in KINDS, "aim": or_null(lambda value: value in (*STEPS, *WINDOWS, "stock: between")), "target": or_null(text),
     "ripple": or_null(lambda value: type(value) is bool),
     "reset": or_null(lambda value: type(value) is bool), "restarts": or_null(lambda value: number(value) and value >= 0),
-    "asleep": or_null(lambda value: type(value) is bool), "because": or_null(text),
+    "asleep": or_null(lambda value: type(value) is bool), "because": or_null(lambda value: text(value) and not PRIVATE.search(value)),
     "helped": or_null(lambda value: type(value) is list and all(map(text, value))),
     "promise": lambda value: value in PROMISES, "hit_ns": or_null(moment), "step_at_hit": or_null(lambda value: value in ("before", *STEPS)),
     "began_ns": or_null(moment), "said_done_ns": or_null(moment),

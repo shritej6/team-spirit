@@ -23,6 +23,7 @@ import argparse
 import gzip
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -41,6 +42,12 @@ HERE = Path(__file__).resolve().parent
 def caller_vx():
     """The name of the program `vx`, for those who call it."""
     return os.environ.get("VX", "vx")
+
+
+def plain(said, letters):
+    """Why Virtax cancelled, without ids and addresses: a kept record has none."""
+    said = re.sub(r"mch_\w+", lambda found: letters.get(found[0], "a copy"), said or "")
+    return re.sub(r"\d+(?:\.\d+){3}", "an address", said) or None
 
 
 class Trial:
@@ -144,7 +151,7 @@ class Trial:
         self.after_the_end(took, length)
         last = self.status()
         letters = {machine: letter for letter, machine in self.machines.items()}
-        self.row["state"], self.row["because"] = last.get("state") or "unknown", last.get("why") or None
+        self.row["state"], self.row["because"] = last.get("state") or "unknown", plain(last.get("why"), letters)
         if "members" in last:
             self.row["members"] = sorted(letters.get(one.get("machine"), "?") for one in last["members"])
         if self.options.asleep:

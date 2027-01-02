@@ -188,6 +188,20 @@ class Plans(unittest.TestCase):
         self.assertEqual({plan.aim for plan in plans} & set(record.WINDOWS), set(record.WINDOWS))
 
 
+class Because(unittest.TestCase):
+    SAID = "mch_0b tried to reach 10.64.0.5: mch_0c cannot join: it does not run"
+
+    def test_it_is_kept_without_ids_and_addresses(self):
+        kept = trial.plain(self.SAID, {"mch_0c": "c"})
+        self.assertEqual(kept, "a copy tried to reach an address: c cannot join: it does not run")
+        self.assertTrue(record.TRIAL["because"](kept))
+        self.assertIsNone(trial.plain(None, {}))
+
+    def test_the_validator_refuses_the_rest(self):
+        for said in (self.SAID, "mch_0b stopped", "no way to 10.64.0.5"):
+            self.assertFalse(record.TRIAL["because"](said), said)
+
+
 class Waits(unittest.TestCase):
     def test_a_wait_is_split_where_the_machines_opened(self):
         second = 10 ** 9
