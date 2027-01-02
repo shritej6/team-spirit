@@ -152,7 +152,8 @@ def joins(image, rounds):
         change_copy(change, machines.ids["a"], version, out := {})
         seen = until("the change is open or over", 60,
                      lambda one=change: (now := status(one)).get("state") not in (None, "holding") and now)
-        row |= {"members": machines.members(seen), "asked_by": [one.get("askedBy") for one in seen["members"]]}
+        row |= {"members": machines.members(seen),
+                "asked_by_a": [one.get("askedBy") for one in seen["members"]] == [None, seen["members"][0].get("copy")]}
         row["commit"] = vx("change", "commit", change, "--json", check=False)[0]
         row |= {"seconds": round(time.monotonic() - began, 1), "state": status(change).get("state"),
                 "why": status(change).get("why"), "d_seen": watch.end()}
@@ -160,7 +161,7 @@ def joins(image, rounds):
         row |= {"versions": {one: life.get("v") for one, life in after.items()}, "d_gap": after["d"].get("gap"),
                 "lives_kept": all(life.get("life") == before[one]["life"] for one, life in after.items())}
         row["good"] = (out.get("exit") == 0 and row["members"] == ["a", "b"]
-                       and machines.ids["a"] in row["asked_by"] and row["commit"] == 0
+                       and row["asked_by_a"] and row["commit"] == 0
                        and row["state"] == "done" and row["versions"] == {"a": version, "b": version, "d": 1}
                        and row["lives_kept"] and row["d_gap"] is not None and row["d_gap"] < STILL
                        and row["d_seen"]["looks"] > 0 and not row["d_seen"]["not_running"])
