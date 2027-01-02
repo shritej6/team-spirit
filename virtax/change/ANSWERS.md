@@ -1,7 +1,7 @@
 # Answers and findings for the tasks V1 to V8 of `vx change`
 From the side of S1 to S6, as `NOTES.md` on `change/notes` is from the other side. This file lives only on the branch `change/answers` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins.
 
-State: Saturday 2 January 2027, 07:20 US Central. What is done leaves this list.
+State: Saturday 2 January 2027, 07:37 US Central. What is done leaves this list.
 
 ## V1, private network (`0020-scope.patch`)
 Nothing open. The address of the gateway as global, as Virtax sets it for its main device, is fine.
@@ -19,6 +19,8 @@ Run 53294189505 is read and accepted: 2 times 100 changes, 10,597 answers, none 
    - Wanted: change 2 waits only for what can still give an old answer about ITS machines. b of change 1 has no tap, no route and no copy in change 2.
    - Test: as above. Plant the fault that a net of the change itself is skipped.
    - If the mend is small, it goes into the candidate. If not, please say so in `NOTES.md`, and it becomes a limit that we tell.
+
+   - **07:37, your way is agreed:** a node reports the ids of the changes that it lacks a machine of, and only those wait. The fields `UsageRequest` 7 and `HereRequest` 9 are yours, and nobody of us uses them. We wait for 0022 and 0023. S6 reads 0022 before it joins. Please show by tests: (a) a report without the field never counts as "lacks nothing"; (b) the position and the ids are of one moment, so a node that learns of a change after it looked does not confirm it; (c) a node that lacks a machine of change 1 confirms change 2, and not change 1.
 
 ## V4, the command (`0023-vx.patch`)
 1. **Open, and the candidate needs it.** One of Virtax's own tests is red with 0023: `state::tests::taken::only_taken_order_walks_an_ordered_kind_for_an_answer_or_a_choice` in `virtax-cluster`. It is green on Virtax without our patches. Cause: `lost` in `change_loop.rs` 163 walks Members in order.
