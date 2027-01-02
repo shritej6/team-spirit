@@ -1,0 +1,298 @@
+diff --git a/cluster/src/apply/change/own_machine_tests.rs b/cluster/src/apply/change/own_machine_tests.rs
+new file mode 100644
+index 0000000..562dfe0
+--- /dev/null
++++ b/cluster/src/apply/change/own_machine_tests.rs
+@@ -0,0 +1,213 @@
++//! A machine leaves its change as soon as it runs again and may be in the next
++//! one before the first is over. From then on the first one leaves it alone.
++
++use super::super::super::{Change, Phase, change_machine, proto};
++use super::super::rig::*;
++use super::super::safe;
++use proto::ChangeState;
++use proto::reported::{self, Reported};
++
++const NEXT: &str = "c2";
++
++/// How the first change goes: m1 runs again, m2 does not yet.
++#[derive(Debug, Clone, Copy, PartialEq)]
++enum First {
++    Committed,
++    Aborted,
++    /// Aborted, and ended although m2 is on a lost server.
++    AbortedAndEnded,
++}
++
++const FIRSTS: [First; 3] = [First::Committed, First::Aborted, First::AbortedAndEnded];
++
++fn first_change(how: First) -> (Rig, String) {
++    let mut rig = Rig::open_of(&["m1", "m2", "m3"], &["m1", "m2"]);
++    let held_at = rig.change().members[0].held.clone().expect("m1 was held");
++    rig.done(if how == First::Committed {
++        commit(2)
++    } else {
++        abort()
++    });
++    for copy in ["m1", "m2"].map(copy_of) {
++        match how {
++            First::Committed => rig.saved(&copy),
++            _ => rig.stopped(&copy),
++        }
++    }
++    rig.runs_again("m1");
++    if how == First::AbortedAndEnded {
++        change_machine(&mut rig.state, "m2", |m2| m2.on = Some(String::from("w2")))
++            .expect("m2 is known");
++        rig.health("w2", proto::Found::Dead);
++        rig.done(end());
++    }
++    any_entry(&mut rig);
++    assert_eq!(rig.placed("m1").change, None);
++    assert_eq!(rig.placed("m2").change.as_deref(), Some(ID));
++    (rig, held_at)
++}
++
++/// Any entry has the pass after it look at every change.
++fn any_entry(rig: &mut Rig) {
++    rig.health("w1", proto::Found::Alive);
++}
++
++fn next_begins(rig: &mut Rig) {
++    rig.done(Change::BeginChange(proto::BeginChange {
++        id: String::from(NEXT),
++        key: String::new(),
++        ..begun(&["m1", "m3"])
++    }));
++}
++
++fn next_state(rig: &Rig) -> ChangeState {
++    super::change_at(&rig.state, NEXT)
++        .expect("it is known")
++        .state()
++}
++
++/// m1 and m3 are held by the next change, and whole.
++fn both_held(rig: &Rig) {
++    for machine in ["m1", "m3"] {
++        let placed = rig.placed(machine);
++        assert_eq!(placed.change.as_deref(), Some(NEXT), "{machine}");
++        assert_eq!(placed.wanted(), Phase::Hibernated, "{machine}");
++        assert!(safe(&rig.state, machine).is_ok(), "{machine}");
++    }
++}
++
++/// Words of the first change that its worker says again, or late. Whether the
++/// log takes or refuses them, they are none of the next change.
++fn late_words(rig: &mut Rig, held_at: &str) {
++    let called_off = Reported::Stayed(reported::Stayed {
++        machine: String::from("m1"),
++        why: String::from("its state could not be saved"),
++        doing: proto::Doing::Hibernation.into(),
++        point: String::from(held_at),
++        ..Default::default()
++    });
++    let copy = copy_of("m1");
++    for said in [
++        called_off,
++        Reported::Kept(String::from(held_at)),
++        run_ended(&copy),
++        phase(&copy, Phase::Stopped, ""),
++    ] {
++        let change = rig.report(said);
++        drop(rig.apply(change));
++    }
++}
++
++fn next_copy(machine: &str) -> String {
++    format!("{machine}-next-copy")
++}
++
++/// The next change's copy of `machine`, which runs then.
++fn next_copies(rig: &mut Rig, machine: &str) {
++    let Change::CopyChange(mut change) = copy(machine) else {
++        panic!("it is a copy");
++    };
++    change.id = String::from(NEXT);
++    change.copy = next_copy(machine);
++    change.point = format!("{machine}-next-point");
++    for disk in &mut change.captured {
++        disk.disk = format!("{machine}-next-frozen");
++        disk.live = format!("{machine}-next-live");
++    }
++    for disk in &mut change.disks {
++        disk.disk = format!("{machine}-next-disk");
++        disk.live = format!("{machine}-next-disk-live");
++    }
++    rig.done(Change::CopyChange(change));
++    rig.says(phase(&next_copy(machine), Phase::Running, "w1"));
++}
++
++/// Ends the next change, and asks that both machines took the state of their
++/// copies, or both kept their own.
++fn all_or_none(rig: &mut Rig, committed: bool) {
++    let contents = |rig: &Rig, of: [&str; 2]| of.map(|machine| rig.contents(machine));
++    let own = contents(rig, ["m1", "m3"]);
++    if committed {
++        rig.done(Change::CommitChange(proto::CommitChange {
++            id: String::from(NEXT),
++            membership: 2,
++        }));
++        rig.saved(&next_copy("m1"));
++        assert_eq!(next_state(rig), ChangeState::Closing);
++        rig.saved(&next_copy("m3"));
++        assert_eq!(next_state(rig), ChangeState::Committed);
++        let now = contents(rig, ["m1", "m3"]);
++        assert!(now[0] != own[0] && now[1] != own[1], "both are new");
++        let copies = ["m1", "m3"].map(next_copy);
++        assert_eq!(contents(rig, [&copies[0], &copies[1]]), own);
++    } else {
++        rig.done(Change::AbortChange(proto::AbortChange {
++            id: String::from(NEXT),
++            why: String::from("asked"),
++        }));
++        assert_eq!(next_state(rig), ChangeState::Aborted);
++        assert_eq!(contents(rig, ["m1", "m3"]), own, "both are old");
++    }
++}
++
++/// The first change is over: m2 runs again, and it is ended.
++fn first_ends(rig: &mut Rig, how: First) {
++    rig.health("w2", proto::Found::Alive);
++    rig.runs_again("m2");
++    any_entry(rig);
++    if how != First::AbortedAndEnded {
++        rig.done(end());
++    }
++    assert!(rig.change().ended);
++}
++
++#[test]
++fn a_machine_the_next_change_holds_is_left_alone_by_the_first_one() {
++    for how in FIRSTS {
++        for committed in [true, false] {
++            let (mut rig, held_at) = first_change(how);
++            next_begins(&mut rig);
++            late_words(&mut rig, &held_at);
++            rig.says(phase("m1", Phase::Running, "w1"));
++            assert_eq!(rig.placed("m1").wanted(), Phase::Hibernated, "{how:?}");
++            rig.saved("m1");
++            rig.saved("m3");
++            both_held(&rig);
++            late_words(&mut rig, &held_at);
++            both_held(&rig);
++            first_ends(&mut rig, how);
++            both_held(&rig);
++            late_words(&mut rig, &held_at);
++            both_held(&rig);
++            next_copies(&mut rig, "m1");
++            next_copies(&mut rig, "m3");
++            assert_eq!(next_state(&rig), ChangeState::Open, "{how:?}");
++            all_or_none(&mut rig, committed);
++        }
++    }
++}
++
++/// The first change is still not over when the next one is decided: it does
++/// not let m1 run a second time either.
++#[test]
++fn a_machine_the_next_change_lets_run_is_left_alone_by_the_first_one() {
++    for how in FIRSTS {
++        for committed in [true, false] {
++            let (mut rig, held_at) = first_change(how);
++            next_begins(&mut rig);
++            for machine in ["m1", "m3"] {
++                rig.saved(machine);
++            }
++            both_held(&rig);
++            for machine in ["m1", "m3"] {
++                next_copies(&mut rig, machine);
++            }
++            all_or_none(&mut rig, committed);
++            let let_run = rig.placed("m1").clone();
++            late_words(&mut rig, &held_at);
++            any_entry(&mut rig);
++            first_ends(&mut rig, how);
++            assert_eq!(*rig.placed("m1"), let_run, "{how:?}");
++        }
++    }
++}
+diff --git a/cluster/src/apply/change/second_point_tests.rs b/cluster/src/apply/change/second_point_tests.rs
+new file mode 100644
+index 0000000..031b320
+--- /dev/null
++++ b/cluster/src/apply/change/second_point_tests.rs
+@@ -0,0 +1,58 @@
++//! A worker started again that has not read the log to its end takes a second
++//! point of a copy that its dead run took one of.
++
++use super::super::rig::*;
++use super::proto;
++use crate::state::Taken;
++use proto::{ChangeState, reported::Reported};
++use std::collections::VecDeque;
++
++/// Says what a save says up to the word that its point was taken.
++fn said_until_taken(rig: &mut Rig, saving: &mut VecDeque<Reported>) {
++    while let Some(said) = saving.pop_front() {
++        let taken = matches!(said, Reported::Taken(_));
++        rig.says(said);
++        if taken {
++            return;
++        }
++    }
++}
++
++/// A change to its end, and the machines of the points that are left then.
++fn left_by(committed: bool, second_point: bool) -> Vec<String> {
++    let mut rig = Rig::open(&["m1"]);
++    rig.done(commit(1));
++    let copy = copy_of("m1");
++    let mut first = rig.saving(&copy);
++    said_until_taken(&mut rig, &mut first);
++    let of_the_first = rig.placed(&copy).from.clone();
++    assert!(of_the_first.is_some());
++    if second_point {
++        let mut second = rig.saving(&copy);
++        said_until_taken(&mut rig, &mut second);
++        assert_eq!(rig.placed(&copy).from, of_the_first);
++    }
++    if committed {
++        first.into_iter().for_each(|said| rig.says(said));
++        assert_eq!(rig.change().state(), ChangeState::Committed);
++    } else {
++        rig.done(abort());
++        rig.stopped(&copy);
++    }
++    rig.runs_again("m1");
++    rig.done(end());
++    let left = rig.state.table::<Taken>().in_order();
++    left.map(|taken| taken.machine.clone()).collect()
++}
++
++/// The first point stays the copy's and the change closes with it. The second
++/// leaves nothing: what is left is what the same change leaves without it,
++/// the point that the machine itself runs on from at most.
++#[test]
++fn a_second_point_of_a_copy_neither_takes_the_first_ones_place_nor_stays() {
++    for committed in [true, false] {
++        let left = left_by(committed, true);
++        assert_eq!(left, left_by(committed, false), "committed: {committed}");
++        assert!(left.iter().all(|machine| machine == "m1"), "{left:?}");
++    }
++}
+diff --git a/cluster/src/apply/change/settle.rs b/cluster/src/apply/change/settle.rs
+index f1180e6..114b2a9 100644
+--- a/cluster/src/apply/change/settle.rs
++++ b/cluster/src/apply/change/settle.rs
+@@ -247,3 +247,10 @@ fn start_cold(state: &mut State, id: &str, machine: &str) {
+         }
+     });
+ }
++
++#[cfg(test)]
++#[path = "own_machine_tests.rs"]
++mod own_machine_tests;
++#[cfg(test)]
++#[path = "second_point_tests.rs"]
++mod second_point_tests;

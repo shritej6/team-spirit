@@ -1,14 +1,147 @@
 diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
-index 016922d..a35e35f 100644
+index 016922d..97382c2 100644
 --- a/worker/bin/src/work.rs
 +++ b/worker/bin/src/work.rs
-@@ -13560,14 +13560,15 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
-                 point.of == *id && point.kept == Kept::ForTheMachineAlone && point.taken.is_some()
-             })
-             .collect();
+@@ -18,8 +18,8 @@ use crate::maker::{ClusterHooks, Maker, Readability};
+ use crate::memory::{Memory, Outcome, Received};
+ use crate::names::*;
+ use crate::state::{
+-    Before, Boot, Change, Disk, Image, InterruptController, Kept, Machine, Phase, Point, Region,
+-    Saved, Source, State, Step, Taken,
++    AnyLayer, Before, Boot, Change, Disk, Image, InterruptController, Kept, Machine, Phase, Point,
++    Region, Saved, Source, State, Step, Taken,
+ };
+ use crate::vmm::{Orders, Processes};
+ use crate::waiting;
+@@ -1854,6 +1854,9 @@ struct Back {
+     /// A coming machine whose forget did not finish, its vmm not ended: it
+     /// is asked again, from the worker it was to come from, of that attempt.
+     forget_again: Option<(NodeName, String)>,
++    /// Its work waits for what no news of the cluster may tell of: the next
++    /// pass looks at it again.
++    looks_again: bool,
+ }
+ 
+ enum Job {
+@@ -1907,6 +1910,7 @@ struct Hand<C, P> {
+     /// A forget of the machine coming here that did not finish: it is
+     /// asked again, of the attempt it was of.
+     forget_again: Option<(NodeName, String)>,
++    looks_again: bool,
+ }
+ 
+ fn raft_position(triggered: Option<&crate::triggers::Triggered>, at: u64) -> i64 {
+@@ -5769,6 +5773,7 @@ impl<C: Cluster, P: Processes> Worker<C, P> {
+             faulted: false,
+             ended: None,
+             forget_again: None,
++            looks_again: false,
+         };
+         let (id, state) = (id.clone(), Arc::clone(state));
+         slot.busy = Some(tokio::spawn(async move {
+@@ -5785,6 +5790,7 @@ impl<C: Cluster, P: Processes> Worker<C, P> {
+             let now = back.running.as_ref().map(|running| running.phase);
+             let quiet = plain
+                 && !back.failed
++                && !back.looks_again
+                 && back.ended.is_none()
+                 && was == now
+                 && back.captured.is_empty()
+@@ -9532,6 +9538,15 @@ fn save_under_way(first: bool, unanswered: bool, saved: bool, whole: bool, pendi
+     !first && (unanswered || (saved && (whole || pending)))
+ }
+ 
++/// The hibernations of `id` whose state was taken.
++fn own_hibernations<'a>(state: &'a State, id: &MachineId) -> Vec<(&'a PointId, &'a Point)> {
++    let own = |point: &Point| {
++        point.of == *id && point.kept == Kept::ForTheMachineAlone && point.taken.is_some()
++    };
++    let points = state.points.iter();
++    points.filter(|(_, point)| own(point)).collect()
++}
++
+ impl<C: Cluster, P: Processes> Hand<C, P> {
+     async fn run(mut self, id: &MachineId, job: Job, state: &State) -> Back {
+         let mut captured = Vec::new();
+@@ -9663,6 +9678,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+             failed,
+             ended: self.ended.take(),
+             forget_again: self.forget_again.take(),
++            looks_again: self.looks_again,
+         }
+     }
+ 
+@@ -10533,7 +10549,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+             }
+             (None, Phase::Hibernated) => {
+                 if matches!(wanted.phase, Phase::Running | Phase::Paused) {
+-                    self.no_vmm_to_hibernate(state, id, wanted).await?;
++                    self.no_vmm_to_hibernate(id, wanted).await?;
+                 }
+             }
+             (Some(Phase::Stopped | Phase::Hibernated), _) if lock(&self.arriving).contains(id) => {
+@@ -10666,7 +10682,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+                     None,
+                 );
+                 let started = Instant::now();
+-                let res = self.hibernate(state, id).instrument(span).await;
++                let res = self.hibernate(id).instrument(span).await;
+                 crate::metered::operation(
+                     crate::metered::Operation::Hibernate,
+                     started,
+@@ -13360,7 +13376,19 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+     /// Hibernates `id` into a point of its own. The machine's region and vmm
+     /// are given up only once the point's state and every layer of its memory
+     /// are in the pool; until then it stays held, paused, and says why.
+-    async fn hibernate(&mut self, state: &State, id: &MachineId) -> anyhow::Result<()> {
++    ///
++    /// The point is picked from the cluster of now. A worker that has just
++    /// started may not see yet the one that its dead run took: a second one is
++    /// refused by the cluster, and would be waited for in vain.
++    async fn hibernate(&mut self, id: &MachineId) -> anyhow::Result<()> {
++        let Some(state) = self.cluster_of_now(id).await else {
++            return Ok(());
++        };
++        let state = &*state;
++        let still = state.machines.get(id).map(|machine| machine.wanted);
++        if still != Some(Phase::Hibernated) {
++            return Ok(());
++        }
+         // A change of a running machine's devices under way is made first, as
+         // for any running machine: the hibernation waits for it, and goes on
+         // once it is made.
+@@ -13544,7 +13572,6 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+     /// said, never only reported as a stop.
+     async fn no_vmm_to_hibernate(
+         &mut self,
+-        state: &State,
+         id: &MachineId,
+         wanted: &Machine,
+     ) -> anyhow::Result<()> {
+@@ -13553,22 +13580,28 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+             tracing::warn!(%id, "its hibernation waits: {why}");
+             bail!("its hibernation waits: {why}");
+         }
+-        let own: Vec<&Point> = state
+-            .points
+-            .values()
+-            .filter(|point| {
+-                point.of == *id && point.kept == Kept::ForTheMachineAlone && point.taken.is_some()
+-            })
+-            .collect();
 -        if own.iter().any(|point| point.kept_in_pool) {
-+        let gone = self.lost_before_saved(state, &own)?;
-+        if !gone && own.iter().any(|point| point.kept_in_pool) {
++        // Only the cluster of now may say that memory is lost: a worker that
++        // has just started may see a state from before the save was whole.
++        let Some(now) = self.cluster_of_now(id).await else {
++            return Ok(());
++        };
++        // The storage server says again what is whole before it says what it
++        // writes. So it is asked first, and the state is read anew after it.
++        let unwritten = self.not_written(&own_hibernations(&now, id));
++        let now = self.parts.cluster.state();
++        let own = own_hibernations(&now, id);
++        let gone = self.lost_before_saved(&now, &own, &unwritten)?;
++        if !gone && self.any_is_there(&now, &own)? {
              tracing::warn!(%id, "the machine has no vmm here and its hibernation is kept in the pool: it is hibernated");
              self.give_up_machine(id, Leaving::Leaves, VmmLog::Goes)
                  .await?;
@@ -16,30 +149,191 @@ index 016922d..a35e35f 100644
              return Ok(());
          }
 -        if !own.is_empty() {
-+        if !gone && !own.is_empty() {
-             bail!("its hibernation waits for its state to be kept in the pool");
+-            bail!("its hibernation waits for its state to be kept in the pool");
++        if !gone {
++            let why = "its hibernation waits for its state to be kept in the pool";
++            self.look_again(id, why).await;
++            return Ok(());
          }
          let why = "its memory is lost: it has no vmm on this worker and no hibernation of it is in the pool";
-@@ -13585,6 +13586,22 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+         tracing::error!(%id, "{why}");
+@@ -13585,6 +13618,106 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
          bail!("{why}")
      }
  
-+    /// Whether each of a machine's `own` hibernations lacks a part of its
-+    /// memory for good: the pool does not have it whole, and this host does
-+    /// not have it any more, as after a loss of power during the save.
-+    fn lost_before_saved(&self, state: &State, own: &[&Point]) -> anyhow::Result<bool> {
-+        let mut lost = !own.is_empty();
-+        for point in own {
-+            let mut lacks = false;
-+            for layer in point.memory() {
-+                let whole = state.memory.get(layer).is_some_and(|found| found.whole);
-+                lacks |= !whole && !self.parts.memory.knows(layer)?;
-+            }
-+            lost &= lacks;
++    /// The state of the cluster as it is now, read anew: the one that a pass
++    /// began with may be from before the last words of this worker's dead run.
++    /// None while this worker does not follow the cluster yet.
++    async fn cluster_of_now(&mut self, id: &MachineId) -> Option<Arc<State>> {
++        if self.parts.cluster.follows_now() {
++            return Some(self.parts.cluster.state());
 +        }
-+        Ok(lost)
++        let why = "its hibernation waits: this worker does not follow the cluster yet";
++        self.look_again(id, why).await;
++        None
++    }
++
++    /// Says why the hibernation of `id` waits, and has the next pass look at
++    /// it again after a moment. A wait is no failure, which would be tried
++    /// only so many times.
++    async fn look_again(&mut self, id: &MachineId, why: &str) {
++        tracing::info!(%id, "{why}");
++        waiting::says(id, waiting::Source::Hibernation, why);
++        self.looks_again = true;
++        self.a_moment().await;
++    }
++
++    /// The states and the layers of memory of `own` that the storage server
++    /// does not go on writing, by what it has said on its link of now.
++    ///
++    /// Of a layer it is enough that it has spoken: it has said before what is
++    /// whole, and a save under way needs the layer on this host, which
++    /// [`Self::missing`] looks at. That it lists a layer says nothing: a save
++    /// cut by a loss of power leaves a record that nobody can finish.
++    fn not_written(&self, own: &[(&PointId, &Point)]) -> BTreeSet<AnyLayer> {
++        let heard = &self.parts.link.heard;
++        let spoke = heard.kept_disk_layers().is_some();
++        let parts = own.iter().flat_map(|(name, point)| {
++            let memory = point.memory().cloned().map(AnyLayer::Memory);
++            memory.chain([AnyLayer::State(PointId::clone(name))])
++        });
++        parts
++            .filter(|part| match part {
++                AnyLayer::Memory(_) => spoke,
++                _ => heard.told_not_written(part),
++            })
++            .collect()
++    }
++
++    /// Whether one of `own` has its state in the pool, and each layer of its
++    /// memory there or still on this host, which goes on saving it.
++    fn any_is_there(&self, now: &State, own: &[(&PointId, &Point)]) -> anyhow::Result<bool> {
++        for (_, point) in own {
++            if point.kept_in_pool && self.missing(now, point)?.is_empty() {
++                return Ok(true);
++            }
++        }
++        Ok(false)
++    }
++
++    /// Whether a machine has no hibernation of its `own` that is whole or can
++    /// still be: each lost a part for good, as after a loss of power during
++    /// the save, or there is none. What is neither lost nor there is not known
++    /// yet: the storage server may still say that it is whole.
++    fn lost_before_saved(
++        &self,
++        now: &State,
++        own: &[(&PointId, &Point)],
++        unwritten: &BTreeSet<AnyLayer>,
++    ) -> anyhow::Result<bool> {
++        for (name, point) in own {
++            let missing = self.missing(now, point)?;
++            let memory = missing.iter().any(|layer| unwritten.contains(layer));
++            if !memory && !self.lacks_state(name, point, unwritten) {
++                return Ok(false);
++            }
++        }
++        Ok(true)
++    }
++
++    /// The layers of the point's memory that the cluster does not have as
++    /// whole in the pool, and that this host does not have any more.
++    fn missing(&self, now: &State, point: &Point) -> anyhow::Result<Vec<AnyLayer>> {
++        let mut missing = Vec::new();
++        for layer in point.memory() {
++            let whole = now.memory.get(layer).is_some_and(|found| found.whole);
++            if !whole && !self.parts.memory.knows(layer)? {
++                missing.push(AnyLayer::Memory(layer.clone()));
++            }
++        }
++        Ok(missing)
++    }
++
++    /// Whether the pool lacks the point's state, and nothing here is about to
++    /// keep it: no bytes, no order, and no write of the storage server.
++    fn lacks_state(&self, name: &PointId, point: &Point, unwritten: &BTreeSet<AnyLayer>) -> bool {
++        let heard = &self.parts.link.heard;
++        let keeps = |order: &Order| matches!(order, Order::Keep { point, .. } if point == name);
++        !point.kept_in_pool
++            && unwritten.contains(&AnyLayer::State(name.clone()))
++            && !lock(&self.sent).contains_key(name)
++            && heard.unanswered(&keeps).is_empty()
++            && !heard.read(|heard| heard.kept.contains(name))
 +    }
 +
      /// Reads back the state the storage server says it keeps for `point`:
      /// a machine is given up only once its hibernation's state comes back
      /// from the pool as the bytes its vmm gave.
+diff --git a/worker/bin/src/work/change.rs b/worker/bin/src/work/change.rs
+index f4c3a27..c0cb330 100644
+--- a/worker/bin/src/work/change.rs
++++ b/worker/bin/src/work/change.rs
+@@ -140,7 +140,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+     }
+ 
+     /// Waits for news of the cluster, for a moment at most.
+-    async fn a_moment(&self) {
++    pub(super) async fn a_moment(&self) {
+         let mut changes = self.parts.cluster.changes();
+         let _ = tokio::time::timeout(AGAIN, changes.changed()).await;
+     }
+diff --git a/worker/bin/src/work/tests.rs b/worker/bin/src/work/tests.rs
+index b316978..ad9041f 100644
+--- a/worker/bin/src/work/tests.rs
++++ b/worker/bin/src/work/tests.rs
+@@ -7623,6 +7623,7 @@ async fn a_layer_of_memory_held_already_from_an_earlier_try_is_brought_again_who
+         faulted: false,
+         ended: None,
+         forget_again: None,
++        looks_again: false,
+     };
+     hand.bring(None, std::slice::from_ref(&layer))
+         .await
+diff --git a/worker/bin/src/work/tests/giving_up.rs b/worker/bin/src/work/tests/giving_up.rs
+index 97d1c2c..d6b9a7b 100644
+--- a/worker/bin/src/work/tests/giving_up.rs
++++ b/worker/bin/src/work/tests/giving_up.rs
+@@ -234,6 +234,7 @@ fn hand(shared: &Arc<Shared<Local, FakeProcesses>>) -> Hand<Local, FakeProcesses
+         faulted: false,
+         ended: None,
+         forget_again: None,
++        looks_again: false,
+     }
+ }
+ 
+diff --git a/worker/bin/src/work/tests/lacking.rs b/worker/bin/src/work/tests/lacking.rs
+index ad10ed0..9971211 100644
+--- a/worker/bin/src/work/tests/lacking.rs
++++ b/worker/bin/src/work/tests/lacking.rs
+@@ -82,6 +82,7 @@ async fn a_layer_the_cluster_lists_here_but_the_host_module_let_go_is_brought_ag
+         faulted: false,
+         ended: None,
+         forget_again: None,
++        looks_again: false,
+     };
+     hand.bring(None, std::slice::from_ref(&layer))
+         .await
+diff --git a/worker/bin/src/work/tests/let_go.rs b/worker/bin/src/work/tests/let_go.rs
+index a9535fd..732eab9 100644
+--- a/worker/bin/src/work/tests/let_go.rs
++++ b/worker/bin/src/work/tests/let_go.rs
+@@ -194,6 +194,7 @@ impl Alone {
+             faulted: false,
+             ended: None,
+             forget_again: None,
++            looks_again: false,
+         }
+     }
+ 
+diff --git a/worker/bin/src/work/tests/slowed.rs b/worker/bin/src/work/tests/slowed.rs
+index 51b61fb..98e077d 100644
+--- a/worker/bin/src/work/tests/slowed.rs
++++ b/worker/bin/src/work/tests/slowed.rs
+@@ -76,6 +76,7 @@ fn hand_over(worker: &Worker<Local, FakeProcesses>, socket: &Path) -> Hand<Local
+         faulted: false,
+         ended: None,
+         forget_again: None,
++        looks_again: false,
+     }
+ }
+ 

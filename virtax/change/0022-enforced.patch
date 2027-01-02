@@ -1,8 +1,46 @@
+diff --git a/cluster/proto/virtax/cluster/nodes.proto b/cluster/proto/virtax/cluster/nodes.proto
+index ab912c7..b4db6c9 100644
+--- a/cluster/proto/virtax/cluster/nodes.proto
++++ b/cluster/proto/virtax/cluster/nodes.proto
+@@ -168,6 +168,13 @@ message NetworkSeen {
+   uint64 announced = 3;
+ }
+ 
++// The changes that are not in force on a node although they are from before
++// the position it says: it has no way yet to one of their machines. A message,
++// so that none of them differs from a node that does not say.
++message Lacking {
++  repeated string changes = 1;
++}
++
+ message UsageRequest {
+   string from = 1;
+   Usage usage = 2;
+@@ -178,6 +185,9 @@ message UsageRequest {
+   // force on this node, read back from where its packets are judged; none
+   // from a node that has not read one yet.
+   optional uint64 confirmed = 6;
++  // From rules 17: the changes that are not in force on it in spite of that
++  // position. Without it the position counts for none.
++  optional Lacking lacking = 7;
+ }
+ 
+ message UsageAnswer {}
+@@ -196,6 +206,9 @@ message HereRequest {
+   // force on this node, read back from where its packets are judged; none
+   // from a node that has not read one yet.
+   optional uint64 confirmed = 8;
++  // From rules 17: the changes that are not in force on it in spite of that
++  // position. Without it the position counts for none.
++  optional Lacking lacking = 9;
+ }
+ 
+ message HereAnswer {}
 diff --git a/cluster/src/change_confirm.rs b/cluster/src/change_confirm.rs
-index 6ddb98d..acb02df 100644
+index 6ddb98d..63521fd 100644
 --- a/cluster/src/change_confirm.rs
 +++ b/cluster/src/change_confirm.rs
-@@ -1,11 +1,22 @@
+@@ -1,37 +1,83 @@
  //! Where a change of several machines is in force: which nodes must say so
 -//! before it may be called done, and what each of them last said.
 +//! before it may be called done, and what each of them last said. A node says
@@ -20,15 +58,86 @@ index 6ddb98d..acb02df 100644
  use crate::apply::Refusal;
 -use crate::state::State;
 +use crate::apply::change::change_at;
-+use crate::proto::{self, ChangeState};
++use crate::proto::{self, ChangeState, Lacking};
 +use crate::state::{
 +    Changes, GatewayByMachine, Gateways, HostByMachine, Hosts, Machines, Members, PortByMachine,
 +    Ports, State, is_worker, member_name,
 +};
++
++/// What is in force on a node: every change up to the position `at` of the
++/// log, but those in `lacking`. Such a one has a machine that the node has no
++/// way to yet, as when its vmm does not start, and keeps no other waiting.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct InForce {
++    pub at: u64,
++    pub lacking: BTreeSet<String>,
++}
++
++impl InForce {
++    /// As a report carries it. None without a position, and none from a node
++    /// that does not say what it lacks: that is not to lack nothing.
++    pub fn read(at: Option<u64>, lacking: Option<&Lacking>) -> Option<Self> {
++        Some(Self {
++            at: at?,
++            lacking: lacking?.changes.iter().cloned().collect(),
++        })
++    }
  
- /// The position of the log that each worker and ingress node last said is in
+-/// The position of the log that each worker and ingress node last said is in
++    /// The two fields of a report, of one look.
++    pub fn told(said: Option<Self>) -> (Option<u64>, Option<Lacking>) {
++        said.map(|said| {
++            let changes = said.lacking.into_iter().collect();
++            (said.at, Lacking { changes })
++        })
++        .unzip()
++    }
++}
++
++/// What each worker and ingress node last said is in
  /// force on it. In memory only: a control node that starts again knows
-@@ -43,9 +54,162 @@ pub struct MustConfirm {
+ /// nothing until the nodes report again, and never calls that a yes.
+ #[derive(Debug, Default)]
+-pub struct Confirmed(Mutex<BTreeMap<String, u64>>);
++pub struct Confirmed(Mutex<BTreeMap<String, InForce>>);
+ 
+ impl Confirmed {
+     /// Takes what `node` said with a report. A report without a position
+     /// takes back what it said before: the node started again, and has read
+     /// nothing back yet.
+-    pub fn told(&self, node: &str, confirmed: Option<u64>) {
++    pub fn told(&self, node: &str, in_force: Option<InForce>) {
+         let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+-        match confirmed {
+-            Some(at) => known.insert(String::from(node), at),
++        match in_force {
++            Some(in_force) => known.insert(String::from(node), in_force),
+             None => known.remove(node),
+         };
+     }
+ 
+-    /// What `node` last said.
++    /// The position that `node` last said.
+     pub fn of(&self, node: &str) -> Option<u64> {
+-        self.0
+-            .lock()
+-            .unwrap_or_else(PoisonError::into_inner)
++        let known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
++        known.get(node).map(|said| said.at)
++    }
++
++    /// Whether `node` said that the change `id`, which needs the position
++    /// `at`, is in force on it.
++    fn says(&self, node: &str, id: &str, at: u64) -> bool {
++        let known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
++        known
+             .get(node)
+-            .copied()
++            .is_some_and(|said| said.at >= at && !said.lacking.contains(id))
+     }
+ }
+ 
+@@ -43,9 +89,174 @@ pub struct MustConfirm {
  }
  
  /// The nodes that must say that the change `id` is in force on them before it
@@ -66,8 +175,8 @@ index 6ddb98d..acb02df 100644
 +        .collect())
 +}
 +
-+/// The nodes of [`must_confirm`] that have not said that position `at` of the
-+/// log is in force on them; none means that it is in force everywhere. `at`
++/// The nodes of [`must_confirm`] that have not said that the change, as it is
++/// at position `at` of the log, is in force on them; none means that it is in force everywhere. `at`
 +/// is the position of the caller's own view once that view shows every
 +/// machine of the change opened. Nodes that still have the old state reach
 +/// any position from before that.
@@ -80,45 +189,57 @@ index 6ddb98d..acb02df 100644
 +    let mut nodes = must_confirm(state, id)?;
 +    let members = state.table::<Members>();
 +    nodes.retain(|must| {
-+        members.get(&must.node).is_none_or(is_dead)
-+            || confirmed.of(&must.node).is_none_or(|said| said < at)
++        members.get(&must.node).is_none_or(is_dead) || !confirmed.says(&must.node, id, at)
 +    });
 +    Ok(nodes)
 +}
 +
-+/// A net that must be in a node's maps before the node says that a change is
-+/// in force there.
++/// A net of a change that must be in a node's maps before the node says that
++/// the change is in force there.
 +#[derive(Debug, Clone, PartialEq, Eq)]
 +pub struct Net {
 +    pub machine: String,
 +    pub address: Ipv4Addr,
 +    /// In a scope of its own: in the workers' maps, and in no ingress node's.
 +    pub scoped: bool,
- }
++}
 +
 +/// What a node looks for in its maps, and the position of the log it may say
 +/// once it has found it.
 +#[derive(Debug, Clone, PartialEq, Eq)]
 +pub struct ToConfirm {
 +    pub at: u64,
-+    pub nets: Vec<Net>,
++    /// The nets of each change, by its id.
++    pub changes: BTreeMap<String, Vec<Net>>,
++}
++
++impl ToConfirm {
++    /// What is in force on a node that has a way to each net but those that
++    /// `lacks` is true of.
++    pub fn in_force(&self, lacks: impl Fn(&Net) -> bool) -> InForce {
++        let lacking = self
++            .changes
++            .iter()
++            .filter(|(_, nets)| nets.iter().any(&lacks));
++        InForce {
++            at: self.at,
++            lacking: lacking.map(|(id, _)| id.clone()).collect(),
++        }
++    }
 +}
 +
 +/// What a node has to confirm of `state`, the state at `at`; none while the
 +/// log has no change that is decided, so that a cluster without one reads
 +/// nothing back.
 +pub fn to_confirm(state: &State, at: u64) -> Option<ToConfirm> {
-+    let machines: BTreeSet<&str> = state
++    let changes: BTreeMap<_, _> = state
 +        .table::<Changes>()
 +        .in_order()
 +        .filter(|change| decided(change.state()))
-+        .flat_map(machines)
++        .map(|change| (change.id.clone(), nets(state, &machines(change))))
 +        .collect();
-+    (!machines.is_empty()).then(|| ToConfirm {
-+        at,
-+        nets: nets(state, &machines),
-+    })
-+}
++    (!changes.is_empty()).then_some(ToConfirm { at, changes })
+ }
 +
 +fn is_dead(member: &proto::Member) -> bool {
 +    member.health() == proto::Health::Dead
@@ -198,13 +319,13 @@ index 6ddb98d..acb02df 100644
 +mod tests;
 diff --git a/cluster/src/change_confirm_tests.rs b/cluster/src/change_confirm_tests.rs
 new file mode 100644
-index 0000000..1405482
+index 0000000..d861f61
 --- /dev/null
 +++ b/cluster/src/change_confirm_tests.rs
-@@ -0,0 +1,252 @@
+@@ -0,0 +1,312 @@
 +use super::*;
 +use crate::proto::{ChangeMember, Health, Host, HostTarget, Ingress, Learner, Member, Placed};
-+use crate::proto::{WholeChange, Worker, learner};
++use crate::proto::{UsageRequest, WholeChange, Worker, learner};
 +use crate::state::members::with_members;
 +use virtax_machine::proto::{Device, NetDevice, Shape};
 +
@@ -314,9 +435,15 @@ index 0000000..1405482
 +fn said_by_all(at: u64) -> Confirmed {
 +    let confirmed = Confirmed::default();
 +    for node in EVERY_NODE {
-+        confirmed.told(node, Some(at));
++        confirmed.told(node, said(at, &[]));
 +    }
 +    confirmed
++}
++
++/// What a node says, as its report carries it.
++fn said(at: u64, lacking: &[&str]) -> Option<InForce> {
++    let changes = lacking.iter().map(|id| String::from(*id)).collect();
++    InForce::read(Some(at), Some(&Lacking { changes }))
 +}
 +
 +fn silent_nodes(state: &State, confirmed: &Confirmed) -> Vec<String> {
@@ -400,10 +527,61 @@ index 0000000..1405482
 +fn a_node_that_stopped_one_position_before_is_named() {
 +    let state = cluster();
 +    let confirmed = said_by_all(OPENED);
-+    confirmed.told("worker-1", Some(OPENED - 1));
++    confirmed.told("worker-1", said(OPENED - 1, &[]));
 +    assert_eq!(silent_nodes(&state, &confirmed), ["worker-1"]);
-+    confirmed.told("worker-1", Some(OPENED + 1));
++    confirmed.told("worker-1", said(OPENED + 1, &[]));
 +    assert!(silent_nodes(&state, &confirmed).is_empty());
++}
++
++/// As from a program that does not know the field yet.
++#[test]
++fn a_report_that_does_not_say_what_it_lacks_confirms_nothing() {
++    let state = cluster();
++    let confirmed = said_by_all(OPENED);
++    let report = UsageRequest {
++        confirmed: Some(OPENED),
++        ..Default::default()
++    };
++    let read = InForce::read(report.confirmed, report.lacking.as_ref());
++    assert_eq!(read, None);
++    confirmed.told("worker-1", read);
++    assert_eq!(silent_nodes(&state, &confirmed), ["worker-1"]);
++}
++
++/// The node looked for another change just before this one was decided: its
++/// word has no gap of this one, and is from before it.
++#[test]
++fn a_node_that_learns_of_a_change_after_it_looked_does_not_confirm_it() {
++    let mut state = cluster();
++    let confirmed = said_by_all(OPENED);
++    let Ok(_) = state.put::<Changes>(WholeChange {
++        id: String::from("chg_b"),
++        state: ChangeState::Done.into(),
++        ..Default::default()
++    });
++    let machines = [("a", None), ("b", None)];
++    for (at, stands, silent) in [
++        (OPENED - 1, ChangeState::Closing, &["worker-1"][..]),
++        (OPENED, ChangeState::Done, &[]),
++    ] {
++        changing(&mut state, &machines, stands);
++        let asked = to_confirm(&state, at).expect("the other change is decided");
++        let (at, lacking) = InForce::told(Some(asked.in_force(|_| false)));
++        changing(&mut state, &machines, ChangeState::Done);
++        confirmed.told("worker-1", InForce::read(at, lacking.as_ref()));
++        assert_eq!(silent_nodes(&state, &confirmed), silent, "{stands:?}");
++    }
++}
++
++/// A machine of another change that does not start, on the same node.
++#[test]
++fn a_node_that_lacks_a_machine_is_named_for_the_change_of_that_machine_alone() {
++    let state = cluster();
++    let confirmed = said_by_all(OPENED);
++    for (lacking, silent) in [("chg_b", &[][..]), (ID, &["worker-1"])] {
++        confirmed.told("worker-1", said(OPENED, &[lacking]));
++        assert_eq!(silent_nodes(&state, &confirmed), silent, "{lacking}");
++    }
 +}
 +
 +#[test]
@@ -444,7 +622,7 @@ index 0000000..1405482
 +        let asked = to_confirm(&state, OPENED).expect("the change is decided");
 +        assert_eq!(asked.at, OPENED);
 +        assert_eq!(
-+            asked.nets,
++            asked.changes[ID],
 +            [Net {
 +                machine: String::from("a"),
 +                address: Ipv4Addr::new(10, 1, 2, 3),
@@ -452,13 +630,60 @@ index 0000000..1405482
 +            }],
 +            "b is on no worker, and so in no map"
 +        );
++        assert!(asked.in_force(|_| false).lacking.is_empty());
++        let lacking = asked.in_force(|net| net.machine == "a").lacking;
++        assert!(lacking.contains(ID) && lacking.len() == 1);
 +    }
 +}
+diff --git a/cluster/src/proposer.rs b/cluster/src/proposer.rs
+index 385ea90..8882655 100644
+--- a/cluster/src/proposer.rs
++++ b/cluster/src/proposer.rs
+@@ -7,6 +7,7 @@ use tonic::service::interceptor::InterceptedService;
+ use tonic::{Request, Response, Status};
+ 
+ use crate::apply::Outcome;
++use crate::change_confirm::InForce;
+ use crate::configuration::Common;
+ use crate::node::NodeName;
+ use crate::proof::{Carry, NodeProof};
+@@ -1517,7 +1518,8 @@ impl nodes_server::Nodes for Nodes {
+         self.saw(&request.from);
+         self.told_held(&request.from, request.held.clone());
+         self.told_applies(&request.from, request.applies);
+-        self.confirmed.told(&request.from, request.confirmed);
++        let in_force = InForce::read(request.confirmed, request.lacking.as_ref());
++        self.confirmed.told(&request.from, in_force);
+         self.told_has(
+             &request.from,
+             request.usage.as_ref().and_then(|usage| usage.has.as_ref()),
+@@ -1753,7 +1755,8 @@ impl nodes_server::Nodes for Nodes {
+         self.saw(&request.from);
+         self.told_held(&request.from, request.held.clone());
+         self.told_applies(&request.from, request.applies);
+-        self.confirmed.told(&request.from, request.confirmed);
++        let in_force = InForce::read(request.confirmed, request.lacking.as_ref());
++        self.confirmed.told(&request.from, in_force);
+         self.told_has(&request.from, request.has.as_ref());
+         self.record_held(&request.from, request.held.as_ref());
+         self.built(&request.from, &request.build);
+diff --git a/control/bin/examples/mixed.rs b/control/bin/examples/mixed.rs
+index eb52b20..a7e95ff 100644
+--- a/control/bin/examples/mixed.rs
++++ b/control/bin/examples/mixed.rs
+@@ -164,6 +164,7 @@ async fn stand_in(control: &str, name: &str, at: &str, arch: &str, to: &str) ->
+                 held,
+                 applies: Some(cluster::Applies { from: 5, to }),
+                 confirmed: None,
++                lacking: None,
+             })
+             .await;
+         if maker && let Ok(listed) = disks.list(disk::ListRequest::default()).await {
 diff --git a/ingress/bin/src/cluster.rs b/ingress/bin/src/cluster.rs
-index 6295660..d40d276 100644
+index 6295660..1af52d7 100644
 --- a/ingress/bin/src/cluster.rs
 +++ b/ingress/bin/src/cluster.rs
-@@ -1,14 +1,15 @@
+@@ -1,14 +1,16 @@
  use std::collections::HashMap;
  use std::net::IpAddr;
 -use std::sync::Arc;
@@ -466,17 +691,17 @@ index 6295660..d40d276 100644
  
  use tokio::sync::watch;
  use tokio_util::sync::CancellationToken;
++use virtax_cluster::change_confirm::{self, InForce, ToConfirm};
  use virtax_cluster::configuration::SecretKey;
  use virtax_cluster::proto::{self, learner};
--use virtax_cluster::{NodeAddress, NodeName, Repository, kek};
-+use virtax_cluster::{NodeAddress, NodeName, Repository, change_confirm, kek};
+ use virtax_cluster::{NodeAddress, NodeName, Repository, kek};
  use virtax_machine::proto::device;
  use virtax_machine::{MachineId, Phase};
 +use virtax_network::{Error, Holds, Network, Routes};
  
  use crate::addresses::AddressBlock;
  use crate::state::{
-@@ -183,6 +184,7 @@ fn current(
+@@ -183,6 +185,7 @@ fn current(
              View {
                  at: at.0,
                  carries_callers,
@@ -484,7 +709,7 @@ index 6295660..d40d276 100644
                  ..view
              },
              ranges,
-@@ -345,6 +347,7 @@ fn made_view(
+@@ -345,6 +348,7 @@ fn made_view(
          keyed: virtax_cluster::rules::fifth(state),
          // Judged on the agreed state alone, by `current`.
          carries_callers: false,
@@ -492,66 +717,54 @@ index 6295660..d40d276 100644
          names: Names::default(),
      }
  }
-@@ -783,13 +786,72 @@ fn gateway(kept: &proto::KeptGateway, kek: Option<&SecretKey>) -> Option<Gateway
+@@ -783,13 +787,59 @@ fn gateway(kept: &proto::KeptGateway, kek: Option<&SecretKey>) -> Option<Gateway
      skipped("gateway", &described.id, read)
  }
  
-+static CONFIRMED: LazyLock<watch::Sender<Option<u64>>> = LazyLock::new(watch::Sender::default);
++static CONFIRMED: LazyLock<watch::Sender<Option<InForce>>> = LazyLock::new(watch::Sender::default);
 +
  /// The position of the log whose every effect is in force in what this node
 -/// serves by. None while it has read none back, which is always until the
 -/// reading is built: control then never calls a change in force here.
+-pub fn confirmed() -> Option<u64> {
+-    None
 +/// serves by. None while it has read none back, or found something else in
 +/// its kernel's maps than it should: control then does not call a change in
-+/// force here.
- pub fn confirmed() -> Option<u64> {
--    None
-+    *CONFIRMED.borrow()
++/// force here. With it, the changes that are not in force in spite of it.
++pub fn confirmed() -> Option<InForce> {
++    CONFIRMED.borrow().clone()
 +}
 +
 +/// Follows the position, so that a new one is sent at once.
-+pub fn follow() -> watch::Receiver<Option<u64>> {
++pub fn follow() -> watch::Receiver<Option<InForce>> {
 +    CONFIRMED.subscribe()
-+}
-+
+ }
+ 
 +/// Looks for what `view` asks to confirm in the kernel's maps, once its
 +/// `routes` were given to them. What the node serves itself it serves by a
 +/// view that is as new or newer: the view was there before its routes.
 +/// Keeps the position only when they were `applied` and the maps hold them.
 +pub fn look(view: &View, routes: &Routes, applied: bool, network: &Network) {
 +    let asked = view.to_confirm.as_ref().filter(|_| applied);
-+    let at = asked.and_then(|asked| in_force(asked, routes, || network.holds(routes)));
-+    CONFIRMED.send_if_modified(|kept| std::mem::replace(kept, at) != at);
++    let said = asked.and_then(|asked| in_force(asked, routes, || network.holds(routes)));
++    CONFIRMED.send_if_modified(|kept| std::mem::replace(kept, said.clone()) != said);
 +}
 +
-+/// The position of `asked`, when the routes have every net that it asks for
-+/// and `holds` finds the routes in the maps. A net in a scope of its own is
-+/// in no ingress node's maps.
++/// What of `asked` is in force, when `holds` finds the routes in the maps: each
++/// change but those with a net that has no route. A net in a scope of its own
++/// is in no ingress node's maps.
 +fn in_force(
-+    asked: &change_confirm::ToConfirm,
++    asked: &ToConfirm,
 +    routes: &Routes,
 +    holds: impl FnOnce() -> Result<Holds, Error>,
-+) -> Option<u64> {
-+    let nets = asked.nets.iter().filter(|net| !net.scoped);
-+    if let Some((machine, address)) =
-+        routes.misses(nets.map(|net| (net.machine.as_str(), net.address)))
-+    {
-+        tracing::info!(at = asked.at, machine, %address, "a change is not in force here: no route to one of its machines");
-+        return None;
-+    }
++) -> Option<InForce> {
 +    match holds() {
-+        Ok(Holds::All) => Some(asked.at),
-+        // No machine runs on an ingress node, so none of its routes needs a tap.
-+        Ok(Holds::But(untapped)) => {
-+            tracing::warn!(
-+                at = asked.at,
-+                ?untapped,
-+                "a change is not in force here: a route needs a tap"
-+            );
-+            None
++        Ok(Holds::All) => {
++            Some(asked.in_force(|net| !net.scoped && routes.misses(&net.machine, net.address)))
 +        }
-+        Ok(Holds::Not(what)) => {
-+            tracing::info!(at = asked.at, %what, "a change is not in force here");
++        // No machine runs on an ingress node, so none of its routes needs a tap.
++        Ok(what @ (Holds::Not(_) | Holds::But(_))) => {
++            tracing::info!(at = asked.at, ?what, "a change is not in force here");
 +            None
 +        }
 +        Err(error) => {
@@ -559,8 +772,8 @@ index 6295660..d40d276 100644
 +            None
 +        }
 +    }
- }
- 
++}
++
 +#[cfg(test)]
 +#[path = "cluster/confirmed_tests.rs"]
 +mod confirmed_tests;
@@ -570,13 +783,13 @@ index 6295660..d40d276 100644
  
 diff --git a/ingress/bin/src/cluster/confirmed_tests.rs b/ingress/bin/src/cluster/confirmed_tests.rs
 new file mode 100644
-index 0000000..38e0644
+index 0000000..ec55129
 --- /dev/null
 +++ b/ingress/bin/src/cluster/confirmed_tests.rs
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,73 @@
 +use std::net::Ipv4Addr;
 +
-+use virtax_cluster::change_confirm::{Net, ToConfirm};
++use virtax_cluster::change_confirm::Net;
 +use virtax_network::{Egress, NetRoute, NetworkId, Place, Position, Scope};
 +
 +use super::*;
@@ -584,7 +797,7 @@ index 0000000..38e0644
 +const ADDRESS: Ipv4Addr = Ipv4Addr::new(10, 1, 2, 3);
 +
 +/// A change of a machine and of its copy, which has the same address in a
-+/// scope of its own.
++/// scope of its own, and another change of a machine without a route.
 +fn asked() -> ToConfirm {
 +    let net = |machine: &str, scoped| Net {
 +        machine: String::from(machine),
@@ -593,8 +806,22 @@ index 0000000..38e0644
 +    };
 +    ToConfirm {
 +        at: 40,
-+        nets: vec![net("mch_a", false), net("mch_copy", true)],
++        changes: [
++            (
++                String::from("chg_ours"),
++                vec![net("mch_a", false), net("mch_copy", true)],
++            ),
++            (String::from("chg_other"), vec![net("mch_c", false)]),
++        ]
++        .into(),
 +    }
++}
++
++fn at_40(lacking: &[&str]) -> Option<InForce> {
++    Some(InForce {
++        at: 40,
++        lacking: lacking.iter().map(|id| String::from(*id)).collect(),
++    })
 +}
 +
 +fn routes(owner: &str) -> Routes {
@@ -618,7 +845,8 @@ index 0000000..38e0644
 +#[test]
 +fn a_position_is_in_force_only_when_the_kernel_holds_it() {
 +    let routes = routes("mch_a");
-+    assert_eq!(in_force(&asked(), &routes, || Ok(Holds::All)), Some(40));
++    let held = in_force(&asked(), &routes, || Ok(Holds::All));
++    assert_eq!(held, at_40(&["chg_other"]));
 +    let other = Holds::Not(String::from("another worker"));
 +    assert_eq!(in_force(&asked(), &routes, || Ok(other)), None);
 +    let unread = || Err(Error::NoMap("VIRTAX_NETS"));
@@ -626,9 +854,10 @@ index 0000000..38e0644
 +}
 +
 +#[test]
-+fn a_position_is_not_in_force_while_a_machine_has_no_route() {
++fn a_change_is_not_in_force_while_a_machine_of_it_has_no_route() {
 +    for routes in [Routes::default(), routes("mch_copy")] {
-+        assert_eq!(in_force(&asked(), &routes, || Ok(Holds::All)), None);
++        let held = in_force(&asked(), &routes, || Ok(Holds::All));
++        assert_eq!(held, at_40(&["chg_other", "chg_ours"]));
 +    }
 +}
 diff --git a/ingress/bin/src/public.rs b/ingress/bin/src/public.rs
@@ -644,17 +873,23 @@ index 2005089..48c80d2 100644
              // here at once: no walk outside a lock is needed on this node,
              // whose network nothing else holds.
 diff --git a/ingress/bin/src/report.rs b/ingress/bin/src/report.rs
-index 9231205..e69333e 100644
+index 9231205..b8fd7e0 100644
 --- a/ingress/bin/src/report.rs
 +++ b/ingress/bin/src/report.rs
-@@ -1,5 +1,6 @@
+@@ -1,6 +1,8 @@
  use std::time::Duration;
  
 +use tokio::sync::watch;
  use tokio_util::sync::CancellationToken;
++use virtax_cluster::change_confirm::InForce;
  use virtax_cluster::proof::NodeProof;
  use virtax_cluster::proto::nodes_client::NodesClient;
-@@ -33,8 +34,14 @@ pub fn here(from: &NodeName, config: &IngressConfig) -> HereRequest {
+ use virtax_cluster::proto::{Dns, HereRequest, IngressConfig as Config};
+@@ -30,11 +32,18 @@ pub fn here(from: &NodeName, config: &IngressConfig) -> HereRequest {
+         applies: Some(virtax_cluster::APPLIES),
+         size: virtax_cluster::host_size(),
+         confirmed: None,
++        lacking: None,
      }
  }
  
@@ -670,7 +905,7 @@ index 9231205..e69333e 100644
  pub struct Rounds {
      pub every: Duration,
      pub learned: Learned,
-@@ -72,11 +79,13 @@ pub async fn report(
+@@ -72,15 +81,17 @@ pub async fn report(
          .collect();
      let mut ticks = tokio::time::interval(every);
      let mut joining = Joining::new(&from, learned);
@@ -684,12 +919,17 @@ index 9231205..e69333e 100644
          }
          while sending.try_join_next().is_some() {}
          request.held = held();
-@@ -99,6 +108,15 @@ pub async fn report(
+-        request.confirmed = crate::cluster::confirmed();
++        (request.confirmed, request.lacking) = InForce::told(crate::cluster::confirmed());
+         for (control, client) in &clients {
+             let (name, mut client, request) =
+                 (control.name.clone(), client.clone(), request.clone());
+@@ -99,6 +110,15 @@ pub async fn report(
      }
  }
  
 +/// Waits for a position that was not sent yet.
-+async fn moved(confirmed: &mut watch::Receiver<Option<u64>>) {
++async fn moved(confirmed: &mut watch::Receiver<Option<InForce>>) {
 +    if confirmed.changed().await.is_err() {
 +        std::future::pending::<()>().await;
 +    }
@@ -716,44 +956,46 @@ index 42c85b3..7803bb8 100644
      pub names: Names,
  }
 diff --git a/worker/bin/src/applied.rs b/worker/bin/src/applied.rs
-index 5dba39a..ea62efb 100644
+index 5dba39a..f9ad2dd 100644
 --- a/worker/bin/src/applied.rs
 +++ b/worker/bin/src/applied.rs
-@@ -1,9 +1,108 @@
+@@ -1,9 +1,100 @@
  //! The position of the log whose every effect is in force in this worker's
  //! kernel maps.
  
-+use std::net::Ipv4Addr;
+-/// That position, read back from the maps. None while this worker has read
+-/// none back, which is always until the reading is built: control then never
+-/// calls a change in force here.
+-pub fn confirmed() -> Option<u64> {
+-    None
 +use std::sync::{LazyLock, Mutex, PoisonError};
 +use std::time::Duration;
 +
 +use tokio::sync::watch;
-+use virtax_cluster::change_confirm::ToConfirm;
++use virtax_cluster::change_confirm::{InForce, Net, ToConfirm};
 +use virtax_network::{Error, Holds, Network, Routes};
 +
 +/// How long a new position waits for the next one before it is sent: a log
 +/// that moves fast is not followed by a report for each entry.
 +const GATHERED: Duration = Duration::from_millis(50);
 +
-+static CONFIRMED: LazyLock<watch::Sender<Option<u64>>> = LazyLock::new(watch::Sender::default);
++static CONFIRMED: LazyLock<watch::Sender<Option<InForce>>> = LazyLock::new(watch::Sender::default);
 +
- /// That position, read back from the maps. None while this worker has read
--/// none back, which is always until the reading is built: control then never
--/// calls a change in force here.
++/// That position, read back from the maps, and the changes that are not in
++/// force in spite of it. None while this worker has read
 +/// none back, or found something else there than it should: control then does
 +/// not call a change in force here.
- pub fn confirmed() -> Option<u64> {
--    None
-+    *CONFIRMED.borrow()
-+}
++pub fn confirmed() -> Option<InForce> {
++    CONFIRMED.borrow().clone()
+ }
 +
 +/// Follows the position, so that a new one is sent at once.
-+pub fn follow() -> watch::Receiver<Option<u64>> {
++pub fn follow() -> watch::Receiver<Option<InForce>> {
 +    CONFIRMED.subscribe()
 +}
 +
 +/// Waits for a position that was not sent yet.
-+pub async fn moved(confirmed: &mut watch::Receiver<Option<u64>>) {
++pub async fn moved(confirmed: &mut watch::Receiver<Option<InForce>>) {
 +    if confirmed.changed().await.is_err() {
 +        std::future::pending::<()>().await;
 +    }
@@ -774,58 +1016,50 @@ index 5dba39a..ea62efb 100644
 +                .holds(routes)
 +        })
 +    }));
- }
++}
 +
 +/// Takes the position back after an apply that failed.
 +pub fn failed() {
 +    keep(None);
 +}
 +
-+fn keep(at: Option<u64>) {
-+    CONFIRMED.send_if_modified(|kept| std::mem::replace(kept, at) != at);
++fn keep(said: Option<InForce>) {
++    CONFIRMED.send_if_modified(|kept| {
++        let new = said.as_ref().map(|said| &said.lacking);
++        if new != kept.as_ref().map(|kept| &kept.lacking) && new.is_some_and(|new| !new.is_empty())
++        {
++            tracing::info!(lacking = ?new, "changes are not in force here: no route to one of their machines, or no tap of it");
++        }
++        std::mem::replace(kept, said.clone()) != said
++    });
 +}
 +
-+/// The position of `asked`, when the routes have every net that it asks for
-+/// and `holds` finds the routes in the maps. A net without a tap matters only
-+/// when it is one of them: a machine that does not start keeps no change of
-+/// others from being in force.
++/// What of `asked` is in force, when `holds` finds the routes in the maps: each
++/// change but those with a net that has no route, or no tap here. A machine
++/// that does not start keeps only its own change from being in force.
 +fn in_force(
 +    asked: &ToConfirm,
 +    routes: &Routes,
 +    holds: impl FnOnce() -> Result<Holds, Error>,
-+) -> Option<u64> {
-+    let nets = asked.nets.iter();
-+    if let Some((machine, address)) =
-+        routes.misses(nets.map(|net| (net.machine.as_str(), net.address)))
-+    {
-+        tracing::info!(at = asked.at, machine, %address, "a change is not in force here: no route to one of its machines");
-+        return None;
-+    }
-+    match holds() {
-+        Ok(Holds::All) => Some(asked.at),
-+        Ok(Holds::But(untapped)) => {
-+            if let Some((machine, address)) = untapped.iter().find(|net| is_asked(asked, net)) {
-+                tracing::info!(at = asked.at, machine, %address, "a change is not in force here: no tap of one of its machines");
-+                return None;
-+            }
-+            Some(asked.at)
-+        }
++) -> Option<InForce> {
++    let untapped = match holds() {
++        Ok(Holds::All) => Vec::new(),
++        Ok(Holds::But(untapped)) => untapped,
 +        Ok(Holds::Not(what)) => {
 +            tracing::info!(at = asked.at, %what, "a change is not in force here");
-+            None
++            return None;
 +        }
 +        Err(error) => {
 +            tracing::warn!(at = asked.at, %error, "what the kernel's maps hold is not known");
-+            None
++            return None;
 +        }
-+    }
-+}
-+
-+fn is_asked(asked: &ToConfirm, (machine, address): &(String, Ipv4Addr)) -> bool {
-+    asked
-+        .nets
-+        .iter()
-+        .any(|net| net.machine == *machine && net.address == *address)
++    };
++    let no_tap = |net: &Net| {
++        untapped
++            .iter()
++            .any(|(machine, address)| net.machine == *machine && net.address == *address)
++    };
++    Some(asked.in_force(|net| no_tap(net) || routes.misses(&net.machine, net.address)))
 +}
 +
 +#[cfg(test)]
@@ -833,25 +1067,40 @@ index 5dba39a..ea62efb 100644
 +mod tests;
 diff --git a/worker/bin/src/applied_tests.rs b/worker/bin/src/applied_tests.rs
 new file mode 100644
-index 0000000..09e320f
+index 0000000..7765084
 --- /dev/null
 +++ b/worker/bin/src/applied_tests.rs
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,110 @@
 +use super::*;
-+use virtax_cluster::change_confirm::Net;
++use std::net::Ipv4Addr;
 +use virtax_network::{Egress, NetRoute, NetworkId, Place, Position, Scope};
 +
 +const ADDRESS: Ipv4Addr = Ipv4Addr::new(10, 1, 2, 3);
++const ELSE: Ipv4Addr = Ipv4Addr::new(10, 1, 2, 5);
++const OURS: &str = "chg_ours";
++const OTHER: &str = "chg_other";
 +
++/// A change of mch_a, and another one of mch_c, which has no route here.
 +fn asked() -> ToConfirm {
++    let of = |id: &str, machine: &str, address| {
++        let net = Net {
++            machine: String::from(machine),
++            address,
++            scoped: false,
++        };
++        (String::from(id), vec![net])
++    };
 +    ToConfirm {
 +        at: 40,
-+        nets: vec![Net {
-+            machine: String::from("mch_a"),
-+            address: ADDRESS,
-+            scoped: false,
-+        }],
++        changes: [of(OURS, "mch_a", ADDRESS), of(OTHER, "mch_c", ELSE)].into(),
 +    }
++}
++
++fn at(at: u64, lacking: &[&str]) -> Option<InForce> {
++    Some(InForce {
++        at,
++        lacking: lacking.iter().map(|id| String::from(*id)).collect(),
++    })
 +}
 +
 +fn routes(owner: &str) -> Routes {
@@ -875,7 +1124,8 @@ index 0000000..09e320f
 +#[test]
 +fn a_position_is_in_force_only_when_the_kernel_holds_it() {
 +    let routes = routes("mch_a");
-+    assert_eq!(in_force(&asked(), &routes, || Ok(Holds::All)), Some(40));
++    let held = in_force(&asked(), &routes, || Ok(Holds::All));
++    assert_eq!(held, at(40, &[OTHER]));
 +    let other = Holds::Not(String::from("another worker"));
 +    assert_eq!(in_force(&asked(), &routes, || Ok(other)), None);
 +    let unread = || Err(Error::NoMap("VIRTAX_NETS"));
@@ -886,21 +1136,26 @@ index 0000000..09e320f
 +/// the change that has no tap does.
 +#[test]
 +fn a_net_without_a_tap_matters_only_to_its_own_change() {
-+    let routes = routes("mch_a");
++    let mut given = routes("mch_a");
++    given.nets.extend(routes("mch_c").nets);
++    given.nets[1].address = ELSE;
 +    let but = |machine, address| {
 +        let untapped = vec![(String::from(machine), address)];
-+        in_force(&asked(), &routes, || Ok(Holds::But(untapped)))
++        in_force(&asked(), &given, || Ok(Holds::But(untapped)))
 +    };
-+    assert_eq!(but("mch_c", Ipv4Addr::new(10, 1, 2, 9)), Some(40));
-+    assert_eq!(but("mch_a", ADDRESS), None);
++    assert_eq!(but("mch_c", ELSE), at(40, &[OTHER]));
++    assert_eq!(but("mch_a", ADDRESS), at(40, &[OURS]));
++    let in_no_change = Ipv4Addr::new(10, 1, 2, 9);
++    assert_eq!(but("mch_d", in_no_change), at(40, &[]));
 +}
 +
 +/// A net is in no route while its worker's address is not known. The maps
 +/// then hold every route, and the change is still not in force.
 +#[test]
-+fn a_position_is_not_in_force_while_a_machine_has_no_route() {
++fn a_change_is_not_in_force_while_a_machine_of_it_has_no_route() {
 +    for routes in [Routes::default(), routes("mch_b")] {
-+        assert_eq!(in_force(&asked(), &routes, || Ok(Holds::All)), None);
++        let held = in_force(&asked(), &routes, || Ok(Holds::All));
++        assert_eq!(held, at(40, &[OTHER, OURS]));
 +    }
 +}
 +
@@ -908,16 +1163,20 @@ index 0000000..09e320f
 +#[tokio::test(start_paused = true)]
 +async fn a_new_position_is_sent_at_once_and_taken_back_after_a_failure() {
 +    let mut confirmed = follow();
-+    keep(Some(40));
-+    keep(Some(41));
++    keep(at(40, &[]));
++    keep(at(41, &[]));
 +    moved(&mut confirmed).await;
-+    assert_eq!(super::confirmed(), Some(41));
++    assert_eq!(super::confirmed(), at(41, &[]));
 +    assert!(!confirmed.has_changed().unwrap(), "two are sent as one");
-+    keep(Some(41));
++    keep(at(41, &[]));
 +    assert!(
 +        !confirmed.has_changed().unwrap(),
 +        "the same is not sent again"
 +    );
++    keep(at(41, &[OTHER]));
++    moved(&mut confirmed).await;
++    let said = super::confirmed().expect("a position");
++    assert!(said.lacking.contains(OTHER), "at the same position");
 +    failed();
 +    moved(&mut confirmed).await;
 +    assert_eq!(super::confirmed(), None);
@@ -995,10 +1254,18 @@ index 123fb7b..f6f317c 100644
  }
  
 diff --git a/worker/bin/src/real.rs b/worker/bin/src/real.rs
-index 4c5ffc1..58752d6 100644
+index 4c5ffc1..063b53d 100644
 --- a/worker/bin/src/real.rs
 +++ b/worker/bin/src/real.rs
-@@ -2898,6 +2898,11 @@ impl Cluster for Real {
+@@ -511,6 +511,7 @@ fn usage_request(
+         held: None,
+         applies: Some(virtax_cluster::APPLIES),
+         confirmed: None,
++        lacking: None,
+     }
+ }
+ 
+@@ -2898,6 +2899,11 @@ impl Cluster for Real {
          self.cluster.repository().agreed().0.0
      }
  
@@ -1010,6 +1277,16 @@ index 4c5ffc1..58752d6 100644
      fn generation(&self) -> u64 {
          *self.changed.borrow()
      }
+@@ -3179,7 +3185,8 @@ impl Cluster for Real {
+         if let Some(told) = request.usage.as_mut() {
+             told.memory_kept = self.kept.get().copied();
+         }
+-        request.confirmed = crate::applied::confirmed();
++        (request.confirmed, request.lacking) =
++            virtax_cluster::change_confirm::InForce::told(crate::applied::confirmed());
+         request.held = self
+             .cluster
+             .repository()
 diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
 index ecfa6e1..88391d6 100644
 --- a/worker/bin/src/work.rs
@@ -1045,7 +1322,7 @@ index ecfa6e1..88391d6 100644
              Ok(()) => *lock(&self.shared.routed) = Some(routes),
              Err(virtax_network::Error::NoTap(tap)) => {
 diff --git a/worker/bin/src/work/tests/rebooted.rs b/worker/bin/src/work/tests/rebooted.rs
-index 6246e02..417ea11 100644
+index 6246e02..ebe6ec6 100644
 --- a/worker/bin/src/work/tests/rebooted.rs
 +++ b/worker/bin/src/work/tests/rebooted.rs
 @@ -4,6 +4,8 @@
@@ -1079,7 +1356,7 @@ index 6246e02..417ea11 100644
      }
  
 +    fn to_confirm(&self) -> Option<virtax_cluster::change_confirm::ToConfirm> {
-+        confirmed::every_net(&self.local)
++        confirmed::every_net(&self.local, self.stuck)
 +    }
 +
      fn connected(&self) -> crate::speaker::Told {
@@ -1095,48 +1372,54 @@ index 6246e02..417ea11 100644
          )
 diff --git a/worker/bin/src/work/tests/rebooted/confirmed.rs b/worker/bin/src/work/tests/rebooted/confirmed.rs
 new file mode 100644
-index 0000000..20aa002
+index 0000000..0be80ab
 --- /dev/null
 +++ b/worker/bin/src/work/tests/rebooted/confirmed.rs
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,131 @@
 +//! The position of the log that this worker says is in force here, on a real
 +//! network.
 +
-+use virtax_cluster::change_confirm::{Net, ToConfirm};
++use std::collections::BTreeMap;
++
++use virtax_cluster::change_confirm::{InForce, Net, ToConfirm};
 +use virtax_network::{Egress, NetRoute, NetworkId, Place, Position, Scope};
 +
 +use super::*;
 +
-+/// As when every machine here is one of a decided change.
-+pub(super) fn every_net(local: &Local) -> Option<ToConfirm> {
++/// As when every machine here is the one of a decided change, also the one at
++/// `stuck` whose vmm does not start.
++pub(super) fn every_net(local: &Local, stuck: Option<&str>) -> Option<ToConfirm> {
 +    let at = local.position();
-+    let nets = local
-+        .state()
-+        .machines
-+        .iter()
-+        .filter(|(_, machine)| machine.on.is_some())
-+        .flat_map(|(id, machine)| {
-+            machine.shape.nets.iter().filter_map(|net| {
-+                Some(Net {
-+                    machine: id.0.clone(),
-+                    address: net.address.parse().ok()?,
-+                    scoped: false,
-+                })
-+            })
++    let state = local.state();
++    let placed = state.machines.iter().filter(|(_, it)| it.on.is_some());
++    let nets = placed.flat_map(|(id, machine)| {
++        let nets = machine.shape.nets.iter();
++        nets.map(|net| (id.0.as_str(), net.address.as_str()))
++    });
++    let changes: BTreeMap<_, _> = nets
++        .chain(stuck.map(|address| ("stuck", address)))
++        .filter_map(|(machine, address)| {
++            let net = Net {
++                machine: String::from(machine),
++                address: address.parse().ok()?,
++                scoped: false,
++            };
++            Some((format!("chg_{machine}"), vec![net]))
 +        })
-+        .collect::<Vec<_>>();
-+    (!nets.is_empty()).then_some(ToConfirm { at, nets })
++        .collect();
++    (!changes.is_empty()).then_some(ToConfirm { at, changes })
 +}
 +
-+/// The position said here once `wanted` holds of it, within the time of a
-+/// few passes.
-+async fn said(wanted: impl Fn(Option<u64>) -> bool) -> Option<u64> {
++/// What is said here once `wanted` holds of it, within the time of a few
++/// passes.
++async fn said(wanted: impl Fn(Option<&InForce>) -> bool) -> Option<InForce> {
 +    let mut said = crate::applied::follow();
-+    let waited = tokio::time::timeout(Duration::from_secs(20), said.wait_for(|at| wanted(*at)));
-+    *waited
++    let waited = said.wait_for(|said| wanted(said.as_ref()));
++    tokio::time::timeout(Duration::from_secs(20), waited)
 +        .await
-+        .expect("the position is said in time")
-+        .expect("the position is followed")
++        .expect("it is said in time")
++        .expect("what is said is followed")
++        .clone()
 +}
 +
 +/// The route of a machine whose vmm does not start: its tap is never made.
@@ -1168,8 +1451,11 @@ index 0000000..20aa002
 +    let working = host.work_with(routed, Some(Arc::clone(&network)));
 +    host.create().await;
 +    host.runs().await;
-+    let at = said(|at| at.is_some()).await;
-+    assert!(at <= Some(host.local.position()));
++    let ours = |said: &InForce| !said.lacking.contains("chg_m");
++    let held = said(|said| said.is_some_and(ours)).await.expect("one");
++    assert!(held.at <= host.local.position());
++    let lacking = stuck.map(|_| String::from("chg_stuck"));
++    assert!(held.lacking.iter().eq(&lacking), "{held:?}");
 +
 +    let elsewhere = Place::On {
 +        worker: std::net::Ipv4Addr::new(10, 50, 0, 2),
@@ -1180,7 +1466,7 @@ index 0000000..20aa002
 +        .unwrap()
 +        .moved(Scope::Cluster, ADDRESS.parse().unwrap(), &elsewhere, ahead)
 +        .expect("the net is pointed elsewhere");
-+    assert_eq!(said(|at| at.is_none()).await, None);
++    assert_eq!(said(|said| said.is_none()).await, None);
 +    working.end().await;
 +    host.end();
 +}
@@ -1206,8 +1492,8 @@ index 0000000..20aa002
 +    drop(std::fs::remove_dir_all(pins));
 +}
 +
-+/// The same beside a machine that cannot start: each apply then ends with the
-+/// tap it lacks, and the change of the other machine is in force all the same.
++/// The same beside a machine of another change that cannot start: each apply
++/// then ends with the tap it lacks, and only that change is not in force.
 +/// One after the other, as the position is one for the whole program.
 +#[test]
 +#[ignore = "needs root: ./check runs it with sudo"]
@@ -1222,10 +1508,10 @@ index 0000000..20aa002
 +    }
 +}
 diff --git a/worker/network/src/holds.rs b/worker/network/src/holds.rs
-index ff3db90..bd173e7 100644
+index ff3db90..61a4617 100644
 --- a/worker/network/src/holds.rs
 +++ b/worker/network/src/holds.rs
-@@ -1,21 +1,173 @@
+@@ -1,21 +1,167 @@
 -use crate::{Error, Network, Routes};
 +use std::collections::HashMap;
 +use std::hash::Hash;
@@ -1326,19 +1612,13 @@ index ff3db90..bd173e7 100644
 +}
 +
 +impl Routes {
-+    /// The first of `nets`, each the id of a machine and its address, that
-+    /// these routes leave out. A net is in no route while the address of the
-+    /// worker that has it is not known.
-+    pub fn misses<'n>(
-+        &self,
-+        nets: impl IntoIterator<Item = (&'n str, Ipv4Addr)>,
-+    ) -> Option<(&'n str, Ipv4Addr)> {
-+        nets.into_iter().find(|(machine, address)| {
-+            !self
-+                .nets
-+                .iter()
-+                .any(|net| net.owner == *machine && net.address == *address)
-+        })
++    /// Whether these routes leave out the net of `machine` at `address`. It is
++    /// in no route while the address of the worker that has it is not known.
++    pub fn misses(&self, machine: &str, address: Ipv4Addr) -> bool {
++        !self
++            .nets
++            .iter()
++            .any(|net| net.owner == machine && net.address == address)
 +    }
 +}
 +
@@ -1406,10 +1686,10 @@ index ff3db90..bd173e7 100644
  }
 diff --git a/worker/network/src/tests/holds.rs b/worker/network/src/tests/holds.rs
 new file mode 100644
-index 0000000..0cb80cd
+index 0000000..945bb0c
 --- /dev/null
 +++ b/worker/network/src/tests/holds.rs
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,175 @@
 +//! What the kernel holds of the routes it was given, and what it does not
 +//! although the apply that gave them returned without an error.
 +
@@ -1434,13 +1714,9 @@ index 0000000..0cb80cd
 +#[test]
 +fn a_net_that_no_route_has_is_told() {
 +    let given = owned(&tap("vx-missed"));
-+    assert_eq!(given.misses([("mch_a", HERE), ("mch_b", THERE)]), None);
-+    assert_eq!(
-+        given.misses([("mch_a", HERE), ("mch_c", THERE)]),
-+        Some(("mch_c", THERE)),
-+        "the address is another machine's"
-+    );
-+    assert_eq!(given.misses([("mch_a", THERE)]), Some(("mch_a", THERE)));
++    assert!(!given.misses("mch_a", HERE) && !given.misses("mch_b", THERE));
++    assert!(given.misses("mch_c", THERE), "it is another machine's");
++    assert!(given.misses("mch_a", THERE));
 +}
 +
 +#[test]

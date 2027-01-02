@@ -1,0 +1,22 @@
+diff --git a/worker/bin/src/work/tests/two_workers.rs b/worker/bin/src/work/tests/two_workers.rs
+index e740d4d..8e62920 100644
+--- a/worker/bin/src/work/tests/two_workers.rs
++++ b/worker/bin/src/work/tests/two_workers.rs
+@@ -2149,6 +2149,17 @@ mod slowed {
+             self.0.position()
+         }
+ 
++        fn to_confirm(&self) -> Option<virtax_cluster::change_confirm::ToConfirm> {
++            self.0.to_confirm()
++        }
++
++        fn wanted(
++            &self,
++            wanted: virtax_cluster::proto::reported::Wanted,
++        ) -> impl Future<Output = Result<(), String>> + Send {
++            self.0.wanted(wanted)
++        }
++
+         fn generation(&self) -> u64 {
+             self.0.generation()
+         }

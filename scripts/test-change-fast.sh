@@ -37,6 +37,13 @@ as_root() { # package, filter: Virtax marks the tests that need root as ignored
   return "$red"
 }
 
+# The tests of ingress listen on ports 53, 80 and 443 as an ordinary user, as Virtax's check asks.
+low_ports() {
+  [ "$(cat /proc/sys/net/ipv4/ip_unprivileged_port_start)" -gt 53 ] || return 0
+  sudo -n sysctl -q -w net.ipv4.ip_unprivileged_port_start=0
+}
+
+low_ports
 mapfile -t FILES < <(list_patches)
 cd "$CHECKOUT"
 apply_patches "${FILES[@]}"
