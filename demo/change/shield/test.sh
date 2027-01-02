@@ -64,7 +64,7 @@ for _ in $(seq 60); do # until an order would get through both machines
 done
 jq -e '.a == [] and .b == []' "$TMP/first" >/dev/null || { echo "FAIL: the site does not answer: $(cat "$TMP/first")" >&2; exit 1; }
 if [ "$WAY" = film ]; then
-  python3 -B demo/change/shield/film/takes.py "$OUT" "$P-a" "$P-b" "$CUSTOMERS" "${PLACES[1]}" "${PLACES[3]}"
+  python3 -B demo/change/shield/film/takes.py "$OUT" "$CUSTOMERS" "$P-a=$A=${PLACES[1]}" "$P-b=$B=${PLACES[3]}"
   exit
 fi
 python3 -B demo/change/shield/trials.py "$WAY" "$OUT" --a "$A" --b "$B" --client "$CUSTOMERS" "${PLACES[@]}" \

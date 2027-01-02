@@ -1,6 +1,8 @@
 """Records three takes of the site in a real terminal, for the film. They are no test: trials.py is.
 
-usage: takes.py FOLDER A B CUSTOMER HOST:PORT HOST:PORT       the site, and where a and b answer
+usage: takes.py FOLDER CUSTOMER NAME=MACHINE=HOST:PORT NAME=MACHINE=HOST:PORT
+The two are the machines a and b of the site, with the name, the id and the public address of each.
+`vx change` takes names and `vx machine exec` takes ids, so the script is called with $A and $B.
 A shell runs in a terminal of its own, and each command is typed into it. Nothing that it
 prints is changed. FOLDER gets for each take NAME.cast, which asciinema plays, and NAME.txt,
 the same without colours, each line with the second at which it was there:
@@ -103,27 +105,28 @@ def change_id(said):
     return found[0]
 
 
-def main(folder, a, b, customer, *places):
+def main(folder, customer, *servers):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    more = {"CUSTOMER": customer, "SERVERS": " ".join(f"{name}={place}" for name, place in zip((a, b), places, strict=True))}
+    names, (a, b) = zip(*(server.split("=")[:2] for server in servers))
+    more = {"CUSTOMER": customer, "SERVERS": " ".join(servers), "A": a, "B": b}
     for machine in (a, b):
         trials.inside(machine, "sh", "-ec", UPGRADE)
     trials.make_old([a, b])
     terminal = Terminal(more)
-    terminal.type(f"film/kill-between.py ./switch.sh {a} {b} 2>/dev/null")
+    terminal.type(f"film/kill-between.py ./switch.sh $A $B 2>/dev/null")
     terminal.type("film/check.sh")
     terminal.save(folder, "script")
     trials.ended_inside([a, b])
     trials.make_old([a, b])
     terminal = Terminal(more)
-    said = terminal.type(f"film/kill-between.py ./together.sh film-{os.getpid()} {a} {b} 2>/dev/null")
+    said = terminal.type(f"film/kill-between.py ./together.sh film-{os.getpid()} {" ".join(names)} 2>/dev/null")
     terminal.type(f"vx change abort {change_id(said)}")
     terminal.type("film/check.sh")
     terminal.save(folder, "change")
     terminal = Terminal(more)
-    name = change_id(terminal.type(f"vx change begin {a} {b}"))
-    for machine in (a, b):
+    name = change_id(terminal.type(f"vx change begin {' '.join(names)}"))
+    for machine in names:
         terminal.type(f"vx change exec {name} {machine} -- upgrade")
     terminal.type(f"vx change commit {name}")
     terminal.type("film/check.sh")
@@ -131,6 +134,6 @@ def main(folder, a, b, customer, *places):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 7:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
     main(*sys.argv[1:])
