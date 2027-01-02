@@ -1,5 +1,5 @@
-"""Runs every future of an upgrade by starting again, so many at once, and
-prints one JSON line for each.
+"""The rivals of copies: runs every future of an upgrade with a start of its own,
+AT_ONCE at a time, and prints one JSON line for each.
 
 usage: race.py plain HOW FUTURES AT_ONCE ROOT SPACE   plain processes, as root
        race.py fresh HOW FUTURES AT_ONCE DISK         a new Virtax machine each
@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TRIES = 3                                 # as the engine: then it has no verdict
-PATIENCE = 90
+PATIENCE = 90                             # seconds for one command
 MEMORY = "512M"                           # as the machine that is copied
 
 
@@ -23,6 +23,7 @@ class NoVerdict(Exception):
 
 
 def call(*words):
+    """What the command printed, read as JSON, or {}. NoVerdict if it fails or is late."""
     try:
         done = subprocess.run(words, capture_output=True, text=True, timeout=PATIENCE, check=False)
     except subprocess.TimeoutExpired as error:
@@ -33,10 +34,13 @@ def call(*words):
 
 
 def plain(root, space):
+    """The way `plain`: a function that runs one future as processes, by alone.sh."""
     return lambda how, number: call("sh", str(HERE / "alone.sh"), root, space, how, str(number))
 
 
 def fresh(installed):
+    """The way `fresh`: a function that runs one future in a new machine, from a copy of
+    the disk `installed`. It removes the machine at the end, also after an error."""
     def way(how, number):
         marks = [time.time()]
         name = f"fresh-{how}-{number}-{time.time_ns()}"
@@ -67,6 +71,8 @@ def chosen(text):
 
 
 def run(way, how, numbers, at_once):
+    """A line for each number, in the order given. A future without a verdict runs again.
+    After TRIES it stays unknown: `passed` is None, and `why` has each reason."""
     def one(number):
         began, why = time.time(), []
         for tried in range(1, TRIES + 1):

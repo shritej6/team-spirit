@@ -1,4 +1,5 @@
-"""The job queue and the laptop way to run it: python3 -m unittest discover -s demo/own/tests"""
+"""Tests of the job queue, and of laptop.py with small programs that are wrong on
+purpose. Run: python3 -m unittest discover -s demo/own/tests"""
 
 import contextlib
 import io
@@ -13,6 +14,7 @@ OWN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(OWN))
 import laptop  # noqa: E402
 
+# The start of each small program: it speaks to laptop.py without the class Qpu.
 ASKS = '''import json, sys
 def ask(**request):
     print(json.dumps(request), flush=True)
@@ -29,6 +31,7 @@ class Folder(unittest.TestCase):
         self.folder = Path(kept.name)
 
     def program(self, text, **models):
+        """Writes a program of this text and its models into the folder."""
         (self.folder / "program.sh").write_text('exec python3 -B "$OWN/mine.py" "$1"\n')
         (self.folder / "mine.py").write_text(ASKS + text)
         (self.folder / "models.json").write_text(json.dumps(models or {"a": ["1/10"]}))
@@ -73,6 +76,8 @@ class TheQueue(Folder):
 
 
 class PlantedFaults(Folder):
+    """Programs that break the rules of docs/OWN_PROGRAM.md, and what is said of them."""
+
     def test_a_program_that_asks_something_else_the_second_time_is_refused(self):
         program = self.program('''from pathlib import Path
 at = Path(__file__).with_name("count"); n = at.exists(); at.touch()

@@ -18,7 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ORDERS, TRIES, PORT = 3, 3, 8000
-STARTS_WITHIN = 20
+STARTS_WITHIN = 20                        # seconds for the service to answer
 
 
 class Shop:
@@ -29,6 +29,7 @@ class Shop:
         self.service = None
 
     def connect(self):
+        """A connection to the service. Starts the service first if it does not run."""
         until = time.monotonic() + STARTS_WITHIN
         while True:
             if self.service is None or self.service.poll() is not None:
@@ -49,6 +50,7 @@ class Shop:
         return False
 
     def taken(self, order):
+        """How often the money of this order was taken, by the database."""
         with contextlib.closing(sqlite3.connect(self.database)) as database:
             return database.execute("SELECT count(*) FROM payments WHERE receipt = ?", (order,)).fetchone()[0]
 
@@ -70,7 +72,8 @@ def problem(order, told, taken):
 
 
 def buy(shop, how):
-    """Every customer pays, and tries again when there is no answer."""
+    """Every customer pays, and tries again when there is no answer. Returns what went
+    wrong, in words."""
     wrong = []
     for number in range(1, ORDERS + 1):
         order = f"order {number}"
@@ -88,6 +91,7 @@ def free_port():
 
 
 def main(how, folder=None):
+    """Runs the shop once, and gives the verdict."""
     from qpu import Qpu
     device = Qpu()
     shop = Shop(tempfile.mkdtemp(prefix="shop-", dir=folder or "/var"), how, free_port() if folder else PORT)

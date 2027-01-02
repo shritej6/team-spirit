@@ -1,5 +1,5 @@
-"""Teleports a qubit's state to receiver.py. The two measured bits travel
-through nginx, on a connection made after nginx was upgraded while it ran.
+"""Teleports a qubit's state (simulated) to receiver.py. The two measured bits
+travel through nginx, on a connection made after nginx was upgraded while it ran.
 
 usage: sender.py NGINX_PID
 
@@ -34,6 +34,7 @@ class Connection:
         self._socket = context.wrap_socket(socket.create_connection(SERVER, 10))
 
     def get(self, path):
+        """The body of the page. Ends the program when the answer is not 200."""
         self._socket.sendall(f"GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n".encode())
         answer = HTTPResponse(self._socket)
         answer.begin()
@@ -44,6 +45,7 @@ class Connection:
 
 
 def upgrade(pid):
+    """Runs the shield on nginx, and checks the key exchange before and after."""
     if chosen(SERVER) == NEW:
         sys.exit("nginx was quantum-safe before the upgrade")
     subprocess.run([sys.executable, "/opt/shield/shield.py", "apply", "--pid", pid], check=True)

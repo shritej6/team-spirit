@@ -1,4 +1,6 @@
-"""Two shots in a row through NVIDIA's decoder, under errors from one DRAW.
+"""Two shots in a row through NVIDIA's decoder. One question to the quantum device
+(simulated), a DRAW, says which errors happen in both. A shot is one run of a small
+quantum memory. The decoder says from its measurements what to correct.
 
 usage: two_shots.py CALL [DEVICE]      the program under test
        two_shots.py --model CHANCE     prints its error model
@@ -23,6 +25,8 @@ FAULTS = 68  # those of one shot: sample_shot asks for this many random numbers
 
 
 class Device:
+    """Asks /dev/qpu0, in a machine."""
+
     def __init__(self, path: str) -> None:
         self._file = os.open(path, os.O_RDWR)
 
@@ -40,6 +44,8 @@ class Device:
 
 
 class Checker:
+    """Asks the independent checker, which plays the device over stdin and stdout."""
+
     def draw(self, model: str) -> set[int]:
         print(json.dumps({"cmd": "DRAW", "model": model}), flush=True)
         return set(json.loads(sys.stdin.readline())["errors"])
@@ -61,6 +67,7 @@ class Drawn:
 
 
 def main(call: str, device: Device | Checker) -> None:
+    """Decodes the second shot with the used decoder and a fresh one, and compares them."""
     import reproduce
 
     # All that is slow happens before the draw, once for every world.

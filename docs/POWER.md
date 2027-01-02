@@ -1,6 +1,8 @@
 # A kill and a power cut, from one instant
 
-A risky change on a running server can end badly in two ways: the program that makes the change is killed, or the whole machine loses its power. Virtax saves memory and disk of one instant together. So both can be tried from the same instant.
+A risky change on a running server can end badly in two ways: the program that makes the change is killed, or the whole machine loses its power. Does our upgrade of nginx pass both, at each of its steps? **The fixed shield does.** The older one fails the kill at 33 of its 95 steps, and no power cut. The test also found a fault of `undo` at one step, which is fixed. A planted fault shows why both are needed: it passes every kill, and then nginx does not start after the power cut.
+
+Virtax saves memory and disk of one instant together. So both can be tried from the same instant.
 
 - **Kill:** a copy with memory. The upgrade is killed there, and the customers look.
 - **Power cut:** a machine that starts from a copy of the saved point's disk alone. What was only in memory is lost, also what Linux had not yet written to the disk.
@@ -8,7 +10,7 @@ A risky change on a running server can end badly in two ways: the program that m
 Virtax's documents say of such a disk: "A copy of a disk that a running machine writes to holds what was on it at that instant, as after a power cut. Most file systems and databases recover from that. What a program kept only in memory is lost." ([Disks](https://docs.virtax.dev/concepts/disks))
 
 ## Result
-Each step of the upgrade was held and saved after about 0, 8 and 50 seconds. 1,103 machines, each with a verdict, none tried twice ([numbers](../results/power.json), [each machine](../results/power-machines.jsonl.gz), [run](https://github.com/shritej6/team-spirit/actions/runs/53138431439)).
+Each step of the upgrade was held and saved after about 0, 8 and 50 seconds. These are 1,103 machines, each with a verdict, and none was tried twice ([numbers](../results/power.json), [each machine](../results/power-machines.jsonl.gz), [run](https://github.com/shritej6/team-spirit/actions/runs/53138431439)).
 
 | Change | Instants | Both pass | Only the kill fails | Only the power cut fails | Both fail |
 |---|---|---|---|---|---|

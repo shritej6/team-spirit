@@ -1,7 +1,8 @@
 # Sixty bits, each stored three times and read back by majority vote, run by
 # the shell of a machine that has /dev/qpu0. usage: sh program.sh
 #
-# One DRAW says which of the 180 stored copies flipped. A bit comes back wrong
+# One question to the quantum device (simulated), a DRAW, says which of the 180
+# stored copies flipped. A bit comes back wrong
 # when two of its three copies did. The exact chance of that is known, see
 # models.py, so the engine's range can be checked against it.
 # shellcheck shell=busybox

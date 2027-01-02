@@ -1,6 +1,10 @@
-"""Prints one result of test-nvidia.sh, and fails when it shows no bug.
+"""Prints one result of scripts/test-nvidia.sh as JSON. Exit code 1 if the program
+with the bug never failed, or if its control did.
 
 usage: summary.py CHANCE DIRECTORY PARALLEL REPEATED
+CHANCE is that of each error. DIRECTORY has CALL.json (the engine's totals) and
+CALL.seconds for both calls. PARALLEL is how many machines ran at once. REPEATED is
+how many failed worlds the checker ran again without Virtax.
 """
 
 import json
@@ -10,6 +14,7 @@ from pathlib import Path
 
 
 def totals(folder: Path, call: str) -> dict[str, object]:
+    """The range of the failure rate, the number of worlds and the seconds of one call."""
     found = json.loads((folder / f"{call}.json").read_text())
     return {
         "wrong_at_least": found["failure_rate_at_least"],

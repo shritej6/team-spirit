@@ -1,4 +1,5 @@
-# Runs in the machine: nginx, its customers at work, then the one question.
+# Runs in the machine: starts nginx, lets its customers work, then asks the one
+# question at which the machine is saved.
 # usage: sh program.sh all|first|fresh
 # shellcheck shell=sh
 set -e

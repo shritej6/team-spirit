@@ -1,7 +1,8 @@
 """Does a Valkey cluster heal when links break during its election?
 
-Three primaries and three replicas run in one machine, unchanged, each with an
-address of its own. One primary is killed. Once every node agrees that it
+Valkey is a database in memory. A primary serves keys, and its replica holds a copy
+of them. Three primaries and three replicas run in one machine, unchanged, each with
+an address of its own. One primary is killed. Once every node agrees that it
 failed, one question decides which of the 20 directed links between the five
 live nodes are cut while the election runs. The cluster heals if one replica
 takes over in time and every key is there.
@@ -23,16 +24,18 @@ from qpu import Qpu
 NODES = [f"127.0.0.{number}" for number in range(11, 17)]
 PORT, BUS = "7000", "17000"
 KEYS = 300
-CUT_SECONDS = 3
-HEAL_SECONDS = 10
+CUT_SECONDS = 3                           # then the links are put back
+HEAL_SECONDS = 10                         # from the cut: a cluster that needs longer fails
 
 
 def cli(node, *words, text=None):
+    """What valkey-cli prints. Empty when the node does not answer."""
     return subprocess.run(["valkey-cli", "-h", node, "-p", PORT, *words], input=text,
                           capture_output=True, text=True, check=False).stdout
 
 
 def wait(what, is_so, seconds=60):
+    """Waits until `is_so()`. Ends the program, without a verdict, if it takes too long."""
     until = time.monotonic() + seconds
     while not is_so():
         if time.monotonic() > until:
@@ -48,6 +51,7 @@ def view(node):
 
 
 def start():
+    """Starts the six nodes, joins them into a cluster, and writes the keys."""
     for node in NODES:
         # A replica loads what it was sent from a file here: never a shared one.
         os.mkdir(f"/tmp/{node}")
@@ -92,13 +96,15 @@ def kill_a_primary():
 
 
 def rule(change, link):
-    """A link is the connection on which its first node sends to its second."""
+    """Adds (-A) or deletes (-D) the rule that cuts a link. A link is the connection
+    on which its first node sends to its second."""
     subprocess.run(["iptables-legacy", change, "INPUT", "-i", "lo", "-p", "tcp", "-s", link[0],
                     "-d", link[1], "--dport", BUS, "-j", "REJECT", "--reject-with", "tcp-reset"],
                    check=True)
 
 
 def healed(alive):
+    """Whether three live primaries serve slots, and each node says that all is well."""
     primaries = [node for node, (flags, _, _, slots) in view(alive[0]).items()
                  if "master" in flags and "fail" not in flags and slots]
     return len(primaries) == 3 and all(

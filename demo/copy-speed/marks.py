@@ -1,6 +1,7 @@
-"""Does this kernel tell which pages a process wrote (soft-dirty)? Prints one line
-of JSON: what its configuration says, whether it takes the order to begin, and
-what it then says of three pages: written again, written only before, and only read.
+"""Does this kernel tell which pages a process wrote? Linux calls this soft-dirty,
+and our second patch of the machine monitor needs it. Prints one line of JSON: what
+the configuration of the kernel says, and what the kernel says of three pages after
+the order to begin: written again, written only before the order, and only read.
 
 usage: marks.py
 """
@@ -11,6 +12,7 @@ import platform
 from pathlib import Path
 
 PAGE = mmap.PAGESIZE
+# Bits 55 and 63 of an entry of /proc/PID/pagemap (Linux, pagemap.rst).
 WRITTEN, PRESENT = 1 << 55, 1 << 63
 
 
@@ -31,11 +33,13 @@ def address(number):
 
 
 def tried():
-    """What the page map says after the order, for each of the three pages."""
+    """What the page map says after the order, for each of the three pages. An error
+    of the system call goes up: then the kernel does not take the order at all."""
     file = os.memfd_create("marks")
     os.ftruncate(file, 3 * PAGE)
     memory = mmap.mmap(file, 3 * PAGE)
     memory[0] = memory[PAGE] = 1
+    # 4 clears the mark of every page. From here on Linux marks each page that is written.
     Path("/proc/self/clear_refs").write_text("4")
     memory[0] = 2
     assert memory[2 * PAGE] == 0
