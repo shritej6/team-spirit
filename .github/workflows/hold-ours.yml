@@ -55,8 +55,11 @@ jobs:
         with: { name: "programs-${{ matrix.repair }}", path: programs }
       - name: One server
         if: matrix.where == 'here'
-        run: demo/hold/cluster.sh && sudo scripts/install-programs.sh programs && scripts/wait-programs.sh programs
+        run: demo/hold/cluster.sh
         env: { RAISE_AFTER: "0" }
+      - name: Our programs on it # the cluster's address and key are there only for a later step
+        if: matrix.where == 'here'
+        run: sudo scripts/install-programs.sh programs && scripts/wait-programs.sh programs
       - name: Two servers
         # Venkata's servers.sh of change/v7, at a fixed commit. This branch keeps no copy of it.
         if: matrix.where == 'other'
@@ -64,7 +67,9 @@ jobs:
           git fetch -q --depth 1 origin 87a6555ea02a22c9c2bf4408a7e56751d9001d08
           git checkout -q FETCH_HEAD -- demo/change/servers.sh
           demo/change/servers.sh up
-          scripts/install-programs-servers.sh programs ubuntu@192.168.77.20 ubuntu@192.168.77.21
+      - name: Our programs on both
+        if: matrix.where == 'other'
+        run: scripts/install-programs-servers.sh programs ubuntu@192.168.77.20 ubuntu@192.168.77.21
       - name: A change that is made true
         run: scripts/test-hold.sh commit hold/commit 64 "$WHERE"
       - name: A change that is given up
