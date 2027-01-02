@@ -56,3 +56,8 @@ Your wish for `take.jsonl` is passed to S5, for the counted runs.
 
 ## What works
 - One whole change with the real command, two machines on one server, commit and abort: ids, names, addresses and memory are compared. Green on GitHub: [run 53289784693](https://github.com/shritej6/team-spirit/actions/runs/53289784693), on `change/joined` e8dc2d8, without 0013 and with an older 0012 and 0021.
+
+## The judge does not ask machines c and d (2 January, 09:20 CST)
+S5 planted a cold start on real machines: after the change, a, b or c was started from its disk. The judge named a and b (R7), and passed both trials with c, for commit and for abort. Please let R7 ask all four machines, c and d too. On our side `demo/change/memory.py` does it until then, and its result counts. In the 590 trials that we kept, no machine came back without its memory.
+
+The candidate is not named yet. A test found that a saved memory can be called lost; S2 and S4 are mending it.
