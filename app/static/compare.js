@@ -15,8 +15,8 @@ const SIGNS = { failed: "Failed", passed: "Passed", planned: "This step no longe
 export function words({ counts, steps, why_gone }) {
   const { fixed = 0, still = 0, gone = 0, left = 0, added = 0, unknown = 0 } = counts, fresh = counts.new ?? 0;
   return [fresh && `${some(fresh, "failure")} ${fresh === 1 ? "is" : "are"} new.`,
-    still && `${some(still, "future")} still ${still === 1 ? "fails" : "fail"}.`,
-    unknown && `${some(unknown, "future")} ${unknown === 1 ? "has" : "have"} no result, so nothing is said about ${unknown === 1 ? "it" : "them"}.`,
+    still && `${some(still, "copy", "copies")} still ${still === 1 ? "fails" : "fail"}.`,
+    unknown && `${some(unknown, "copy", "copies")} ${unknown === 1 ? "has" : "have"} no result, so nothing is said about ${unknown === 1 ? "it" : "them"}.`,
     fixed && `${some(fixed, "failure")} ${steps ? "at the same step " : ""}now ${fixed === 1 ? "passes" : "pass"}.`,
     gone && `${some(gone, "failure")} ${gone === 1 ? "was" : "were"} at steps that no longer exist.${why_gone ? ` ${why_gone}` : ""}`,
     left && `${some(left, "other step")} ${left === 1 ? "is" : "are"} gone too.`,
@@ -25,7 +25,7 @@ export function words({ counts, steps, why_gone }) {
 
 /** The sentence above the picture. It says that no failure is new only when every result is known. */
 export function verdict({ before, after, counts }) {
-  return `${some(before.failed, "future")} failed before the fix, and ${after.failed ? after.failed.toLocaleString("en") : "none"} after it.`
+  return `${some(before.failed, "copy", "copies")} failed before the fix, and ${after.failed ? after.failed.toLocaleString("en") : "none"} after it.`
     + (counts.new || counts.unknown ? "" : " No failure is new.");
 }
 
@@ -57,7 +57,7 @@ export class Comparison {
     $("verdict").textContent = verdict(this.found);
     $("halves").replaceChildren(...["before", "after"].map((side) => {
       const { title, futures, failed } = this.found[side], box = node("div", "");
-      box.append(node("b", title), node("span", `${failed.toLocaleString("en")} of ${some(futures, "future")} failed`)); return box;
+      box.append(node("b", title), node("span", `${failed.toLocaleString("en")} of ${some(futures, "copy", "copies")} failed`)); return box;
     }));
     this.legend();
     this.pick(this.order()[0]);
@@ -155,8 +155,8 @@ export class Comparison {
     big.append(before.failed.toLocaleString("en"), small, after.failed.toLocaleString("en"));
     list.append(...words(this.found).map((text) => node("li", text)));
     for (const side of ["before", "after"]) ends.append(node("dt", side === "before" ? "Before the fix" : "After the fix"), node("dd", this.end(row[side])));
-    pair.append(node("h2", "The chosen future"), ...this.story(row.story, steps).map((text) => node("p", text)), ends);
-    $("change").replaceChildren(node("h2", "Futures that failed"), big, list, pair);
+    pair.append(node("h2", "The chosen copy"), ...this.story(row.story, steps).map((text) => node("p", text)), ends);
+    $("change").replaceChildren(node("h2", "Copies that failed"), big, list, pair);
     this.draw();
   }
 

@@ -3,7 +3,7 @@
 Mission Control is one local web page. It shows a real run while it happens, or replays a recorded one. A run tries one mission (a program under test) in many futures. A future is a copy of the running machine with its own random answers. The numbers and results on the page come from the ledger (the file in which the engine keeps every future), from the cluster, or from files recorded with the run.
 
 ## Open it
-`./run demo` writes every recorded run into one file, `build/mission-control.html`, and opens it. That file needs only a browser, and loads nothing from another computer. It opens the first run of the main story and replays it once. With "reduce motion" on, it does not replay.
+`./run demo` writes every recorded run into one file, `build/mission-control.html`, and opens it. That file needs only a browser, and loads nothing from another computer. It opens the first run of the main story and replays it once. A run that you choose in the list plays at once, and "Replay" shows it again. With "reduce motion" on, only "Replay" plays a run.
 
 The page says "Live now" or "Recorded run" above the title of each run.
 
@@ -30,6 +30,30 @@ When a run ends, the app asks these machines the questions of the mission and re
 
 "Full report" opens the report of a failed future. Each statement in it says how well it is known: in the records, worked out from them, suspected, or confirmed by a fix. `python3 -m app.incident RUN FUTURE` prints the same report. The file of `./run demo` holds the report of every failed upgrade, and of one failed future in each other mission.
 
+## A replay, told step by step
+`static/story.js` decides what a replay shows when. It uses only the records, and never the real speed.
+
+1. The running machine alone, with one sentence about it.
+2. The first 12 copies appear one by one, each at the end of a line from the machine, with what is different in it. Then the tree turns into the field of all copies. A run whose copies split again, as the payments do, begins with the field.
+3. It stops at the first failure, and at the first failure of another kind. It points at that copy, and says why it failed. An upgrade stops once for each group of failures with the same reason, and says how many they are. At the end one sentence counts them all, from the records. Below each part of the row stands how many copies failed in it.
+4. A run with a power cut stops only where the server lost its power.
+5. The result.
+
+While copies appear, also in a live run, the right column lists the latest ones: machine, server, what was different, and the verdict. An upgrade also has a row of its steps in order (`static/steps.js`). Each copy colours the step before which it was killed, so one sees in which part of the work it fails.
+
+A live run has no stops and no such sentences. It cannot wait.
+
+### The film view
+Most people see this page as a clip in a small player, once and without sound. The key F, or `#film` at the end of the address, shows the same run with larger text and only the main facts. It works for recorded and live runs, on a window at least 1,001 px wide. Press F again to choose a run or to start one. When a replay stops, all but the failed copy is dark. A server that lost its power stays dark to the end. The results of its finished copies still count. What is recorded, live or simulated stays in sight.
+
+### The guided tour
+For a judge who opens the page alone. When the recorded page opens, a tour begins of eight stops on the page as it is: the running server, its copies, one failed copy, all copies, the row of steps, the decision, the same test after the fix, and the menu with the other runs. One part is lit and the rest is darker. The text beside it has Next, Back and Skip, and Escape also ends it. So does a click on a button, a link or the menu behind the dark, which then does its usual work. The replay waits at each stop. It does not begin by itself on a live screen, or when the address names a view (`#film`). "Show me around" at the top starts it again. The button is there when the page has the recorded upgrade before the fix, and no run is live. `app/static/guide.js` holds the stops, and takes every number from the run.
+
+## What is this?
+The top line says the idea of the project. Its button opens a window for somebody who sees it for the first time: the idea, which runs to watch and in which order, how it works inside Virtax, what is simulated, and how to check it.
+
+The window also lists the tests that have no picture on the page, such as the live server, the power cut and CRIU. `app/tested.py` reads each of their numbers from [results/](../results/README.md). If a result no longer fits its sentence, no page is made.
+
 ## Before and after
 This button is there when two versions of one program have a finished run. It puts the same futures in the same places on both sides.
 
@@ -54,7 +78,7 @@ This button is there when two versions of one program have a finished run. It pu
 | Name of the mission             [list of runs] [Replay] [Before and after]|
 | What it asks, in one sentence                                             |
 |                                                                           |
-| We copied 1 running machine into 1,000 possible futures on 2 servers. ... |
+| 1 running machine went on as 1,000 copies on 2 servers. ... |
 +-------------------------------------------------------+-------------------+
 | Server A                                     Server B | CHANCE OF FAILURE |
 |                                                       | 0.35% to 1.19%    |
@@ -75,7 +99,7 @@ The numbers in the drawing are an example.
 |---|---|---|
 | The futures | One dot for each future. Up to 24 ends are a tree, and more are a field | `worlds` in the ledger |
 | Chance of failure | The range from F to F + U ([what they mean](ARCHITECTURE.md#23-the-result)), and the rate known from theory when there is one. With every result known, it is one exact number | Sums of exact fractions |
-| Futures that failed | In place of the chance, for the upgrade: how many of its steps failed | The ledger |
+| Copies that failed | In place of the chance, for the upgrade: how many of its steps failed | The ledger |
 | Servers | How many futures ran on each, and whether one lost its power or is not alive | `vx node list`, `vx machine list` |
 | Release decision | PASS, BLOCK or REVIEW, for the upgrade only | [The release check](../release/README.md) |
 | The chosen future | Each thing that went wrong and its chance, the program's own note, its machine and server | The ledger |
@@ -104,9 +128,10 @@ The page is black, calm and exact. It uses no logo, colour or picture of another
 | Type | One sans-serif family with digits of equal width, and a fixed-width one in the terminal. At 3840 x 2160: the chance 96 px, or 144 px when exact, the sentence above the picture 56 px, the title 40 px, text 32 px, nothing below 28 px |
 | Most important thing | The futures take three quarters of the width. Then the chance. Everything else is quieter |
 | Sharpness | The picture is drawn at the real pixels of the display. No scaled images |
-| Motion | A copy moves from its parent to its place in about a second. A replay takes up to 14 seconds. "Before and after" changes one side in about two seconds. No motion of copies with "reduce motion" |
+| Shape | The field of an upgrade is a slightly flat circle. Its shape depends on the run alone, not on the window: in a small window the dots are smaller |
+| Motion | A copy moves from its parent to its place in about a second. A replay takes up to 30 seconds, with its stops. "Before and after" changes one side in about two seconds. No motion of copies with "reduce motion" |
 | Speed | The goal is 60 frames a second with 5,000 futures. It is not yet measured in a real window |
-| Words | Short everyday words. "Future", not "world" |
+| Words | Short everyday words. The page says "copy", not "world" or "future". The command line and the records say "future" for the same thing. One of them is the saved machine itself, which goes on too: 95 are 94 new machines and that one |
 
 ## Honest by rule
 - The page opens the ledger for reading only, so it cannot change a result.

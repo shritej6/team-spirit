@@ -14,10 +14,12 @@
 <body>
 <!-- What is shown, and the forms to start or choose a run. The first form is only for a live app. -->
 <header>
+  <p id="idea"><b>Quantum-ready cloud</b> <span>Copy a running server, break every copy in a different way, and change the real one only when all copies pass.</span>
+    <button id="begin" type="button" hidden>Show me around</button> <button id="tests" type="button">What is this?</button></p>
   <div id="mission"><p id="mode"></p><h1 id="title">Mission Control</h1><p id="about"></p></div>
   <form id="start" hidden>
     <label>Mission <select name="program"></select></label>
-    <label id="futures">Futures <input name="worlds" type="number" min="1" max="5000" value="1000"></label>
+    <label id="futures">Copies <input name="worlds" type="number" min="1" max="5000" value="1000"></label>
     <label>At once <input name="parallel" type="number" min="1" max="32" value="16"></label>
     <button id="go">Start</button>
   </form>
@@ -34,15 +36,17 @@
 <main>
   <div id="left">
   <!-- Of the next two only one is in sight: the run, or the two versions side by side. -->
-  <section id="picture" aria-label="The futures">
-    <canvas id="canvas" tabindex="0" role="application" aria-label="Every future. Arrow keys go from one to the next, failed ones first."></canvas>
+  <section id="picture" aria-label="The copies">
+    <canvas id="canvas" tabindex="0" role="application" aria-label="Every copy. Arrow keys go from one to the next, failed ones first."></canvas>
     <div id="sides"></div>
     <button id="cut" type="button" hidden></button>
     <p id="empty"></p>
     <ul id="legend"></ul>
   </section>
-  <section id="pairs" aria-label="The same futures, before and after the fix">
-    <canvas id="both" tabindex="0" role="application" aria-label="Arrow keys go from one future to the next, failed ones first."></canvas>
+  <!-- Only for an upgrade: its steps in order, coloured by the copies. -->
+  <section id="steps" aria-label="The steps of the upgrade" hidden></section>
+  <section id="pairs" aria-label="The same copies, before and after the fix">
+    <canvas id="both" tabindex="0" role="application" aria-label="Arrow keys go from one copy to the next, failed ones first."></canvas>
     <div id="halves"></div>
     <ul id="signs"></ul>
   </section>
@@ -83,8 +87,51 @@
 </main>
 <!-- The full report of the chosen failed future. -->
 <dialog id="report" aria-labelledby="about-report">
-  <div id="top"><h2 id="about-report"></h2><button id="shut" type="button">Close</button></div>
+  <div class="top"><h2 id="about-report"></h2><button id="shut" type="button">Close</button></div>
   <div id="whole" tabindex="0"></div>
+</dialog>
+<!-- The whole project for somebody who sees it for the first time. tested.js fills in the other tests. -->
+<dialog id="tested" aria-labelledby="about-tested">
+  <div class="top"><h2 id="about-tested">What is this?</h2><button id="done" type="button">Close</button></div>
+  <div id="each" tabindex="0">
+    <h3>The idea</h3>
+    <p>A web server runs, and customers are connected. It needs new encryption, built to resist quantum computers. Nobody may be cut off. What if the change stops halfway?</p>
+    <ol>
+      <li><b>Copy.</b> Virtax, a platform for virtual machines, saves the whole running machine at one instant: memory, programs, open connections and disk.</li>
+      <li><b>Break.</b> In each copy, the change is killed at another step. The saved machine itself goes on too, without a kill. Each of them is a dot on this page. The page calls them all copies, and the README calls them futures.</li>
+      <li><b>Judge.</b> A second program, which shares no code with the first, calculates the result again.</li>
+      <li><b>Change the real server</b>, only if every copy passed.</li>
+    </ol>
+    <div id="tour">
+      <button id="first" type="button">Show me around</button>
+      <p>A short tour of the page: eight stops, at your own speed.</p>
+      <h3>What to watch next</h3>
+      <p>Choose these in the menu at the top of the page, in this order:</p>
+      <ol>
+        <li><b>Safe upgrade, after the fix.</b> No copy fails any more. "Before and after" puts both side by side.</li>
+        <li><b>Rare memory errors.</b> 1,000 copies run on two servers, and one server loses its power halfway. The other one completes the work.</li>
+        <li><b>A known fault in NVIDIA's decoder.</b> Others reported it. We measured how often it strikes.</li>
+        <li><b>Recorded data from Google's quantum chip.</b> The failure rate comes out the same as from Google's published answers.</li>
+        <li><b>Online payment,</b> with no fix, the usual fix and the full fix. Is a customer charged twice when messages get lost?</li>
+      </ol>
+    </div>
+    <h3>How it works inside</h3>
+    <p>We gave Virtax a new device, written in Rust, and wrote the Linux driver for it in C. A program asks the device an open question, such as "at which step am I killed?". The machine is saved while that question is open. Each copy then gets another answer and goes on. The program does not notice the split. <a href="https://github.com/shritej6/team-spirit/blob/main/docs/ARCHITECTURE.md">Details</a></p>
+    <div id="others"></div>
+    <h3>What is real, and what is simulated</h3>
+    <p>The machines, their copies, Linux, the web server and the encryption are real. The quantum device and all customers are simulated. The data of Google and IBM are records of real quantum computers.</p>
+    <h3>Check it yourself</h3>
+    <p>You need Python 3.11 or newer. This calculates every total of the recorded runs again, in about a minute:</p>
+    <pre>git clone https://github.com/shritej6/team-spirit &amp;&amp; cd team-spirit
+./run verify</pre>
+    <p><a href="https://github.com/shritej6/team-spirit">The code</a>, and <a href="https://github.com/shritej6/team-spirit/blob/main/results/README.md">every number with the run that made it</a></p>
+  </div>
+</dialog>
+<!-- The guided tour: the dark around the lit parts, and the text beside them. guide.js fills it. -->
+<dialog id="guide" aria-labelledby="part" aria-describedby="words">
+  <svg aria-hidden="true"><path id="dark" fill-rule="evenodd"></path><path id="edge"></path></svg>
+  <div id="card"><p id="how-far"></p><h2 id="part"></h2><p id="words"></p>
+    <div><button id="next" type="button">Next</button><button id="back" type="button">Back</button><button id="skip" type="button">Skip the tour</button></div></div>
 </dialog>
 <footer><dl id="facts"></dl><p>The quantum device is simulated. The machines and their copies are real. <a href="https://github.com/shritej6/team-spirit">Code, and how to check it</a></p></footer>
 </body>

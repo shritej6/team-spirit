@@ -16,6 +16,8 @@ class Program:
     argument: str = ""
     exact: str = ""  # the failure rate that the theory gives, if it is known
     caution: str = ""  # what a person could misread in the numbers
+    machine: str = "a running machine"  # what is copied, in the words of a replay
+    each: str = "Each new dot is a copy of it, with other random answers."  # what is different in each copy
     because: str = ""  # why a future of it fails
     draw: str = "These errors happen:"
     events: dict[str, str] = field(default_factory=dict)  # the name of a model of one error: what the error is
@@ -43,6 +45,12 @@ UPGRADE = {
 }
 PAY = {"request_lost": "The customer's request was lost", "answer_lost": "The shop's answer was lost",
        "killed": "The payment service was killed just after it took the money"}
+# What a replay says: which machine is copied, and what is different in each copy.
+SERVER = {"machine": "a running web server, with customers connected",
+          "each": "Each new dot is a copy of it. In each copy we kill the upgrade at a different step."}
+DECODER = "a running machine with NVIDIA's decoder"
+SHOP = {"machine": "a running machine with an online shop and its payment service",
+        "each": "Each new dot is a copy of it. In each copy, other messages get lost, or the service is killed."}
 ASSUMED = "The chances of these faults are assumed."
 LOOK_PAY = {
     "What were the customers told?": "cat /log",
@@ -58,26 +66,29 @@ PROGRAMS = {
     "upgrade-before": Program(
         "Safe upgrade, before the fix",
         "A web server gets quantum-safe encryption while customers are connected. What if the upgrade is killed halfway?",
-        "upgrade", "before", main=True, steps=True, means=DIED, look=UPGRADE),
+        "upgrade", "before", main=True, steps=True, means=DIED, look=UPGRADE, **SERVER),
     "upgrade-now": Program(
         "Safe upgrade, after the fix",
         "The same upgrade with our fix, killed at every step again. Is any customer cut off?",
-        "upgrade", "now", main=True, steps=True, means=DIED, look=UPGRADE,
+        "upgrade", "now", main=True, steps=True, means=DIED, look=UPGRADE, **SERVER,
         fewer="The fixed upgrade calls once into each nginx process. The older one did it step by step, and left nginx halfway."),
     "vote": Program(
         "Rare memory errors", "60 bits are each kept three times. How often do two copies of a bit flip?", "vote",
         exact="0.000179864", draw="Stored copies that flip:",
-        because="Two of the three copies of one bit flipped, so the majority was wrong.", look=SAID | LOOK_BOTH),
+        because="Two of the three copies of one bit flipped, so the majority was wrong.",
+        machine="a running machine that keeps 60 bits in memory", each="Each new dot is a copy of it. In each copy, other bits flip.", look=SAID | LOOK_BOTH),
     "nvidia": Program(
         "A known fault in NVIDIA's decoder", "How often does an old shot spoil the next correction?", "nvidia",
         because="What was left of the first shot changed the correction of the second."
-                " A fresh decoder corrects the same shot differently.", recorded=True),
+                " A fresh decoder corrects the same shot differently.",
+        machine=DECODER, each="Each new dot is a copy of it. In each copy, other errors hit the quantum data.", recorded=True),
     "chip": Program(
         "Recorded data from Google's quantum chip",
         "Results of a real chip are played back, each in its own copy."
         " How often does NVIDIA's decoder give a wrong correction?", "chip",
         draw="Played back: recorded result number",
-        because="The decoder's answer is not what the chip's own record says happened.", recorded=True),
+        because="The decoder's answer is not what the chip's own record says happened.",
+        machine=DECODER, each="Each new dot is a copy of it, which plays back another result of the real chip.", recorded=True),
     "teleport": Program(
         "Teleportation", "Does the state arrive right, whatever the qubits are measured as?",
         "teleport", "right", exact="0", look=SAID | LOOK_BOTH),
@@ -88,13 +99,13 @@ PROGRAMS = {
         look=SAID | LOOK_BOTH),
     "pay-before": Program(
         "Online payment, no fix", "Three customers pay. Messages get lost, and the service can be killed. Is anyone charged twice?",
-        "pay", "before", exact="0.032608954824", futures=150, events=PAY, look=LOOK_PAY,
-        caution=f"Most failed futures are rare. {ASSUMED}"),
+        "pay", "before", exact="0.032608954824", futures=150, events=PAY, look=LOOK_PAY, **SHOP,
+        caution=f"Most failed copies are rare. {ASSUMED}"),
     "pay-usual": Program(
         "Online payment, the usual fix", "Each order has a receipt number, so nobody pays twice. Is that enough?",
-        "pay", "usual", exact="0.0000243096318061", futures=150, events=PAY, look=LOOK_PAY,
-        caution=f"Most failed futures are rare. {ASSUMED}"),
+        "pay", "usual", exact="0.0000243096318061", futures=150, events=PAY, look=LOOK_PAY, **SHOP,
+        caution=f"Most failed copies are rare. {ASSUMED}"),
     "pay-now": Program(
         "Online payment, the full fix", "A customer without an answer now hears \"not known yet\", and never \"failed\".",
-        "pay", "now", exact="0", futures=150, events=PAY, look=LOOK_PAY, caution=ASSUMED),
+        "pay", "now", exact="0", futures=150, events=PAY, look=LOOK_PAY, **SHOP, caution=ASSUMED),
 }
