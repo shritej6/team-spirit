@@ -4,21 +4,34 @@
 
 <a href="docs/images/readme/hero-4k.webp"><img src="docs/images/readme/hero.webp" alt="One machine, ninety-five futures. A silver server stands in a dark hall. From one golden point above it, 95 machines spread in an arch. 33 of them, in three groups of eleven, are red: they failed." width="100%"></a>
 
-**Copy a running server. Break each copy in a different way. Change the real one only when every copy passes.**
+**Rehearse a critical change on copies of the running server, before the real one is touched.**
 
-[Open the demonstration](https://shritej6.github.io/team-spirit/) | [What we built](#what-we-built) | [Evidence](results/README.md) | [Verify it yourself](#verify)
+[**Watch Demo**](https://shritej6.github.io/team-spirit/) · [**Explore Engineering**](#what-we-built) · [**Verify Results**](#verify)
+
+| Verified result | |
+|---:|:---|
+| **3,000** | [uninterrupted upgrades](results/README.md#1000-live-upgrades) succeeded |
+| **33 of 95** | [scenarios failed](results/README.md#the-upgrade-killed-at-each-of-its-steps) when we interrupted our original upgrade |
+| **0 of 53** | [scenarios failed](results/README.md#the-upgrade-killed-at-each-of-its-steps) after the correction |
+| **1,000** | [futures](results/README.md#two-servers-and-one-that-loses-its-power) ran across two servers in 32 seconds |
 
 </div>
 
-Team Spirit's entry for the [Virtax Holiday Hackathon 2026](https://virtax.dev/hackathon/). It extends [Virtax](https://github.com/boxd-sh/virtax), which copies whole virtual machines while they run.
+- **The problem.** An upgrade can succeed thousands of times and still break a server when it is interrupted.
+- **Why Virtax.** It saves a whole running machine and starts copies from that exact moment.
+- **What we engineered.** A device inside Virtax's machine monitor, its Linux driver, and an engine that gives every copy a different future.
+- **What we found.** A flaw in our own upgrade to post-quantum encryption, which 3,000 successful runs had not shown.
+- **Check it yourself.** `./run verify` calculates every recorded total again, in about a minute.
+
+The machines, the server and the encryption are real. The quantum device `/dev/qpu0` is simulated.
+
+Team Spirit's entry for the [Virtax Holiday Hackathon 2026](https://virtax.dev/hackathon/).
 
 <a name="problem"></a>
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-i-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-i-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-i-dark.svg"><img src="docs/images/readme/title-i-light.svg" alt="Chapter I. The Cost of Standing Still"></picture>
 
 As quantum computing advances, cloud infrastructure must prepare for a new era of encryption. Yet every upgrade to a running server carries a risk. Connections can break, processes can fail, and a seemingly healthy service can conceal a critical fault.
-
-In our experiments, 3,000 uninterrupted upgrades missed a failure that emerged when the upgrade was interrupted.
 
 <a href="docs/images/readme/looked-alive-4k.webp"><img src="docs/images/readme/looked-alive.webp" alt="The server that looked alive. Above, a web page still answers its visitors. Below, inside the same server, nginx's main process is dead while its two workers continue." width="100%"></a>
 
@@ -40,8 +53,6 @@ Virtax allows us to preserve an exact moment in a server's execution: its memory
 
 Every future becomes an experiment. Every failure becomes evidence. Failed machines can be kept, entered and examined.
 
-We can explore the consequences of a critical change before applying it to the original server.
-
 <a name="what-we-built"></a>
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-iii-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-iii-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-iii-dark.svg"><img src="docs/images/readme/title-iii-light.svg" alt="Chapter III. Engineering the Possible"></picture>
@@ -52,17 +63,23 @@ At the heart of Virtax, we built a new way for running machines to explore uncer
 
 *One request, from a program to a decision. Gold marks what we built.*
 
-| What we built | What it does |
-|---|---|
-| [A device in Virtax's machine monitor](virtax/patches/0001-give-machines-a-quantum-device.patch), Rust | Holds a request open, so that the machine can be saved and copied while it waits |
-| [A Linux driver](driver/qpu.c), C | Gives programs the file `/dev/qpu0`. The quantum device behind it is simulated |
-| [Faster copies](virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch), Rust | Loads the memory that a copy will write before it is needed |
-| [The futures engine](engine/README.md), Python | Gives each copy another answer, and survives its own crash without losing a future |
+### Our Contributions to Virtax
 
-**Three separate measurements**
-- **19 to 34% less time** with our memory patch, in two large tests on three types of processor. [Numbers](results/README.md#why-were-copies-slow-and-what-did-we-change)
-- **1,000 futures in 32 seconds** from one saved machine, on two servers. [Numbers](results/README.md#two-servers-and-one-that-loses-its-power)
-- **No verdict changed** when one of the two servers was lost in the middle of a run. [Numbers](results/README.md#two-servers-and-one-that-loses-its-power)
+Virtax already saves running machines, starts copies from memory and places them on servers. **During the hackathon we built what is below.**
+
+| We built | What it makes possible |
+|---|---|
+| **A device in the machine monitor**, Rust | A running machine can ask a question that has more than one answer. [Patch 1](virtax/patches/0001-give-machines-a-quantum-device.patch), [recorded test](docs/VALIDATION.md#a-machine-copied-with-its-question-open) |
+| **Save and restore with the request still open** | The machine is saved in the middle of its question, and every copy asks it again. [Patch 1](virtax/patches/0001-give-machines-a-quantum-device.patch), [recorded test](docs/VALIDATION.md#a-machine-copied-with-its-question-open) |
+| **A Linux driver**, C | Programs use `/dev/qpu0` like any other file. [Source](driver/qpu.c), [automatic build](.github/workflows/build-driver.yml) |
+| **The futures engine**, Python | Each copy gets another answer and goes its own way. Killed at random, the engine loses no future. [Source](engine/README.md), [kill test](docs/VALIDATION.md#the-engine-killed-at-random) |
+| **Faster copies**, Rust | 19 to 34% less time in our two large workloads, on six runners with three types of processor. [Patch 2](virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch), [benchmark](results/README.md#why-were-copies-slow-and-what-did-we-change) |
+| **One run across two servers** | 1,000 futures in 32 seconds. When one server was lost, every verdict stayed the same. [Setup](scripts/install-two-servers.sh), [power cuts](results/README.md#two-servers-and-one-that-loses-its-power) |
+| **An independent checker and a release gate**, Python | A second program calculates the result again. Missing evidence never counts as a pass. [Checker](checker/README.md), [gate](release/README.md), [packages](results/evidence/README.md) |
+
+We also built the [shield](shield/README.md), which gives a running nginx a post-quantum key exchange without a restart.
+
+**Not ours:** Virtax itself, Linux, nginx, OpenSSL, and [oqs-provider](https://github.com/open-quantum-safe/oqs-provider) with liboqs, which supplies the post-quantum algorithm.
 
 <details>
 <summary><b>The code that makes it possible: three short pieces</b></summary>
@@ -109,20 +126,29 @@ try:
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-iv-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-iv-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-iv-dark.svg"><img src="docs/images/readme/title-iv-light.svg" alt="Chapter IV. What Success Failed to Reveal"></picture>
 
-The flaw was in our own upgrade implementation.
+**The flaw was in our own upgrade implementation.**
 
-Three thousand uninterrupted upgrades had given us confidence. Stopping the upgrade at every step revealed what those tests had missed. Our Virtax engine then confirmed it on copies of one running machine.
+Three thousand upgrades had succeeded, and none of them had been interrupted. The original upgrade called into nginx step by step. If it was stopped between two of those calls, nginx could crash. An upgrade that always runs to its end never shows this.
+
+So we stopped it at every step, each time in its own copy of one running machine.
 
 <a href="docs/images/readme/anatomy-4k.webp"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/anatomy-phone.webp"><img src="docs/images/readme/anatomy.webp" alt="The anatomy of a failure. 95 scenarios in order. Steps 30 to 40, 54 to 64 and 78 to 88 failed. Below, the corrected upgrade: 53 scenarios, none failed." width="100%"></picture></a>
 
-*Every cell is one recorded scenario: [before](results/upgrade-killed-before.jsonl) and [after](results/upgrade-killed-now.jsonl). This counts steps. It is not the chance of a failure in real use.*
+*Every bar is one recorded scenario: [before](results/upgrade-killed-before.jsonl) and [after](results/upgrade-killed-now.jsonl).*
 
-| | Scenarios | Failed |
+| Interrupted at | Failed | What happened |
 |---|---|---|
-| Original upgrade | 95 | **33**: 22 cut customers off, 11 lost nginx's main process |
-| Corrected upgrade | 53 | **0** |
+| Steps 30 to 40 | 11 | nginx's main process died. Pages still loaded, but the upgrade could not run again |
+| Steps 54 to 64 | 11 | Worker 1 crashed, and its customers were cut off |
+| Steps 78 to 88 | 11 | Worker 2 crashed, and its customers were cut off |
 
-We investigated the failure, redesigned the upgrade and tested it again. Across all 53 scenarios of the corrected implementation, zero failed. A separate program then repeated all 148 scenarios three times without Virtax, with the same verdicts. [Details](results/README.md#the-upgrade-killed-at-each-of-its-steps)
+**33 failures: 11 lost the main process, and 22 lost connections.** They come from one design mistake, not from 33 separate bugs.
+
+**The correction.** nginx now loads our code by itself after one short entry, so the upgrade can be stopped at any point. This also takes fewer steps: 52 in place of 94. With one uninterrupted control, that makes 53 scenarios in place of 95. **None of them failed.**
+
+**The check.** All 148 scenarios were run again three times on plain Linux, without Virtax. Every verdict was the same. [Details](results/README.md#the-upgrade-killed-at-each-of-its-steps)
+
+> 33 of 95 counts the steps that we tested. It is not the chance of a failure in real use: these steps last only milliseconds.
 
 <a name="quantum"></a>
 
@@ -136,11 +162,16 @@ From the quantum processors of IBM to the running machines of Virtax, we bring p
 
 *Drawn from [our circuits](ibm/circuits.py) and [the recorded measurements](results/ibm-comparison.json). The chip map uses [IBM's published layout](https://github.com/Qiskit/qiskit-ibm-runtime). [IBM's own photo of this processor family](https://www.flickr.com/photos/ibm_research_zurich/54020604001/).*
 
-| Real | Recorded | Simulated |
-|---|---|---|
-| The Virtax machines, Linux, nginx, the encryption, our driver and the copies | 12,288 measurements of IBM's `ibm_fez`, replayed through classical machines. A replay adds no new measurement | The quantum device in our machines, and all customers |
+| Part | What it is |
+|---|---|
+| Post-quantum encryption | **Real.** nginx agrees on keys with X25519 and ML-KEM-768 combined ([shield](shield/README.md)) |
+| Measurements of IBM's `ibm_fez` | **Real, and recorded once.** Bell, GHZ and repetition circuits, 4,096 shots each, 12,288 in total ([original record](results/ibm-physical/original.json), [collection code](ibm/collect.py)) |
+| `/dev/qpu0` in our machines | **Simulated.** It hands each copy one answer |
+| Copies and replay in Virtax | **Real machines, classical computing** |
 
-The IBM experiment is separate. It did not find or repair the nginx flaw, and it is no proof of entanglement. [How it was done](ibm/README.md)
+**How the replay works.** The three circuits gave 26 different outcomes. Each one is read and judged in its own Virtax machine, and counts as often as IBM measured it. The replay gives exactly the recorded error rates: 112, 107 and 1 of 4,096. It adds no new measurement.
+
+**The quantum computer itself was not cloned.** The IBM experiment is separate: it did not find or repair the nginx flaw, and it is no proof of entanglement. [How it was done](ibm/README.md)
 
 <a name="rehearsal"></a>
 
@@ -148,24 +179,38 @@ The IBM experiment is separate. It did not find or repair the nginx flaw, and it
 
 **Every critical change deserves a rehearsal before it reaches the world that depends on it.**
 
-A server is more than the files stored on its disk. Its identity also lives in its memory, active processes, loaded libraries and open connections. Virtax allows us to preserve that running state and investigate what happens next.
+### Why Virtax?
+
+> **A fresh machine reproduces the configuration. Virtax reproduces the moment.**
+
+A running server also lives in its memory, processes, loaded libraries and open connections. We tested 13 states of a live server, each on copies and on a fresh start from the same disk.
+
+**In one state, a change of the configuration was not finished.** The fresh nginx could not start, so it could not test the upgrade at all. The copies of the running server passed all 53 scenarios, and the live server was then upgraded. (`nginx -t` also finds such a configuration, but not whether the upgrade works.)
 
 <a href="docs/images/readme/same-disk-4k.webp"><img src="docs/images/readme/same-disk.webp" alt="Same disk, different realities. A freshly restarted server passes 53 of 53 scenarios. A copy of the running server, which still holds the older library in memory, refuses the upgrade in all 27." width="100%"></a>
 
-*Same disk. Different realities.*
+*Same disk. Different realities. A second state, in our first test: the fresh server passed, and the copies refused the upgrade. The cause was a limit of our own tool, which we then removed.*
 
-In our experiments across 13 server states, two produced different conclusions when tested using a fresh server versus preserved copies of the running machine. In one case, fresh-server testing passed all 53 scenarios. Copies of the running server refused all 27 because nginx still used an older library in memory. That refusal was safe. It came from a limit of our own tool, which we have since removed. [Details](docs/LIVE.md)
+In the other states, both ways agreed. [All 13 states](docs/LIVE.md)
 
-Virtax gives us the ability to rehearse a change on the machine as it actually exists, at the moment that matters.
+**Where plain restarts are enough.** They also find all 33 failures, and for a small server they are often faster. Copies win when a server takes long to prepare:
 
-**Where copies help, and where they do not.** Conventional Linux restart-based tests reproduced all 33 failures and were often faster for small, lightweight workloads. However, restarting a server discards its active memory, loaded libraries and existing connections.
-
-| Server, 53 futures | Copies | Plain restarts |
+| nginx, 53 futures | Copies | Plain restarts |
 |---|---|---|
-| nginx with 20 connections | 23 s | **15 s** |
-| nginx with the sessions of 4,000 earlier customers in memory | **30 s** | 119 s |
+| 20 open connections | 22.9 s | **15.3 s** |
+| 400 open connections | **29.5 s** | 37.8 s |
 
-Our experiments establish where Virtax provides measurable benefits, where conventional testing remains sufficient and why preserving live execution state can be essential to a reliable upgrade. [Measurement](docs/BUSY.md)
+[Measurement and limits](docs/BUSY.md)
+
+### Safety by Design
+
+- **Isolated.** A rehearsal copy has its own network with no way out, so it never meets a real customer.
+- **Judged by another program.** The checker is written apart from the engine.
+- **Unknown means no.** One failed or unknown scenario stops the change.
+- **Checked again.** If the live server changed after it was copied, nothing is applied. About 0.2 seconds remain between this last look and the change.
+- **Reversible.** New connections are tested after the change. If a test fails, the shield switches back.
+
+This is a hackathon prototype for one kind of nginx, not a product for production. [Known limits](docs/STATUS.md#known-limits)
 
 <a name="verify"></a>
 
@@ -175,16 +220,24 @@ Every result is open to inspection. The evidence is yours to explore.
 
 <a href="https://shritej6.github.io/team-spirit/"><img src="docs/images/readme/demo.webp" alt="Mission Control, our page in the browser, with the 95 recorded futures of the original upgrade" width="100%"></a>
 
-*[Open the demonstration](https://shritej6.github.io/team-spirit/). Press **Replay**, click a red dot, then open **Before and after**. Nothing to install.*
+### Level 1. Look, in your browser
+
+[**Open the demonstration**](https://shritej6.github.io/team-spirit/), press **Replay**, click a red dot, then open **Before and after**. These are recorded runs, and nothing needs to be installed.
+
+### Level 2. Check, on your computer
+
+You need Git and Python 3.11 or newer, on Linux or a Mac.
 
 ```sh
 git clone https://github.com/shritej6/team-spirit && cd team-spirit
-./run demo      # opens the recorded runs in your browser
-./run verify    # calculates every total again, about a minute
-./run doctor    # says what works on your computer, and what is missing
+./run verify
 ```
 
-You need Python 3.11. To repeat the scenarios of the web server you also need Linux, and for new Virtax runs an x86-64 server with KVM. [All steps](engine/README.md#try-it)
+After about a minute, the last line must say `All agree. Complete: all 8 recorded runs were checked.` This calculates the totals again from the [raw records](results/README.md), compares the files with their published checksums, and runs 450 payment futures again. **It does not repeat the nginx upgrade or start any Virtax machine.**
+
+### Level 3. Repeat, on your own server
+
+You need an x86-64 Linux server with KVM and 16 GB of memory. `./run doctor` says what is missing. Then [build and install our version of Virtax](engine/README.md#try-it), and run [the killed upgrade](scripts/test-upgrade.sh). Expected: 33 of 95 before the correction, and 0 of 53 after it. [This workflow](.github/workflows/split.yml) does all of it on GitHub, and [here is a recorded run](https://github.com/shritej6/team-spirit/actions/runs/53070070526).
 
 <details>
 <summary><b>More experiments on the same engine</b></summary>
@@ -200,12 +253,12 @@ You need Python 3.11. To repeat the scenarios of the web server you also need Li
 </details>
 
 <details>
-<summary><b>How we test our own work, and the known limits</b></summary>
+<summary><b>How we test our own work</b></summary>
 
 - Each pull request starts real Virtax machines in GitHub Actions.
 - We plant 177 wrong changes in our own code. The tests notice all of them. Of wrong changes drawn at random, they noticed about 88%.
 - Almost all runs are nested: our machines ran inside the virtual machine of a GitHub runner. So the times are slower than on a real server.
-- The [known limits](docs/STATUS.md#known-limits) and [what was tested](docs/VALIDATION.md) have their own pages.
+- [What was tested](docs/VALIDATION.md), with every fault that we found.
 </details>
 
 <details>
@@ -214,8 +267,6 @@ You need Python 3.11. To repeat the scenarios of the web server you also need Li
 All code here was written for the hackathon. The first commit is from 31 December 2026.
 
 We did not invent the idea of copying a running machine to explore what can happen. What we add is the split inside an open device request, a result with exact limits, in which everything that was not run counts as unknown, and a second program that checks it.
-
-Made by others, and used here: [Virtax](https://github.com/boxd-sh/virtax), and [oqs-provider](https://github.com/open-quantum-safe/oqs-provider) with liboqs, which holds the quantum-safe algorithm.
 
 | Work | What it does | What is different here |
 |---|---|---|
