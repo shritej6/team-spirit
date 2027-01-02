@@ -1,4 +1,7 @@
-"""Starts runs on this server's cluster, and finds those there are."""
+"""Starts runs on the cluster of this server, follows them, and reads those in a folder.
+
+Each run has a folder of its own, MISSION-MMDD-HHMMSS. It holds the ledger (run.db) and what the
+app notes beside it: about.json, places.json, inside.json and release.json."""
 
 from __future__ import annotations
 
@@ -18,20 +21,22 @@ from .going import Going
 from .programs import PROGRAMS, VERSIONS, Program
 
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
-MOST_COMMAND = 2000
+MOST_COMMAND = 2000  # letters of a command, and of the name of a folder
 RECORDED = ROOT / "results/app"
 log = logging.getLogger("app")
 
 
 class NotAllowed(Exception):
-    """What was asked for is not one of the things the app does."""
+    """The app does not do what was asked. The page shows the text."""
 
 
 class Runs:
-    """`second` is the server whose power the page may cut, if any."""
+    """The runs in one folder. `module` is the quantum driver: without it the app only shows
+    runs. `second` is the server whose power the page may cut, if any."""
 
     def __init__(self, folder: Path, module: Path | None, second: str | None = None) -> None:
         self.folder, self.module, self.second = folder, module, second
+        # _lock: one start or power cut at a time. _about: one change of an about.json at a time.
         self._lock = threading.Lock()
         self._about = threading.Lock()
         self._machines = cluster.Machines()
@@ -41,11 +46,12 @@ class Runs:
             self._take_up()
 
     def names(self) -> list[dict[str, object]]:
-        """Newest first."""
+        """The runs that can be shown, the newest first."""
         found = {}
         for path in self.folder.glob("*/about.json"):
             try:
                 found[path.parent.name] = about = json.loads(path.read_text())
+                # A run without these two cannot be shown: this raises KeyError.
                 about["title"], about["began"]
             except (OSError, ValueError, KeyError, TypeError) as error:  # one bad run may not hide the others
                 found.pop(path.parent.name, None)
@@ -55,11 +61,11 @@ class Runs:
                 for name, about in sorted(found.items(), key=lambda run: -run[1]["began"])]
 
     def active(self) -> str | None:
-        """The run that goes on, whether this app started it or one before it."""
+        """The run that goes on, also when an earlier app started it. None without a driver."""
         return self._going.name() if self.module else None
 
     def start(self, program: str, worlds: int, parallel: int) -> str:
-        """Starts one run, if none is going on."""
+        """Starts one run and gives its name. NotAllowed when a run goes on or a number is too large."""
         if self.module is None:
             raise NotAllowed("this app only shows runs: start it with --driver to make new ones")
         chosen = PROGRAMS.get(program)
@@ -82,23 +88,25 @@ class Runs:
         return name
 
     def _begin(self, run: Path, chosen: Program, numbers: list[str], going: int) -> subprocess.Popen[bytes]:
+        """Starts the script of a run. The script holds the file `going` open, and so its lock."""
         with (run / "output").open("wb") as output:
             return subprocess.Popen(
                 [ROOT / "scripts/run-program.sh", self.module, run, chosen.folder, chosen.argument, *numbers],
                 stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, pass_fds=[going])
 
     def _take_up(self) -> None:
-        """Follows the last run to its end, if the app before this one could not."""
+        """Follows the last run to its end when the app that started it has ended before it."""
         about = self.folder / (self._going.last() or "none") / "about.json"
         try:
             open_still = about.is_file() and "failed_to_run" not in json.loads(about.read_text())
-        except ValueError:  # names() says which run is damaged
+        except ValueError:  # names() writes to the log which run is damaged
             return
         if open_still:
             threading.Thread(target=self._follow, args=(about.parent, None), daemon=True).start()
 
     def _follow(self, run: Path, child: subprocess.Popen[bytes] | None) -> None:
-        """Notes which server each machine is on, until the run ends."""
+        """Notes which server each machine is on until the run ends. Then notes how it ended, the
+        release decision, and what its failed machines say. Without `child` another app started it."""
         places: dict[str, str] = json.loads(_text(run / "places.json") or "{}")
         ended = _last_written(run)
         while child.poll() is None if child else self.active() == run.name:
@@ -106,7 +114,8 @@ class Runs:
             _replace(run / "places.json", places)
             time.sleep(0.1)
             ended = time.time()
-        # Of a run that another app started there is no exit code. Its last step is the checker's yes.
+        # There is no exit code of a run that another app started. But the last step of a run is
+        # the checker, and it writes this file only when it agrees.
         good = child.returncode == 0 if child else bool(_text(run / "run.checked").strip())
         self._note(run, ended=ended, failed_to_run=not good)
         try:
@@ -116,7 +125,8 @@ class Runs:
         self._keep_what_is_inside(run)
 
     def _keep_what_is_inside(self, run: Path) -> None:
-        """Asks the failed machines the mission's questions, for when they are gone."""
+        """Asks the failed machines the questions of the mission, and keeps the answers in
+        inside.json. The next run removes these machines."""
         shown, seen = self.show(run.name), {}
         for world in shown.get("worlds", []):
             if world["kept"]:
@@ -129,12 +139,14 @@ class Runs:
             _replace(run / "inside.json", seen)
 
     def _note(self, run: Path, **more: object) -> None:
+        """Adds to the about.json of a run."""
         with self._about:
             about = json.loads((run / "about.json").read_text())
             _replace(run / "about.json", about | more)
 
     def cut(self) -> dict[str, object]:
-        """Cuts the power of the second server, once in a run."""
+        """Cuts the power of the second server, once in a run. Notes when, and how many machines
+        had started by then, so that a replay shows it at the right moment."""
         name = self.active()
         if self.second is None or name is None:
             raise NotAllowed("power can only be cut in a run, with --second SERVER")
@@ -153,7 +165,7 @@ class Runs:
         return cut
 
     def inside(self, name: str, world: str, command: str, folder: str) -> dict[str, object]:
-        """Runs a command in the machine of a failed world that was kept."""
+        """Runs a command in the machine of a failed world that was kept. NotAllowed for any other."""
         found = next((one for one in self.show(name).get("worlds", []) if one["name"] == world), None)
         if found is None or not found["kept"]:
             raise NotAllowed("the machine of this future is gone")
@@ -165,8 +177,8 @@ class Runs:
             raise NotAllowed("the machine did not answer") from error
 
     def other_version(self, name: str) -> tuple[str, str] | None:
-        """The runs to compare for this one, before and after: with the last
-        version of its program, or for a run of that, with the first."""
+        """The names of the two runs to compare, before and after. A run is compared with the last
+        version of its program, and a run of the last version with the first. None: no such run."""
         program = json.loads((self.folder / name / "about.json").read_text()).get("program")
         family = next((family for family in VERSIONS if program in family), None)
         if family is None:
@@ -191,7 +203,8 @@ class Runs:
             raise NotAllowed(str(error)) from error
 
     def _release(self, run: Path, program: str) -> dict[str, object] | None:
-        """The decision about this run, and apart from it the one about another run of the same test."""
+        """The release decision about this run (`own`), and apart from it the one about the run of
+        the same test on GitHub (`reference`). Only the recorded runs have a reference."""
         if self.folder != RECORDED:
             made = json.loads(_text(run / "release.json") or "null")
             return {"own": made, "reference": None} if made else None
@@ -200,7 +213,7 @@ class Runs:
         return {"own": made, "reference": known["references"].get(program)} if made else None
 
     def report(self, name: str, world: str) -> dict[str, object]:
-        """What is known of one failed future, and how well."""
+        """The report of one failed future, from app.incident."""
         if not NAME.fullmatch(name) or not (self.folder / name / "about.json").is_file():
             raise NotAllowed("there is no such run")
         try:
@@ -209,7 +222,7 @@ class Runs:
             raise NotAllowed(f"there is no report of this future: {error}") from error
 
     def show(self, name: str) -> dict[str, object]:
-        """All there is to know of a run."""
+        """All that the page shows of a run: its notes, its worlds and their totals."""
         run = self.folder / name
         if not NAME.fullmatch(name) or not (run / "about.json").is_file():
             raise NotAllowed("there is no such run")
@@ -220,11 +233,12 @@ class Runs:
                   "means": program.means, "events": program.events, "caution": program.caution}
         shown: dict[str, object] = {
             "name": name, "active": name == self.active(), "now": time.time(), "about": about,
-            # Its script ends well only once the independent checker agrees.
+            # The script of a run ends well only when the independent checker agrees.
             "checked": about.get("failed_to_run") is False}
         shown["comparable"] = shown["checked"] and self.other_version(name) is not None
         steps = json.loads(_text(run / "steps.json") or "null")
         shown["release"] = self._release(run, about.get("program", ""))
+        # How many futures it can have: each step, and one that is not killed.
         about["most"] = about.get("worlds", 0) if steps is None else len(steps) + 1
         ledger = run / "run.db"
         if ledger.exists():
@@ -242,16 +256,18 @@ class Runs:
 
 
 def _text(path: Path) -> str:
+    """What a file holds, or nothing when it is not there."""
     return path.read_text(errors="replace") if path.exists() else ""
 
 
 def _last_written(run: Path) -> float:
-    """When a run wrote something last; the app's own notes do not count."""
+    """When a run wrote something last, in seconds since 1970. The notes of the app do not count."""
     return max((path.stat().st_mtime for path in run.iterdir() if path.suffix != ".json"), default=time.time())
 
 
 def _replace(path: Path, value: object) -> None:
-    """Whole or not at all, for who reads it at the same time."""
+    """Writes JSON to a file. Whoever reads the file meanwhile gets the old text or the new, and
+    never a part: a rename does it at once."""
     new = path.with_suffix(".new")
     new.write_text(json.dumps(value))
     new.replace(path)

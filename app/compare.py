@@ -2,7 +2,7 @@
 
 Compares the same futures of two versions of a program: which failures the fix
 took away, and which it brought. Prints JSON. Exit code 0: no failure is new and
-none is left. 1: some are. 2: the two runs cannot be compared.
+none is left. 1: some are, or a future has no result. 2: the runs cannot be compared.
 
 A future is the same when the same things happened in it, in the same order. One
 in which the work is killed is the same when it was killed before the same step,
@@ -23,7 +23,8 @@ from pathlib import Path
 from .programs import PROGRAMS
 from .record import ENDED, read
 
-# What became of a future, by its state before and after. None: it is not there.
+# What became of a future, by its state before and after. None: that version has no such
+# future. "left" passed before, and its step is gone.
 KINDS = {("failed", "passed"): "fixed", ("failed", "failed"): "still", ("passed", "failed"): "new",
          ("passed", "passed"): "same", ("failed", None): "gone", ("passed", None): "left",
          (None, "failed"): "new", (None, "passed"): "added"}
@@ -32,11 +33,12 @@ ANSWER = re.compile(f"none|{NUMBER}(,{NUMBER})*")  # which errors happened, or w
 
 
 class NotComparable(Exception):
-    """The two runs do not ask the same thing."""
+    """The two runs do not ask the same thing, or a record is wrong. The text says which."""
 
 
 def futures(run: Path) -> dict[str, dict[str, object]]:
-    """Every planned future of a run that was to end, by what happens in it."""
+    """The futures of a run by their story: what happened in each, in words. A future that was
+    planned and never ran is left out, except where each step needs its record."""
     worlds = _worlds(run)
     found: dict[str, dict[str, object]] = {}
     steps = _steps(run)
@@ -57,7 +59,7 @@ def futures(run: Path) -> dict[str, dict[str, object]]:
 
 
 def _worlds(run: Path) -> dict[str, dict]:
-    """The records of a run by name, once each one has its own place in the tree."""
+    """The records of a run by name. Refuses two records for one place in the tree of futures."""
     records = read(run / "run.db", {})["worlds"]
     places: dict[tuple[str | None, str], str] = {}
     for world in records:
@@ -76,7 +78,8 @@ def _worlds(run: Path) -> dict[str, dict]:
 
 
 def _check_place(run: Path, world: dict, by_name: dict[str, dict]) -> None:
-    """A name is its parent's and the answer, so a wrong parent shows, and no tree is a ring."""
+    """Refuses a wrong parent. A name is the parent's name and the answer, such as root:0.2,
+    so the name shows the right parent, and no future can come after itself."""
     name, parent, answer = world["name"], world["parent"], world["answer"]
     if parent not in by_name or name != f"{parent}{'.' if ':' in parent else ':'}{answer}":
         raise NotComparable(f"{run.name} has a wrong parent for {name}: {parent}")
@@ -87,7 +90,8 @@ def _check_place(run: Path, world: dict, by_name: dict[str, dict]) -> None:
 
 
 def _steps(run: Path) -> list[str] | None:
-    """What a run is killed before, in the order of its answers. None: it is not killed step by step."""
+    """The step that each answer kills the work before. Answer 0 is "not killed". None: this
+    mission is not killed step by step."""
     file = run / "steps.json"
     if not file.exists():
         return None
@@ -105,7 +109,7 @@ def _steps(run: Path) -> list[str] | None:
 
 
 def _step(run: Path, world: dict, by_name: dict[str, dict], steps: list[str]) -> str:
-    """The step before which this future was killed."""
+    """The step before which this future was killed. Its note, if it names a step, must agree."""
     if by_name[world["parent"]]["parent"] is not None:
         raise NotComparable(f"{run.name} has a wrong parent for {world['name']}: each step follows the beginning")
     if not re.fullmatch(NUMBER, world["answer"]) or int(world["answer"]) >= len(steps):
@@ -118,7 +122,7 @@ def _step(run: Path, world: dict, by_name: dict[str, dict], steps: list[str]) ->
 
 
 def _numbered(steps: list[str]) -> list[str]:
-    """The second "write X" is not the first one."""
+    """Gives a step that comes again a number, so that the second "write X" is not the first."""
     seen: Counter[str] = Counter()
     names = []
     for step in steps:
@@ -128,7 +132,7 @@ def _numbered(steps: list[str]) -> list[str]:
 
 
 def _story(run: Path, world: dict, by_name: dict[str, dict]) -> str:
-    """Every question on the way with its answer."""
+    """Each question on the way to this future with its answer, as one text."""
     path = []
     while world["parent"] is not None:
         parent = by_name[world["parent"]]
@@ -147,10 +151,13 @@ def _question(run: Path, world: dict) -> str:
 
 
 def _questions(run: Path) -> set[str]:
+    """All that a run asks about."""
     return {_question(run, world) for world in _worlds(run).values() if world["state"] == "split"}
 
 
 def compare(before: Path, after: Path) -> dict[str, object]:
+    """Both runs side by side: counts by kind, and one row for each future. NotComparable when the
+    two do not ask the same. A future without a verdict is "unknown", never good."""
     sides = [json.loads((run / "about.json").read_text()) for run in (before, after)]
     programs = [PROGRAMS.get(side["program"]) for side in sides]
     if None in programs or programs[0].folder != programs[1].folder:
@@ -168,6 +175,7 @@ def compare(before: Path, after: Path) -> dict[str, object]:
     rows = []
     for story in [*old, *(story for story in new if story not in old)]:
         one, two = old.get(story), new.get(story)
+        # Each step gets the same share, so a fix that takes steps out changes every chance.
         if one and two and not programs[0].steps and one["chance"] != two["chance"]:
             raise NotComparable(f"the same future has another chance: {story}")
         states = tuple(world and world["state"] for world in (one, two))
@@ -185,12 +193,14 @@ def _end(world: dict) -> dict[str, object]:
 
 
 def _side(run: Path, about: dict, found: dict[str, dict]) -> dict[str, object]:
+    """The totals of one run."""
     states = Counter(world["state"] for world in found.values())
     return {"name": run.name, "title": about["title"], "futures": len(found), "failed": states["failed"],
             "unknown": sum(number for state, number in states.items() if state not in ENDED)}
 
 
 def main(before: str, after: str) -> int:
+    """Prints the comparison, and gives the exit code."""
     try:
         found = compare(Path(before), Path(after))
     except (NotComparable, OSError, KeyError, TypeError, ValueError, sqlite3.Error) as error:

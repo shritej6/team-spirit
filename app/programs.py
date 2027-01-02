@@ -1,4 +1,6 @@
-"""The missions that the app can start or show, in words for somebody who sees them first."""
+"""The missions that the app can start or show, with the words that the page says about them.
+
+A mission is one program under test. The words are for a person who sees it for the first time."""
 
 from __future__ import annotations
 
@@ -7,24 +9,27 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class Program:
+    """One mission. `folder` is its folder in demo/, and `argument` is what its program is started with."""
     title: str
     question: str
     folder: str
     argument: str = ""
-    exact: str = ""  # the failure rate known from the theory
+    exact: str = ""  # the failure rate that the theory gives, if it is known
     caution: str = ""  # what a person could misread in the numbers
     because: str = ""  # why a future of it fails
     draw: str = "These errors happen:"
-    events: dict[str, str] = field(default_factory=dict)  # a model of one error: what it is
+    events: dict[str, str] = field(default_factory=dict)  # the name of a model of one error: what the error is
     futures: int = 1000  # how many to run, unless a person says otherwise
-    steps: bool = False  # each future is one step at which the work is killed
-    means: dict[str, str] = field(default_factory=dict)  # part of a program's note: the same in plain words
+    steps: bool = False  # each future kills the work before one step, and one kills nothing
+    means: dict[str, str] = field(default_factory=dict)  # a part of a program's note: the same in plain words
     fewer: str = ""  # why this version has fewer steps than the one before
-    look: dict[str, str] = field(default_factory=dict)  # what to see in a failed machine
+    look: dict[str, str] = field(default_factory=dict)  # a question for a failed machine: the command that answers it
     recorded: bool = False  # a test script runs it, so the app only shows its runs
-    main: bool = False  # part of the one story that the project tells. The others are more examples
+    main: bool = False  # part of the main story. The page lists the others as more examples
 
 
+# Questions for a failed machine, with the commands that answer them. DIED is another thing:
+# the plain words for a part of a note.
 SAID = {"What did the program report?": "cat /log"}
 LOOK_BOTH = {"What still runs here?": "ps", "How long has it been running?": "uptime"}
 DIED = {"no process": "nginx's main process died, so the upgrade can never be finished."}
@@ -45,9 +50,10 @@ LOOK_PAY = {
         "[print(receipt, 'paid', cents / 100, 'dollars') for receipt, cents in "
         "sqlite3.connect(glob.glob('/var/shop-*/shop.db')[0]).execute('SELECT * FROM payments')]\"",
 }
-# The versions of one program, oldest first: each can be compared with the last.
+# The versions of one program, oldest first. Each can be compared with the last, which has the
+# whole fix.
 VERSIONS = (("upgrade-before", "upgrade-now"), ("pay-before", "pay-usual", "pay-now"))
-# In the order in which they are shown.
+# By the name that begins the name of each run. ./run demo shows them in this order.
 PROGRAMS = {
     "upgrade-before": Program(
         "Safe upgrade, before the fix",
