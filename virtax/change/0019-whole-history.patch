@@ -1,0 +1,358 @@
+diff --git a/cluster/src/apply/change/lock.rs b/cluster/src/apply/change/lock.rs
+index c82b3ae..01187c8 100644
+--- a/cluster/src/apply/change/lock.rs
++++ b/cluster/src/apply/change/lock.rs
+@@ -277,3 +277,7 @@ fn host(state: &State, id: &str) -> Result<(), Refusal> {
+ #[cfg(test)]
+ #[path = "lock_tests.rs"]
+ mod lock_tests;
++
++#[cfg(test)]
++#[path = "whole_tests.rs"]
++mod whole_tests;
+diff --git a/cluster/src/apply/change/lock_tests.rs b/cluster/src/apply/change/lock_tests.rs
+index 145d5e1..88d361a 100644
+--- a/cluster/src/apply/change/lock_tests.rs
++++ b/cluster/src/apply/change/lock_tests.rs
+@@ -10,10 +10,10 @@ use proto::ChangeState;
+ use std::collections::{BTreeMap, BTreeSet};
+ 
+ /// A change of one kind that touches the machine it is given.
+-type Touching = fn(&str) -> Change;
++pub(super) type Touching = fn(&str) -> Change;
+ 
+ /// The kinds a held machine does not bear.
+-const REFUSED: &[(&str, Touching)] = &[
++pub(super) const REFUSED: &[(&str, Touching)] = &[
+     ("remove_machine", |id| {
+         Change::RemoveMachine(proto::RemoveMachine { machine: id.into() })
+     }),
+@@ -320,7 +320,7 @@ fn refusal(rig: &Rig, change: &Change) -> Option<String> {
+         .map(|refusal| refusal.detail_type)
+ }
+ 
+-const HELD: Option<&str> = Some("virtax.cluster.MachineInChange");
++pub(super) const HELD: Option<&str> = Some("virtax.cluster.MachineInChange");
+ 
+ #[test]
+ fn every_kind_of_change_is_judged_once() {
+@@ -362,7 +362,7 @@ fn the_entry_says_which_change_has_the_machine_and_leaves_nothing_behind() {
+ }
+ 
+ /// Of [`REFUSED`], what names the point, or a way in that only [`rig`] makes.
+-const THERE_LATER: &str = "remove_point create_machine release_port remove_gateway remove_host";
++pub(super) const LATE: &str = "remove_point create_machine release_port remove_gateway remove_host";
+ 
+ /// From the begin to the decision, and a refused entry leaves nothing behind.
+ #[test]
+@@ -379,7 +379,7 @@ fn a_member_is_locked_from_the_begin_to_the_decision() {
+         assert_eq!(rig.change().state(), state);
+         let point = state != ChangeState::Holding;
+         for (name, touching) in REFUSED {
+-            let of_the_rig = THERE_LATER.contains(name);
++            let of_the_rig = LATE.contains(name);
+             if point || !of_the_rig {
+                 let refused = rig.refused(touching("m1"));
+                 assert_eq!(refused, "MachineInChange", "{name} while {state:?}");
+diff --git a/cluster/src/apply/change/whole_tests.rs b/cluster/src/apply/change/whole_tests.rs
+new file mode 100644
+index 0000000..89edd00
+--- /dev/null
++++ b/cluster/src/apply/change/whole_tests.rs
+@@ -0,0 +1,296 @@
++//! Whole changes from the begin to the end, over the real entries: the
++//! workers, the caller, the tickets, the takeovers, and customers that touch
++//! what is locked, in any order. Three nodes apply each entry. After every one
++//! of them all machines are new or all are old, no machine was let run twice,
++//! and the nodes hold the same bytes.
++
++use super::super::super::{Change, Phase, apply_to, disks_of, machine_of, proto};
++use super::super::rig::{Rig, abort, commit, copy, copy_of, end, let_go, phase};
++use super::lock_tests::{HELD, LATE, REFUSED};
++use crate::state::State;
++use proto::ChangeState;
++use proto::reported::Reported;
++use std::collections::{BTreeMap, VecDeque};
++
++const MACHINES: [&str; 3] = ["m1", "m2", "m3"];
++
++/// A program that took the saved state of a machine. It stays in the history
++/// when its machine goes to another worker, and asks again as a late one does.
++#[derive(Clone)]
++struct Vmm {
++    on: String,
++    token: String,
++    turn: u32,
++    ran: bool,
++}
++
++struct Whole {
++    rig: Rig,
++    others: [State; 2],
++    applied: usize,
++    saying: BTreeMap<String, VecDeque<Reported>>,
++    vmms: BTreeMap<&'static str, Vec<Vmm>>,
++    dice: u64,
++    names: u32,
++    takeovers: usize,
++    customers: usize,
++    calm: bool,
++}
++
++impl Whole {
++    fn new(seed: u64) -> Self {
++        let mut rig = Rig::new(&MACHINES);
++        rig.begin(&MACHINES);
++        let whole = rig.state.encode();
++        let other = || State::decode(&whole).expect("it reads");
++        Self {
++            others: [other(), other()],
++            applied: rig.log.len(),
++            saying: BTreeMap::new(),
++            vmms: BTreeMap::new(),
++            dice: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
++            names: 0,
++            takeovers: 0,
++            customers: 0,
++            calm: false,
++            rig,
++        }
++    }
++
++    fn under(&mut self, most: usize) -> usize {
++        self.dice ^= self.dice << 13;
++        self.dice ^= self.dice >> 7;
++        self.dice ^= self.dice << 17;
++        usize::try_from(self.dice % most as u64).expect("it is small")
++    }
++
++    fn name(&mut self, of: &str) -> String {
++        self.names += 1;
++        format!("{of}-{}", self.names)
++    }
++
++    /// The next word of the worker of `machine` before the decision.
++    fn worker(&mut self, machine: &str) -> Option<Change> {
++        let placed = machine_of(&self.rig.state, machine)?.clone();
++        if placed.opening.is_some() {
++            return None;
++        }
++        if self.saying.get(machine).is_none_or(VecDeque::is_empty) {
++            let next = match (placed.phase(), placed.wanted()) {
++                (Phase::Stopped, Phase::Running) => vec![phase(machine, Phase::Running, "w1")],
++                (Phase::Running, Phase::Stopped) => vec![
++                    phase(machine, Phase::Stopped, "w1"),
++                    let_go(disks_of(&placed)),
++                ],
++                (Phase::Running, Phase::Hibernated) => self.rig.saving(machine).into(),
++                _ => return None,
++            };
++            self.saying.insert(String::from(machine), next.into());
++        }
++        let said = self.saying.get_mut(machine)?.pop_front()?;
++        Some(self.rig.report(said))
++    }
++
++    /// A step of the workers of `machine` after the decision.
++    fn ticket(&mut self, machine: &'static str) -> Option<Change> {
++        let placed = machine_of(&self.rig.state, machine)?.clone();
++        let (opening, on) = (placed.opening.clone()?, placed.on.clone()?);
++        match self.under(6) {
++            0 if opening.by.is_none() => {
++                let token = self.name("vmm");
++                self.vmms.entry(machine).or_default().push(Vmm {
++                    on,
++                    token,
++                    turn: opening.tries,
++                    ran: false,
++                });
++                None
++            }
++            1 | 2 => self.ask(machine),
++            3 if !self.calm => self.take_over(machine, on, disks_of(&placed)),
++            // Nobody may say that it runs before it has the ticket.
++            4 => Some(self.runs_on(machine, &on)).filter(|_| opening.by.is_none()),
++            _ => {
++                let vmm = self.vmms.get_mut(machine)?.iter_mut().find(|vmm| {
++                    opening.by.as_ref() == Some(&vmm.on)
++                        && opening.token.as_ref() == Some(&vmm.token)
++                })?;
++                assert_eq!(vmm.turn, opening.tries, "{machine} runs on old layers");
++                vmm.ran = true;
++                let on = vmm.on.clone();
++                Some(self.runs_on(machine, &on))
++            }
++        }
++    }
++
++    /// The word of the worker `on` itself: the log takes no other's.
++    fn runs_on(&mut self, machine: &str, on: &str) -> Change {
++        let mut change = self.rig.report(phase(machine, Phase::Running, on));
++        if let Change::Reported(said) = &mut change {
++            said.by = String::from(on);
++        }
++        change
++    }
++
++    fn ask(&mut self, machine: &'static str) -> Option<Change> {
++        let many = self.vmms.get(machine)?.len();
++        let which = self.under(many);
++        let vmm = &self.vmms[machine][which];
++        Some(Change::OpenMember(proto::OpenMember {
++            id: self.rig.change().id.clone(),
++            machine: String::from(machine),
++            on: vmm.on.clone(),
++            token: vmm.token.clone(),
++            turn: vmm.turn,
++        }))
++    }
++
++    fn take_over(&mut self, machine: &str, from: String, disks: Vec<String>) -> Option<Change> {
++        let named = |whole: &mut Self, disk: String| proto::LiveName {
++            live: whole.name(&disk),
++            disk,
++        };
++        let lives = disks.into_iter().map(|disk| named(self, disk)).collect();
++        Some(Change::TakeOver(proto::TakeOver {
++            id: self.rig.change().id.clone(),
++            machine: String::from(machine),
++            from,
++            lives,
++            why: String::from("it is silent"),
++        }))
++    }
++
++    /// Any customer, any change that touches a member: refused while it is one.
++    fn customer(&mut self, machine: &str) {
++        let (name, touching) = REFUSED[self.under(REFUSED.len())];
++        let held = machine_of(&self.rig.state, machine).is_some_and(|known| known.change.is_some());
++        if held && !LATE.contains(name) {
++            let refusal = self.rig.apply(touching(machine)).expect_err(name);
++            assert_eq!(Some(refusal.detail_type.as_str()), HELD, "{name}");
++            self.customers += 1;
++        }
++    }
++
++    fn step(&mut self) {
++        let machine = MACHINES[self.under(3)];
++        let change = match self.under(48) {
++            0..14 => self.worker(machine),
++            14..28 => self.worker(&copy_of(machine)),
++            28..31 => Some(copy(machine)),
++            31 | 32 => Some(commit(3)),
++            33 if self.under(12) == 0 => Some(abort()),
++            34 | 35 => Some(end()),
++            36 | 37 => {
++                let of_the_copy = self.under(2) == 0;
++                let touched = if of_the_copy {
++                    copy_of(machine)
++                } else {
++                    String::from(machine)
++                };
++                self.customer(&touched);
++                None
++            }
++            38 => {
++                let at = self.under(self.rig.log.len());
++                self.rig.log[at].change.clone()
++            }
++            _ => self.ticket(machine),
++        };
++        if let Some(change) = change {
++            let taken_over = matches!(change, Change::TakeOver(_));
++            // Many of these are refused, and that is part of the history.
++            let done = self.rig.apply(change).is_ok();
++            self.takeovers += usize::from(taken_over && done);
++        }
++        self.same_everywhere();
++        self.all_or_none();
++        self.one_life();
++    }
++
++    /// The second node takes its state in whole before each entry, the third
++    /// never does.
++    fn same_everywhere(&mut self) {
++        for change in &self.rig.log[self.applied..] {
++            self.others[0] = State::decode(&self.others[0].encode()).expect("it reads");
++            for other in &mut self.others {
++                let _ = apply_to(other, change.clone());
++            }
++        }
++        self.applied = self.rig.log.len();
++        let whole = self.rig.state.encode();
++        assert!(
++            self.others.iter().all(|other| other.encode() == whole),
++            "the nodes differ"
++        );
++    }
++
++    /// The copy goes on from the layers of its machine, so what tells the two
++    /// apart is the layer that only the copy wrote.
++    fn all_or_none(&self) {
++        let new = matches!(
++            self.rig.change().state(),
++            ChangeState::Committed | ChangeState::Done
++        );
++        for machine in MACHINES {
++            let copy = copy_of(machine);
++            let contents = self.rig.contents(machine);
++            let has_it = contents.iter().any(|layer| layer.contains(&copy));
++            assert_eq!(has_it, new, "{machine} is not as the decision says");
++        }
++    }
++
++    /// Once no server falls silent any more, each change must come to its end.
++    fn comes_to_rest(&mut self, seed: u64) {
++        self.calm = true;
++        for _ in 0..20_000 {
++            if self.rig.change().ended {
++                return;
++            }
++            self.step();
++        }
++        let stands = |name: &str| {
++            machine_of(&self.rig.state, name).map(|one| {
++                let (phase, wanted) = (one.phase(), one.wanted());
++                format!("{name} {phase:?}, wanted {wanted:?}, on {:?}", one.on)
++            })
++        };
++        let all: Vec<_> = MACHINES
++            .iter()
++            .flat_map(|machine| [stands(machine), stands(&copy_of(machine))])
++            .collect();
++        let refused = self.rig.apply(end()).err();
++        panic!("history {seed} never ends: {refused:?}, {all:?}");
++    }
++
++    fn one_life(&self) {
++        for (machine, vmms) in &self.vmms {
++            let lives = vmms.iter().filter(|vmm| vmm.ran).count();
++            assert!(lives <= 1, "{machine} runs twice");
++            let over = self.rig.change().ended;
++            assert!(!over || lives == 1, "the change ended before {machine} ran");
++        }
++    }
++}
++
++#[test]
++fn in_every_whole_history_all_change_or_none_and_each_machine_is_let_run_once() {
++    let mut ends: BTreeMap<String, usize> = BTreeMap::new();
++    let (mut takeovers, mut customers) = (0, 0);
++    for seed in 1..=60 {
++        let mut whole = Whole::new(seed);
++        for _ in 0..1000 {
++            whole.step();
++        }
++        whole.comes_to_rest(seed);
++        let change = whole.rig.change();
++        let end = format!("{:?}, over: {}", change.state(), change.ended);
++        *ends.entry(end).or_default() += 1;
++        takeovers += whole.takeovers;
++        customers += whole.customers;
++    }
++    println!("60 whole histories: {ends:?}, {takeovers} takeovers, {customers} customers refused");
++    for end in ["Done, over: true", "Aborted, over: true"] {
++        assert!(ends.get(end).is_some_and(|many| *many >= 10), "{ends:?}");
++    }
++    assert!(takeovers > 60 && customers > 600, "{takeovers} {customers}");
++}
