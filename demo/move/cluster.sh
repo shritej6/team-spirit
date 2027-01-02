@@ -11,7 +11,7 @@ set -euo pipefail
 VMM=$(realpath "$1"); cd "$(dirname "$0")/../.."
 ROOT=$PWD; VERSION=0.1.29; DIR=$HOME/virtax-move
 . scripts/host.sh
-NET=10.77.0; HERE=$NET.1; NQN=nqn.2026-12.team-spirit
+NET=192.168.77; HERE=$NET.1; NQN=nqn.2026-12.team-spirit
 IMAGE=https://cloud-images.ubuntu.com/resolute/current
 mkdir -p "$DIR" ~/.ssh; cd "$DIR"
 
