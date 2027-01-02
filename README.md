@@ -19,7 +19,7 @@
 **We rehearse a critical change on copies of the running server, before the real one is touched.** Virtax can save a running machine at one instant, with its memory, its processes and its open connections. We extended its machine monitor, so that a machine can also be saved while a request to our device has no answer. Each copy then gets a different answer. From one such moment we found 33 failures, all from one flaw in our own upgrade, that 3,000 uninterrupted upgrades had not shown.
 
 <table>
-<tr><td width="24%" valign="top"><b>We worked at four layers</b></td><td><a href="virtax/patches/0001-give-machines-a-quantum-device.patch">Machine monitor</a> (Rust) | <a href="driver/qpu.c">Linux kernel driver</a> (C) | <a href="engine/README.md">Engine</a> (Python) | <a href="shield/README.md">Running nginx</a> (C)</td></tr>
+<tr><td width="24%" valign="top"><b>We worked at four layers</b></td><td><a href="https://github.com/shritej6/team-spirit/blob/main/virtax/patches/0001-give-machines-a-quantum-device.patch?plain=1#L893">Machine monitor</a> (Rust) | <a href="driver/qpu.c">Linux kernel driver</a> (C) | <a href="engine/README.md">Engine</a> (Python) | <a href="shield/README.md">Running nginx</a> (C)</td></tr>
 <tr><td width="24%" valign="top"><b>Why Virtax</b></td><td>A copy keeps what a running server holds only in memory. <a href="#copies-or-restarts">Plain restarts</a> also find the 33 failures, and are faster for a small server. With the sessions of 4,000 earlier customers, copies took 30 seconds and restarts 119.</td></tr>
 <tr><td width="24%" valign="top"><b>Who it is for</b></td><td>Teams that must change a server while people are connected to it. If a restart disturbs nobody, a restart is simpler.</td></tr>
 <tr><td width="24%" valign="top"><b>Check it yourself</b></td><td><code>./run verify</code> checks eight recorded runs again, with both nginx results, in about a minute.</td></tr>
@@ -34,7 +34,6 @@
 <tr><td width="24%" valign="top"><b>How it is judged</b></td><td><a href="#contributions">What it does with Virtax</a> | <a href="#experiments">How hard the problem is</a> | <a href="#quality">How well it is built</a></td></tr>
 <tr><td width="24%" valign="top"><b>With one minute</b></td><td><a href="https://shritej6.github.io/team-spirit/">Open the demonstration</a> and follow its tour. It needs only a browser.</td></tr>
 <tr><td width="24%" valign="top"><b>With five minutes</b></td><td>Read <a href="#the-request">how a request survives a snapshot</a>, and run <code>./run verify</code>.</td></tr>
-<tr><td width="24%" valign="top"><b>Reading the code</b></td><td><a href="https://github.com/shritej6/team-spirit/blob/main/virtax/patches/0001-give-machines-a-quantum-device.patch?plain=1#L893">The device</a>, and how a question stays open while the machine is saved. <a href="engine/ledger.py">The ledger</a>, which is written before any answer is given. <a href="shield/agent/inject.c">The routine inside nginx</a>. <a href="checker/upgrade.py">The check without Virtax</a>.</td></tr>
 </table>
 
 <br>
@@ -208,7 +207,7 @@ One design mistake caused all 33. The original tool used <code>ptrace</code>, th
 
 The corrected tool gives nginx one short routine, which makes all the calls and returns by itself. Each of the three processes now needs 9 steps where it needed 23. That leaves 52 steps, and 53 futures. None failed.
 
-All 148 futures, 95 and 53, ran three more times on plain Linux, with the same verdicts. One doubt remains: of 2,400 extra tries of the original step 30, 25 passed. These are probably false passes, because a crashed process can look alive while Linux reports the crash. We corrected that check, but never caught one in the act. [Details](docs/INSTANT.md)
+All 148 futures, 95 and 53, ran three more times on plain Linux, with the same verdicts. One doubt remains: step 30 of the original passed in 25 of 2,400 extra tries, probably because a crashed process can look alive while Linux reports the crash. [Details](docs/INSTANT.md)
 
 The number 33 of 95 counts tested futures. It is not the chance of a failure in real use, where these steps last milliseconds.
 
@@ -217,8 +216,8 @@ The number 33 of 95 counts tested futures. It is not the chance of a failure in 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-harder-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-harder-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-harder-dark.svg"><img src="docs/images/readme/sub-harder-light.svg" alt="Six Experiments, Each Harder" align="top"></picture>
 
 <table>
-<tr><td width="24%" valign="top"><b>I. Can a half-done change be saved?</b></td><td>We held the corrected upgrade before each of its 52 steps, and saved the machine. <br>Virtax saved all 52. CRIU, which saves processes on ordinary Linux, saved nginx at 28. At the other 24 our upgrade held nginx as a debugger does, a limit that CRIU's documents state. <a href="docs/INSTANT.md">Record</a></td></tr>
-<tr><td width="24%" valign="top"><b>II. What if it is killed at any step?</b></td><td>We killed the original upgrade before each of its 94 steps. <br>33 of 95 failed, from one design mistake. After the correction, 0 of 53. <a href="results/README.md#the-upgrade-killed-at-each-of-its-steps">Record</a></td></tr>
+<tr><td width="24%" valign="top"><b>I. Can a half-done change be saved?</b></td><td>Virtax saved the machine before each of the 52 steps of the corrected upgrade. <br>CRIU, which saves processes on ordinary Linux, saved nginx at 28. At the other 24 our upgrade held nginx as a debugger does, a limit that CRIU's documents state. <a href="docs/INSTANT.md">Record</a></td></tr>
+<tr><td width="24%" valign="top"><b>II. What if it is killed at any step?</b></td><td>We killed the original upgrade before each of its 94 steps. <br>33 of 95 futures failed. After the correction, 0 of 53. <a href="results/README.md#the-upgrade-killed-at-each-of-its-steps">Record</a></td></tr>
 <tr><td width="24%" valign="top"><b>III. What if the repair is killed too?</b></td><td>After each kill we ran the upgrade again, and killed that one at each of its steps. <br>1,677 pairs. Every time, a third try finished, and no customer was cut off. Plain restarts repeated 338 of the pairs with the same verdicts, and faster. <a href="docs/INSTANT.md#3-does-killing-the-repair-break-anything">Record</a></td></tr>
 <tr><td width="24%" valign="top"><b>IV. What if the power fails instead?</b></td><td>A kill and a power cut, both from one saved instant. <br>The corrected upgrade passed both at 159 instants. <a href="#one-instant">See below</a></td></tr>
 <tr><td width="24%" valign="top"><b>V. What if the server that runs the test is lost?</b></td><td>We restarted one of two servers without warning, in the middle of 1,000 futures of a small test program. <br>62.5 seconds instead of 32.3, and the same verdicts. Virtax placed the copies, and our ledger knew which 11 to start again. The server with the engine and the shared disk must stay. <a href="results/README.md#two-servers-and-one-that-loses-its-power">Record</a></td></tr>
@@ -370,11 +369,10 @@ For the killed upgrade, build the shield and its older version on Ubuntu 24.04 [
 <a href="docs/VALIDATION.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-quality-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-quality-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-quality-dark.svg"><img src="docs/images/readme/band-quality-light.svg" alt="1,258 lines added to Virtax. More than 1,000 automatic tests. 177 of 177 planted mistakes caught. 0 of 1,677 double kills failed." width="100%"></picture></a>
 
 <table>
-<tr><td width="24%" valign="top"><b>Code inside Virtax</b></td><td>1,258 lines, and 996 more of tests. With our patches, 312 tests of Virtax's machine monitor pass and none fails; 109 are skipped by default. Our 18 that need KVM run separately, and pass. <a href="virtax/patches/">Patches</a> | <a href="https://github.com/shritej6/team-spirit/actions/runs/53254584172">A recorded run</a></td></tr>
-<tr><td width="24%" valign="top"><b>Do our tests notice mistakes?</b></td><td>We planted 177 wrong changes in our own code, and the tests noticed all. Of wrong changes drawn at random, they noticed about 88%. <a href="docs/VALIDATION.md#how-much-our-tests-notice">Method</a></td></tr>
+<tr><td width="24%" valign="top"><b>Code inside Virtax</b></td><td>The 1,258 lines come with 996 lines of tests. With our patches, 312 tests of Virtax's machine monitor pass and none fails; 109 are skipped by default. Our 18 that need KVM run separately, and pass. <a href="virtax/patches/">Patches</a> | <a href="https://github.com/shritej6/team-spirit/actions/runs/53254584172">A recorded run</a></td></tr>
+<tr><td width="24%" valign="top"><b>Do our tests notice mistakes?</b></td><td>They noticed all 177 that we planted, and about 88% of wrong changes drawn at random. <a href="docs/VALIDATION.md#how-much-our-tests-notice">Method</a></td></tr>
 <tr><td width="24%" valign="top"><b>A second opinion</b></td><td>A checker that shares no code with the engine adds up the records again, and repeats the nginx futures without Virtax. Both use one test for pass and fail, so a mistake in it would escape them. <a href="checker/README.md">Checker</a></td></tr>
-<tr><td width="24%" valign="top"><b>Before a release</b></td><td>Missing evidence never counts as a pass. <a href="release/README.md">Gate</a> | <a href="results/evidence/README.md">Evidence</a></td></tr>
-<tr><td width="24%" valign="top"><b>Every change</b></td><td>Each pull request starts real Virtax machines on GitHub. <a href=".github/workflows/split.yml">Workflow</a> | <a href="docs/VALIDATION.md">Every fault that we found</a></td></tr>
+<tr><td width="24%" valign="top"><b>Every change</b></td><td>Each pull request starts real Virtax machines on GitHub. At the release check, missing evidence never counts as a pass. <a href=".github/workflows/split.yml">Workflow</a> | <a href="release/README.md">Release check</a> | <a href="docs/VALIDATION.md">Every fault that we found</a></td></tr>
 </table>
 
 <details>
