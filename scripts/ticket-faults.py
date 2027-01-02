@@ -54,6 +54,9 @@ WORKER = [
        "self.shared.changes.write(Step::Ticket, now, id);\n        self.shared.changes.write(Step::Opened, now, id);")]),
     ("a copy whose vmm is gone starts from its disk", "a_copy_whose_vmm_is_gone_stops",
      [(WORK, "if self.running.is_some() || !ran {", "if self.running.is_some() || !ran || ran {")]),
+    ("a worker that does not follow goes on", "a_worker_that_does_not_follow",
+     [(WORK, "            if !self.parts.cluster.follows_now() {\n                // What", "            if false {\n                // What"),
+      (WORK, "if here && self.parts.cluster.follows_now() && self.next_of", "if here && self.next_of")]),
     ("connections of another card are put back", "after_a_change_the_public_flows_go_on",
      [(KEPT, "Some(outside.card_of) == card", "card.is_some()")]),
     ("the public connections are not put back", "after_a_change_the_public_flows_go_on",
@@ -103,8 +106,9 @@ def main() -> None:
     checkout = Path(sys.argv[1]).expanduser()
     package, where, faults = PARTS[sys.argv[2]]
     missed = 0
+    sound_of = {word: test(checkout, package, where, word) for _, word, _ in faults}
     for name, word, changes in faults:
-        sound = test(checkout, package, where, word)
+        sound = sound_of[word]
         before = plant(checkout, changes)
         try:
             broken = test(checkout, package, where, word)
