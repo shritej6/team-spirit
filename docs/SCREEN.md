@@ -116,7 +116,7 @@ The page is black, calm and exact. It uses no logo, colour or picture of another
 - The app listens on this computer alone, and starts only the missions in its own list.
 
 ## Done when
-These are the goals for the page. [STATUS.md](STATUS.md) says which are still open.
+These are the goals for the page. [STATUS.md](STATUS.md) says what is not done yet.
 
 1. A person who has not seen the project confirms each item under "What a viewer must understand".
 2. Screenshots at 3840 x 2160, 1920 x 1080 and 1440 x 900 have no cut, overlapping or blurred text.

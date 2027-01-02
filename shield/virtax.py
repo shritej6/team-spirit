@@ -156,7 +156,7 @@ class Machine:
 
     def _copied(self, mark):
         """Saves the live machine as a point, and starts a machine from it. Each thing gets the label."""
-        more = ("--label", mark, "--name", f"{os.environ.get('AGENT', 'claude')}-rehearsal-{os.getpid()}")
+        more = ("--label", mark, "--name", f"{os.environ.get('PREFIX', 'quantum-ready')}-rehearsal-{os.getpid()}")
         point = _answer("machine", "capture", self.name, *more)["id"]
         vx("point", "wait", point)
         disks = _answer("point", "get", point)["disks"]

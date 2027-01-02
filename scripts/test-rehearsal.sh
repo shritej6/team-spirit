@@ -4,7 +4,7 @@
 # good plan (by Claude, if recorded) and three bad ones. Then calls of vx that fail or
 # never answer after they made something, and a server that changes meanwhile.
 # Also runs the live-upgrade tests inside a machine.
-# Needs an x86-64 cluster that can fork (never the Mac, see AGENTS.md), vx, jq,
+# Needs an x86-64 cluster that can fork (not a Mac: a start from a saved point crashes there), vx, jq,
 # python3, and shield/build made for Ubuntu 24.04 with --faults.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,8 +12,8 @@ cd "$(dirname "$0")/.."
 . scripts/images.sh
 ARCH=$(vx node list --json | jq -r '[.. | .architecture? // empty] | map(select(. != "")) | first')
 [ "$ARCH" = x86-64 ] || { echo "refused: needs an x86-64 cluster, this is $ARCH" >&2; exit 2; }
-export AGENT="${AGENT:-claude}"
-P="$AGENT-shield-$$"; M=""; NET=""; TMP=$(mktemp -d); : >"$TMP/said"
+export PREFIX="${PREFIX:-quantum-ready}"
+P="$PREFIX-shield-$$"; M=""; NET=""; TMP=$(mktemp -d); : >"$TMP/said"
 cleanup() {
   if [ -n "$M" ]; then
     (remove_left) || true

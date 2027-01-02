@@ -15,8 +15,8 @@ This folder is about records of runs on IBM's hardware. An IBM quantum computer 
 
 Each runs 4,096 times. Each qubit is read in one basis only. Bits that agree show a correlation, which is **no proof of entanglement**: that needs a second basis at least.
 
-## For the person with the account
-Claude cannot do these steps: they make an account and accept terms.
+## Set up the account
+A person must do these steps: they make an account and accept terms.
 
 1. Go to [quantum.cloud.ibm.com](https://quantum.cloud.ibm.com) and log in with an IBMid or a Google account. Make an IBM Cloud account when asked, and read and accept its terms. IBM asks for a [credit card to verify who you are](https://cloud.ibm.com/docs/account?topic=account-account-getting-started). A [trial account](https://quantum.cloud.ibm.com/docs/en/guides/support) has an Open Plan for 30 days without billing details.
 2. Choose the region **us-east** at the top. On the page Instances, choose Create instance, and the plan **Open**. Do not make a Pay-As-You-Go instance: its jobs cost money.
@@ -87,7 +87,7 @@ The real chip was wrong more often than the simulation in `bell`, and the interv
 | Check | By |
 |---|---|
 | Each world's verdict and share | `reference.py`, written apart from the program in the machines |
-| The table of chances, counted again from all shots, and every world repeated without Virtax | `checker/`, of the other half of the team |
+| The table of chances, counted again from all shots, and every world repeated without Virtax | `checker/`, which shares no code with this folder |
 | Ideal, simulated, recorded and replayed, with the exact 95% interval | `compare.py` |
 
 A replay adds no new measurement. It must give exactly the rate of the records, and does not make that rate more certain.

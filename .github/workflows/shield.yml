@@ -5,7 +5,7 @@ name: shield
 # Runs by hand, and when its files change. Limit: 15 to 30 minutes for each job.
 on:
   push:
-    branches: [main, "venky-*", "claude/*"]
+    branches: [main]
     paths: ["shield/**", "demo/upgrade/**", "checker/**", "results/evidence/**", "scripts/repeat-upgrade.sh", "scripts/pack-upgrade.sh", "evidence/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
   pull_request:
     paths: ["shield/**", "demo/upgrade/**", "checker/**", "results/evidence/**", "scripts/repeat-upgrade.sh", "scripts/pack-upgrade.sh", "evidence/**", "scripts/*shield*", "scripts/test-rehearsal.sh", "scripts/**/*try*planner*", "results/planner-claude.json", ".github/workflows/shield.yml"]
