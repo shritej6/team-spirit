@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Tests of `vx change` as its caller sees it. They run against the fake, and need no server.
+
+CHANGE_VX names another command to test. The class Contract calls `change` with the agreed
+words only, so it is for the real command too, once `setUp` and `versions` can make and read
+real machines. The other classes need faults that only the fake has.
+Run: python3 -m unittest discover -s demo/change/tests
+"""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+FAKE = Path(__file__).resolve().parents[1] / "fake_vx.py"
+VX = os.environ.get("CHANGE_VX", f"{sys.executable} {FAKE}").split()
+ADD = ["sh", "-c", "echo new >> version"]  # the change of a machine, in these tests
+
+
+class Calls(unittest.TestCase):
+    """Two machines on two servers, each with the file `version`."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.env = os.environ | {"FAKE_CHANGE": folder.name, "FAKE_WAIT": "0.1"}
+        self.vx("machine", "boot", "a", "--on", "worker-0")
+        self.vx("machine", "boot", "b", "--on", "worker-1")
+        for name in "ab":
+            self.vx("machine", "exec", name, "--", "sh", "-c", "echo old > version")
+
+    def vx(self, *words, ends=0, **planted):
+        """Makes a call that must end with this code. Returns its answer, or what it refused."""
+        done = subprocess.run([*VX, *words], env=self.env | planted, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, ends, f"{words}: {done.stdout}{done.stderr}")
+        text = done.stdout or done.stderr
+        return json.loads(text) if text.startswith("{") else text
+
+    def begin(self, *more, **planted):
+        """An open change of a and b whose copies are changed. Returns its id."""
+        change = self.vx("change", "begin", "a", "b", "--json", *more, **planted)["id"]
+        for name in "ab":
+            self.vx("change", "exec", change, name, "--", *ADD)
+        return change
+
+    def status(self, change, ends):
+        return self.vx("change", "status", change, "--json", ends=ends)
+
+    def versions(self):
+        """The last line of `version` in each machine, as its clients see it."""
+        return [self.vx("machine", "exec", name, "--", "tail", "-n1", "version").strip() for name in "ab"]
+
+    def entries(self, *kinds):
+        """The names of the entries in the log, or the entries of these kinds."""
+        log = self.vx("log")["log"]
+        return [entry for entry in log if entry["entry"] in kinds] if kinds else [entry["entry"] for entry in log]
+
+
+class Contract(Calls):
+    """What a caller may rely on, without any fault."""
+
+    def test_commit_changes_all(self):
+        change = self.begin()
+        self.assertEqual(self.status(change, 2)["state"], "open")
+        answer = self.vx("change", "commit", change, "--json")
+        self.assertEqual((answer["state"], answer["waiting_for"]), ("done", []))
+        self.assertEqual(self.versions(), ["new", "new"])
+        self.assertEqual(self.status(change, 0)["state"], "done")
+
+    def test_abort_changes_none(self):
+        change = self.begin()
+        self.assertEqual(self.vx("change", "abort", change)["state"], "aborted")
+        self.assertEqual(self.versions(), ["old", "old"])
+        self.status(change, 1)
+        self.vx("change", "commit", change, ends=1)
+        self.vx("change", "abort", change)
+
+    def test_a_decided_change_cannot_be_cancelled(self):
+        change = self.begin()
+        self.vx("change", "commit", change)
+        self.assertEqual(self.vx("change", "abort", change, ends=4)["failure"], "conflict")
+        self.vx("change", "commit", change)
+        self.assertEqual(self.versions(), ["new", "new"])
+
+    def test_the_same_key_finds_the_same_change(self):
+        change = self.begin("--key", "one")
+        again = self.vx("change", "begin", "b", "a", "--key", "one", "--json")
+        self.assertEqual(again["id"], change)
+        self.vx("change", "begin", "a", "--key", "one", ends=4)
+
+    def test_exec_ends_as_its_command_and_only_while_open(self):
+        change = self.begin()
+        self.vx("change", "exec", change, "a", "--", "sh", "-c", "exit 9", ends=9)
+        self.vx("change", "commit", change)
+        self.vx("change", "exec", change, "a", "--", "true", ends=4)
+
+    def test_wrong_calls_are_refused_and_hold_nothing(self):
+        self.vx("change", "begin", "a", "nobody", ends=3)
+        self.vx("change", "begin", "a", "a", ends=2)
+        self.vx("change", "begin", ends=2)
+        for word in ("commit", "abort", "status"):
+            self.vx("change", word, "nothing", ends=3)
+        self.assertEqual(self.versions(), ["old", "old"])
+        self.begin()
+        self.assertEqual(self.vx("change", "begin", "a", ends=4)["failure"], "conflict")
+
+    def test_the_answer_has_the_agreed_fields(self):
+        answer = self.vx("change", "begin", "a", "b", "--json")
+        self.assertEqual(set(answer), {"id", "state", "ended", "why", "key", "ripple", "membership",
+                                       "position", "waiting_for", "members"})
+        self.assertEqual(set(answer["members"][0]), {"machine", "name", "copy", "on", "asked_by", "state",
+                                                     "memory_kept"})
+
+
+class CallerDies(Calls):
+    """The caller is killed before its first entry, and after each one."""
+
+    def killed_at_each_step(self, make, words):
+        """Kills the call `words(change)` at each step, each time in a new cluster. Yields
+        the step and the change, until the call ends before its step comes."""
+        for step in range(30):
+            self.setUp()
+            change = make()
+            done = subprocess.run([*VX, *words(change)], env=self.env | {"FAKE_DIES": str(step)},
+                                  capture_output=True, text=True, check=False)
+            if done.returncode != -signal.SIGKILL:
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertGreater(step, 2, "the call was hardly killed")
+                return
+            self.assertEqual(done.stdout, "")
+            yield step, change
+        self.fail("the call never ended")
+
+    def test_begin(self):
+        words = ["change", "begin", "a", "b", "--key", "k", "--json"]
+        for step, _ in self.killed_at_each_step(lambda: None, lambda _: words):
+            with self.subTest(step=step):
+                self.assertEqual(self.vx(*words)["state"], "open")
+                self.assertEqual(self.entries().count("BeginChange"), 1)
+
+    def test_commit(self):
+        for step, change in self.killed_at_each_step(self.begin, lambda change: ["change", "commit", change]):
+            with self.subTest(step=step):
+                answer = self.status(change, 0 if step else 2)
+                self.assertEqual(answer["state"], "done" if step else "open")
+                self.vx("change", "commit", change)
+                self.assertEqual(self.versions(), ["new", "new"])
+                self.assertEqual(self.entries().count("CommitChange"), 1)
+
+    def test_abort(self):
+        for step, change in self.killed_at_each_step(self.begin, lambda change: ["change", "abort", change]):
+            with self.subTest(step=step):
+                self.assertEqual(self.status(change, 1 if step else 2)["state"], "aborted" if step else "open")
+                self.vx("change", "abort", change)
+                self.assertEqual(self.versions(), ["old", "old"])
+
+
+class ServerDies(Calls):
+    """A server is silent from one step on."""
+
+    def test_commit_at_each_step(self):
+        for step in range(1, 7):  # CommitChange, 2 x Saved, 2 x OpenMember, EndChange
+            with self.subTest(step=step):
+                self.setUp()
+                change = self.begin(FAKE_LIMIT_MS="700")
+                done = step == 6
+                answer = self.vx("change", "commit", change, ends=0 if done else 2, FAKE_LOSES=f"{step} worker-1")
+                self.assertEqual(answer["waiting_for"], [] if done else ["worker-1"])
+                if step < 3:  # not all saves are whole: nothing is decided yet, and time runs out
+                    self.assertEqual(answer["state"], "closing")
+                    self.env["FAKE_WAIT"] = "1"
+                    self.assertEqual(self.vx("change", "commit", change, ends=1)["state"], "aborted")
+                    self.assertEqual(self.versions(), ["old", "old"])
+                    continue
+                self.assertEqual(answer["state"], "done" if done else "committed")
+                self.vx("server", "back", "worker-1")
+                self.assertEqual(self.status(change, 0)["state"], "done")
+                self.assertEqual(self.versions(), ["new", "new"])
+
+    def test_another_server_takes_over_a_member_without_a_ticket(self):
+        change = self.begin()
+        answer = self.vx("change", "commit", change, ends=2, FAKE_LOSES="3 worker-1")
+        self.assertEqual([one["on"] for one in answer["members"]], ["worker-0", "worker-0"])
+        self.assertTrue(all(one["memory_kept"] for one in answer["members"]))
+        self.assertEqual(self.versions(), ["new", "new"])
+        self.assertEqual(len(self.entries("OpenMember")), 2)
+
+    def test_a_member_with_a_ticket_is_not_started_twice(self):
+        change = self.begin()
+        self.vx("change", "commit", change, ends=2, FAKE_LOSES="5 worker-1")
+        self.assertEqual(self.entries("TakeOver"), [])
+
+    def test_a_machine_that_was_never_saved_loses_its_memory(self):
+        answer = self.vx("change", "begin", "a", "b", ends=1, FAKE_LOSES="1 worker-1", FAKE_LIMIT_MS="100",
+                         FAKE_WAIT="1")
+        self.assertEqual([one["memory_kept"] for one in answer["members"]], [True, False])
+        self.assertEqual(self.versions(), ["old", "old"])
+
+    def test_an_open_change_ends_when_its_time_is_over(self):
+        change = self.vx("change", "begin", "a", FAKE_LIMIT_MS="1")["id"]
+        self.assertEqual(self.status(change, 1)["why"], "the time limit has passed")
+
+
+class Ripple(Calls):
+    """A copy reaches a machine that nobody named."""
+
+    def reach(self, change, name, ends=0):
+        """The copy of a changes the machine `name`."""
+        call = [sys.executable, str(FAKE), "call", name, "--", *ADD]
+        return self.vx("change", "exec", change, "a", "--", *call, ends=ends)
+
+    def test_it_joins_and_others_are_left_alone(self):
+        self.vx("machine", "boot", "d")
+        change = self.vx("change", "begin", "a", "--ripple")["id"]
+        self.reach(change, "b")
+        self.reach(change, "b")
+        members = self.vx("change", "commit", change)["members"]
+        self.assertEqual([one["name"] for one in members], ["a", "b"])
+        self.assertEqual(members[1]["asked_by"], members[0]["machine"])
+        self.assertEqual(self.versions(), ["old", "new"])
+
+    def test_nobody_answers_without_it(self):
+        change = self.vx("change", "begin", "a")["id"]
+        self.reach(change, "b", ends=7)
+        self.vx("change", "abort", change)
+        self.assertEqual(self.versions()[1], "old")
+
+    def test_the_ninth_machine_cancels_all(self):
+        change = self.vx("change", "begin", "a", "--ripple")["id"]
+        for number in range(7):
+            self.vx("machine", "boot", f"m{number}")
+            self.reach(change, f"m{number}")
+        self.reach(change, "b", ends=4)
+        self.assertIn("more than 8", self.status(change, 1)["why"])
+
+
+class Planted(Calls):
+    """The faults that the tests above, and the judge, must notice."""
+
+    def test_early_done_is_a_success_that_is_not_true(self):
+        change = self.begin()
+        answer = self.vx("change", "commit", change, FAKE_LOSES="5 worker-1", FAKE_PLANT="early-done")
+        self.assertEqual((answer["state"], answer["waiting_for"]), ("committed", ["worker-1"]))
+
+    def test_one_by_one_leaves_a_mix(self):
+        change = self.begin(FAKE_LIMIT_MS="700")
+        self.vx("change", "commit", change, ends=1, FAKE_LOSES="2 worker-1", FAKE_PLANT="one-by-one", FAKE_WAIT="2")
+        self.assertEqual(self.versions(), ["new", "old"])
+
+
+if __name__ == "__main__":
+    unittest.main()
