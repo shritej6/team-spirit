@@ -90,7 +90,7 @@ index b6b8972..6004fbd 100644
          *self.put_away_held.lock().unwrap()
      }
 diff --git a/worker/bin/src/work/tests/two_workers.rs b/worker/bin/src/work/tests/two_workers.rs
-index 27e523a..e740d4d 100644
+index 27e523a..bd86262 100644
 --- a/worker/bin/src/work/tests/two_workers.rs
 +++ b/worker/bin/src/work/tests/two_workers.rs
 @@ -20,6 +20,7 @@ use crate::real::{Fitted, Real};
@@ -101,7 +101,7 @@ index 27e523a..e740d4d 100644
  mod record;
  use guest::Guest;
  use record::Journal;
-@@ -1915,7 +1916,14 @@ mod slowed {
+@@ -1915,7 +1916,17 @@ mod slowed {
      /// from: armed, the next pass waits until the bench lets it go, or
      /// [`PATIENCE`] has passed.
      #[derive(Default)]
@@ -111,13 +111,16 @@ index 27e523a..e740d4d 100644
 +        mute: std::sync::atomic::AtomicBool,
 +        /// What the worker sees instead of the cluster of now.
 +        late: Mutex<Option<Arc<State>>>,
++        catches_up: std::sync::atomic::AtomicBool,
 +        unkept: std::sync::atomic::AtomicBool,
 +        unwhole: std::sync::atomic::AtomicBool,
++        /// The machines that the worker said have stopped.
++        stopped: Mutex<Vec<MachineId>>,
 +    }
  
      /// One armed hold: whether a pass reached it, and its release.
      #[derive(Clone, Default)]
-@@ -1975,13 +1983,50 @@ mod slowed {
+@@ -1975,13 +1986,74 @@ mod slowed {
          /// Arms the hold for the worker's next pass.
          pub(super) fn arm(&self) -> Held {
              let held = Held::default();
@@ -137,6 +140,14 @@ index 27e523a..e740d4d 100644
 +            *self.late.lock().unwrap() = view;
 +        }
 +
++        /// The worker sees `view` until work that began with it asks whether
++        /// it follows: at that moment the view is the cluster of now.
++        pub(super) fn late_until_asked(&self, view: Arc<State>) {
++            self.late(Some(view));
++            self.catches_up
++                .store(true, std::sync::atomic::Ordering::SeqCst);
++        }
++
 +        /// While `unkept`, no word that a saved state is kept gets to the log.
 +        pub(super) fn unkept(&self, unkept: bool) {
 +            self.unkept
@@ -147,6 +158,22 @@ index 27e523a..e740d4d 100644
 +        pub(super) fn unwhole(&self, unwhole: bool) {
 +            self.unwhole
 +                .store(unwhole, std::sync::atomic::Ordering::SeqCst);
++        }
++
++        pub(super) fn said_stopped(&self, machine: &str) -> bool {
++            let stopped = self.stopped.lock().unwrap();
++            stopped.iter().any(|said| said.0 == machine)
++        }
++
++        fn hears(&self, change: &Change) {
++            if let Change::Transition {
++                machine,
++                to: Phase::Stopped,
++                ..
++            } = change
++            {
++                self.stopped.lock().unwrap().push(machine.clone());
++            }
 +        }
 +
 +        fn loses(&self, change: &Change) -> bool {
@@ -170,7 +197,7 @@ index 27e523a..e740d4d 100644
                  return false;
              };
              held.reached.cancel();
-@@ -2006,7 +2051,8 @@ mod slowed {
+@@ -2006,7 +2078,8 @@ mod slowed {
          }
  
          fn state(&self) -> Arc<State> {
@@ -180,26 +207,31 @@ index 27e523a..e740d4d 100644
          }
  
          fn granted_at(&self, on: &crate::names::PoolVolumeName, at: u64) -> Option<AnyLayer> {
-@@ -2066,7 +2112,7 @@ mod slowed {
+@@ -2066,7 +2139,11 @@ mod slowed {
          }
  
          fn follows_now(&self) -> bool {
 -            self.0.follows_now()
++            let asked = std::sync::atomic::Ordering::SeqCst;
++            if self.2.catches_up.swap(false, asked) {
++                self.2.late(None);
++            }
 +            self.2.late.lock().unwrap().is_none() && self.0.follows_now()
          }
  
          fn agreed_reports(&self) -> (u64, u64) {
-@@ -2108,6 +2154,9 @@ mod slowed {
+@@ -2108,6 +2185,10 @@ mod slowed {
          }
  
          fn register(&self, change: Change) {
++            self.2.hears(&change);
 +            if self.2.loses(&change) {
 +                return;
 +            }
              self.0.register(change)
          }
  
-@@ -2139,11 +2188,11 @@ mod slowed {
+@@ -2139,11 +2220,11 @@ mod slowed {
              self.0.decide_placing(change, machine)
          }
  
@@ -695,10 +727,10 @@ index 0000000..b458b84
 +}
 diff --git a/worker/bin/src/work/tests/two_workers/lost/saves.rs b/worker/bin/src/work/tests/two_workers/lost/saves.rs
 new file mode 100644
-index 0000000..11d13dd
+index 0000000..ddeb6f7
 --- /dev/null
 +++ b/worker/bin/src/work/tests/two_workers/lost/saves.rs
-@@ -0,0 +1,297 @@
+@@ -0,0 +1,354 @@
 +//! A worker is lost while it saves a machine of a change. Memory that can
 +//! still be had is never thrown away, and memory that is lost is not waited for.
 +
@@ -991,6 +1023,63 @@ index 0000000..11d13dd
 +    tokio::time::sleep(Duration::from_secs(3)).await;
 +    trial.nothing_is_given_up(B);
 +    std::fs::rename(&away, &link).expect("the storage server is reached");
++    trial.bench.until_safe(B).await;
++    trial.abort().await;
++    trial.runs_again(B, 1).await;
++    trial.end().await;
++}
++
++/// Worker-1 comes back with a view in which B is still its own, and the view
++/// catches up in the middle of a pass. B was opened on worker-0 meanwhile, its
++/// saved state is used up, and worker-1 may not say that it stopped.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_worker_that_is_back_stops_no_machine_that_runs_elsewhere() {
++    let mut trial = Trial::up(9).await;
++    let sees = trial.bench.holds.of("worker-1");
++    let saves = trial.bench.sides[1].memories.hold_saves();
++    trial.begin().await;
++    trial.until_taken(false).await;
++    let before = crate::cluster::Cluster::state(&*trial.bench.sides[1].real);
++    drop(saves);
++    trial.bench.until_safe(A).await;
++    trial.bench.until_safe(B).await;
++    trial.bench.dies(1).await;
++    trial.abort().await;
++    let running = model::Phase::Running;
++    trial.bench.until_on(B, "worker-0", running).await;
++    sees.late_until_asked(before);
++    trial.bench.comes_back(1).await;
++    tokio::time::sleep(Duration::from_secs(2)).await;
++    assert!(!sees.said_stopped(B), "worker-1 speaks of B, not its own");
++    trial.bench.until_on(B, "worker-0", running).await;
++    assert_eq!(trial.bench.runs(B), [0]);
++    assert_eq!(trial.bench.states().restored_of(B).len(), 1);
++    trial.end().await;
++}
++
++/// The program of worker-1 and its storage server die during the save, and the
++/// host lives. Nobody goes on with that save, so the new worker orders it
++/// again, and does not say that B is hibernated before its memory is whole.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_save_that_died_with_its_storage_server_is_ordered_again() {
++    let mut trial = Trial::up(11).await;
++    let saves = trial.bench.sides[1].memories.hold_saves();
++    trial.begin().await;
++    trial.until_taken(false).await;
++    trial.until_kept().await;
++    trial.bench.program_dies(1).await;
++    trial.bench.stop_storage(1).await;
++    trial.bench.start_storage(1);
++    let side = &mut trial.bench.sides[1];
++    side.start_worker(&trial.bench.common, &trial.bench.stop);
++    tokio::time::sleep(Duration::from_secs(2)).await;
++    let phase = trial.bench.placed(B).map(|placed| placed.phase());
++    assert_ne!(
++        phase,
++        Some(model::Phase::Hibernated),
++        "its memory is on this host only"
++    );
++    drop(saves);
 +    trial.bench.until_safe(B).await;
 +    trial.abort().await;
 +    trial.runs_again(B, 1).await;
