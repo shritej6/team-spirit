@@ -90,8 +90,9 @@ class Steps:
             program = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                                        errors="replace", stdin=subprocess.DEVNULL)
             self.programs[number] = program
-            for line in program.stdout:
-                self._add(line)
+            with program.stdout:
+                for line in program.stdout:
+                    self._add(line)
             program.wait()
             time.sleep(0.2)
 

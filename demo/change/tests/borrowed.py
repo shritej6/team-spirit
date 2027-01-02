@@ -13,9 +13,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-FAKE, JUDGE, CUSTOMERS = "075a18acacc8fdf23ce0ecf270dc610edbcc8ed1", "dd3b2468601d41d6abf0b2c7a6c9388bc981a2b7", \
-    "20c008395ab0311615929c6fecf67a46e1b74b15"
-ONE, TWO = "8240c6d736831ffff41bd978a333f001c3f4c46b", "dd247e51db14e425e4f099feb077393c3a482ab5"
+FAKE, JUDGE, CUSTOMERS = "075a18acacc8fdf23ce0ecf270dc610edbcc8ed1", "8945713c130bbea6606f1e26ac837277ffd993e2", \
+    "920f94ab36f4d9e199f4631440449874388aacfa"
+ONE, TWO = "761636224c327bfab9707c295bef6c1e5b3a5019", "dd247e51db14e425e4f099feb077393c3a482ab5"
 PARTS = {  # from change/v4, change/v6, change/v5, change/s4-proof and change/v7
     "demo/change/fake_vx.py": FAKE, "checker/whole.py": JUDGE,
     "demo/change/book.py": CUSTOMERS, "demo/change/client.py": CUSTOMERS, "demo/hold/cluster.sh": ONE,

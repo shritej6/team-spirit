@@ -14,19 +14,12 @@ use() { # folder of the installer, address: for the commands below
   VIRTAX_API_KEY=$(cat "$1/.virtax-state/api-key") VIRTAX_API=$2
   export VIRTAX_API_KEY VIRTAX_API
 }
-# servers.sh has these in its cluster file. Without raise_after = 0 the cluster goes on for a
-# while by the rules of the stock programs, which know no change of several machines.
-at_once() {
-  local file
-  for file in control worker ingress; do
-    sudo sed -i -e '/^raise_after = /d' -e '/^dead_after = /d' -e 's/^\[common\]$/&\nraise_after = 0\ndead_after = 10/' "/etc/virtax/$file.toml"
-  done
-}
 
 case $1 in
 one)
-  demo/hold/cluster.sh
-  use ~/virtax-one 192.168.78.1; at_once
+  # Else the cluster takes the rules of our programs an hour after the swap.
+  RAISE_AFTER=0 demo/hold/cluster.sh
+  use ~/virtax-one 192.168.78.1
   sudo scripts/install-programs.sh "$PROGRAMS"
   scripts/wait-programs.sh "$PROGRAMS" ;;
 two)

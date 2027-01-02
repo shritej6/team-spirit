@@ -109,6 +109,20 @@ class Trials(Folder):
         record.close(self.folder / "True")
         self.assertEqual(len(record.not_counted(self.folder / "True")), 1)     # nobody looked
 
+    def test_the_judge_reads_each_word_of_our_calls(self):
+        """One caller of several that hears a false word is enough, whatever caller_exit says."""
+        seed = first_seed(lambda plan: plan.asked == "abort", kinds=("caller",))
+        self.assertEqual(practice(self.folder / "t", "--trials", "2", "--seed", seed, "--kinds", "caller")[0], 0)
+        self.assertEqual(judged(self.folder / "t")["passed"], 2)
+        good = self.rows()
+        self.assertEqual([row["state"] for row in good], ["done", "aborted"])
+        for number, call, code in ((0, "commit", 1), (0, "abort", 0), (1, "commit", 0)):
+            rows = json.loads(json.dumps(good))
+            rows[number]["calls"].append({"who": "x", "call": call, "t0": 1, "t1": 2, "exit": code, "state": None})
+            (self.folder / "t" / "trials.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+            self.assertEqual(record.problems(self.folder / "t"), [])
+            self.assertEqual(judged(self.folder / "t")["each"][number]["broken"], ["R6"], (call, code))
+
     def test_a_false_done_is_in_the_record(self):
         """The planted fault of the fake: success while a server is silent."""
         seed = first_seed(lambda plan: plan.aim == "window B", kinds=("power",))
