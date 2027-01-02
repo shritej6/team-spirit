@@ -1,5 +1,8 @@
-"""Rules that a small change of the engine could break with no other test to
-notice: scripts/test-the-tests.sh makes such changes."""
+"""Small rules of the engine. If one of them were broken, no other test would notice.
+
+scripts/test-the-tests.sh makes small wrong changes in the code and checks that a test
+fails. Where none did, a test was added here. So the rules have little in common.
+"""
 
 import contextlib
 import fcntl
@@ -26,11 +29,12 @@ ONCE = {"kind": "send", "to": 0, "text": "once"}
 
 class Rules(Alone):
     def test_y_turns_the_phase_as_y_does(self) -> None:
-        """H Y H on 0 gives 1 for certain. With X in the place of Y it gives 0."""
+        """H, Y and H turn 0 into a certain 1. With X in the place of Y the result is 0."""
         steps = [["reset", 0, 1], *(["gate", 0, name, 0] for name in "HYH")]
         self.assertEqual(Register(steps).chance(0), ONE)
 
     def test_a_question_of_exactly_1_mib_is_read_as_the_interface_says(self) -> None:
+        """The longest message that docs/INTERFACES.md allows, and one byte more."""
         text = b'{"x": "' + b"y" * (1024 * 1024 - 9) + b'"}'
         for more, refused in ((b"", False), (b" ", True)):
             here, there = socket.socketpair()
@@ -47,6 +51,7 @@ class Rules(Alone):
 
     @staticmethod
     def sent(stream: socket.socket, data: bytes) -> None:
+        """Sends from a thread of its own, because a socket does not hold 1 MiB for a reader."""
         with stream, contextlib.suppress(OSError):       # nobody reads what is refused
             stream.sendall(data)
 
@@ -97,7 +102,7 @@ class Rules(Alone):
 
     def test_a_power_cut_loses_no_answer_that_was_given(self) -> None:
         ledger = self.conductor().ledger
-        self.assertEqual(ledger._db.execute("PRAGMA synchronous").fetchone(), (2,))
+        self.assertEqual(ledger._db.execute("PRAGMA synchronous").fetchone(), (2,))  # FULL
 
     def test_a_machine_that_asks_after_its_verdict_is_told_so_and_does_not_wait(self) -> None:
         one, said = self.conductor(), []
@@ -150,8 +155,9 @@ class Rules(Alone):
             one.answer("m0", 2, on("gate", "CX", 1, 1))
 
     def test_a_lock_on_a_file_that_was_removed_holds_nothing(self) -> None:
-        """This engine opens the file, and only then the one before removes it and a third
-        one begins: it holds the new file, and this one must not go on beside it."""
+        """This engine opens the lock file. Only then does the engine before it remove that file,
+        and a third engine locks a new one. This one must not go on beside the third. `late`
+        makes these events happen just before the first lock."""
         path, third, real = self.path.with_name("run.db.lock"), [], fcntl.flock
 
         def late(file: int, how: int) -> None:
@@ -172,7 +178,8 @@ class Rules(Alone):
 
 class Group(Alone):
     def split_and_start(self) -> tuple:
-        """m1 has sent a word, and is saved before it hears that it did. Then m0 tosses a coin."""
+        """m1 has sent a message, and is saved before it hears that this was done. The random
+        question of m0 makes the save. Returns the engine and the two machines of the copy."""
         one = self.conductor("m0", "m1")
         self.assertEqual(one.answer("m1", 0, ONCE), "")
         one.answer("m0", 0, HALF)

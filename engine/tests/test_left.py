@@ -1,4 +1,9 @@
-"""What an engine leaves behind when a world ends, and what it waits for before one begins."""
+"""What an engine leaves behind, in the cluster and in its ledger.
+
+A saved machine (a point) must go after the last try of its last world, and not before.
+A machine must not start from a disk whose copy is not ready. A question in the ledger
+must be readable when it is short, and must take little room when it is long.
+"""
 
 import sqlite3
 import unittest
@@ -13,7 +18,7 @@ from engine.tests.alone import HALF, Alone
 class Points(Alone):
     def given_up(self, tries: int) -> list[str]:
         """The points that are removed when the one copy has been silent `tries` times."""
-        one, removed = self.conductor(tries=3), []
+        one, removed = self.conductor(tries=3), []  # three tries for each world
         one.virtax.forget = removed.append
         self.assertEqual(one.answer("m0", 0, HALF), "0")
         one.answer("m0", 1, {"kind": "verdict", "result": "pass"})
@@ -31,6 +36,7 @@ class Points(Alone):
 
 class Disks(unittest.TestCase):
     def test_a_machine_is_made_only_of_a_disk_that_is_whole(self) -> None:
+        """`once` stands for `vx`. It knows a copied disk as whole only after `disk wait`."""
         whole = {"disk-0"}
 
         def once(_: Cluster, *words: str, **__: object) -> dict:
@@ -59,7 +65,7 @@ class Questions(Alone):
         with closing(sqlite3.connect(self.path)) as ledger:
             kept = [question for (question,) in ledger.execute("SELECT question FROM answers ORDER BY seq")]
         self.assertEqual(kept[0], '{"kind": "measure", "of": 2, "one": 1}')
-        self.assertEqual(len(kept[1]), 64)
+        self.assertEqual(len(kept[1]), 64)  # the SHA-256 of the long question
 
     def test_who_asks_is_no_part_of_a_question_and_a_chance_is_none_on_a_register(self) -> None:
         self.assertEqual(plain(HALF | {"machine": "a", "seq": 1}), plain(HALF | {"machine": "b", "seq": 1}))

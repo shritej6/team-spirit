@@ -1,11 +1,12 @@
 """How many wrong changes do the tests notice, when nobody chose the changes?
 
-scripts/test-the-tests.json has changes that somebody thought of. Here a seeded
-draw takes them from all simple wrong changes that can be made in the code that
-decides: a comparison turned or off by one, a condition negated, a statement left
-out, a fixed value returned, `and` for `or`, a number one higher. Each is made in
-a copy of the repository. Then every test that ran one of its lines runs, the
-quickest first, until one fails. A failure counts only when it comes twice.
+scripts/test-the-tests.json has changes that somebody thought of. This program draws
+them at random, with a seed, from all simple wrong changes in the code that decides:
+a comparison turned or off by one, a condition negated, a statement left out, a fixed
+value returned, `and` for `or`, a number one higher. Each is made in a copy of the
+repository. Then the tests that ran one of its lines run again, the quickest first,
+until one fails. A failure counts only when it comes twice.
+samples/README.md explains the results that we kept.
 
 usage: sample_changes.py list SEED COUNT             what would be drawn
        sample_changes.py run SEED COUNT OUT [JOBS]   draws, tries, writes OUT (JSON lines)
@@ -28,8 +29,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-# Chosen before the first draw. app/verify.py and app/compare.py have an owner who
-# tests them elsewhere; the rest of demo/ makes states and pictures, and no verdict.
+# The code that decides, chosen before the first draw. The owner of app/verify.py and
+# app/compare.py tests them elsewhere. The rest of demo/ makes states and pictures, and
+# gives no verdict.
 CODE = ("engine/*.py", "app/*.py", "demo/upgrade/mission.py", "demo/group/group.py", "demo/group/summary.py",
         *(f"demo/power/{name}.py" for name in ("rules", "power", "slept", "summary", "after")),
         *(f"demo/instant/{name}.py" for name in ("instant", "held", "look", "summary")),
@@ -40,7 +42,8 @@ TESTS = ("engine/tests", "app/tests", "demo/*/tests", "scripts/tests")
 TURNED = {ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.Lt: ast.GtE, ast.GtE: ast.Lt, ast.Gt: ast.LtE,
           ast.LtE: ast.Gt, ast.In: ast.NotIn, ast.NotIn: ast.In, ast.Is: ast.IsNot, ast.IsNot: ast.Is}
 EDGE = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt}
-# Notes the first time that each line of ours runs, in each process of a test.
+# Python runs this at the start of each process of a test, as `sitecustomize`. It notes the
+# first time that each line of our code runs. So we know which tests can notice a change.
 TRACER = '''
 import os, sys
 _root, _to, _tool = os.environ["LINES_OF"] + "/", os.environ["LINES_TO"], sys.monitoring.DEBUGGER_ID
@@ -59,7 +62,8 @@ sys.monitoring.set_events(_tool, sys.monitoring.events.LINE)
 
 
 def _statement(node):
-    """Whether it can be left out: words for a person, and what Python needs, stay."""
+    """Whether this statement can be left out. Those that only print, log or describe a
+    command stay: to leave them out is no wrong decision."""
     if isinstance(node, ast.Expr):
         said = ast.unparse(node.value)
         return not isinstance(node.value, ast.Constant) and not said.startswith(("log.", "print(", "command.add_"))
@@ -67,7 +71,7 @@ def _statement(node):
 
 
 def _expressions(node):
-    """(what kind of change, the changed expression) for each that fits."""
+    """Each wrong form of this expression, as (kind of change, new expression)."""
     if isinstance(node, ast.Compare):
         for at, one in enumerate(node.ops):
             for kind, table in (("turned", TURNED), ("off by one", EDGE)):
@@ -81,7 +85,7 @@ def _expressions(node):
 
 
 def _changes_at(node):
-    """(kind, the node that is replaced, by which words)"""
+    """Every change at this node, as (kind, the node that is replaced, its new text)."""
     for kind, new in _expressions(node):
         yield kind, node, f"({ast.unparse(new)})" if not isinstance(new, ast.Constant) else ast.unparse(new)
     if isinstance(node, (ast.If, ast.While, ast.IfExp)) and not isinstance(node.test, ast.Constant):
@@ -97,8 +101,8 @@ def _changes_at(node):
 
 
 def _skipped(tree):
-    """Nodes in which nothing is changed: kinds of values, and f-strings, whose
-    parts older Pythons place wrongly."""
+    """Nodes in which nothing is changed: type hints, the last lines that start a program, and
+    the parts of an f-string, whose places older versions of Python give wrongly."""
     for node in ast.walk(tree):
         for name in ("annotation", "returns"):
             if part := getattr(node, name, None):
@@ -122,6 +126,7 @@ def changes_of(name, text):
         for kind, old, new in _changes_at(node):
             start = starts[old.lineno - 1] + old.col_offset
             end = starts[old.end_lineno - 1] + old.end_col_offset
+            # `start` and `end` count bytes, as `ast` does, and not letters.
             change = {"file": name, "line": old.lineno, "last": old.end_lineno, "kind": kind,
                       "start": start, "end": end, "from": data[start:end].decode(), "to": new}
             try:
@@ -132,11 +137,14 @@ def changes_of(name, text):
 
 
 def changed(text, change):
+    """The text of the file after the change."""
     data = text.encode()
     return (data[:change["start"]] + change["to"].encode() + data[change["end"]:]).decode()
 
 
 def draw(seed, count):
+    """The drawn changes, and how many there were to draw from. Sorted first, so that a seed
+    always gives the same draw from the same code."""
     files = [name for name in _files(*CODE) if name not in NOT]
     every = [change for name in files for change in changes_of(name, (ROOT / name).read_text())]
     every.sort(key=lambda change: (change["file"], change["start"], change["end"], change["kind"], change["to"]))
@@ -144,6 +152,7 @@ def draw(seed, count):
 
 
 def _files(*patterns):
+    """The files that Git knows and that fit a pattern."""
     return subprocess.run(["git", "ls-files", "--", *(f":(glob){one}" for one in patterns)], cwd=ROOT,
                           check=True, capture_output=True, text=True).stdout.split()
 
@@ -151,6 +160,7 @@ def _files(*patterns):
 # The tests
 
 
+# Prints the name of each test of one module, in a process of its own.
 NAMES = """
 import sys, unittest
 def names(suite):
@@ -161,6 +171,7 @@ print(*names(unittest.defaultTestLoader.loadTestsFromName(sys.argv[1])), sep="\\
 
 
 def tests():
+    """The full name of every test."""
     found = []
     for name in _files(*(f"{folder}/test_*.py" for folder in TESTS)):
         module = name.removesuffix(".py").replace("/", ".")
@@ -170,7 +181,8 @@ def tests():
 
 
 def surroundings(root, *paths, **more):
-    """scripts/tests has modules that its tests share, and find only from there."""
+    """The environment of a test. The tests in scripts/tests share modules, and find them only
+    if this folder is in PYTHONPATH."""
     return os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": ":".join(map(str, (root / "scripts/tests", *paths)))} | more
 
 
@@ -180,8 +192,8 @@ def copied(folder, name):
 
 
 def left_running(root):
-    """Ends what a test that was stopped left behind: the guests of a stand-in run on
-    their own. Only those whose command names this copy."""
+    """Ends the processes that a stopped test left behind, such as simulated machines. Only
+    those with the path of this copy in their command."""
     for line in subprocess.run(["ps", "-Ao", "pid=,command="], capture_output=True, text=True, check=True).stdout.splitlines():
         pid, _, command = line.strip().partition(" ")
         if f"{root}/" in command:
@@ -192,7 +204,7 @@ def left_running(root):
 
 
 def passes(root, test, longest, *paths, **more):
-    """Whether it passes, and how long it took. None: it did not end."""
+    """Whether the test passes, or None if it did not end in time. And how long it took."""
     began = time.monotonic()
     child = subprocess.Popen([sys.executable, "-m", "unittest", test], cwd=root, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
@@ -206,7 +218,8 @@ def passes(root, test, longest, *paths, **more):
 
 
 def watched(root, folder, number, test):
-    """A test on the unchanged code: its seconds, and the lines that it ran."""
+    """Runs a test on the unchanged code: its name, whether it passed, its seconds, and the
+    lines that it ran."""
     lines = folder / f"lines-{number}"
     good, seconds = passes(root, test, 180, folder / "tracer", LINES_OF=str(root), LINES_TO=str(lines))
     ran = set(lines.read_text().split()) if lines.exists() else set()
@@ -214,7 +227,9 @@ def watched(root, folder, number, test):
 
 
 def tried(root, change, known):
-    """What came of the change, by which test, and how many tests ran its lines."""
+    """Makes one change, runs the tests near it, and takes the change back. Returns the change
+    with `end` (what came of it; this takes the place of the byte where it ended), `by`
+    (the test that noticed it) and `near` (how many tests ran one of its lines)."""
     lines = {f"{change['file']}:{line}" for line in range(change["line"], change["last"] + 1)}
     near = sorted((seconds, test) for test, _, seconds, ran in known if ran & lines)
     path = root / change["file"]
@@ -235,6 +250,7 @@ def tried(root, change, known):
 
 
 def run(seed, count, out, jobs):
+    """Draws, tries each change in one of `jobs` copies, and writes one line of JSON for each."""
     chosen, of = draw(seed, count)
     with tempfile.TemporaryDirectory() as made, ThreadPoolExecutor(jobs) as pool:
         folder = Path(made).resolve()

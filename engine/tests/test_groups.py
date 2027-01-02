@@ -1,4 +1,9 @@
-"""Worlds of several machines that send each other messages."""
+"""Worlds of several machines that send each other messages.
+
+A group is split and copied together. So its machines must be saved at moments that
+agree: no message may be lost or doubled. The programs are in guest.py, and the
+expected rates follow from their chances.
+"""
 
 import os
 import random
@@ -13,12 +18,14 @@ NOTHING = {"machine": [], "point": [], "disk": []}
 
 class Groups(unittest.TestCase):
     def begin(self, *programs: str, spread: float = 0.05) -> Run:
+        """A run of one machine for each program. Their saves begin up to `spread` seconds apart."""
         run = Run(*programs)
         run.environment["FAKE_SPREAD"] = str(spread)
         self.addCleanup(run.close)
         return run
 
     def ends(self, run: Run, failed: str, worlds: int) -> None:
+        """The run has this exact failure rate, this many worlds with a verdict, and leaves nothing."""
         result = run.finish()
         self.assertEqual((result["failed"], result["unknown"]), (failed, "0"))
         over = [world for world in run.worlds().values() if world["state"] in ("passed", "failed")]
@@ -56,6 +63,7 @@ class Groups(unittest.TestCase):
             self.assertEqual((result["failed"], result["unknown"]), ("0", "1"))
 
     def test_an_engine_killed_at_any_moment_leaves_the_exact_result(self) -> None:
+        """SEED repeats the moments of the kills. A failed test prints its seed."""
         seed = int(os.environ.get("SEED", random.randrange(1 << 32)))
         chance = random.Random(seed)
         with self.subTest(seed=seed):
@@ -73,6 +81,7 @@ class Groups(unittest.TestCase):
             with self.subTest(programs):
                 run = self.begin(*programs)
                 run.environment["FAKE_ROOM"] = str(len(programs))  # for one group at a time
+                # Two groups that each hold half of the room would wait for each other.
                 result = run.finish("--world-seconds", "8")
                 self.assertEqual((result["unknown"], result["stopped"]["reason"]), ("0", "all explored"))
                 self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})

@@ -1,4 +1,9 @@
-"""What the engine refuses to begin with, each with one clear sentence."""
+"""What the engine refuses to begin with, each time in one clear sentence.
+
+It refuses a second engine on one ledger or one socket, a ledger that is not there or
+is another file, and a machine that the ledger does not know. Commands that only read
+must change nothing.
+"""
 
 import json
 import os
@@ -20,17 +25,19 @@ class Start(unittest.TestCase):
         return run
 
     def command(self, name: str, run: Run, *more: str) -> subprocess.CompletedProcess:
+        """Runs one command of the engine, such as `report`, on the ledger of the run."""
         return subprocess.run([sys.executable, "-m", "engine", name, "--ledger", str(run.ledger), *more],
                               cwd=ROOT, env=run.environment, capture_output=True, text=True, timeout=60)
 
     def refused(self, code: int, said: str, *words: str) -> None:
+        """The exit code is 2, and the one line that was said has these words."""
         self.assertEqual(code, 2, said)
         self.assertEqual(len(said.splitlines()), 1, said)
         for word in words:
             self.assertIn(word, said)
 
     def running(self, *more: str, program: str = "mute") -> tuple[Run, subprocess.Popen]:
-        """An engine at work, with a copy that does not say how it went."""
+        """An engine at work. It has recorded root:1, whose copy gives no verdict yet."""
         run = self.begin(program)
         engine = run.engine(*more)
         self.addCleanup(engine.communicate)
@@ -42,7 +49,7 @@ class Start(unittest.TestCase):
         return run, engine
 
     def test_a_second_engine_on_a_ledger_is_refused_and_harms_nothing(self) -> None:
-        run, first = self.running(program="patient")  # until `go` is there
+        run, first = self.running(program="patient")  # it runs until the file `go` is there
         second = run.engine()
         _, said = second.communicate(timeout=30)
         self.refused(second.returncode, said, "another engine", str(run.ledger))
@@ -100,7 +107,7 @@ class Start(unittest.TestCase):
         engine = run.engine()
         _, said = engine.communicate(timeout=60)
         self.refused(engine.returncode, said, other, str(run.ledger))
-        for run.machines in (mine, []):  # its own, or none, goes on
+        for run.machines in (mine, []):  # with its own machine, or none named, it goes on
             self.assertIn("passed", run.finish("--worlds", "2")["worlds"])
 
     def test_reading_a_ledger_changes_nothing_of_it(self) -> None:

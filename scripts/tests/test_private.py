@@ -1,4 +1,8 @@
-"""scripts/check.sh finds a private file that Git would publish, in a small repository of its own."""
+"""Tests that scripts/check.sh finds a private file that Git would publish.
+
+Each test makes a small repository with a copy of the check, and adds one file with a
+private name or a private content. The keys here are not real.
+"""
 import os
 import shutil
 import subprocess

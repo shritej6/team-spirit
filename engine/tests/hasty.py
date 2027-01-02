@@ -1,4 +1,6 @@
-"""The engine, which waits a second and not minutes for what does not go away."""
+"""The real engine, but it waits 1 s and not up to 150 s for a machine, a point or a
+disk that does not go away. Used by the tests in which something can never be removed.
+"""
 
 import sys
 

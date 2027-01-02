@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """A server that is lost early, in the middle, late or for a moment changes no result.
 
-The cluster is simulated: no real server is lost here. Run as a program, this
-file is the `vx` of two servers: `fake_vx.py`, in which every second copy is on
-server B. B is lost at its CUT-th copy ("copy 4") or save ("save 1"), by LOSS:
+The cluster is simulated: no real server is lost here. Each test compares a run that
+lost a server with an undisturbed one, world by world.
+
+This file is also two programs. As `vx` it is `fake_vx.py` with two servers, A and B,
+and every second copy is on B. B is lost at the copy or the save that CUT names, such
+as "copy 4" or "save 1". LOSS says how:
   power  its machines are dead at once
-  link   they stand still, and go on when B is back, also if Virtax has given
-         them up by then and they run a second time on server A
-While B is lost, its machines cannot be stopped, can be removed only after
-GIVEN_UP seconds, and their disks stay held. BACK=again has B come back at the
-moment when a lost machine is started again. `server back` does it by hand.
+  link   they stand still, and go on when B is back. By then Virtax may have given
+         them up, and their worlds may run a second time on server A
+While B is lost, its machines cannot be stopped. They can be removed only after
+GIVEN_UP seconds, and their disks stay held. `vx server back` brings B back. With
+BACK=again B comes back at the moment when a world of a lost machine starts again.
+With the word `explore` it is an engine with a planted fault: see `forgetful_engine`.
 """
 
 from __future__ import annotations
@@ -47,11 +51,13 @@ ENDED = ("passed", "failed")
 
 
 def alert(pid: int, what: signal.Signals) -> None:
+    """Sends a signal to a simulated machine, if it still runs."""
     with contextlib.suppress(ProcessLookupError):  # its program had ended
         os.kill(pid, what)
 
 
 def lose(things: dict) -> None:
+    """Server B is lost now: its machines are killed or stand still, and are written down."""
     how = signal.SIGSTOP if os.environ.get("LOSS") == "link" else signal.SIGKILL
     there = [machine for machine in things["machine"] if machine.get("on") == "b"]
     for machine in there:
@@ -76,6 +82,7 @@ def remove_lost(things: dict, machine: dict, refused: str) -> str | None:
 
 
 def act(fake, real, things: dict, words: list[str], name: str) -> object:
+    """In place of `fake_vx.act`, which is `real` here: adds server B to it."""
     b = things.setdefault("b", {"up": True, "copies": 0, "copy": 0, "save": 0})
     of = {thing["id"]: thing for kind in ("machine", "disk") for thing in things[kind]}
     thing = of.get(words[2], {}) if len(words) > 2 else {}
@@ -127,11 +134,13 @@ def rows(ledger: Path, question: str, *values: object) -> list[tuple]:
 
 
 def verdicts(ledger: Path) -> dict[str, str]:
+    """Each world that has a verdict, and which."""
     return dict(rows(ledger, "SELECT name, state FROM worlds WHERE state IN ('passed', 'failed')"))
 
 
 def story(ledger: Path, at: float, lost: list[str]) -> dict:
-    """What the ledger says of a loss at the time `at` of the machines `lost`."""
+    """What the ledger says of a loss, at the time `at`, of the machines `lost`: what had
+    ended before, what started again, and how long that took."""
     moves = rows(ledger, "SELECT at, world, state FROM moves ORDER BY n")
     ran, again = set(), {}
     for when, world, state in moves:
@@ -172,7 +181,8 @@ def problems(calm: Path, cut: Path, at: float, lost: list[str]) -> list[str]:
 
 
 def checked(ledger: Path, totals: dict) -> subprocess.CompletedProcess:
-    """The separate checker's own sums, against the engine's."""
+    """Runs the separate checker, which adds up the exported worlds itself. Its exit code is
+    0 when it gets the totals that the engine says."""
     lines = subprocess.run([sys.executable, "-m", "engine", "export", "--ledger", str(ledger)],
                            cwd=ROOT, check=True, capture_output=True, text=True).stdout
     export = ledger.with_suffix(".worlds")
@@ -200,10 +210,12 @@ class TwoServers(Run):
                               cwd=ROOT, env=self.environment, capture_output=True, text=True, timeout=50)
 
     def things(self) -> list[str]:
+        """The ids of all machines, points and disks that are still there."""
         left = self.left()
         return [thing["id"] for kind in ("machine", "point", "disk") for thing in left[kind]]
 
     def until_lost(self) -> dict:
+        """Waits until B is lost, and returns what is known of B."""
         until = time.monotonic() + 40
         while "at" not in (b := self.left().get("b", {})):
             if time.monotonic() > until:
@@ -233,11 +245,12 @@ class Lost(unittest.TestCase):
         return run
 
     def calm(self, *programs: str) -> tuple[TwoServers, dict]:
+        """An undisturbed run on both servers, and its totals."""
         run = self.begin(*programs)
         return run, run.finish()
 
     def same(self, calm: tuple[TwoServers, dict], run: TwoServers, result: dict) -> dict:
-        """The run that lost B ended as the undisturbed one did; its story."""
+        """Fails unless the run that lost B ended as the undisturbed one did. Returns its `story`."""
         b = run.left()["b"]
         self.assertIn("at", b, "the server was never lost")
         self.assertEqual(problems(calm[0].ledger, run.ledger, b["at"], list(b["lost"])), [])
@@ -253,8 +266,8 @@ class Lost(unittest.TestCase):
         return told
 
     def lost_at(self, loss: str, cut: str, least: int, most: int) -> None:
-        """B is lost at `cut`, when from `least` to `most` of the 16 futures had
-        ended, and stays away: 8 copies are made on it in an undisturbed run."""
+        """B is lost at `cut` and stays away. From `least` to `most` of the 16 futures must
+        have ended by then. In an undisturbed run B gets 8 copies."""
         calm = self.calm("noisy")
         run = self.begin("noisy", CUT=cut, LOSS=loss)
         run.module = "engine.tests.brief"  # other tests here wait as long as the engine does
@@ -311,9 +324,10 @@ class Lost(unittest.TestCase):
         self.assertEqual(run.things(), [])
 
     def returned(self, **more: str) -> tuple[TwoServers, dict]:
-        """B is back with its old machines at the moment when one is started again. With
-        more time for silent ones all others have ended by then, and a planted engine that
-        counts an old machine stops at its verdict, before the second one comes."""
+        """B is back with its old machines when the world of one of them starts again. So that
+        world runs twice at the same time. The limit of 2 s is short on purpose. With a longer
+        one all other worlds would have ended. The engine with the planted fault would then
+        stop at the verdict of the old machine, before the second verdict comes."""
         run = self.begin("noisy", CUT="copy 1", LOSS="link", BACK="again", FAKE_LATE="0.7", **more)
         return run, run.finish("--world-seconds", "2")
 
@@ -327,6 +341,7 @@ class Lost(unittest.TestCase):
         self.assertEqual(run.alive(), [])
 
     def test_that_test_notices_an_engine_that_counts_it(self) -> None:
+        """An engine that counts the old machine must be caught here, and by the checker."""
         calm = self.calm("noisy")
         TwoServers.module = "engine.tests.test_lost"
         self.addCleanup(setattr, TwoServers, "module", "engine")
@@ -376,8 +391,8 @@ class Lost(unittest.TestCase):
 
 
 class Limited(unittest.TestCase):
-    """Found on a real server: with a limit on futures, one that was lost gave its
-    place to another that is as likely, and ended without a result."""
+    """A fault that was found on a real server. Under a limit on futures, one that was lost
+    gave its place to another one that is as likely, and ended without a result."""
 
     def test_a_lost_future_runs_again_before_a_new_one_as_likely(self) -> None:
         with tempfile.TemporaryDirectory() as folder, closing(Ledger(Path(folder) / "run.db")) as ledger:
@@ -419,6 +434,7 @@ class Faults(unittest.TestCase):
         cls.totals = cls.calm.finish()
 
     def planted(self, *changes: str) -> tuple[list[str], int]:
+        """What `problems` says of a copy of the ledger with these changes, and the checker's exit code."""
         bad = self.calm.folder / "bad.db"
         shutil.copy(self.calm.ledger, bad)
         with closing(sqlite3.connect(bad)) as ledger:
@@ -451,7 +467,7 @@ class Faults(unittest.TestCase):
 
 
 def forgetful_engine() -> int:
-    """The engine without its rule that only a future's present machines are heard."""
+    """An engine with a planted fault: it also hears a machine that its world no longer has."""
     from engine import __main__, ledger
     known = ledger.Ledger.of_machine
 
