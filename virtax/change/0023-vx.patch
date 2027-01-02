@@ -1,6 +1,7 @@
 V4: the command `vx change`, and the service and the leader's loop behind it.
 
-On Virtax v0.1.29, after virtax/patches/*.patch and 0010-seams.patch of a45e419.
+On Virtax v0.1.29, after virtax/patches/*.patch and the patches in this folder with lower
+numbers. It compiles after 0022-enforced, whose change_confirm::silent says who is waited for.
 What it needs of the log (S1), agreed by both:
 1. control/api/proto/virtax/control/change.proto belongs to this patch. Its
    ChangeSeen has the agreed JSON fields, because vx prints the message as it is.
@@ -11,7 +12,7 @@ What it needs of the log (S1), agreed by both:
    for all members.
 
 diff --git a/cli/src/change.rs b/cli/src/change.rs
-index 79c949c..1ef358d 100644
+index 79c949c..43a4afc 100644
 --- a/cli/src/change.rs
 +++ b/cli/src/change.rs
 @@ -1,8 +1,30 @@
@@ -21,7 +22,7 @@ index 79c949c..1ef358d 100644
  use clap::{Args, Subcommand};
 +use tokio::time::{Instant, sleep, timeout_at};
 +use virtax_client::api::change::{
-+    AbortRequest, BeginRequest, ChangeSeen, CommitRequest, GetRequest, State,
++    AbortRequest, BeginRequest, ChangeSeen, CommitRequest, GetRequest, MemberState, State,
 +};
  
  use crate::Ran;
@@ -90,7 +91,7 @@ index 79c949c..1ef358d 100644
  }
  
  #[derive(Subcommand)]
-@@ -38,31 +74,280 @@ pub enum Change {
+@@ -38,31 +74,292 @@ pub enum Change {
      #[command(about = "Hold the machines and make a copy of each, to be changed")]
      Begin(Begin),
      #[command(about = "Run a command in the copy of a machine")]
@@ -141,7 +142,7 @@ index 79c949c..1ef358d 100644
 +                let seen = got(cx, command.change).await?;
 +                say(cx.out, &seen);
 +                Ok(code(&seen))
-+            }
+             }
 +        }
 +    }
 +}
@@ -167,9 +168,8 @@ index 79c949c..1ef358d 100644
 +            async move { control.change.begin(request).await }
 +        };
 +        let copied = |seen: &ChangeSeen| match seen.state() {
-+            State::Holding => false,
 +            State::Aborted => seen.ended,
-+            State::Open | State::Closing | State::Committed | State::Done => true,
++            _ => ready(seen),
 +        };
 +        match asked(cx, begun, copied).await? {
 +            Came::Seen(seen) => {
@@ -253,7 +253,7 @@ index 79c949c..1ef358d 100644
 +            Err(failure) => {
 +                cx.out.problem(&failure);
 +                return Ok(EXEC_FAILED);
-             }
++            }
 +        }
 +        exec.run(cx).await
 +    }
@@ -266,7 +266,7 @@ index 79c949c..1ef358d 100644
 +        let request = GetRequest { change: id.clone() };
 +        async move { control.change.get(request).await }
 +    };
-+    let Came::Seen(seen) = asked(cx, looked, |seen| seen.state() != State::Holding).await? else {
++    let Came::Seen(seen) = asked(cx, looked, ready).await? else {
 +        return Err(silence().detail("change", id));
 +    };
 +    if seen.state() != State::Open {
@@ -282,6 +282,19 @@ index 79c949c..1ef358d 100644
 +            Failure::new(Class::Missing, "the change has no such machine")
 +                .detail("machine", machine)
          })
++}
++
++/// Whether every machine has its copy and the copies run, or the change is
++/// past that.
++fn ready(seen: &ChangeSeen) -> bool {
++    match seen.state() {
++        State::Holding => false,
++        State::Open => seen
++            .members
++            .iter()
++            .all(|member| member.state() != MemberState::Holding),
++        State::Closing | State::Committed | State::Aborted | State::Done => true,
++    }
 +}
 +
 +async fn got(cx: &mut Cx, id: String) -> Result<ChangeSeen, Failure> {
@@ -333,7 +346,7 @@ index 79c949c..1ef358d 100644
 +        Ok(None) => return Ok(Came::Interrupted),
 +        Ok(Some(refused)) => refused?,
 +        Err(_) => {}
-     }
++    }
 +    Ok(last.map_or(Came::Silence, Came::Seen))
 +}
 +
@@ -364,8 +377,8 @@ index 79c949c..1ef358d 100644
 +        State::Committed => "committed",
 +        State::Aborted => "aborted",
 +        State::Done => "done",
-+    }
-+}
+     }
+ }
 +
 +fn say(out: Out, seen: &ChangeSeen) {
 +    let machines: Vec<String> = seen
@@ -387,7 +400,7 @@ index 79c949c..1ef358d 100644
 +        json::of(seen, "virtax.control.change.ChangeSeen"),
 +        View::Item(Item { fields }),
 +    );
- }
++}
 diff --git a/cli/tests/change.rs b/cli/tests/change.rs
 new file mode 100644
 index 0000000..81b50ea
@@ -702,10 +715,10 @@ index cbfefba..1aa6b88 100644
 +  bool memory_kept = 7;
  }
 diff --git a/control/bin/src/change.rs b/control/bin/src/change.rs
-index 2dd5675..fbbd514 100644
+index 2dd5675..9276316 100644
 --- a/control/bin/src/change.rs
 +++ b/control/bin/src/change.rs
-@@ -1,8 +1,282 @@
+@@ -1,8 +1,291 @@
 -//! The service of changes of several machines. Not built: every call is
 -//! answered as one this control node does not have.
 +//! The service of changes of several machines: it hands what its caller asks
@@ -717,7 +730,8 @@ index 2dd5675..fbbd514 100644
 +use std::sync::{Mutex, PoisonError};
 +
 +use tonic::{Code, Request, Response, Status};
-+use virtax_cluster::apply::change::{MOST_MACHINES, must_confirm, safe};
++use virtax_cluster::apply::change::{MOST_MACHINES, safe};
++use virtax_cluster::change_confirm::{self, Confirmed};
 +use virtax_cluster::proto::{
 +    AbortChange, BeginChange, ChangeMember, ChangeNotReady, ChangeState, CommitChange, WholeChange,
 +    change::Change,
@@ -728,7 +742,7 @@ index 2dd5675..fbbd514 100644
 +    AbortRequest, BeginRequest, ChangeSeen, CommitRequest, GetRequest, MemberSeen, MemberState,
 +    State as Stands,
 +};
-+use virtax_machine::proto::NoSuchMachine;
++use virtax_machine::proto::{NoSuchMachine, Phase, WrongPhase};
 +
 +use crate::api::{Api, now, random_hex};
 +use crate::failure;
@@ -753,7 +767,7 @@ index 2dd5675..fbbd514 100644
 +/// What is known beside the state: what each node last said is in force on
 +/// it, and the position that this change needs there.
 +struct Known<'a> {
-+    confirmed: &'a dyn Fn(&str) -> Option<u64>,
++    confirmed: &'a Confirmed,
 +    needs: u64,
 +}
 +
@@ -798,9 +812,8 @@ index 2dd5675..fbbd514 100644
 +/// The nodes that have not said that the change is in force on them. None
 +/// when it is not known which must: that is never taken for all of them.
 +fn silent(state: &State, change: &WholeChange, known: &Known<'_>) -> Option<Vec<String>> {
-+    let must = must_confirm(state, &change.id).ok()?;
-+    let late = |node: &String| (known.confirmed)(node).is_none_or(|at| at < known.needs);
-+    Some(must.into_iter().map(|one| one.node).filter(late).collect())
++    let nodes = change_confirm::silent(state, &change.id, known.needs, known.confirmed).ok()?;
++    Some(nodes.into_iter().map(|must| must.node).collect())
 +}
 +
 +/// The workers that the machines of a change wait for before it can go on.
@@ -830,8 +843,16 @@ index 2dd5675..fbbd514 100644
 +fn member_seen(state: &State, change: &WholeChange, member: &ChangeMember) -> MemberSeen {
 +    let machine = state.table::<Machines>().get(&member.machine);
 +    let saved = |copy: &String| change.state() != ChangeState::Open && safe(state, copy).is_ok();
++    let runs = |copy: &String| {
++        let machines = state.table::<Machines>();
++        machines
++            .get(copy)
++            .is_some_and(|copy| copy.phase() == Phase::Running)
++    };
 +    let stands = match &member.copy {
 +        _ if member.opened.is_some() => MemberState::Opened,
++        // Nothing can be done in a copy that is only on its way.
++        Some(copy) if change.state() == ChangeState::Open && !runs(copy) => MemberState::Holding,
 +        Some(copy) if saved(copy) => MemberState::Saved,
 +        Some(_) => MemberState::Copied,
 +        None => MemberState::Holding,
@@ -874,9 +895,10 @@ index 2dd5675..fbbd514 100644
 +}
 +
 +/// Whether the log refused an entry only because the change is not that far:
-+/// a machine that a copy reached has not joined yet.
++/// a machine that a copy reached has not joined yet, or a copy is on its way.
 +fn not_yet(refused: &Status) -> bool {
 +    failure::detail_of::<ChangeNotReady>(refused).is_some()
++        || failure::detail_of::<WrongPhase>(refused).is_some()
 +}
 +
 +impl Api {
@@ -891,7 +913,7 @@ index 2dd5675..fbbd514 100644
 +            _ => u64::MAX,
 +        };
 +        let known = Known {
-+            confirmed: &|node| self.cluster.confirmed().of(node),
++            confirmed: self.cluster.confirmed(),
 +            needs,
 +        };
 +        let seen = seen(&state, &change, &known);
@@ -1458,10 +1480,10 @@ index 0000000..85e85be
 +}
 diff --git a/control/bin/src/change_tests.rs b/control/bin/src/change_tests.rs
 new file mode 100644
-index 0000000..2a778b2
+index 0000000..67417bb
 --- /dev/null
 +++ b/control/bin/src/change_tests.rs
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,141 @@
 +use virtax_cluster::proto::{self, Placed};
 +
 +use super::*;
@@ -1508,7 +1530,7 @@ index 0000000..2a778b2
 +
 +fn shown(change: &WholeChange) -> ChangeSeen {
 +    let known = Known {
-+        confirmed: &|_| None,
++        confirmed: &Confirmed::default(),
 +        needs: 1,
 +    };
 +    seen(&cluster(), change, &known)
@@ -1534,8 +1556,8 @@ index 0000000..2a778b2
 +    assert_eq!((seen.why.as_deref(), seen.ended), (Some("asked"), true));
 +}
 +
-+/// While nobody can tell which nodes must confirm, as in the seam, or when a
-+/// node has said nothing, no change is done.
++/// While nobody can tell which nodes must confirm, no change is done: here the
++/// record has no such change.
 +#[test]
 +fn what_is_not_known_is_not_done() {
 +    let seen = shown(&change(ChangeState::Done, ""));
@@ -1553,6 +1575,24 @@ index 0000000..2a778b2
 +}
 +
 +#[test]
++fn a_copy_that_does_not_run_yet_is_not_ready() {
++    let mut state = cluster();
++    let known = Known {
++        confirmed: &Confirmed::default(),
++        needs: 1,
++    };
++    let of_a =
++        |state: &State| seen(state, &change(ChangeState::Open, ""), &known).members[0].state();
++    assert_eq!(of_a(&state), MemberState::Holding);
++    let Ok(_) = state.put::<Machines>(Placed {
++        id: "mch_a2".to_owned(),
++        phase: Phase::Running.into(),
++        ..Default::default()
++    });
++    assert_eq!(of_a(&state), MemberState::Copied);
++}
++
++#[test]
 +fn lost_memory_is_told() {
 +    let seen = shown(&change(ChangeState::Aborted, "asked"));
 +    let kept: Vec<bool> = seen.members.iter().map(|one| one.memory_kept).collect();
@@ -1563,6 +1603,7 @@ index 0000000..2a778b2
 +fn only_a_refusal_as_not_ready_is_asked_again() {
 +    let refused = |refusal: virtax_cluster::apply::Refusal| not_yet(&failure::of_refusal(refusal));
 +    assert!(refused(ChangeNotReady::default().into()));
++    assert!(refused(WrongPhase::default().into()));
 +    assert!(!refused(proto::MembershipMoved::default().into()));
 +    assert!(!not_yet(&Status::unavailable("no leader")));
 +}

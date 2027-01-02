@@ -1,0 +1,292 @@
+diff --git a/ingress/bin/src/public.rs b/ingress/bin/src/public.rs
+index 2005089..d55ec45 100644
+--- a/ingress/bin/src/public.rs
++++ b/ingress/bin/src/public.rs
+@@ -312,6 +312,8 @@ pub fn routes(view: &View, node: &NodeName, dns: Option<IpAddr>) -> Routes {
+     }
+ }
+ 
++mod asleep;
++
+ /// How often the node says what its packet programs dropped, when they did.
+ const DROPS_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
+ 
+@@ -331,12 +333,14 @@ pub fn serve(
+     }
+     let mut network = virtax_network::Network::open(settings)?;
+     let mut uncarried_said = false;
++    let mut asleep = asleep::Asleep::default();
+     let mut single_node = single_node.map(|pins| SingleNodeSet { pins, ports: None });
+     let runtime = tokio::runtime::Handle::current();
+     Ok(std::thread::spawn(move || {
+         loop {
+             let view = learned.borrow_and_update().clone();
+             let mut routes = routes(&view, &node, dns);
++            forget_the_ended(&mut network, &mut asleep, &view, &mut routes);
+             // With no edge card a public port arrives nowhere: its routes are
+             // left out, said once, and the machines are reached all the same.
+             if !carded && !routes.public.is_empty() {
+@@ -381,7 +385,7 @@ pub fn serve(
+             // here at once: no walk outside a lock is needed on this node,
+             // whose network nothing else holds.
+             if applied {
+-                forget_the_left(&mut network);
++                forget_the_left(&mut network, &mut asleep);
+             }
+             if let (true, Some(set), Some(given)) = (applied, set, given.as_deref()) {
+                 set.change(Change::PutIn, given);
+@@ -413,14 +417,41 @@ pub fn serve(
+     }))
+ }
+ 
++/// Forgets the connections kept for a hibernated machine whose address is no
++/// longer its own, before `routes` are applied. While that fails, the routes
++/// go without the address: its new machine would get the old one's.
++fn forget_the_ended(
++    network: &mut virtax_network::Network,
++    asleep: &mut asleep::Asleep,
++    view: &View,
++    routes: &mut Routes,
++) {
++    let ended = asleep.look(view);
++    if ended.is_empty() {
++        return;
++    }
++    match network.forget_connections_of(&ended) {
++        Ok(forgotten) => {
++            asleep.forgot(&ended);
++            tracing::info!(addresses = ?ended, forgotten, "the connections kept for hibernated machines that no longer have their address are forgotten");
++        }
++        Err(error) => {
++            routes.nets.retain(|net| !ended.contains(&net.address));
++            tracing::warn!(addresses = ?ended, %error, "the connections kept for hibernated machines that no longer have their address are not forgotten: nothing is carried to these addresses, and it is tried again at the next apply");
++        }
++    }
++}
++
+ /// Forgets every connection the programs keep of the addresses the last
+-/// apply found had left their machine, and says how many.
+-fn forget_the_left(network: &mut virtax_network::Network) {
++/// apply found had left their machine, and says how many. Those of a machine
++/// that hibernates are kept for its wake.
++fn forget_the_left(network: &mut virtax_network::Network, asleep: &mut asleep::Asleep) {
+     let left: Vec<Ipv4Addr> = {
+         let marks = network.to_forget();
+         let mut marks = marks.lock().expect("the marks are not poisoned");
+         std::mem::take(&mut marks.pending).into_iter().collect()
+     };
++    let left = asleep.applied(left);
+     if left.is_empty() {
+         return;
+     }
+diff --git a/ingress/bin/src/public/asleep.rs b/ingress/bin/src/public/asleep.rs
+new file mode 100644
+index 0000000..7b5dfe2
+--- /dev/null
++++ b/ingress/bin/src/public/asleep.rs
+@@ -0,0 +1,205 @@
++//! The connections of hibernated machines. A hibernated machine is on no
++//! worker, so its address leaves the routes, and the connections of such an
++//! address are forgotten. Woken, it goes on with its connections, and it may
++//! be the first to send: its answer must find the way back to the caller. So
++//! they are kept until the address is another machine's or none's, or its
++//! machine is stopped.
++
++use std::collections::BTreeMap;
++use std::net::Ipv4Addr;
++
++use virtax_machine::Phase;
++
++use super::v4;
++use crate::state::View;
++
++/// The machine that has an address, and whether it may still carry on with
++/// its connections.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Holder {
++    machine: String,
++    phase: Phase,
++    routed: bool,
++}
++
++/// Who holds each address in `view`, routed or not.
++fn holders(view: &View) -> BTreeMap<Ipv4Addr, Holder> {
++    view.machines
++        .iter()
++        .flat_map(|machine| machine.nets.iter().map(move |net| (machine, net)))
++        .filter_map(|(machine, net)| {
++            let holder = Holder {
++                machine: machine.id.to_string(),
++                phase: machine.phase,
++                routed: machine.on.is_some(),
++            };
++            Some((v4(net.address?)?, holder))
++        })
++        .collect()
++}
++
++/// What this node remembers from one apply to the next.
++#[derive(Debug, Default)]
++pub struct Asleep {
++    /// Who holds each address in the view looked at last.
++    now: BTreeMap<Ipv4Addr, Holder>,
++    /// The machine each address was routed to at the last apply.
++    routed: BTreeMap<Ipv4Addr, String>,
++    /// The addresses whose connections are kept for their hibernated machine.
++    kept: BTreeMap<Ipv4Addr, String>,
++}
++
++impl Asleep {
++    /// Looks at `view`, and says the kept addresses whose connections must go
++    /// before its routes are applied: a new owner's could not be told from
++    /// them after.
++    pub fn look(&mut self, view: &View) -> Vec<Ipv4Addr> {
++        self.now = holders(view);
++        self.kept
++            .iter()
++            .filter(|(address, machine)| {
++                self.now.get(*address).is_none_or(|holder| {
++                    holder.machine != **machine || holder.phase == Phase::Stopped
++                })
++            })
++            .map(|(address, _)| *address)
++            .collect()
++    }
++
++    /// Says that the connections of `addresses` are forgotten.
++    pub fn forgot(&mut self, addresses: &[Ipv4Addr]) {
++        for address in addresses {
++            self.kept.remove(address);
++        }
++    }
++
++    /// The routes of the view looked at are applied. Of the addresses that
++    /// `left` them, says those to forget: the others are of a machine that
++    /// hibernates, and are kept from now on.
++    pub fn applied(&mut self, left: Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
++        let mut gone = Vec::new();
++        for address in left {
++            let sleeper = self.now.get(&address).filter(|holder| {
++                holder.phase == Phase::Hibernated
++                    && self.routed.get(&address) == Some(&holder.machine)
++            });
++            match sleeper {
++                Some(holder) => {
++                    self.kept.insert(address, holder.machine.clone());
++                }
++                None => gone.push(address),
++            }
++        }
++        self.routed = self
++            .now
++            .iter()
++            .filter(|(_, holder)| holder.routed)
++            .map(|(address, holder)| (*address, holder.machine.clone()))
++            .collect();
++        // Routed again, a machine has its connections as any other.
++        self.kept
++            .retain(|address, _| !self.routed.contains_key(address));
++        gone
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const ADDRESS: Ipv4Addr = Ipv4Addr::new(10, 64, 0, 2);
++
++    /// A view with machine `id` at [`ADDRESS`], on a worker when it runs.
++    fn view(id: &str, phase: &str) -> View {
++        let on = match phase {
++            "running" => "on = \"worker-0\"",
++            _ => "",
++        };
++        toml::from_str(&format!(
++            r#"
++            at = 3
++            [[workers]]
++            name = "worker-0"
++            at = "10.255.255.249"
++            [[machines]]
++            id = "{id}"
++            {on}
++            phase = "{phase}"
++            nets = [{{ name = "eth0", network = "net_1", address = "{ADDRESS}" }}]
++            "#
++        ))
++        .unwrap()
++    }
++
++    fn nobody() -> View {
++        toml::from_str("at = 4").unwrap()
++    }
++
++    /// What is forgotten once `view` is applied after `asleep`'s last one.
++    fn forgotten_at(asleep: &mut Asleep, view: &View, left: &[Ipv4Addr]) -> Vec<Ipv4Addr> {
++        let mut forgotten = asleep.look(view);
++        asleep.forgot(&forgotten);
++        forgotten.extend(asleep.applied(left.to_vec()));
++        forgotten
++    }
++
++    /// A machine that ran and is hibernated now.
++    fn hibernated() -> Asleep {
++        let mut asleep = Asleep::default();
++        forgotten_at(&mut asleep, &view("mch_1", "running"), &[]);
++        let forgotten = forgotten_at(&mut asleep, &view("mch_1", "hibernated"), &[ADDRESS]);
++        assert!(
++            forgotten.is_empty(),
++            "a hibernated machine keeps its connections"
++        );
++        asleep
++    }
++
++    #[test]
++    fn a_machine_keeps_its_connections_through_each_of_its_hibernations() {
++        let mut asleep = hibernated();
++        for _ in 0..2 {
++            assert!(forgotten_at(&mut asleep, &view("mch_1", "running"), &[]).is_empty());
++            assert!(asleep.kept.is_empty(), "it is routed as any other again");
++            let now = view("mch_1", "hibernated");
++            assert!(forgotten_at(&mut asleep, &now, &[ADDRESS]).is_empty());
++        }
++    }
++
++    #[test]
++    fn another_machine_at_the_address_never_gets_them() {
++        for phase in ["running", "hibernated"] {
++            let mut asleep = hibernated();
++            let now = view("mch_2", phase);
++            assert_eq!(asleep.look(&now), [ADDRESS], "{phase}");
++            asleep.forgot(&[ADDRESS]);
++            assert!(asleep.look(&now).is_empty(), "{phase}");
++        }
++    }
++
++    /// As long as the forgetting fails it is asked for again.
++    #[test]
++    fn what_could_not_be_forgotten_is_said_again() {
++        let mut asleep = hibernated();
++        let now = nobody();
++        assert_eq!(asleep.look(&now), [ADDRESS]);
++        assert!(asleep.applied(Vec::new()).is_empty());
++        assert_eq!(asleep.look(&now), [ADDRESS]);
++    }
++
++    #[test]
++    fn a_machine_removed_or_stopped_in_its_sleep_loses_them() {
++        for now in [nobody(), view("mch_1", "stopped")] {
++            assert_eq!(forgotten_at(&mut hibernated(), &now, &[]), [ADDRESS]);
++        }
++    }
++
++    #[test]
++    fn a_machine_that_stopped_or_gave_its_address_away_keeps_none() {
++        for now in [view("mch_1", "stopped"), view("mch_2", "hibernated")] {
++            let mut asleep = Asleep::default();
++            forgotten_at(&mut asleep, &view("mch_1", "running"), &[]);
++            assert_eq!(forgotten_at(&mut asleep, &now, &[ADDRESS]), [ADDRESS]);
++        }
++    }
++}
