@@ -1,7 +1,7 @@
 """One instant of Ubuntu's own package update, and its fates.
 
-apt updates libc, OpenSSL and nginx on a running nginx with customers. It is held at
-a step, and the machine is saved there, memory and disk of one instant. From it:
+Runs on the host. apt updates libc, OpenSSL and nginx on a running nginx with customers.
+It is held at a step, and the machine is saved there, memory and disk of one instant:
   kill    with its memory: apt and all that it started are killed
   power   from a copy of the point's disk alone: only what was on the disk is there
   end     with its memory: the update goes on to its end
@@ -10,7 +10,7 @@ held for 8 s: by then Linux has put a part of the writes on the disk.
 
 usage: packages.py FOLDER BASE HOW MOST [PART OF] [PARALLEL]
 BASE is a machine in which `guest.py wait` is ready. MOST is how many steps of HOW are
-held, over all parts. Adds one line for each machine to FOLDER/HOW-PART.jsonl.
+held, over all parts. Writes one line for each machine to FOLDER/HOW-PART.jsonl.
 """
 import json
 import sys
@@ -31,7 +31,8 @@ SOON, LONG = 240, 400                     # seconds for one answer, and for all 
 
 
 class Update:
-    """What is the same for every machine of one run."""
+    """What is the same for every machine of one run: the base, the kind of update, and the
+    versions from before it and after it."""
 
     def __init__(self, cluster, base, how, ready):
         self.cluster, self.base, self.how = cluster, base, how
@@ -42,12 +43,14 @@ class Update:
             self.newest = {**self.old, **nginx, **ready["module"]}
 
     def look(self, fate, facts):
+        """Judges the facts of one machine, and adds the notes. Returns (passed, words, facts)."""
         wrong = judge.wrong(fate, self.how, facts, self.boot, self.newest)
         facts["notes"] = judge.notes(facts, self.old, self.newest)
         facts["looks_healthy_and_will_not_start"] = judge.healthy_but_not(fate, facts)
         return not wrong, "; ".join(wrong) or "nothing is lost", facts
 
     def with_memory(self, point, fate, world):
+        """A copy of the point that goes on with its memory: fate `kill` or `end`."""
         machine = self.cluster.fork(point, world, False)
         try:
             power.answers(machine)
@@ -58,6 +61,7 @@ class Update:
         return self.look(fate, facts)
 
     def without(self, point, world):
+        """A machine from the point's disk alone: fate `power`."""
         machine = self.cluster.boot(point, world)
         try:
             return self.look("power", self.owner(machine))
@@ -65,6 +69,7 @@ class Update:
             self.cluster.remove(machine)
 
     def owner(self, machine):
+        """Runs owner.py in a machine that came up from a disk. Returns its facts."""
         power.answers(machine)
         return json.loads(power.inside(machine, "python3", "-B", "/opt/packages/owner.py", self.how, patience=LONG))
 
@@ -72,7 +77,8 @@ class Update:
         return self.without(point, world) if fate == "power" else self.with_memory(point, fate, world)
 
     def to_its_end(self, world, then=lambda machine: None):
-        """One update that nobody holds: its steps, or what `then` finds in the machine."""
+        """One update that nobody holds: its steps, or what `then` finds in the machine.
+        Raises Broken if the update fails, because then a stop proves nothing."""
         machine = self.cluster.fork(self.base, world, False)
         try:
             power.answers(machine)
@@ -96,6 +102,7 @@ def clean_restart(update, world):
 
 
 def control(update):
+    """The row of the control, which has step number 0."""
     return {"how": update.how, "number": 0, "step": "after its end", "time": 1, "age": 0, "fate": "restart",
             **power.verdict("clean restart", lambda world: clean_restart(update, world))}
 
@@ -137,6 +144,8 @@ def prepare(cluster, base, how, most):
 
 
 def main(folder, base, how, most, part="1", of="1", parallel="8"):
+    """Tries the steps of one part. `holders` bring copies to their steps, and `pool` runs the
+    fates. They are two pools, so that a step that waits for its fates never blocks them."""
     power.AGES, power.SOON = AGES, SOON
     cluster, lock = power.Machines(f"packages-{how}-{part}"), threading.Lock()
     try:

@@ -1,4 +1,5 @@
-"""python3 -m unittest discover -s demo/packages/tests"""
+"""What together.py counts and checks. A good run is made first, and each test then
+changes one thing in it. Run: python3 -m unittest discover -s demo/packages/tests"""
 import json
 import sys
 import tempfile
@@ -27,6 +28,7 @@ class Together(unittest.TestCase):
         self.row("status", 1, 0, "kill", "failed", "nginx is not installed; after the second update not every package is new")
 
     def row(self, how, number, age, fate, state="passed", words="nothing is lost", healthy=False, notes=()):
+        """Puts one machine into the run, or takes the place of the one that is there."""
         self.rows[how, number, age, fate] = {
             "how": how, "number": number, "age": age, "fate": fate, "step": "a", "time": 1, "state": state, "words": words,
             "facts": {"notes": list(notes), "looks_healthy_and_will_not_start": healthy}}
@@ -38,6 +40,7 @@ class Together(unittest.TestCase):
         return together.summarize(self.folder)
 
     def broken(self):
+        """The names of the checks that failed."""
         return [name for name, good in self.said()["checks"].items() if not good]
 
     def test_a_whole_run_is_right(self):

@@ -18,6 +18,7 @@ BECAME = {("passed", "passed"): "both pass", ("failed", "passed"): "only the kil
 
 
 def read(folder):
+    """Every row that packages.py wrote to this folder."""
     rows = []
     for file in sorted(folder.glob("*-*.jsonl")):
         rows += [json.loads(line) for line in file.read_text().splitlines()]
@@ -33,7 +34,7 @@ def plans(folder):
 
 
 def instants(rows):
-    """{(how, number, age): {fate: row}}"""
+    """{(how, number, age): {fate: row}}. Ends with an error if one machine has two records."""
     found = defaultdict(dict)
     for row in rows:
         if row["fate"] in FATES[0]:
@@ -45,6 +46,7 @@ def instants(rows):
 
 
 def became(there):
+    """How the kill and the power cut of one instant compare, in words."""
     return BECAME.get(tuple(there[fate]["state"] if fate in there else "missing" for fate in ("kill", "power")), "unknown")
 
 
@@ -83,15 +85,19 @@ def differ(together):
 
 
 def lost(rows):
+    """Every machine of a real update that did not pass."""
     return [{name: row[name] for name in ("how", "number", "age", "fate", "step", "time", "state", "words")}
             for row in rows if row["state"] != "passed" and row["how"] in REAL]
 
 
 def words(rows, how, fate):
+    """What was said of all machines of one change and fate, as one text."""
     return " ".join(row["words"] for row in rows if (row["how"], row["fate"]) == (how, fate))
 
 
 def checks(rows, together, planned):
+    """Whether the test itself is whole: nothing is missing, the control passes, and each
+    planted fault was found."""
     wanted = {(how, number, age) for how, parts in planned.items()
               for number in range(1, len(parts[0]["chosen"]) + 1) for age in AGES}
     control = {row["how"]: row["state"] for row in rows if row["fate"] == "restart"}
@@ -110,6 +116,7 @@ def checks(rows, together, planned):
 
 
 def summarize(folder, link=None):
+    """The whole result as one object. `link` is the address of the run."""
     rows, planned = read(folder), plans(folder)
     together = instants(rows)
     said = checks(rows, together, planned)

@@ -26,6 +26,7 @@ DOWN = {"runs": False, "new": {}, "code": 1, "said": "no such symbol"}
 
 
 def found(versions):
+    """What owner.packages finds when everything is in order, with these versions."""
     return {"audit": {"code": 0, "said": ""}, "damaged": [], "broken": [], "files": {}, "versions": versions}
 
 
@@ -43,6 +44,7 @@ class Virtax(virtax.Virtax):
         return base
 
     def told(self, machine, name, value):
+        """What guest.py does with an order and with the word on its fate."""
         notes = machine["notes"]
         notes[name] = value
         if name == "order" and value.get("only_steps"):
@@ -57,6 +59,7 @@ class Virtax(virtax.Virtax):
                 **self.owner(START, OLD if value == "kill" else NEW)}
 
     def owner(self, start, versions):
+        """What the owner finds and does, when every repair works."""
         clean = {**found(NEW), "start": START}
         return {"start": start, "found": found(versions), "repaired": {**clean, "commands": [{}]},
                 "again": {**clean, "command": {"code": 0, "said": ""}}}
@@ -99,6 +102,7 @@ class Fates(unittest.TestCase):
         return rows
 
     def states(self, rows, fate):
+        """Every state that the machines of this fate ended in."""
         return {row["state"] for row in rows.values() if row["fate"] == fate}
 
     def test_every_step_has_every_fate_and_the_control(self):
