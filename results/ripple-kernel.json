@@ -1,8 +1,8 @@
 {
- "run": 53282321877,
- "job": 165007628794,
- "link": "https://github.com/shritej6/team-spirit/actions/runs/53282321877",
- "commit": "2d0170e",
+ "run": 53300726052,
+ "job": 165065786761,
+ "link": "https://github.com/shritej6/team-spirit/actions/runs/53300726052",
+ "commit": "ed20f2c",
  "virtax": "0.1.29",
  "kernel": "7.0.0-1024-azure",
  "where": "GitHub runner ubuntu-26.04, no cluster and no machine",
@@ -45,7 +45,7 @@
  "ours": {
   "step": "With our change",
   "verifier_instructions": {
-   "at_the_connected_machine": 147891,
+   "at_the_connected_machine": 145463,
    "at_the_edge": 31182,
    "at_the_machine": 199925,
    "back_out": 2411,
@@ -66,7 +66,7 @@
     "failed": 0
    },
    "network": {
-    "passed": 155,
+    "passed": 162,
     "failed": 0
    }
   }

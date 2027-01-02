@@ -1,0 +1,58 @@
+{
+ "run": 53300726052,
+ "link": "https://github.com/shritej6/team-spirit/actions/runs/53300726052",
+ "commit": "ed20f2c",
+ "virtax": "0.1.29",
+ "kernel": "7.0.0-1024-azure",
+ "where": "one GitHub runner ubuntu-26.04 for each test, a cluster of one worker with our programs",
+ "joins": {
+  "job": 165068711196,
+  "what": "a is changed and reaches b, which nobody named; d is of the same network",
+  "good": 30,
+  "of": 30,
+  "seconds_from_begin_to_commit": {
+   "shortest": 2.7,
+   "middle": 3.0,
+   "longest": 3.2
+  },
+  "looks_at_d": 830,
+  "looks_at_which_d_did_not_run": 0,
+  "longest_gap_of_d_seconds": 0.034
+ },
+ "chain": {
+  "job": 165068711246,
+  "what": "ten machines reach each other in a row",
+  "machines": 10,
+  "members_when_given_up": 8,
+  "state": "aborted",
+  "all_old": true,
+  "lives_kept": true,
+  "seconds": 19.5,
+  "rounds": 1
+ },
+ "asleep": {
+  "job": 165068711207,
+  "what": "a reaches b, which is hibernated",
+  "state": "aborted",
+  "why": "mch_5581e25211b0e15f6680 tried to reach 10.64.0.2: mch_8fc6072ebf7ade7c5db5 cannot join: it does not run",
+  "all_old": true,
+  "lives_kept": true,
+  "seconds": 1.4,
+  "rounds": 1
+ },
+ "planted_fault": {
+  "job": 165068711235,
+  "what": "the control loop ignores what a copy reached",
+  "state": "aborted",
+  "why": "the time limit has passed",
+  "all_old": true,
+  "lives_kept": true,
+  "rounds": 1
+ },
+ "limits": [
+  "every machine was on one worker, inside one runner",
+  "chain, asleep and planted_fault are one round each",
+  "a first packet is dropped and TCP sends it again; UDP does not",
+  "machines with a net of a connected network cannot join"
+ ]
+}
