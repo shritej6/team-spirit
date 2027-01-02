@@ -35,6 +35,7 @@ The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
 1. **Ask:** the controller finds nginx's listening ports and asks which key exchanges they accept.
 2. **Check:** the files are loaded in a throwaway program first. A damaged file crashes there, not in nginx.
 3. **Enter:** `inject` waits until nginx's main thread waits for events. There it holds no lock. It then sends that thread once through a small routine, which loads the agent and returns to the same place by itself. From that moment nginx needs no help, so the upgrade can be killed at any time.
+   **After an update of libc** nginx still uses the older file, which is no longer on the disk. Then the kernel gives us that file (`/proc/PID/map_files`). `inject` takes the addresses from it only if all its constant parts, code too, are byte for byte the same in nginx's memory. Otherwise it refuses, before it stops nginx.
 4. **Prepare:** the agent loads the provider and finds OpenSSL's group table by its contents. It must find exactly one. It then points two of nginx's imports at itself. Nothing has changed for clients yet.
 5. **Switch:** one 4-byte write to a page that all nginx processes share. From then on, each accepted connection gets the new group first, then the groups it had.
 6. **Verify:** new connections must use the new group, and the old groups must still be accepted. If not, the switch goes back.
@@ -46,6 +47,8 @@ The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
 - Key exchange only. Certificates and signatures do not change.
 - The client must support it too, and must send a key for it at once. Others keep the old key exchange. TLS 1.2 does not change.
 - nginx with shared OpenSSL 3.0 on x86-64. Any other version is refused.
+- **Libraries that were updated on the disk while nginx runs:** works, tried with Ubuntu 24.04's own packages of libc and OpenSSL. Damaged files, a libc whose code was changed in memory (also by a tracing tool) and glibc before 2.34 are refused. The check of our files (step 2) uses the libraries on the disk, so a disk with an OpenSSL other than 3.0 is refused too.
+- nginx in a container must be upgraded from inside it, where it can see our files. From outside, `status` works and `apply` refuses.
 - A full restart or a binary upgrade of nginx goes back to the old state. Run `apply` again.
 - All ports of one nginx must accept the same groups, or `apply` refuses. Ports without TLS 1.3 are listed by `status`.
 - If nginx needs over 5 seconds to load the agent, `apply` says "refused: the agent takes too long" and stops waiting, but nginx may still finish loading it. The agent is then passive, as after `undo`: new connections keep the old key exchange, and nobody is cut off. `apply` can be run again.
@@ -57,5 +60,7 @@ The machine needs this folder, with its build, in `/opt/shield`, and Python 3.
 The rehearsal tests there use a second nginx in place of a copy. `scripts/test-rehearsal.sh` uses real copies on a Virtax cluster. `python3 shield/tests/thousand.py 1000 FILE 3` repeats the 1,000 upgrades.
 
 **Killed in the middle:** the tests kill the upgrade just before each of its 52 steps, each time on a fresh nginx. Every old connection must answer, new customers must be served, and a second upgrade must finish the work. They also kill it at 20 moments while nginx runs our routine, under load: ten in the main process and ten in a worker. This found a real fault: the older shield called into nginx step by step, and nginx crashed when the shield died in between. `scripts/test-upgrade.sh` does the same in copies of one Virtax machine, for the older shield too.
+
+**Updated under nginx:** `.github/workflows/library.yml` updates libc and OpenSSL while nginx serves, and then runs every command, the rehearsal and the kill test. `test_library.py` plants damage in the libc file: cut off, a symbol missing, another build, places outside of the file, and 3,000 copies with damage by chance. Each is refused, or gives the right addresses.
 
 [The results](../results/README.md#1000-live-upgrades) list each run of 1,000 and the code it tested.

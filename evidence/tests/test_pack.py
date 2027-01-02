@@ -31,7 +31,7 @@ class Pack(Planted):
 
     def script_run(self):
         """The fixed shield's run as scripts/explore.sh leaves it."""
-        now, left = PACKAGES / "upgrade-now", self.space / "now"
+        now, left = PACKAGES / "upgrade-now-1", self.space / "now"
         for name, ending in (("records.jsonl", "worlds"), ("models.json", "models"), ("steps.json", "steps")):
             shutil.copy(now / name, f"{left}.{ending}")
         (self.space / "now.json").write_text('{"failed": "0", "passed": "1", "unknown": "0"}')
@@ -50,7 +50,7 @@ class Pack(Planted):
                 self.assertNotIn("mch_", "".join(file.read_text() for file in folder.iterdir()))
 
     def test_a_run_of_the_scripts_gives_the_published_package(self):
-        said = json.loads((PACKAGES / "upgrade-now/manifest.json").read_text())
+        said = json.loads((PACKAGES / "upgrade-now-1/manifest.json").read_text())
         code, answer = run("pack", self.script_run(), self.space / "again", "--where", said["run"]["where"],
                            "--program", "upgrade", "--title", said["run"]["title"], "--link", said["run"]["link"], *NOTED)
         self.assertEqual(code, 0, answer)

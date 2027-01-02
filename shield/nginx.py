@@ -11,6 +11,7 @@ BUILD = Path(__file__).resolve().parent / "build"
 # Not /run: many systems mount it so that no library can be loaded from it.
 HOME = Path("/var/lib/qshield")
 MAGIC = 0x444C4853
+CONTROL = struct.Struct("II248s")          # magic, mode, groups: as in agent.c
 PARTS = ("inject", "agent.so", "oqsprovider.so")
 LISTEN, ESTABLISHED = "0A", "01"
 
@@ -21,6 +22,14 @@ class Refused(Exception):
 
 def _start_time(pid):
     return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[19]
+
+
+def _maps(pid):
+    """What the process has in its memory. Empty: it has ended, or is just ending."""
+    try:
+        return Path(f"/proc/{pid}/maps").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return ""
 
 
 def _address(text):
@@ -77,10 +86,17 @@ class Server:
         return [self.master] + sorted(children)
 
     def openssl(self):
-        """Version of the OpenSSL library that this nginx has loaded."""
-        maps = Path(f"/proc/{self.master}/maps").read_text()
-        path = re.search(r"/\S*/libcrypto\.so\.3$", maps, re.M)
-        found = path and re.search(rb"OpenSSL (\d+\.\d+\.\d+) ", Path(path[0]).read_bytes())
+        """Version of the OpenSSL library that this nginx has loaded. After an
+        update its name belongs to a newer file, so the mapped one is read: that
+        needs more rights than a name, which root in a container can lack."""
+        row = re.search(r"^(\w+-\w+) .* (/\S*/libcrypto\.so\.3)( \(deleted\))?$",
+                        _maps(self.master), re.M)
+        try:
+            place = row and (f"map_files/{row[1]}" if row[3] else f"root{row[2]}")
+            file = row and Path(f"/proc/{self.master}/{place}").read_bytes()
+        except OSError as error:
+            raise Refused(f"the OpenSSL file of nginx cannot be read: {error.strerror}") from None
+        found = file and re.search(rb"OpenSSL (\d+\.\d+\.\d+) ", file)
         if not found:
             raise Refused("nginx does not use a shared OpenSSL 3")
         return found[1].decode()
@@ -89,26 +105,35 @@ class Server:
         """Processes that have this file of ours loaded, and those that do not."""
         having, lacking = [], []
         for pid in self.processes():
-            try:
-                maps = Path(f"/proc/{pid}/maps").read_text()
-            except (FileNotFoundError, ProcessLookupError):
-                continue                  # it ended while we looked
-            if maps:                      # empty: it is just ending
+            maps = _maps(pid)
+            if maps:
                 (having if f"{self.home}/{name}" in maps else lacking).append(pid)
         return having, lacking
 
     def missing(self):
         return self._with("agent.so")[1]
 
-    # The control file: magic, mode, groups. Every process maps it read-only.
+    def _control(self):
+        """What the control file says, which every process maps read-only. None:
+        an upgrade was killed before it had filled the file, so nothing uses it."""
+        try:
+            data = self.control.read_bytes()
+        except FileNotFoundError:
+            return None
+        filled = len(data) == CONTROL.size and CONTROL.unpack(data)
+        return filled if filled and filled[0] == MAGIC else None
+
     def groups(self):
-        return self.control.read_bytes()[8:].rstrip(b"\0").decode().split(":")
+        control = self._control()
+        if not control:
+            raise Refused("the control file is damaged")
+        return control[2].rstrip(b"\0").decode().split(":")
 
     def set_mode(self, value):
         """One aligned 4-byte store, seen by every process at once."""
-        if not self.control.exists():
+        if not self._control():
             return
-        with open(self.control, "r+b") as f, mmap.mmap(f.fileno(), 256) as page:
+        with open(self.control, "r+b") as f, mmap.mmap(f.fileno(), CONTROL.size) as page:
             with memoryview(page) as view, view.cast("I") as words:
                 words[1] = value
 
@@ -130,7 +155,7 @@ class Server:
         for name in PARTS[1:]:
             shutil.copy(self.build / name, self.home / name)
             (self.home / name).chmod(0o755)
-        self.control.write_bytes(struct.pack("II248s", MAGIC, 0, text))
+        self.control.write_bytes(CONTROL.pack(MAGIC, 0, text))
         self.control.chmod(0o644)
         done = self._inject("check")
         if done.returncode:
@@ -158,7 +183,7 @@ class Server:
                 done = self._inject(str(pid))
                 if done.returncode == 0:
                     paused.append(int(done.stdout.split()[1]))
-                elif pid in self.processes():
+                elif pid == self.master or _maps(pid):    # a worker that ended needs nothing
                     raise Refused(f"process {pid}: {done.stderr.strip()}")
         raise Refused("nginx keeps replacing its workers")
 
@@ -166,14 +191,23 @@ class Server:
         """(local address, state) of each TCP socket that nginx holds."""
         held, rows = set(), []
         for pid in self.processes():
-            for fd in Path(f"/proc/{pid}/fd").iterdir():
+            try:
+                files = list(Path(f"/proc/{pid}/fd").iterdir())
+            except (FileNotFoundError, ProcessLookupError):
+                if pid == self.master:
+                    raise Refused("nginx has ended") from None
+                continue                  # a worker that ended while we looked
+            for fd in files:
                 try:
                     held.add(os.readlink(fd))
-                except FileNotFoundError:
+                except (FileNotFoundError, ProcessLookupError):
                     pass
         for table in ("tcp", "tcp6"):
-            path = Path(f"/proc/{self.master}/net/{table}")
-            rows += [r.split() for r in path.read_text().splitlines()[1:]] if path.exists() else []
+            try:
+                text = Path(f"/proc/{self.master}/net/{table}").read_text()
+            except (FileNotFoundError, ProcessLookupError):
+                continue                  # tcp6: this computer has no IPv6
+            rows += [r.split() for r in text.splitlines()[1:]]
         return [(_address(r[1]), r[3]) for r in rows if f"socket:[{r[9]}]" in held]
 
     def listening(self):

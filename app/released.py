@@ -28,7 +28,7 @@ MADE_FROM = {"now": "shield/build/made-from.json", "before": "shield/build-befor
 PACKAGES = {
     "upgrade-before": ("results/evidence/upgrade-before", "f6e16c34278d06f54d1ceeef96b872c68ec27431d4f7da95dc6563f9d0a97489",
                        "40eee0fea57fef7587be5977616a89be2e02f76f"),
-    "upgrade-now": ("results/evidence/upgrade-now", "adc51b6b1f8fa5c2f3b0d9b0622c1858b4131329799a285a6f5c0fda81f168ff", "HEAD"),
+    "upgrade-now": ("results/evidence/upgrade-now", "e769c5f88207a577c4349772fcf4b4530648b78c12f1388f9a87c48af3fca406", "HEAD"),
 }
 
 

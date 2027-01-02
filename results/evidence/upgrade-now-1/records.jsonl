@@ -1,0 +1,54 @@
+{"world": "root", "parent": null, "answer": null, "p": "1", "state": "running", "note": ""}
+{"world": "root:0", "parent": "root", "answer": "0", "p": "1/53", "state": "passed", "note": "not killed: nobody cut off"}
+{"world": "root:1", "parent": "root", "answer": "1", "p": "1/53", "state": "passed", "note": "killed before step 1, check connections: nobody cut off"}
+{"world": "root:2", "parent": "root", "answer": "2", "p": "1/53", "state": "passed", "note": "killed before step 2, make folder /var/lib/qshield/master-/1: nobody cut off"}
+{"world": "root:3", "parent": "root", "answer": "3", "p": "1/53", "state": "passed", "note": "killed before step 3, make folder /var/lib/qshield/master-/: nobody cut off"}
+{"world": "root:4", "parent": "root", "answer": "4", "p": "1/53", "state": "passed", "note": "killed before step 4, make folder /var/lib/qshield/master-/1: nobody cut off"}
+{"world": "root:5", "parent": "root", "answer": "5", "p": "1/53", "state": "passed", "note": "killed before step 5, open /var/lib/qshield/master-/1/agent.so: nobody cut off"}
+{"world": "root:6", "parent": "root", "answer": "6", "p": "1/53", "state": "passed", "note": "killed before step 6, write /var/lib/qshield/master-/1/agent.so: nobody cut off"}
+{"world": "root:7", "parent": "root", "answer": "7", "p": "1/53", "state": "passed", "note": "killed before step 7, write /var/lib/qshield/master-/1/agent.so: nobody cut off"}
+{"world": "root:8", "parent": "root", "answer": "8", "p": "1/53", "state": "passed", "note": "killed before step 8, set rights of /var/lib/qshield/master-/1/agent.so: nobody cut off"}
+{"world": "root:9", "parent": "root", "answer": "9", "p": "1/53", "state": "passed", "note": "killed before step 9, set rights of /var/lib/qshield/master-/1/agent.so: nobody cut off"}
+{"world": "root:10", "parent": "root", "answer": "10", "p": "1/53", "state": "passed", "note": "killed before step 10, open /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"}
+{"world": "root:11", "parent": "root", "answer": "11", "p": "1/53", "state": "passed", "note": "killed before step 11, write /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"}
+{"world": "root:12", "parent": "root", "answer": "12", "p": "1/53", "state": "passed", "note": "killed before step 12, write /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"}
+{"world": "root:13", "parent": "root", "answer": "13", "p": "1/53", "state": "passed", "note": "killed before step 13, set rights of /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"}
+{"world": "root:14", "parent": "root", "answer": "14", "p": "1/53", "state": "passed", "note": "killed before step 14, set rights of /var/lib/qshield/master-/1/oqsprovider.so: nobody cut off"}
+{"world": "root:15", "parent": "root", "answer": "15", "p": "1/53", "state": "passed", "note": "killed before step 15, open /var/lib/qshield/master-/1/control: nobody cut off"}
+{"world": "root:16", "parent": "root", "answer": "16", "p": "1/53", "state": "passed", "note": "killed before step 16, write /var/lib/qshield/master-/1/control: nobody cut off"}
+{"world": "root:17", "parent": "root", "answer": "17", "p": "1/53", "state": "passed", "note": "killed before step 17, set rights of /var/lib/qshield/master-/1/control: nobody cut off"}
+{"world": "root:18", "parent": "root", "answer": "18", "p": "1/53", "state": "passed", "note": "killed before step 18, start a program: nobody cut off"}
+{"world": "root:19", "parent": "root", "answer": "19", "p": "1/53", "state": "passed", "note": "killed before step 19, start a program: nobody cut off"}
+{"world": "root:20", "parent": "root", "answer": "20", "p": "1/53", "state": "passed", "note": "killed before step 20, take hold of master: nobody cut off"}
+{"world": "root:21", "parent": "root", "answer": "21", "p": "1/53", "state": "passed", "note": "killed before step 21, stop master: nobody cut off"}
+{"world": "root:22", "parent": "root", "answer": "22", "p": "1/53", "state": "passed", "note": "killed before step 22, open /proc/master/mem: nobody cut off"}
+{"world": "root:23", "parent": "root", "answer": "23", "p": "1/53", "state": "passed", "note": "killed before step 23, write /proc/master/mem: nobody cut off"}
+{"world": "root:24", "parent": "root", "answer": "24", "p": "1/53", "state": "passed", "note": "killed before step 24, write /proc/master/mem: nobody cut off"}
+{"world": "root:25", "parent": "root", "answer": "25", "p": "1/53", "state": "passed", "note": "killed before step 25, set the registers of master: nobody cut off"}
+{"world": "root:26", "parent": "root", "answer": "26", "p": "1/53", "state": "passed", "note": "killed before step 26, let run master: nobody cut off"}
+{"world": "root:27", "parent": "root", "answer": "27", "p": "1/53", "state": "passed", "note": "killed before step 27, master runs our call: nobody cut off"}
+{"world": "root:28", "parent": "root", "answer": "28", "p": "1/53", "state": "passed", "note": "killed before step 28, let go of master: nobody cut off"}
+{"world": "root:29", "parent": "root", "answer": "29", "p": "1/53", "state": "passed", "note": "killed before step 29, start a program: nobody cut off"}
+{"world": "root:30", "parent": "root", "answer": "30", "p": "1/53", "state": "passed", "note": "killed before step 30, take hold of worker 1: nobody cut off"}
+{"world": "root:31", "parent": "root", "answer": "31", "p": "1/53", "state": "passed", "note": "killed before step 31, stop worker 1: nobody cut off"}
+{"world": "root:32", "parent": "root", "answer": "32", "p": "1/53", "state": "passed", "note": "killed before step 32, open /proc/worker 1/mem: nobody cut off"}
+{"world": "root:33", "parent": "root", "answer": "33", "p": "1/53", "state": "passed", "note": "killed before step 33, write /proc/worker 1/mem: nobody cut off"}
+{"world": "root:34", "parent": "root", "answer": "34", "p": "1/53", "state": "passed", "note": "killed before step 34, write /proc/worker 1/mem: nobody cut off"}
+{"world": "root:35", "parent": "root", "answer": "35", "p": "1/53", "state": "passed", "note": "killed before step 35, set the registers of worker 1: nobody cut off"}
+{"world": "root:36", "parent": "root", "answer": "36", "p": "1/53", "state": "passed", "note": "killed before step 36, let run worker 1: nobody cut off"}
+{"world": "root:37", "parent": "root", "answer": "37", "p": "1/53", "state": "passed", "note": "killed before step 37, worker 1 runs our call: nobody cut off"}
+{"world": "root:38", "parent": "root", "answer": "38", "p": "1/53", "state": "passed", "note": "killed before step 38, let go of worker 1: nobody cut off"}
+{"world": "root:39", "parent": "root", "answer": "39", "p": "1/53", "state": "passed", "note": "killed before step 39, start a program: nobody cut off"}
+{"world": "root:40", "parent": "root", "answer": "40", "p": "1/53", "state": "passed", "note": "killed before step 40, take hold of worker 2: nobody cut off"}
+{"world": "root:41", "parent": "root", "answer": "41", "p": "1/53", "state": "passed", "note": "killed before step 41, stop worker 2: nobody cut off"}
+{"world": "root:42", "parent": "root", "answer": "42", "p": "1/53", "state": "passed", "note": "killed before step 42, open /proc/worker 2/mem: nobody cut off"}
+{"world": "root:43", "parent": "root", "answer": "43", "p": "1/53", "state": "passed", "note": "killed before step 43, write /proc/worker 2/mem: nobody cut off"}
+{"world": "root:44", "parent": "root", "answer": "44", "p": "1/53", "state": "passed", "note": "killed before step 44, write /proc/worker 2/mem: nobody cut off"}
+{"world": "root:45", "parent": "root", "answer": "45", "p": "1/53", "state": "passed", "note": "killed before step 45, set the registers of worker 2: nobody cut off"}
+{"world": "root:46", "parent": "root", "answer": "46", "p": "1/53", "state": "passed", "note": "killed before step 46, let run worker 2: nobody cut off"}
+{"world": "root:47", "parent": "root", "answer": "47", "p": "1/53", "state": "passed", "note": "killed before step 47, worker 2 runs our call: nobody cut off"}
+{"world": "root:48", "parent": "root", "answer": "48", "p": "1/53", "state": "passed", "note": "killed before step 48, let go of worker 2: nobody cut off"}
+{"world": "root:49", "parent": "root", "answer": "49", "p": "1/53", "state": "passed", "note": "killed before step 49, open /var/lib/qshield/master-/1/control: nobody cut off"}
+{"world": "root:50", "parent": "root", "answer": "50", "p": "1/53", "state": "passed", "note": "killed before step 50, map the switch: nobody cut off"}
+{"world": "root:51", "parent": "root", "answer": "51", "p": "1/53", "state": "passed", "note": "killed before step 51, the switch is set: nobody cut off"}
+{"world": "root:52", "parent": "root", "answer": "52", "p": "1/53", "state": "passed", "note": "killed before step 52, check connections: nobody cut off"}

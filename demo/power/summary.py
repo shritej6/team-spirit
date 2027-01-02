@@ -2,7 +2,7 @@
 
 Reads every HOW-PART.jsonl and HOW.steps of FOLDER. Prints one JSON object.
 Exit code 0: each machine gave a verdict, each planted fault was found by the
-fate that must find it, and the fixed upgrade passed everywhere.
+fate that must find it, and the fixed upgrade and its undo passed everywhere.
 usage: summary.py FOLDER [LINK]
 """
 import json
@@ -101,6 +101,7 @@ def checks(rows, together, known):
         "every_machine_has_a_verdict": all(row["state"] in ("passed", "failed") for row in rows),
         "clean_restart_passes": [row["state"] for row in clean] == ["passed"],
         "fixed_upgrade_passes": set(ended["now"]) == {"both pass"},
+        "undo_works": set(ended[UNDO]) == {"both pass"},
         "planted_kill_fault_found": ended["cut"]["only the kill fails"] > 0,
         "planted_start_fault_found": ended["config"]["only the power cut fails"] > 0
         and ended["config"]["both fail"] + ended["config"]["only the kill fails"] == 0
