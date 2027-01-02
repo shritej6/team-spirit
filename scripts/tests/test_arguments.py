@@ -17,6 +17,12 @@ class Arguments(Stage):
         self.assertEqual(len(said.strip().splitlines()), 1, said)
         self.assertNotIn("Traceback", said)
 
+    def test_a_part_that_does_not_exist_is_no_pass(self):
+        done = subprocess.run(["bash", "scripts/test-recovery.sh", "/dev/null", "/dev/null/out", "lose"],
+                              cwd=ROOT, capture_output=True, text=True, check=False, timeout=20)
+        self.assertEqual((done.returncode, done.stdout), (2, ""))
+        self.assertIn("no part lose", done.stderr)
+
     def test_too_few_arguments_give_the_usage_and_nothing_begins(self):
         asked = [path for path in SCRIPTS if "[ $# -ge " in path.read_text()]
         self.assertGreater(len(asked), 30)

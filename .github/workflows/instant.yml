@@ -9,7 +9,7 @@ on:
     paths: [demo/instant/**, demo/upgrade/**, scripts/test-instant.sh, .github/workflows/instant.yml]
   workflow_dispatch:
     inputs:
-      what: { description: "[instants] [many] [sample] [pairs]", default: "[instants]" }
+      what: { description: "[instants] [many] [sample] [pairs] [survivors] [reporter]", default: "[instants]" }
 permissions:
   contents: read
 defaults:
@@ -55,7 +55,7 @@ jobs:
         run: |
           try() { scripts/test-instant.sh out explore "$@"; }
           try slip "walk slip 20 22"
-          ! python3 demo/instant/summary.py walk out/now.steps out/control-now.worlds out/slip.worlds >out/slip.summary
+          if python3 demo/instant/summary.py walk out/now.steps out/control-now.worlds out/slip.worlds >out/slip.summary; then exit 1; fi
           jq -e '.checks.as_saved.ok == false' out/slip.summary
           try twice "pairs twice 1 4"
           python3 demo/instant/summary.py pairs out/twice.worlds | tee out/twice.summary

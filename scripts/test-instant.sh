@@ -89,6 +89,7 @@ reporter() { # own|none|slow: what Linux does with the memory of a process that 
     printf '#!/bin/sh\nsleep 2\ncat >/dev/null\n' >"$OUT/slow-reporter"; chmod 755 "$OUT/slow-reporter"
     sudo install -m 755 "$OUT/slow-reporter" /usr/local/bin/slow-reporter
     echo '|/usr/local/bin/slow-reporter' | sudo tee "$file" ;;
+  *) echo "there is no reporter $1: say own, none or slow" >&2; exit 2 ;;
   esac
 }
 

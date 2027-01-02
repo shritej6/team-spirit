@@ -89,6 +89,7 @@ memory)
   sound) jq -e '.passed == 12 and .all == 12' <<<"$FOUND" >/dev/null || { echo "FAIL: a copy's memory is not its own" >&2; exit 1; } ;;
   leak) jq -rs 'map(select(.state == "failed") | .note)[0]' "$FOLDER/memory-leak/copies.worlds"
     jq -e '.failed > 0' <<<"$FOUND" >/dev/null || { echo "FAIL: the planted leak between copies was not found" >&2; exit 1; } ;;
+  *) echo "there is no memory test $3: say sound or leak" >&2; exit 2 ;;
   esac ;;
 parts) # off, as before the patch, comes first and last: does the host drift?
   for turn in 1-off 2-on 3-read 4-on 5-off; do
