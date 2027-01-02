@@ -1,3 +1,43 @@
-{"seed": 4, "build": "not chosen yet", "runners": [
-  {"what": "one", "count": 6, "minutes": 16, "how": "named", "kinds": "caller,worker,control,ingress"},
-  {"what": "two", "count": 1, "minutes": 15, "how": "named", "kinds": "caller,worker,control"}]}
+{
+  "seed": 70,
+  "build": "8786f41128919981",
+  "runners": [
+    {
+      "what": "two",
+      "how": "named",
+      "count": 1,
+      "minutes": 28,
+      "kinds": "power"
+    },
+    {
+      "what": "two",
+      "how": "named",
+      "count": 1,
+      "minutes": 28,
+      "kinds": "cut"
+    },
+    {
+      "what": "two",
+      "how": "named",
+      "count": 1,
+      "minutes": 28,
+      "kinds": "freeze"
+    },
+    {
+      "what": "stock",
+      "how": "named",
+      "moment": "none",
+      "trials": 10,
+      "count": 1,
+      "minutes": 20
+    },
+    {
+      "what": "one",
+      "how": "named",
+      "moment": "none",
+      "trials": 10,
+      "count": 1,
+      "minutes": 20
+    }
+  ]
+}
