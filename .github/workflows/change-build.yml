@@ -108,6 +108,17 @@ jobs:
       - name: Logs when it fails
         if: failure()
         run: scripts/virtax-log.sh journal
+  lint: # Virtax's own lints on all of it. It does not wait for the build, and has no kept build
+    if: github.ref != 'refs/heads/change/s3-build'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/fetch-virtax.sh ~/virtax
+      - run: scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+        shell: bash # stops when either side of the pipe fails
+      - run: time scripts/lint-change.sh ~/virtax
+        shell: bash
   servers: # the same programs on two virtual servers that can die
     needs: build
     runs-on: ubuntu-26.04
