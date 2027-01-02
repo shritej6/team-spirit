@@ -10,6 +10,8 @@ A trial that went wrong in itself keeps its line, with `why`, and no number is u
 
 usage: trial.py FOLDER --place one|two [--prefix r1] [--seed 1] [--trials N] [--minutes M]
                 [--kinds caller,worker,...] [--book FILE] [--client FILE] [--image IMAGE]
+                [--all-named]
+With --all-named the caller names a, b and c, and Ripple is off. --kinds none kills nothing.
 Exit code: 0 when every trial could be watched to its end. That is NOT a verdict. 1 when one
 could not. 2 for wrong words.
 """
@@ -43,7 +45,8 @@ class Trial:
     def __init__(self, folder, name, plan, place, options):
         self.folder, self.name, self.plan, self.place, self.options = folder, name, plan, place, options
         self.row = {**record.empty(name, ""), "seed": options.seed, "shape": place.shape, "asked": plan.asked,
-                    "planned": plan.kind, "aim": plan.aim, "promise": plan.promise}
+                    "planned": plan.kind, "aim": plan.aim, "ripple": not options.all_named,
+                    "promise": plan.promise}
         self.work = Path(tempfile.mkdtemp(prefix="change-trial-"))
         self.why, self.machines = [], {}
         self.client = self.steps = self.killer = self.gate = None
@@ -74,7 +77,8 @@ class Trial:
 
     def caller_words(self, who):
         return [sys.executable, "-B", str(HERE / "caller.py"), str(self.work), who, self.name,
-                self.plan.asked, self.machines["a"], self.machines["b"], "--", *self.place.change]
+                self.plan.asked, *(("named",) if self.options.all_named else ("ripple",)),
+                *(self.machines[letter] for letter in ("abc" if self.options.all_named else "ab")), "--", *self.place.change]
 
     def call(self, who, seconds):
         """Starts a caller in a session of its own, so that it can be killed with its `vx`."""
@@ -222,6 +226,7 @@ def several(folder, place, options, made=Trial, planned=kill.plan):
     """Runs trials until the number or the time is reached. Returns how many were not watched to the end."""
     end = time.monotonic() + options.minutes * 60
     kinds = tuple(options.kinds.split(",")) if options.kinds else place.kinds
+    kinds = () if kinds == ("none",) else kinds
     if unknown := set(kinds) - set(place.kinds):
         raise SystemExit(f"this place has no {', '.join(sorted(unknown))}")
     length, lost = 5.0, 0
@@ -246,6 +251,7 @@ def words(argv, names):
     parser.add_argument("--book", type=Path, default=HERE / "book.py")
     parser.add_argument("--client", type=Path, default=HERE / "client.py")
     parser.add_argument("--image")
+    parser.add_argument("--all-named", action="store_true")
     return parser.parse_args(argv)
 
 

@@ -58,6 +58,10 @@ class Stock(trial.Trial):
     """A trial whose caller is the script. It is started once, and there is nothing to ask."""
     killer_kind = Killer
 
+    def __init__(self, *words):
+        super().__init__(*words)
+        self.row["ripple"] = None
+
     def caller_words(self, who):
         return [sys.executable, "-B", str(HERE / "stock.py"), "upgrade", str(self.work), self.machines["a"],
                 self.machines["b"], "--", *self.place.change]

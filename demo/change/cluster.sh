@@ -19,7 +19,7 @@ use() { # folder of the installer, address: for the commands below
 at_once() {
   local file
   for file in control worker ingress; do
-    sudo sed -i -e '/^raise_after = /d' -e '/^dead_after = /d' -e '1i raise_after = 0\ndead_after = 10' "/etc/virtax/$file.toml"
+    sudo sed -i -e '/^raise_after = /d' -e '/^dead_after = /d' -e 's/^\[common\]$/&\nraise_after = 0\ndead_after = 10/' "/etc/virtax/$file.toml"
   done
 }
 

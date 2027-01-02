@@ -24,6 +24,8 @@ TRIAL. What ran:
   never came. So counting `kind` never counts a kill that did not take place.
   aim: a STEP, a window (kill.py explains them), or null for a moment by chance
   target: the program or server that was hit
+  ripple: whether the change had to find machine c by itself. false: the caller named a, b and
+  c, and Ripple was off. null in the control
   promise: as in plan.jsonl, chosen BEFORE the trial. "memory": the moment lies inside what we promise, so every
   rule is judged. "no mix": a server is lost at any moment, and then the memory and the
   connections of its machines (R5, R7) are counted and not judged
@@ -93,6 +95,7 @@ TRIAL = {
     "seed": or_null(number), "shape": lambda value: value in ("1 server", "2 servers", "fake", "unknown"),
     "asked": lambda value: value in ("commit", "abort"), "planned": lambda value: value in KINDS,
     "kind": lambda value: value in KINDS, "aim": or_null(lambda value: value in (*STEPS, *WINDOWS, "stock: between")), "target": or_null(text),
+    "ripple": or_null(lambda value: type(value) is bool),
     "promise": lambda value: value in PROMISES, "hit_ns": or_null(moment), "step_at_hit": or_null(lambda value: value in ("before", *STEPS)),
     "began_ns": or_null(moment), "said_done_ns": or_null(moment),
     "caller_exit": or_null(lambda value: number(value) and value in (0, 1, 2)), "calls": calls, "state": text,
@@ -222,7 +225,7 @@ def begin(folder, name, promise):
 def empty(name, why, promise="memory"):
     """The line of a trial of which nothing is known. The judge must call it unknown."""
     return {"format": FORMAT, "trial": name, "seed": None, "shape": "unknown", "asked": "commit", "planned": "none",
-            "kind": "none", "aim": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
+            "kind": "none", "aim": None, "ripple": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
             "said_done_ns": None, "caller_exit": None, "calls": [], "state": "unknown", "members": None, "same_change": None,
             "left_over": None, "why": why, "verdict": None}
 

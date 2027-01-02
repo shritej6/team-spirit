@@ -108,7 +108,9 @@ class Place:
         for letter in LETTERS:
             disk = self.create("disk", "copy", self.base, "--name", f"{name}-{letter}")["id"]
             self.vx("disk", "wait", disk)
-            peer = ("--env", f"BOOK_PEER={NEXT[letter]}:{PORT}") if letter in NEXT else ()
+            # With all machines named, each copy is changed by the caller, and b asks nobody.
+            asks = letter in NEXT and not (letter == "b" and getattr(self.options, "all_named", False))
+            peer = ("--env", f"BOOK_PEER={NEXT[letter]}:{PORT}") if asks else ()
             machines[letter] = self.create(
                 "machine", "create", disk, "--name", f"{name}-{letter}", "--cpus", "1", "--memory", "256M",
                 *self.on(letter, target), "--net", f"eth0={network}", "--known-as", f"eth0={letter}", *peer, "--wait",

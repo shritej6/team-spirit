@@ -86,6 +86,17 @@ class Trials(Folder):
         others = record.read(next((self.folder / "t").glob("others-*")))
         self.assertTrue(any(row["ok"] and "err" in row for row in others))
 
+    def test_all_named_goes_without_ripple(self):
+        """Nobody has to find c then, and the record says so: it is no proof of the ripple."""
+        code, said = practice(self.folder / "t", "--trials", "2", "--kinds", "none", "--all-named")
+        self.assertEqual(code, 0, said)
+        self.assertEqual(record.problems(self.folder / "t"), [])
+        self.assertEqual(judged(self.folder / "t")["passed"], 2)
+        self.assertEqual([(row["ripple"], row["kind"], row["members"]) for row in self.rows()],
+                         [(False, "none", ["a", "b", "c"])] * 2)
+        last = [one for one in record.read(self.folder / "t" / "answers-r1-001.jsonl.gz") if one["op"] == "all"][-1]
+        self.assertEqual((last["vc"], last["vd"]), (2, 1))
+
     def test_a_false_done_is_in_the_record(self):
         """The planted fault of the fake: success while a server is silent."""
         seed = first_seed(lambda plan: plan.aim == "window B", kinds=("power",))
