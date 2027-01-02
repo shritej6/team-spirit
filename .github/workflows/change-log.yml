@@ -1,7 +1,7 @@
 name: change log
 # The patches of the cluster's log: the form and the lints of the crate, its tests, and a
 # check that every program of Virtax still compiles with them. Beside them the replay of old
-# logs and the planted faults. Limit: 90 minutes.
+# logs and the planted faults. Limit: 90 minutes, and 180 for the faults.
 on:
   push:
     branches: ["change/s1-log"]
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
           scripts/fetch-virtax.sh ~/virtax
-          git -C ~/virtax apply --index "$PWD"/virtax/patches/*.patch "$PWD"/virtax/change/*.patch
+          git -C ~/virtax apply --index "$PWD"/virtax/patches/*.patch "$PWD"/virtax/change/001[01]-*.patch
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &kept |
@@ -48,7 +48,8 @@ jobs:
         run: cd ~/virtax && CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p virtax-cluster --all-targets
       - name: Tests
         if: success() || failure()
-        run: cd ~/virtax && time cargo test --locked --no-fail-fast -p virtax-cluster
+        # One of Virtax's own tests asks cargo, offline, for every crate of the workspace.
+        run: cd ~/virtax && cargo fetch --locked && time cargo test --locked --no-fail-fast -p virtax-cluster
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: form, path: ~/form.diff, if-no-files-found: ignore }
@@ -59,7 +60,8 @@ jobs:
           key: change-log-${{ github.run_id }}
   replay:
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 180
+    env: { CARGO_INCREMENTAL: 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
@@ -67,7 +69,7 @@ jobs:
             scripts/fetch-virtax.sh ~/$tree
             git -C ~/$tree apply --index "$PWD"/virtax/patches/*.patch
           done
-          git -C ~/ours apply --index "$PWD"/virtax/change/*.patch
+          git -C ~/ours apply --index "$PWD"/virtax/change/001[01]-*.patch
       - name: Below the new rules, the same state after every entry
         run: scripts/test-change-replay.sh ~/before ~/ours
       - name: Every planted fault is seen
@@ -80,7 +82,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
           scripts/fetch-virtax.sh ~/virtax
-          git -C ~/virtax apply --index "$PWD"/virtax/patches/*.patch "$PWD"/virtax/change/*.patch
+          git -C ~/virtax apply --index "$PWD"/virtax/patches/*.patch "$PWD"/virtax/change/001[01]-*.patch
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &programs |

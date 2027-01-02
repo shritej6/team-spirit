@@ -17,7 +17,7 @@ Every stub refuses with `NotBuilt` or says "nothing known". None pretends to wor
 | `EndChange end_change` | 132 | id |
 
 - State: `State.changes = 70`, rows `WholeChange` {id, made, state, members, membership, ripple, limit_ms, most, key, scope, asked, why, ended}. Rust: `state.table::<virtax_cluster::state::Changes>()`.
-- `ChangeMember` {machine, copy, point, asked_by, address, held, opened, takeovers, memory_lost}. `ChangeState`: HOLDING, OPEN, CLOSING, COMMITTED, ABORTED, DONE.
+- `ChangeMember` {machine, copy, point, asked_by, address, held, opened, takeovers, memory_lost, room_on}. `ChangeState`: HOLDING, OPEN, CLOSING, COMMITTED, ABORTED, DONE.
 - Machine (`Placed`): `change = 22` (id of its change, on the machine and on its copy), `opening = 23` (`Opening` {change, connections_from, by, token, tries}).
 - Report: `Reported.Wanted wanted = 29` {scope, address, from (id of the copy)}. The log keeps it in `WholeChange.asked`; the control loop reads it there and proposes `JoinChange`.
 - Position in force: `UsageRequest.confirmed = 6` (workers), `HereRequest.confirmed = 8` (ingress).
@@ -34,6 +34,10 @@ In this patch: `control/api/build.rs`, `control/api/src/lib.rs`, `client/src/lib
 - `open` comes only when `held` is set for ALL members and each has its copy. **When a machine joins later, the state goes back to `holding`** until the new member is held and has its copy too.
 - `join::wanted` notes an address in `asked` in every state before the decision, and cancels the change where it must. `commit` is refused, and nothing is decided, while `join::missing(state, &change)` gives an address: one that a machine outside of the change has. An address that no machine has blocks nothing.
 - `why` is never empty in a change that was given up, in whatever way, and stays. It is empty in one that was committed. One given up stays `aborted` when it ends, with `ended` true; a committed one becomes `done`.
+- Room: `ChangeMember.room_on` names the worker that keeps memory free for a member while neither the machine nor its copy has any (`change::room::reserved(state, worker)`, counted in `place.rs`). `begin` refuses a machine when the pool has no room for its two saves.
+- After the decision or an abort, a machine leaves the change (its `change` is taken away) in the entry in which it runs again. So a lost server keeps only its own machines locked. `opened_all` counts a machine that left.
+- The private number of a change is never one that a network or a net of a machine has, also one from before rules 17.
+- A `commit` with another `membership` is refused in every state but `aborted`, also while the change closes.
 - `ended` after an abort does not wait for a lost server: its machine, and its copy, are cleared in the entry in which that server lets go of them.
 - After an abort, too, a machine waits for its ticket (`opening`). It gets it in the entry that makes it safe; until then it stays wanted Hibernated.
 - `ended`: nothing is left to do for the machines on living servers. A machine of a change given up, on a lost server, stays in the change until it runs again.
@@ -48,6 +52,8 @@ In this patch: `control/api/build.rs`, `control/api/src/lib.rs`, `client/src/lib
 | V2: lines in `worker/bin/src/main.rs` and `work.rs` | V2 carries them in `0021` |
 | V3: `route()`, `to_confirm`, `measure()`, `View`, `serve()`, `mod holds;` | V3 carries them in `0022` |
 | `cli/tests/machine.rs`, `cargo fmt` | mended in this patch |
+
+`0015-copy-disk.patch` is one test on top of `0013-lock.patch`: nobody can plug a disk into a copy, as the end of the change removes every disk of a copy.
 
 ## Files and owners
 Shared files (`apply.rs`, `work.rs`, `lib.rs`, `main.rs`, protos, `rules.rs`) change only in the seam. Ask S1 for a line there.
