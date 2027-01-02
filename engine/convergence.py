@@ -1,7 +1,8 @@
-"""How F, P and U moved during a run, from the times in its ledger.
+"""How F, P and U changed during a run, from the times in its ledger.
 
-It only reads, so a run can be looked at while it goes on. Ledgers from before
-the engine kept times give their last state alone, with no time.
+F is the chance of what failed, P of what passed, and U of what is not known. This file
+only reads, so it also works while the run goes on. A ledger of an older engine has no
+times. It gives one point, its last state.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ ENDED = (*VERDICTS, "unstable", "silent")
 
 
 class _Count:
-    """What is known of every world so far."""
+    """The state of every world at one moment of the run, and the sums of them."""
 
     def __init__(self) -> None:
         self._states: dict[str, str] = {}
@@ -26,6 +27,7 @@ class _Count:
         self._sums = dict.fromkeys(VERDICTS, Fraction(0))
 
     def move(self, world: str, state: str, weight: Fraction) -> None:
+        """Puts `world` into `state`. Its chance leaves the sum of the state before."""
         before = self._states.get(world)
         if before in self._sums:
             self._sums[before] -= weight
@@ -41,7 +43,8 @@ class _Count:
             self._begun.add(world)
 
     def point(self, seconds: float | None) -> dict[str, object]:
-        """Only a verdict takes chance from U: a world without one stays unknown."""
+        """One point of the curve. Only a verdict makes U smaller, so a world that ended
+        without one stays unknown."""
         failed, passed = self._sums["failed"], self._sums["passed"]
         unknown = 1 - failed - passed
         return {
@@ -54,7 +57,8 @@ class _Count:
 
 
 def convergence(ledger: Path) -> dict[str, object]:
-    """A point for each time that a world began, was split or ended."""
+    """The curve: one point for each time that a world changed its state. Worlds with no
+    time in the ledger are counted before the first point."""
     worlds, moves, explorations = _read(ledger)
     count = _Count()
     timed = {(world, state) for _, world, state in moves}
@@ -72,6 +76,7 @@ def convergence(ledger: Path) -> dict[str, object]:
 
 
 def _read(ledger: Path) -> tuple[dict[str, tuple[str, Fraction]], list[tuple], list[dict]]:
+    """The worlds with state and chance, each change of a state, and when engines ran."""
     db = read_only(ledger)
     try:
         db.execute("BEGIN")  # one moment for all that is read
