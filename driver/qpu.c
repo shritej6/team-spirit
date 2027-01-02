@@ -5,6 +5,8 @@
  *
  * The write returns when the device has answered. That can take long: a random
  * request may have the whole machine saved and copied before it is answered.
+ * docs/INTERFACES.md, section 1, lists the requests. The driver does not read
+ * them: it only passes bytes between the program and the device.
  */
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
@@ -24,15 +26,18 @@
 
 /* Five little-endian u32 (what, three numbers, length of text), then text. */
 #define QPU_ASK_HEAD 20
+/* The longest text of a request is 4096 bytes: the device refuses more. */
 #define QPU_ASK_MOST (QPU_ASK_HEAD + 4096)
 #define QPU_ANSWER_MOST (64 * 1024)
 
+/* What the device writes: 0 or an error number, then text of this length. */
 struct qpu_answer {
 	__le32 error;
 	__le32 length;
 	char text[];
 };
 
+/* The device. Both buffers are shared with it while a request is open. */
 struct qpu {
 	struct miscdevice misc;
 	struct virtqueue *vq;
@@ -51,6 +56,7 @@ struct qpu_file {
 	size_t length;
 };
 
+/* The interrupt: the device has given the buffers back. */
 static void qpu_answered(struct virtqueue *vq)
 {
 	struct qpu *qpu = vq->vdev->priv;
@@ -77,6 +83,8 @@ static int qpu_settle(struct qpu *qpu)
 	return error;
 }
 
+/* Gives the request to the device and waits for the answer. Returns 0 when the
+ * device has answered, also with an error: qpu_take() reads that. */
 static int qpu_submit(struct qpu *qpu, size_t length)
 {
 	struct scatterlist ask, answer, *both[] = { &ask, &answer };
@@ -114,6 +122,7 @@ static int qpu_take(struct qpu *qpu, struct qpu_file *file)
 	return 0;
 }
 
+/* One whole request: settles an older one, copies, submits, takes the answer. */
 static int qpu_call(struct qpu_file *file, const char __user *from, size_t length)
 {
 	struct qpu *qpu = file->qpu;
@@ -133,6 +142,8 @@ static int qpu_call(struct qpu_file *file, const char __user *from, size_t lengt
 	return error;
 }
 
+/* Each write is one request. It drops the older answer of this file, and sets
+ * the position back, so that the next read begins at the new answer. */
 static ssize_t qpu_write(struct file *filp, const char __user *from,
 			 size_t length, loff_t *at)
 {
@@ -153,6 +164,7 @@ static ssize_t qpu_write(struct file *filp, const char __user *from,
 	return error ? error : length;
 }
 
+/* Reads the answer to the last request, in as many parts as the program likes. */
 static ssize_t qpu_read(struct file *filp, char __user *to, size_t length,
 			loff_t *at)
 {
@@ -169,7 +181,7 @@ static ssize_t qpu_read(struct file *filp, char __user *to, size_t length,
 
 static int qpu_open(struct inode *inode, struct file *filp)
 {
-	struct miscdevice *misc = filp->private_data;
+	struct miscdevice *misc = filp->private_data;	/* set by misc_open() */
 	struct qpu_file *file = kzalloc(sizeof(*file), GFP_KERNEL);
 
 	if (!file)
@@ -224,6 +236,8 @@ static struct qpu *qpu_alloc(void)
 	return qpu;
 }
 
+/* Linux found the device: makes its queue, and then the file /dev/qpu0. The
+ * device must be ready before a program can open the file. */
 static int qpu_probe(struct virtio_device *vdev)
 {
 	struct qpu *qpu = qpu_alloc();

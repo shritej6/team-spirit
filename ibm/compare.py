@@ -6,6 +6,9 @@ DATA are data sets, SUMMARY are the files that scripts/test-ibm.sh printed. A
 value that we do not have is null. The interval is the exact one of Clopper and
 Pearson, 95%. It takes the shots as independent, all with the same chance, and
 so leaves out a processor that drifts during the run.
+
+Exit code 0: every replay has exactly the rate of its records. 1: one has not.
+2: a data set or a file was refused.
 """
 
 from __future__ import annotations
@@ -29,7 +32,7 @@ REPLAY = ("A replay runs the same records through copies of a classical machine.
 
 
 def at_most(count: int, shots: int, chance: float) -> float:
-    """The chance of `count` failures or fewer."""
+    """The chance of `count` failures or fewer. It adds logarithms, because the factors are too large."""
     if chance <= 0 or chance >= 1:
         return 1.0 if chance <= 0 or count >= shots else 0.0
     return math.fsum(math.exp(
@@ -38,12 +41,12 @@ def at_most(count: int, shots: int, chance: float) -> float:
 
 
 def interval(count: int, shots: int, sure: float = 0.95) -> tuple[float, float]:
-    """Clopper and Pearson: every chance that the count does not rule out."""
+    """The interval of Clopper and Pearson: every chance that the count does not rule out."""
     tail = (1 - sure) / 2
 
     def solve(below) -> float:  # where `below` turns from true to false
         low, high = 0.0, 1.0
-        for _ in range(60):
+        for _ in range(60):  # each step halves the range, so 60 are as exact as a float
             middle = (low + high) / 2
             low, high = (middle, high) if below(middle) else (low, middle)
         return (low + high) / 2
@@ -54,11 +57,16 @@ def interval(count: int, shots: int, sure: float = 0.95) -> tuple[float, float]:
 
 
 def rate(failed: int, shots: int) -> dict:
+    """A failure rate as an exact fraction, as a number, and with its interval."""
     return {"failed_shots": failed, "shots": shots, "failure_rate": str(Fraction(failed, shots)),
             "about": round(failed / shots, 5), "interval_95": [round(x, 5) for x in interval(failed, shots)]}
 
 
 def measured(name: str, outcomes: list[dict], perfect: dict[int, Fraction]) -> dict:
+    """The rate of one circuit in one data set, and its distance from the ideal.
+
+    The distance is half the sum of all differences between the shares: 0 is equal, and 1
+    has nothing in common."""
     shots = sum(o["count"] for o in outcomes)
     shares = {int(o["outcome"][::-1], 2): Fraction(o["count"], shots) for o in outcomes}
     found = rate(sum(o["count"] for o in outcomes if not judge(name, o["outcome"])[0]), shots)
@@ -72,6 +80,7 @@ def measured(name: str, outcomes: list[dict], perfect: dict[int, Fraction]) -> d
 
 
 def compare(folders: list[Path], summaries: list[dict]) -> dict:
+    """The whole comparison, by circuit. Raises DataError when two data sets have the same source."""
     sets: dict[str, dict] = {}
     for folder in folders:
         original, normal = record.load(folder)

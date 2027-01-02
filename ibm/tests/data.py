@@ -1,4 +1,4 @@
-"""A small data set for the tests. Its numbers are made up, and it says so."""
+"""A small data set for the tests. Its numbers are made up, and its names say so (ibm_test, fake_test)."""
 
 from collections import Counter
 

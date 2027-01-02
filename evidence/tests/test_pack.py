@@ -1,4 +1,4 @@
-"""Packages made from real recorded runs, and refused when something is wrong."""
+"""Packages are made from real recorded runs, and refused when something is wrong."""
 import contextlib
 import io
 import json
@@ -90,7 +90,7 @@ class Pack(Planted):
 
 
 class Repeated(Planted):
-    """The checker's own example, whose every future really runs again."""
+    """An example of the checker (teleport.py), whose every future really runs again."""
 
     def setUp(self):
         super().setUp()

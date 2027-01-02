@@ -1,4 +1,4 @@
-"""Repeat a world outside Virtax: start its software and serve its requests.
+"""Runs the software of one world again, without Virtax, and serves its requests.
 
 Each program sends one JSON object per line on stdout and reads the replies on stdin.
 A group of machines is several programs that run together. A world's record does not say
@@ -26,6 +26,8 @@ VERDICTS = {"pass": "passed", "fail": "failed"}
 
 @dataclass(frozen=True)
 class Setup:
+    """What is the same for every world: the programs, the models and the limits."""
+
     commands: list      # one for each machine
     models: dict
     tolerance: Fraction = Fraction(1, 10**9)
@@ -35,7 +37,9 @@ class Setup:
 
 
 class Machine:
-    """One program, and the thread that waits for its next request."""
+    """One program, and the thread that waits for its next request.
+
+    `heard` is the queue that all machines of the world put their lines in."""
 
     def __init__(self, command, heard):
         self.heard, self.thread = heard, None
@@ -44,14 +48,17 @@ class Machine:
                                         start_new_session=True)
 
     def listen(self):
+        """Waits for one more line in a thread, so that the other machines can go on."""
         self.thread = threading.Thread(target=self._hear, daemon=True)
         self.thread.start()
 
     def _hear(self):
+        """Puts the next line in the queue. An empty line means that the program closed its output."""
         with contextlib.suppress(ValueError, OSError):  # closed while we waited
             self.heard.put((self, self.process.stdout.readline(LONGEST)))
 
     def tell(self, reply):
+        """Sends a reply, then waits for the next request."""
         try:
             self.process.stdin.write(json.dumps(reply) + "\n")
             self.process.stdin.flush()
@@ -60,8 +67,9 @@ class Machine:
         self.listen()
 
     def kill(self):
-        """Stop the software and what it started, except a process that moved to a session
-        of its own: nothing here finds that one again."""
+        """Stops the software and what it started.
+
+        A process that moved to a session of its own is not found."""
         try:
             os.killpg(self.process.pid, signal.SIGKILL)
         except ProcessLookupError:
@@ -74,6 +82,7 @@ class Machine:
                 raise PermissionError("cannot stop the software") from None
 
     def close(self):
+        """Stops the program, then closes its pipes. A pipe that the thread still reads stays open."""
         self.kill()
         self.process.wait()
         if self.thread:
@@ -85,7 +94,9 @@ class Machine:
 
 
 class World:
-    """Serves the machines of one world until one gives the verdict, which ends it for all."""
+    """Serves the machines of one world until one gives the verdict, which ends it for all.
+
+    `order` says which machine goes first at each choice. `waiting` holds the open requests."""
 
     def __init__(self, setup, steps, order):
         self.settle, self.order = setup.settle, order
@@ -111,7 +122,7 @@ class World:
             machine.kill()
 
     def _take(self, machine, line):
-        """Reply at once, or keep a request that needs a recorded answer or is a verdict."""
+        """Replies at once, or keeps a request that needs a recorded answer or is a verdict."""
         if len(line) == LONGEST and not line.endswith("\n"):
             raise Mismatch(f"the software sent a line longer than {LONGEST} letters", "output")
         try:
@@ -126,6 +137,7 @@ class World:
             self._answer(machine, request)
 
     def _must_wait(self, machine, request):
+        """Whether this request has to wait: for its turn, for a message, or as a verdict."""
         if request.get("cmd") == "VERDICT":
             return request.get("result") in ("pass", "fail")
         if request.get("cmd") == "RECEIVE":
@@ -136,6 +148,7 @@ class World:
             return False  # its answer is EINVAL
 
     def _answer(self, machine, request):
+        """Replies to one machine, then to each machine whose message this request sent."""
         try:
             reply = self.devices[machine].reply(request)
         except ValueError:
@@ -150,8 +163,9 @@ class World:
         return [m for m in self.machines if self.waiting.get(m, {}).get("cmd") in commands]
 
     def _listen(self):
-        """Hear requests until every machine waits or ended. When one already waits for more
-        than a message, the others get only a while."""
+        """Hears requests until every machine waits or has ended.
+
+        When one already waits with a question or a verdict, the others get only `settle` seconds."""
         while set(self.machines) - set(self.waiting) - self.ended:
             try:
                 machine, line = self.heard.get(timeout=self.settle if self._with("VERDICT", *RANDOM) else None)
@@ -163,7 +177,7 @@ class World:
                 self.ended.add(machine)
 
     def _choose(self, machines):
-        """One of the machines that wait. `order` holds the choices to make."""
+        """One of the machines that wait. `order` holds the choices to make. After its end: the first."""
         if len(machines) == 1:
             return machines[0]
         turn = len(self.choices)
@@ -171,17 +185,19 @@ class World:
         return machines[min(self.order[turn] if turn < len(self.order) else 0, len(machines) - 1)]
 
     def _verdict(self):
-        """The verdict, when a machine gave one and every recorded answer was used."""
+        """The verdict, when a machine gave one and every recorded answer was used. Else None."""
         judges, used, recorded = self._with("VERDICT"), self.answers.used, len(self.answers.steps)
         if judges and used < recorded and not self._with(*RANDOM):
             raise Mismatch(f"a verdict after {used} of {recorded} answers")
         if not judges or used < recorded:
             return None
+        # Two machines with the same verdict are no choice: one machine for each verdict is enough.
         given = {VERDICTS[self.waiting[m]["result"]]: m for m in judges}
         judge = self._choose([m for m in judges if m in given.values()])
         return VERDICTS[self.waiting[judge]["result"]]
 
     def serve(self):
+        """Serves all requests and returns the verdict. Raises Mismatch when the world does not repeat."""
         for machine in self.machines:
             machine.listen()
         while True:
@@ -199,13 +215,14 @@ class World:
 
 
 def run_once(setup, steps, order=()):
-    """Run the software once. Return its verdict or the Mismatch, and the world as it ended."""
+    """Runs the software once. Returns its verdict or the Mismatch, and the world as it ended."""
     world, late = World(setup, steps, order), threading.Event()
 
     def stop():
         late.set()
         world.kill()
 
+    # To kill the programs closes their output, which ends `serve` below.
     timer = threading.Timer(setup.timeout, stop)
     timer.start()
     try:
@@ -220,7 +237,7 @@ def run_once(setup, steps, order=()):
 
 
 def _next_order(order, choices):
-    """The order to try after `order`, or None after the last one."""
+    """The order to try after `order`, or None after the last one. It counts up, like a number."""
     order = [*order, *[0] * len(choices)][:len(choices)]
     while order:
         last = order.pop()
@@ -230,7 +247,7 @@ def _next_order(order, choices):
 
 
 def _attempt(setup, steps, state, order):
-    """The Mismatch when this order does not repeat the world, or None. How far it came, and its choices."""
+    """Tries one order. Returns the Mismatch or None, how far it came, and the choices that it had."""
     result, world = run_once(setup, steps, order)
     if isinstance(result, Mismatch):
         return result, world.answers.used, world.choices
@@ -241,7 +258,7 @@ def _attempt(setup, steps, state, order):
 
 
 def world_problem(setup, steps, state):
-    """Repeat one world. Return None when some order of the questions agrees every time,
+    """Repeats one world. Returns None when some order of the questions agrees every time,
     and a Mismatch when none does."""
     problem = _search(setup, steps, state)
     if problem and len(setup.commands) > 1:
@@ -251,6 +268,9 @@ def world_problem(setup, steps, state):
 
 
 def _search(setup, steps, state):
+    """Tries one order after the other, and repeats the one that agrees.
+
+    When none agrees, it returns the problem of the order that came furthest."""
     order, furthest, why, tried = [], -1, None, 0
     while order is not None and tried < ORDERS:
         problem, used, choices = _attempt(setup, steps, state, order)
@@ -268,8 +288,9 @@ def _search(setup, steps, state):
 
 
 def _again(setup, steps, state, order, first):
-    """Runs a world until it ran `repeat` times, when `first` came of the first run. A world
-    that ends as recorded only sometimes "varies": it neither agrees nor differs."""
+    """Runs a world until it ran `repeat` times. `first` is what came of the first run.
+
+    A world that ends as recorded only sometimes "varies": it neither agrees nor differs."""
     came = [first]
     while len(came) < setup.repeat and (came[-1] is None or came[-1].kind == "differs"):
         came.append(_attempt(setup, steps, state, order)[0])

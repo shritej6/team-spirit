@@ -1,6 +1,6 @@
 # Evidence package
 
-One folder for each run. It lets a person who does not trust us check the result with Python 3.11 alone: no Virtax, no server, nothing to install. The [format](../docs/INTERFACES.md#6-evidence-package) is in INTERFACES.
+An evidence package is one folder with the records of one run. With it, a person who does not trust us can check the result. This needs Python 3.11 and nothing else: no Virtax and no server. A **future** is one world of the run: one copy of the machine, with its own random answers. The [format](../docs/INTERFACES.md#6-evidence-package) is in INTERFACES.
 
 ```bash
 python3 -m evidence check results/evidence/upgrade-now          # does every check again
@@ -31,12 +31,22 @@ Format 2 says which machines ran (`--kind`), at which commit, with which Virtax 
 | `private` | What looks like a key, an address, an id of a machine, or memory | |
 | `repeated` | A future that ends otherwise when it runs again without Virtax. One that does so only sometimes `varies` | No PROGRAM was given, or it could not run |
 
-Together they give a [level](../docs/INTERFACES.md#6-evidence-package): `structure`, `arithmetic` or `application replayed`. It is the level that *you* reached, not the one that the maker claims.
+A check that was not done says so and why. It is never shown as passed. The calculations are those of the [independent checker](../checker/README.md), which shares no code with the engine.
 
-A check that was not done says so and why. It is never shown as passed.
+## What the levels mean
+The checks together give one word, the **level**. It is the level that *you* reached, not the one that the maker claims.
+
+| Level, lowest first | What it tells you |
+|---|---|
+| `structure` | The package is whole, and its records fit together. Nobody confirmed the totals |
+| `arithmetic` | The failure rate also follows from the records: it was calculated again. The software did not run again |
+| `application replayed` | Every future with a result also ran again as an ordinary program, and ended the same. This needs PROGRAM |
+| `machine reproduced` | The same in new Virtax machines. No check gives this yet, so a package that claims it is refused |
+
+Two words are no level. `inconsistent`: something is missing, was changed, or contradicts itself. `not supported`: this version does not know the format.
 
 ## What it cannot show
 - **Somebody who writes the whole package anew is found only by the id.** Take the id from a place that they cannot change: the log of the run, or [our list](../results/evidence/README.md) in an older commit.
 - That the run happened. The package says what was recorded. `repeated` is the only check that runs the software.
 - A note is held against its result for the killed upgrade only. For the other missions, the notes are not read.
-- `private` knows what secrets usually look like. It is a net, not a proof. The stronger protection is that only records, models and steps are taken, never the ledger or the logs.
+- `private` knows what secrets usually look like. It can miss one. The stronger protection is that only records, models and steps are taken, never the ledger or the logs.

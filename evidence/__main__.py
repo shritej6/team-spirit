@@ -1,5 +1,8 @@
-"""Make or check an evidence package. Exit code 0: no check failed. 1: one did.
-2: could not check, or could not run the futures again although PROGRAM was given."""
+"""Makes or checks an evidence package: the folder with the records of one run.
+
+Exit code 0: no check failed. 1: one failed, or a future varies. 2: could not check, or
+could not run the futures again although PROGRAM was given.
+"""
 from __future__ import annotations
 
 import argparse
@@ -38,6 +41,7 @@ def options() -> argparse.ArgumentParser:
 
 
 def _source_options(make: argparse.ArgumentParser) -> None:
+    """The options that say where a run comes from, and what it does not show."""
     make.add_argument("--kind", required=True, choices=KINDS,
                       help="real Virtax machines, real machines fed with recorded data, or no real machines")
     make.add_argument("--limit", action="append", required=True, metavar="SENTENCE",
@@ -50,6 +54,7 @@ def _source_options(make: argparse.ArgumentParser) -> None:
 
 
 def make(given: argparse.Namespace, program: list[str]) -> tuple[str, dict]:
+    """Packs a run as the options say. Returns the id of the package and its checks."""
     left = read(given.source)
     about = {name: value for name in ("program", "title", "where", "link") if (value := getattr(given, name))}
     paths = given.code or list(left.code or {})
@@ -62,6 +67,7 @@ def make(given: argparse.Namespace, program: list[str]) -> tuple[str, dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Does one command and prints its result as JSON. Returns the exit code."""
     words = sys.argv[1:] if argv is None else argv
     cut = words.index("--") if "--" in words else len(words)
     parser = options()

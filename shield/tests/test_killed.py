@@ -1,5 +1,9 @@
 """The upgrade is killed at each of its steps, on a real nginx without Virtax.
-Needs root: run scripts/test-shield.sh. demo/upgrade does the same in Virtax."""
+Needs root: run scripts/test-shield.sh. demo/upgrade does the same in Virtax.
+
+demo/upgrade/mission.py does the work. It first counts the steps of an upgrade:
+the moments at which a kill can make a difference. A future is one more upgrade
+on a fresh nginx, killed just before one of these steps."""
 import json
 import subprocess
 import sys
@@ -16,10 +20,12 @@ sys.path.insert(0, str(MISSION.parent))
 import steps  # noqa: E402
 
 
+# A shell command that puts an empty folder over HOME, for this process only.
 ALONE = 'mkdir -p "$0" && mount -t tmpfs tmpfs "$0" && exec "$@"'
 
 
 def mission(*words):
+    """Runs mission.py, and returns what it prints."""
     done = subprocess.run([sys.executable, MISSION, *map(str, words)], capture_output=True, text=True)
     if done.returncode:
         raise AssertionError(done.stderr)
@@ -67,6 +73,7 @@ class Killed(unittest.TestCase):
         self.file = Path(folder.name) / "steps"
 
     def steps(self, *cut):
+        """The names of the steps of one whole upgrade, in order."""
         apart("count", self.file, "", *cut)
         return json.loads(self.file.read_text())
 

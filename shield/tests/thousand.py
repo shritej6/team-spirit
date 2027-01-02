@@ -1,4 +1,4 @@
-"""V5: many live upgrades under load. Each one is a fresh nginx that has never
+"""Many live upgrades under load. Each one is a fresh nginx that has never
 seen the agent. usage: thousand.py COUNT OUTPUT.jsonl [PARALLEL]
 
 One raw line for each upgrade, then a summary. Any lost connection, wrong byte
@@ -58,6 +58,7 @@ def code_id():
 
 
 def summary(records, seconds):
+    """The totals of all upgrades, where they ran, and which code was tested."""
     paused = sorted(p for r in records for p in r.get("apply", {}).get("paused_us", []))
     loads = [r["load"] for r in records if "load" in r]
     new = {}

@@ -1,6 +1,9 @@
 """The checker runs recorded futures of the upgrade again, on a real nginx
 without Virtax. Needs root: run scripts/test-shield.sh. All futures of both
-shields take longer: scripts/repeat-upgrade.sh."""
+shields take longer: scripts/repeat-upgrade.sh.
+
+A future is one upgrade, killed just before one of its steps. The record says the
+step ("answer") and how it ended ("state"). The checker must reach the same end."""
 import json
 import subprocess
 import sys
@@ -57,7 +60,7 @@ class Repeat(unittest.TestCase):
         self.assertFalse((self.folder / "log").exists())
 
     def test_it_leaves_nothing_behind(self):
-        def seen():
+        def seen():                       # what a future could leave: processes and files
             running = subprocess.run(["pgrep", "-f", "/run/upgrade/"], capture_output=True, text=True).stdout
             return running, sorted(HOME.glob("*")), Path("/run/upgrade").exists()
         before = seen()

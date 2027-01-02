@@ -1,5 +1,8 @@
-"""The answer, and its JSON. It needs nothing else of ours, so that even a broken
-checker leads to a REVIEW."""
+"""The decision and its JSON form.
+
+It imports nothing else of this project when it runs. So a broken checker still leads to
+a REVIEW, and not to an error without an answer.
+"""
 from __future__ import annotations
 
 from collections import Counter
@@ -23,6 +26,8 @@ EMPTY = {"id": None, "program": None, "futures": None, "failure_rate_between": N
 
 @dataclass(frozen=True)
 class Decision:
+    """PASS, BLOCK or REVIEW, with the reasons and what they are based on."""
+
     decision: str
     reasons: list[str]
     report: Report | None = None
@@ -49,15 +54,17 @@ class Decision:
 
 
 def _with(checks: dict[str, dict[str, str]], *states: str) -> list[str]:
+    """The names of the checks that are in one of these states."""
     return [name for name, one in checks.items() if one["state"] in states]
 
 
 def bounds(report: Report) -> tuple[Fraction, Fraction]:
+    """The lowest and the highest failure rate that the records allow. The unknown part may all fail."""
     return report.result.failed, report.result.failed + report.result.unknown
 
 
 def futures(report: Report) -> dict[str, int]:
-    """How many futures ended each way. One that was split has gone on as others."""
+    """How many futures ended each way. A future that was split is not counted: its parts are."""
     split = {world.parent for world in report.worlds.values()}
     states = Counter(world.state for world in report.worlds.values() if world.name not in split)
     return {"failed": states["failed"], "passed": states["passed"],

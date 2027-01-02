@@ -3,9 +3,11 @@
 usage: python3 -m chip.explain weights FOLDER    with pymatching 2.4.0
        python3 -m chip.explain old SHOTS FOLDER  with pymatching 0.7.0, Python 3.9
 
+A decoder looks for the likeliest set of errors that explains the detectors that fired.
+Each error has a weight, and a lower total weight means a likelier explanation.
+
 weights: for each shot on which NVIDIA's server and Google differ, compares the
-total weight of the best explanation for each answer. The lower weight is the
-likelier one, and equal weights are a tie.
+total weight of the best explanation for each answer. Equal weights are a tie.
 old: decodes the first SHOTS shots as PyMatching did in 2022, which by default
 looked only at the 30 nearest detectors, and again without that shortcut.
 """
@@ -20,12 +22,13 @@ from pathlib import Path
 
 from . import dataset
 
-TIE = 1e-6
+TIE = 1e-6  # a smaller difference between two weights is rounding
 
 
 def weights(folder: Path) -> dict[tuple[tuple[int, ...], bool], float]:
-    """Each different edge once. Errors that look alike are joined into the
-    chance that an odd number of them happens."""
+    """The weight of each different edge. Errors that look alike are joined into one.
+
+    Its chance is the chance that an odd number of them happens: an even number cancels out."""
     chances: dict[tuple[tuple[int, ...], bool], float] = {}
     for error in dataset.edges((folder / "circuit_detector_error_model.dem").read_text()):
         key = error.detectors, error.flips
@@ -35,11 +38,13 @@ def weights(folder: Path) -> dict[tuple[tuple[int, ...], bool], float]:
 
 
 def bits(shot: dataset.Shot, *more: int) -> list[int]:
+    """The detectors as a list of numbers, with `more` values after them."""
     return [*map(int, shot.detectors), *more]
 
 
 def forced(folder: Path):
-    """A graph with one detector more, that fires when the logical value flips.
+    """A graph with one more detector, which fires when the logical value flips.
+
     So its best match is the best explanation for a chosen answer."""
     import pymatching
     graph, extra = pymatching.Matching(), dataset.detector_count(folder)
@@ -56,6 +61,7 @@ def forced(folder: Path):
 
 
 def explain_weights(folder: Path) -> dict[str, object]:
+    """For each answer that differs: which of the two has the likelier explanation."""
     from .compare import answers
     from .server import Client, Server, program
     recorded, theirs = dataset.shots(folder), dataset.published(folder)
@@ -76,11 +82,13 @@ def explain_weights(folder: Path) -> dict[str, object]:
 
 
 def explain_old(folder: Path, count: int) -> dict[str, object]:
+    """How many answers of old PyMatching differ from the published ones, with and without the shortcut."""
     import pymatching
     edge = dataset.detector_count(folder)
     best: dict[tuple[int, int], tuple[float, bool]] = {}
     for (detectors, flips), weight in weights(folder).items():
         ends = (detectors[0], detectors[1] if len(detectors) == 2 else edge)
+        # Of two edges between the same ends, only the likelier one is kept.
         best[ends] = min(best.get(ends, (math.inf, False)), (weight, flips))
     graph = pymatching.Matching()
     for ends, (weight, flips) in best.items():

@@ -19,6 +19,7 @@ from nginx import Refused  # noqa: E402
 from probe import CLASSIC, NEW, chosen  # noqa: E402
 
 GOOD = test_rehearsal.GOOD
+# An invented look at a server: each part has two entries.
 LOOK = {part: {"one": "a", "two": "b"} for part in rehearse.PARTS}
 
 
@@ -96,6 +97,7 @@ class OnNginx(unittest.TestCase):
         return {chosen(("127.0.0.1", self.server.port)) for _ in range(8)}
 
     def refused(self, meanwhile, *reasons, group="X25519"):
+        """With this change during the rehearsal, the plan must be refused for these reasons."""
         report = self.carry_out(meanwhile)
         self.assertEqual((report["rehearsed"], report["applied"]), (True, False), report)
         for reason in ("not as it was when it was copied", *reasons):
@@ -105,11 +107,13 @@ class OnNginx(unittest.TestCase):
             self.assertNotIn("agent.so", Path(f"/proc/{self.server.pid}/maps").read_text())
 
     def applied(self, meanwhile):
+        """With this event during the rehearsal, the plan must still be applied."""
         report = self.carry_out(meanwhile)
         self.assertTrue(report["applied"], report)
         self.assertEqual(self.group(), {NEW})
 
     def reload(self):
+        """Makes nginx read its configuration again, and waits for the new workers."""
         old = set(self.server.workers())
         self.server.signal("HUP")
         wait_for(lambda: self.server.workers() and not old & set(self.server.workers()))

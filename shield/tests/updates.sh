@@ -9,6 +9,7 @@ apt-get install -y -qq nginx-light python3 openssl >/dev/null
 first() { # package: the version in the release itself
   apt-cache madison "$1" | awk '$6 ~ /^noble\// { print $3; exit }'
 }
+# Each pair is the folder and the package: the tests update one folder at a time.
 for name in libc:libc6 libc:libc-bin openssl:libssl3t64 openssl:openssl; do
   package=${name#*:}
   mkdir -p "/debs/old/${name%:*}" "/debs/new/${name%:*}"

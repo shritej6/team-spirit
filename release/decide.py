@@ -1,7 +1,12 @@
 """PASS, BLOCK or REVIEW, from an evidence package and a policy.
 
-Whatever is not clearly PASS or BLOCK is REVIEW. A failure only blocks when the
-package is sound: a damaged one shows nothing about the software.
+It asks three questions in this order:
+1. Does the package say anything about this software? If not: REVIEW. A damaged package
+   shows nothing, good or bad.
+2. Did more futures fail than the policy allows? If so: BLOCK. Half a run is enough for
+   this, because more results cannot take a failure away.
+3. Is anything missing for a PASS, such as an unknown future or the id? If so: REVIEW.
+Only what is left is a PASS.
 """
 from __future__ import annotations
 
@@ -15,6 +20,7 @@ from evidence.checks import ALL, Report, check
 
 from .answer import BLOCK, PASS, REVIEW, Decision, bounds, futures
 
+# The checks that every release needs, whatever its policy says.
 ALWAYS = ("manifest", "files", "records", "totals", "private")
 FIELDS = {"program", "most_failed", "least_futures", "checks", "code"}
 
@@ -32,6 +38,7 @@ class Policy:
 
 
 def read_policy(path: Path) -> Policy:
+    """Reads a policy. Raises ValueError when a field is missing, unknown or of the wrong kind."""
     data = path.read_bytes()
     given = package.parse(data, str(path))
     package.need(isinstance(given, dict) and set(given) == FIELDS,
@@ -48,7 +55,7 @@ def read_policy(path: Path) -> Policy:
 
 
 def doubts(report: Report, policy: Policy, code: dict[str, str]) -> list[str]:
-    """Why this package says nothing about what is to be released."""
+    """Why this package says nothing about what is to be released. Empty when it does."""
     found = [f"{name}: {one['why']}" for name, one in report.checks.items() if one["state"] == "failed"]
     found += [f"{name} was not checked: {report.checks[name]['why']}" for name in ALWAYS
               if report.checks[name]["state"] == "not done"]
@@ -68,7 +75,7 @@ def doubts(report: Report, policy: Policy, code: dict[str, str]) -> list[str]:
 
 
 def gaps(report: Report, policy: Policy, expected: str | None) -> list[str]:
-    """What is missing for a PASS, when nothing speaks against the software."""
+    """What is missing for a PASS, when not too many futures failed."""
     low, high = bounds(report)
     ended = futures(report)
     found = [f"{name} is needed, and was not done: {report.checks[name]['why']}" for name in policy.checks
@@ -88,7 +95,9 @@ def gaps(report: Report, policy: Policy, expected: str | None) -> list[str]:
 
 def decide(folder: Path, policy: Policy, expected: str | None, code: dict[str, str],
            commit: str | None = None, program: list[str] | None = None) -> Decision:
-    """`code` is Git's id of each path of the policy in `commit`, which is to be released.
+    """Checks the package and decides.
+
+    `code` is Git's id of each path of the policy in `commit`, which is to be released.
     With `program`, every future must also end the same when it runs again."""
     report = check(folder, expected, program)
     if program:
@@ -98,9 +107,10 @@ def decide(folder: Path, policy: Policy, expected: str | None, code: dict[str, s
 
 
 def _judged(report: Report, policy: Policy, expected: str | None, code: dict[str, str]) -> tuple[str, list[str]]:
+    """The decision and its reasons. The header of this file explains the order."""
     if found := doubts(report, policy, code):
         return REVIEW, found
-    low, _ = bounds(report)
+    low, _ = bounds(report)     # only what surely failed can block
     ended = futures(report)
     if low > policy.most_failed:
         count = ended["failed"] + ended["passed"]

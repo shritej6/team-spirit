@@ -2,7 +2,9 @@
 
 A quantum chip makes errors all the time. A **decoder** looks at the chip's alarms ("detectors") and says whether the stored value was flipped. Google published [recordings of a real chip](https://doi.org/10.5281/zenodo.6804040) with the right answers and with those of its own decoders. NVIDIA published a [decoding server](https://github.com/NVIDIA/cudaq-qec) that does this job for a running chip. Here the recordings go through that server, unchanged.
 
-The chip was real, in 2022. The recordings are played back: no quantum computer runs here.
+The data are Google's public recordings. The chip was real, in 2022. The recordings are played back: no quantum computer runs here, and our own device `/dev/qpu0` is simulated. It only chooses which recorded shot a machine gets.
+
+A **shot** is one run of the chip. The **distance** says how large the code is, and a **round** is one reading of the alarms.
 
 ## Run it
 Linux x86-64, 8 GB of disk, no graphics card:
@@ -30,7 +32,7 @@ Exit code 0: every answer is the published one. 1: some differ. 2: could not run
 ## In Virtax machines
 One recording (distance 3, 1 round) has 284 different shots. Each ran in a machine of its own, split from one in which NVIDIA's server was already running. All of them took 23.5 seconds on a GitHub runner (nested), four at a time. Added up by how often each shot was recorded, the failure rate is exactly 397/25000, which is that of Google's published answers ([chip-virtax.json](../results/chip-virtax.json), one run of `scripts/test-chip.sh`).
 
-This shows that the copies are exact, not that they are needed: decoding the same shots without Virtax takes a few seconds at most.
+This shows that the copies are exact, not that they are needed. To decode the same shots without Virtax takes a few seconds at most.
 
 ## Where the answers differ
 The plan was that answers may differ only in ties, when both are equally likely. **That is not what we found.** On the long recordings 3,351 of 500,000 answers differ, and none is a tie: [NVIDIA's answer has the likelier explanation in all 3,351](../results/chip-weights.jsonl).

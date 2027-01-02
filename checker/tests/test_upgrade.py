@@ -1,5 +1,8 @@
 """Each future of the killed upgrade runs apart from the computer that checks it, and from the others.
-The real program needs root on Linux. Here `unshare` only pretends: what is not apart is the computer's own."""
+
+The real program needs root on Linux. This test puts a false `unshare` in its place, which only
+says what the future would share with the computer.
+"""
 import json
 import os
 import subprocess

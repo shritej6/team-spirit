@@ -1,4 +1,4 @@
-"""Recorded data: a table of outcomes of which exactly one happens."""
+"""Recorded data: a table of outcomes, of which exactly one happens."""
 import json
 import tempfile
 import unittest

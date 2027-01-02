@@ -1,4 +1,4 @@
-"""A missing, double or changed record is found, and each other fault too."""
+"""A missing, double or changed record is found, and so is each other planted fault."""
 import json
 
 from evidence import package
@@ -9,6 +9,7 @@ from .plant import ROOT, Planted, changed
 
 class Checks(Planted):
     def failed(self, expected=None):
+        """The names of the checks that failed."""
         report = check(self.folder, expected)
         return [name for name, one in report.checks.items() if one["state"] == "failed"]
 

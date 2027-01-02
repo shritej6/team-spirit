@@ -1,9 +1,11 @@
 # Local Virtax server: Ubuntu 26.04 on Apple silicon (M3 or newer) with nested KVM.
+# scripts/local-cluster.sh creates it and installs Virtax in it.
 # Create:  limactl start --name=virtax-dev infra/lima/virtax-dev.yaml
 minimumLimaVersion: 2.0.0
 base:
   - template:_images/ubuntu-26.04
 vmType: vz
+# Virtax runs its own machines in this VM, so the VM needs KVM.
 nestedVirtualization: true
 cpus: 8
 memory: 10GiB
