@@ -66,6 +66,14 @@ def ask(address, port, name=None):
 
 class Door(place.OneServer):
     """The one machine, and its two ways in."""
+    extra = ()                         # what else was made, in the order in which it can go
+
+    def clean(self):
+        """Also the host, its certificate and the secrets, which a trial does not have."""
+        for words in self.extra:
+            self.vx(*words)
+        self.extra = ()
+        return super().clean()
 
     def certificate(self):
         """One that we sign ourselves, as Virtax wants it: two secrets."""
@@ -76,7 +84,10 @@ class Door(place.OneServer):
             store = json.loads(self.vx("secret", "store", "create", "--name", "door", "--json"))["id"]
             for what, file in (("paper", paper), ("key", key)):
                 subprocess.run([self.name, "secret", "set", f"{store}/{what}"], input=file.read_bytes(), check=True, timeout=60)
-        return json.loads(self.vx("certificate", "import", f"{store}/paper", f"{store}/key", "--json"))["id"]
+        self.extra = (*(("secret", "remove", f"{store}/{what}") for what in ("paper", "key")), ("secret", "store", "remove", store))
+        paper = json.loads(self.vx("certificate", "import", f"{store}/paper", f"{store}/key", "--json"))["id"]
+        self.extra = (("certificate", "remove", paper), *self.extra)
+        return paper
 
     def machine(self):
         disk = self.create("disk", "copy", self.base, "--name", "door")["id"]
@@ -89,7 +100,9 @@ class Door(place.OneServer):
         """The words for the customer of each way in."""
         port = self.create("port", "allocate", "ports", "tcp", "--to", f"{machine}:eth0:{place.PORT}")
         address = port["address"].partition("/")[0]
-        self.vx("host", "create", NAME, "--to", f"{machine}:{place.PORT}", "--certificate", self.certificate())
+        paper = self.certificate()
+        host = self.ask("host", "create", NAME, "--to", f"{machine}:{place.PORT}", "--certificate", paper)["id"]
+        self.extra = (("host", "remove", host), *self.extra)
         return {"public port": [address, str(port["port"])], "host": [address, "443", NAME]}
 
 
