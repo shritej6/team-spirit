@@ -1,0 +1,83 @@
+name: change log
+# The patches of the cluster's log: the form and the lints of the crate, its tests, and a
+# check that every program of Virtax still compiles with them. Limit: 60 minutes.
+on:
+  push:
+    branches: ["change/s1-log"]
+    paths: [virtax/change/**, .github/workflows/change-log.yml]
+permissions:
+  contents: read
+concurrency:
+  group: change-log-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run: { shell: bash }
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+jobs:
+  log:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          scripts/fetch-virtax.sh ~/virtax
+          git -C ~/virtax apply --index "$PWD"/virtax/patches/*.patch "$PWD"/virtax/change/*.patch
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &kept |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/virtax/target
+          key: change-log-${{ github.run_id }}
+          restore-keys: change-log-
+      - name: Compile
+        run: cd ~/virtax && time cargo check --locked -p virtax-cluster --all-targets
+      - name: Form
+        if: success() || failure()
+        run: cd ~/virtax && cargo fmt --all && git diff | tee ~/form.diff && test ! -s ~/form.diff
+      - name: Lints
+        if: success() || failure()
+        run: cd ~/virtax && CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p virtax-cluster --all-targets
+      - name: Tests
+        if: success() || failure()
+        run: cd ~/virtax && time cargo test --locked --no-fail-fast -p virtax-cluster
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: form, path: ~/form.diff, if-no-files-found: ignore }
+      - if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *kept
+          key: change-log-${{ github.run_id }}
+  programs:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          scripts/fetch-virtax.sh ~/virtax
+          git -C ~/virtax apply --index "$PWD"/virtax/patches/*.patch "$PWD"/virtax/change/*.patch
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &programs |
+            ~/tools
+            ~/go/pkg/mod
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/virtax/target
+          key: change-log-programs-${{ github.run_id }}
+          restore-keys: change-log-programs-
+      - run: scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+      - name: Every program and its tests compile
+        run: |
+          cd ~/virtax
+          time cargo clippy --locked --keep-going --all-targets -p virtax-control -p virtax-worker -p virtax-ingress \
+            -p virtax-network -p virtax-cli -p virtax-client -p virtax
+      - if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *programs
+          key: change-log-programs-${{ github.run_id }}
