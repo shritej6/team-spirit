@@ -95,6 +95,9 @@ jobs:
         run: time scripts/ci-cluster.sh programs
         shell: bash
         env: { RAISE_AFTER: "0", DEAD_AFTER: "10" }
+      - name: One whole change, and one that is given up
+        if: github.ref == 'refs/heads/change/joined'
+        run: scripts/smoke-change.sh
       - name: Teleportation in every world
         run: scripts/test-split.sh built/qpu.ko
       - name: One stock worker left in place is refused
