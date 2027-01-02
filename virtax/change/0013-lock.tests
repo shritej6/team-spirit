@@ -1,2 +1,6 @@
 virtax-cluster change::
+virtax-control change
+virtax-cli change
+virtax-network change
+virtax-worker change
 virtax-ingress wake
