@@ -23,7 +23,7 @@ def vx(*words, patience=300):
 
 def ask(*words):
     """The same, with the answer as JSON."""
-    return json.loads(vx(*words, "--json"))
+    return json.loads(vx(*words[:2], "--json", *words[2:]))
 
 
 def timed(what, *words):

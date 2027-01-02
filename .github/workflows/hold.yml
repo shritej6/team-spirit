@@ -28,3 +28,24 @@ jobs:
       - name: Logs when it fails
         if: failure()
         run: scripts/virtax-log.sh journal
+  group:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ["0 late", "0 early", "0 between", "1024 late", "1024 early"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: demo/hold/cluster.sh
+      - name: Two machines through the whole frame of a change
+        run: |
+          read -ra WHAT <<<"$WHAT"
+          scripts/test-hold.sh group hold/group "${WHAT[@]}"
+        env: { WHAT: "${{ matrix.what }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "group-${{ strategy.job-index }}", path: hold }
+      - name: Logs when it fails
+        if: failure()
+        run: scripts/virtax-log.sh journal
