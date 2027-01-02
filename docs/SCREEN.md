@@ -1,93 +1,124 @@
 # Mission Control: the screen
 
-One local web page that shows a real run while it happens, and replays a recorded one. It exists to make the engine visible: each thing on it is a fact from the ledger or the cluster.
+Mission Control is one local web page. It shows a real run while it happens, or replays a recorded one. A run tries one mission (a program under test) in many futures. A future is a copy of the running machine with its own random answers. The numbers and results on the page come from the ledger (the file in which the engine keeps every future), from the cluster, or from files recorded with the run.
 
 ## Open it
-`./run demo` writes every recorded run into one file, `build/mission-control.html`, and opens it. That file needs only a browser, and asks no other computer for anything. The page always says "Live now" or "Recorded run" above its title.
+`./run demo` writes every recorded run into one file, `build/mission-control.html`, and opens it. That file needs only a browser, and loads nothing from another computer. It opens the first run of the main story and replays it once. With "reduce motion" on, it does not replay.
 
-The list of runs has two parts. **The main story** is the upgrade of the web server, before and after its fix. Everything else is under **More examples of the same engine**. The page opens with the story.
+The page says "Live now" or "Recorded run" above the title of each run.
 
-For the page with a server behind it:
+The list of runs has two parts. **The main story** is the upgrade of the web server, before and after its fix. All other missions are under **More examples of the same engine**.
+
+To use the page with a server behind it:
 ```sh
 python3 -m app    # then open http://127.0.0.1:7500
 ```
-This shows recorded runs and needs only Python. On the first server of a cluster from `scripts/install-two-servers.sh` it also starts runs:
-```sh
-python3 -m app --driver qpu.ko --second worker-1
-```
-`--second` names the server whose power the page may cut. That restarts it at once. `scripts/rejoin-server.sh ADDRESS` brings it back, in about half a minute. The upgrade missions need the shield in `shield/build` and its older parts in `shield/build-before`, as `split.yml` makes them.
+This shows the recorded runs, opens the newest one, and needs only Python 3.11. `--port` chooses another port.
 
-The terminal runs any command, as root, but only in a failed copy that was kept. Such a machine has no network. Its answers to the questions of the mission are also recorded, so that they can be read when it is gone.
+To start new runs too, use it on the first server of a cluster from `scripts/install-two-servers.sh`:
+```sh
+./run live PATH_TO_QPU_KO --second worker-1
+```
+- The page then has a form: the mission, how many futures, and how many at once. One run goes on at a time.
+- `--second` names the server whose power the page may cut. The button restarts that server at once, and works once in a run. `scripts/rejoin-server.sh ADDRESS` brings the server back.
+- The upgrade missions need the shield in `shield/build`, and its older parts in `shield/build-before`. `.github/workflows/build-shield.yml` shows how to make both.
+
+## Inside a failed machine
+The machines of the first three futures that fail stay. "Step inside this failed machine" opens a terminal in the chosen one. It runs any command as root, for up to 10 seconds. It opens only in a machine that failed and was kept. Such a machine has no network.
+
+When a run ends, the app asks these machines the questions of the mission and records the answers. So "See inside this failed machine" still shows them when the machine is gone. The next run removes the kept machines.
+
+"Full report" opens the report of a failed future. Each statement in it says how well it is known: in the records, worked out from them, suspected, or confirmed by a fix. `python3 -m app.incident RUN FUTURE` prints the same report. The file of `./run demo` holds the report of every failed upgrade, and of one failed future in each other mission.
 
 ## Before and after
-For two versions of one program, the button "Before and after" puts the same futures in the same places on both sides. Futures are the same when the same things happened in them. Where the work is killed, they are the same when it was killed before the same step, by what the step does and not by its number. A step that the fix took out is drawn as an empty ring, and never counted as passed. `python3 -m app.compare BEFORE AFTER` prints the same as JSON, and refuses runs that do not ask the same thing.
+This button is there when two versions of one program have a finished run. It puts the same futures in the same places on both sides.
+
+- Futures are the same when the same things happened in them.
+- In the upgrade, they are the same when the upgrade was killed before the same step. Steps are matched by what they do, and not by their number.
+- A step that the fix took out is an empty ring, and never counts as passed.
+
+`python3 -m app.compare BEFORE AFTER` prints the comparison as JSON. It refuses runs that do not ask the same thing.
 
 ## What a viewer must understand
 | After | They know |
 |---|---|
 | 5 seconds | One running machine became many, and each dot is a real copy of it |
-| 15 seconds | Which copies failed, and that the chance of failure lies between two numbers that come closer |
-| 30 seconds | The copies run on two servers, and the run goes on when one is lost |
-| One click | What happened in one failed copy, step by step, and how likely that was |
+| 15 seconds | Which copies failed, and how many, or between which two numbers the chance of failure is |
+| 30 seconds | On how many servers the copies ran, and that a run goes on when one server is lost |
+| One click | What happened in one failed copy, and how likely that was when the mission has chances |
 
 ## Parts of the screen
 ```text
-+--------------------------------------------------------------------------+
-| Mission name            what is asked, in one sentence          [ Start ] |
-+------------------------------------------------------+-------------------+
-|                                                      | CHANCE OF FAILURE |
-|                                                      | 0.35% to 1.19%    |
-|                 THE FUTURES                          | [range, closing]  |
-|      the running machine in the middle,              |-------------------|
-|      every copy around it, the likeliest nearest     | SERVERS           |
-|                                                      | A alive  B LOST   |
-|                                                      |-------------------|
-|                                                      | THE CHOSEN FUTURE |
-|                                                      | step 1, 2, 3, why |
-+------------------------------------------------------+-------------------+
-| time, futures with a result, still unknown, checker      simulated device |
-+--------------------------------------------------------------------------+
++---------------------------------------------------------------------------+
+| Recorded run                                                              |
+| Name of the mission             [list of runs] [Replay] [Before and after]|
+| What it asks, in one sentence                                             |
+|                                                                           |
+| We copied 1 running machine into 1,000 possible futures on 2 servers. ... |
++-------------------------------------------------------+-------------------+
+| Server A                                     Server B | CHANCE OF FAILURE |
+|                                                       | 0.35% to 1.19%    |
+|                    THE FUTURES                        | [graph of range]  |
+|        the running machine in the middle,             |-------------------|
+|        every copy around it, the first to             | RELEASE DECISION  |
+|        start nearest                                  |-------------------|
+|                                                       | THE CHOSEN FUTURE |
+| legend                                                | [See inside]      |
+|                                                       | [Full report]     |
++-------------------------------------------------------+-------------------+
+| date, futures with a result, time, checker               simulated device |
++---------------------------------------------------------------------------+
 ```
 The numbers in the drawing are an example.
 
 | Part | Shows | Comes from |
 |---|---|---|
-| The futures | One dot for each world. A tree when a question has few answers, a field when it has many | `worlds` in the ledger |
-| Chance of failure | F and F + U, and the known exact value when there is one | sums of exact fractions |
-| Servers | Alive or lost, and how many copies run on each | `vx node list`, `vx machine list` |
-| The chosen future | Each random answer and its chance, the program's own note, its server and machine | the ledger |
-| Step inside | A terminal in the failed machine, which is kept for this | the live cluster only |
-| Before and after | What the fix removed and what it added. Steps are matched by what they do, and what cannot be matched is shown as that | two ledgers |
-| Checker | "agrees" only after the separate checker ended well | its exit code |
+| The futures | One dot for each future. Up to 24 ends are a tree, and more are a field | `worlds` in the ledger |
+| Chance of failure | The range from F to F + U ([what they mean](ARCHITECTURE.md#23-the-result)), and the rate known from theory when there is one. With every result known, it is one exact number | Sums of exact fractions |
+| Futures that failed | In place of the chance, for the upgrade: how many of its steps failed | The ledger |
+| Servers | How many futures ran on each, and whether one lost its power or is not alive | `vx node list`, `vx machine list` |
+| Release decision | PASS, BLOCK or REVIEW, for the upgrade only | [The release check](../release/README.md) |
+| The chosen future | Each thing that went wrong and its chance, the program's own note, its machine and server | The ledger |
+| Step inside, or See inside | A terminal in the failed machine, or its recorded answers | The live cluster, or `inside.json` |
+| Independent checker | "agrees" only after the separate checker ended well | The exit code of the run's script, or the checker's output |
+
+## The release decision
+The two recorded upgrades have a decision: may this version be released? The page shows two decisions, because they are about two runs:
+
+- **The large word** is about a second run of the same test, on GitHub, which has an [evidence package](../evidence/README.md). It is BLOCK before the fix and PASS after it. The page links to that run.
+- **"This run alone"** is about the recorded run that the page shows. It is REVIEW (a person must look), because that run did not note which code it tested.
+
+`app/released.json` holds these decisions. A test makes them again, so an old PASS fails that test when the shield changes.
+
+An upgrade that somebody runs in the app gets a decision of its own when it ends. It notes the code that it tested if the build of the shield has the note of `scripts/note-build.sh`. Without that note the decision is REVIEW. Other missions have no release decision.
 
 ## Design
-The look of a launch room: black, calm and exact. It has its own identity: no logo, colour or picture of another company.
+The page is black, calm and exact. It uses no logo, colour or picture of another company.
 
 | Rule | Value |
 |---|---|
-| Made for | 3840 x 2160, filmed full screen. Also right at 1920 x 1080 and on a laptop |
-| Background | One flat near-black. No gradients, glass, glow, pills or grids of cards |
-| Colour | Colour always means something. White: the machine. Grey: passed. Red: failed, and nothing else is red. Amber: running now. Dark outline: not known yet |
-| Not by colour alone | A failed future is also larger and has a cross |
-| Type | One sans-serif family with even-width digits. At 4K: the chance 120 px, titles 48 px, text 32 px, nothing below 28 px |
-| Most important thing | The futures take two thirds of the width. Then the chance. Everything else is quieter |
+| Made for | 3840 x 2160, filmed full screen. Also 1920 x 1080 and a laptop |
+| Background | One flat black. No gradients, glass, glow, pills or grids of cards |
+| Colour | Each colour has a meaning. White: the machine. Grey: passed. Red: failed, and also a lost server, BLOCK and an error. Amber: running now, and also REVIEW and what needs attention. Dark outline: not known yet |
+| Not by colour alone | A failed future also has a cross, and is larger in a field |
+| Type | One sans-serif family with digits of equal width, and a fixed-width one in the terminal. At 3840 x 2160: the chance 96 px, or 144 px when exact, the sentence above the picture 56 px, the title 40 px, text 32 px, nothing below 28 px |
+| Most important thing | The futures take three quarters of the width. Then the chance. Everything else is quieter |
 | Sharpness | The picture is drawn at the real pixels of the display. No scaled images |
-| Motion | Only when the data changes: a copy leaves the machine, a result arrives, a server is lost. 200 to 600 ms. None with "reduce motion" |
-| Speed | 60 frames a second with 5,000 futures, measured |
+| Motion | A copy moves from its parent to its place in about a second. A replay takes up to 14 seconds. "Before and after" changes one side in about two seconds. No motion of copies with "reduce motion" |
+| Speed | The goal is 60 frames a second with 5,000 futures. It is not yet measured in a real window |
 | Words | Short everyday words. "Future", not "world" |
 
 ## Honest by rule
 - The page opens the ledger for reading only, so it cannot change a result.
-- A replay says "recorded run" and its date. Time that is sped up says by how much.
+- A recorded run says so, and shows its date. A replay says that it is not at the real speed.
 - It always says that the quantum device is simulated.
-- An unknown stays unknown: never drawn as passed.
-- It listens on this computer alone, and starts only the missions in its own list.
+- An unknown future stays unknown. It is never drawn as passed.
+- The app listens on this computer alone, and starts only the missions in its own list.
 
 ## Done when
-1. Each item under "What a viewer must understand" is confirmed by a person who has not seen the project.
+These are the goals for the page. [STATUS.md](STATUS.md) says which are still open.
+
+1. A person who has not seen the project confirms each item under "What a viewer must understand".
 2. Screenshots at 3840 x 2160, 1920 x 1080 and 1440 x 900 have no cut, overlapping or blurred text.
 3. Every number on the screen equals the one in the engine's own report for the same run.
-4. Contrast of all text is at least 4.5 to 1, and every control works from the keyboard.
-
-## The release decision
-The two recorded upgrades also say PASS, BLOCK or REVIEW. The [release check](../release/README.md) decides that from an evidence package, and the package is from a second run of the same test, on GitHub. The page says so, and links to it. `app/released.json` holds the decision. A test decides all again, so when the shield changes, an old PASS fails that test. A run that somebody makes in the app has no decision: it does not note which code it tested.
+4. The contrast of all text is at least 4.5 to 1, and every control works from the keyboard.
