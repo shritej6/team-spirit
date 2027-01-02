@@ -1,6 +1,6 @@
 # Many saved points at the same time
 
-**Question:** with about 175 saved points, Virtax finished no more saves, and a whole run stood still ([INSTANT.md](INSTANT.md)). Why, and what must the engine do then?
+**Question:** a point is a saved machine, memory and disk. With about 175 points, Virtax finished no more saves, and a whole run stood still ([INSTANT.md](INSTANT.md)). Why, and what must the engine do then?
 
 **Answer:** the storage pool was full, and we had made it small (24 GiB). Virtax then waits for room, with no end and no error at the command. Our engine had no end for that wait. It now stops with the reason, and it keeps far fewer points, so the same trees finish.
 

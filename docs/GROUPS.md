@@ -1,6 +1,6 @@
 # What a copy of several machines guarantees
 
-The engine can copy a group of machines that send each other messages. **It does not take one atomic snapshot of all of them.** Virtax saves one machine at a time, and the saves of a group are milliseconds to more than a second apart. What holds instead is that the saved machines agree on every message that went through the engine.
+Can machines that send each other messages be copied together, so that no message is lost or doubled? **Yes, if the messages go through the engine.** In 126 group saves with 843 messages under way there was no fault. **But it is not one atomic snapshot of all machines.** Virtax saves one machine at a time, and the saves of a group are milliseconds to more than a second apart. What holds is that the saved machines agree on every message that went through the engine.
 
 ## How a group is saved
 1. A machine asks a random question. The engine writes in its ledger that this group is being saved. From then on it answers no machine of the group.
@@ -8,7 +8,7 @@ The engine can copy a group of machines that send each other messages. **It does
 3. When all are saved, one step in the ledger records the saves, the messages under way and the shared quantum register (simulated).
 4. The machines themselves go on with the likeliest answer. Each other answer gets a new group, started from the same saves and given the same messages.
 
-The programs need not know of this. They must send their messages with `SEND` and `RECEIVE` of `/dev/qpu0` ([interfaces](INTERFACES.md)).
+The programs need not know of this. But they must send their messages with `SEND` and `RECEIVE` of `/dev/qpu0` ([interfaces](INTERFACES.md)).
 
 ## What is guaranteed, and what is not
 | Question | Answer | Shown by |
