@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Stands for `vx change`, the command that changes several machines or none, in tests.
 
-  vx change begin MACHINE... [--ripple] [--key TEXT] [--limit 30] [--most 8] [--wait 30s] --json
+  vx change begin MACHINE... [--ripple] [--key TEXT] [--limit 30] [--most 8] --json
   vx change exec ID MACHINE -- COMMAND
-  vx change commit ID | abort ID [--wait 30s] | status ID --json
+  vx change commit ID | abort ID | status ID --json
 
 Everything is in the folder FAKE_CHANGE. A machine is a folder of files, a copy is a copy
 of that folder, and the log is a list in the file `things`. Each entry of the log is
@@ -22,8 +22,7 @@ These words exist only here, to set up a test:
   FAKE_DIES=N         kills this call when it has written N entries, 0 is before the first
   FAKE_LOSES="N S"    server S is silent once this call has written N entries
   FAKE_LIMIT_MS       the time limit of a change, in place of --limit
-  FAKE_WAIT           seconds that a call waits for the servers, 1 unless given. It stands
-                      for --wait, which the fake takes and does not use
+  FAKE_WAIT           seconds that a call waits for the servers, 1 unless given
   FAKE_PLANT          wrong on purpose. `early-done`: success while a server is silent.
                       `one-by-one`: each machine is decided alone
 """
@@ -376,16 +375,17 @@ def execute(identity: str, word: str, command: list[str]) -> int:
 
 def call(word: str, command: list[str]) -> int:
     """A copy reaches another machine. With --ripple that one is held, copied and joins.
-    Without it nobody answers. Above the limit the whole change is cancelled."""
+    Without it, or above the limit, the whole change is cancelled: it would leave out a
+    machine that it touches."""
     identity = os.environ["FAKE_ID"]
     with cluster() as things:
         change, machine = found(things, identity), machine_of(things, word)
         if machine["change"] != identity:
-            if not change["ripple"]:
-                raise Refused("unavailable", f"{word} has no copy, and nothing leaves the change")
             if change["state"] != OPEN:
                 raise Refused("conflict", f"the change is {change['state']}, and not open")
-            if len(change["members"]) == change["most"]:
+            if not change["ripple"]:
+                abort(things, change, f"it reaches {machine['name']}, which is not in it")
+            elif len(change["members"]) == change["most"]:
                 abort(things, change, f"it reaches more than {change['most']} machines")
             else:
                 join(change, machine, os.environ["FAKE_FROM"])
@@ -466,7 +466,7 @@ def read(given: list[str]) -> tuple[list[str], dict, list[str]]:
     place = given.index("--") if "--" in given else len(given)
     words, options, before = [], {}, iter(given[:place])
     for word in before:
-        if word in ("--key", "--on", "--wait", "--limit", "--most"):
+        if word in ("--key", "--on", "--limit", "--most"):
             options[word] = next(before, None)
             if options[word] is None:
                 raise Refused("invalid", f"{word} needs a value")

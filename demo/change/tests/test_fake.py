@@ -234,10 +234,10 @@ class Ripple(Calls):
         self.assertEqual(members[1]["askedBy"], members[0]["machine"])
         self.assertEqual(self.versions(), ["old", "new"])
 
-    def test_nobody_answers_without_it(self):
+    def test_without_it_a_forgotten_machine_cancels_all(self):
         change = self.vx("change", "begin", "a")["id"]
-        self.reach(change, "b", ends=7)
-        self.vx("change", "abort", change)
+        self.reach(change, "b", ends=4)
+        self.assertEqual(self.status(change, 1)["why"], "it reaches b, which is not in it")
         self.assertEqual(self.versions()[1], "old")
 
     def test_one_more_than_most_cancels_all(self):
