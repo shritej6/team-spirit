@@ -1,5 +1,5 @@
 name: change repeat
-# One test of Virtax 180 times on plain Virtax, and 180 times with all our patches.
+# One test of Virtax 90 times on plain Virtax, and 90 times with all our patches.
 on:
   push:
     branches: [change/s3-repeat]
@@ -12,7 +12,7 @@ jobs:
   repeat:
     name: part ${{ matrix.part }} up to ${{ matrix.number }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +33,6 @@ jobs:
           restore-keys: fast-
       - run: scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
         shell: bash # stops when either side of the pipe fails
-      - run: scripts/repeat-test.sh ~/virtax "$NUMBER" changed::a_host_removed_while_its_machine_wakes_never_reaches_the_machine virtax-ingress --test hosts
+      - run: scripts/repeat-test.sh ~/virtax "$NUMBER" tests::at_the_cap_a_range_the_host_still_delivers_goes_only_once_what_replaces_it_is_in virtax-network --lib
         shell: bash
-        env: { NUMBER: "${{ matrix.number }}", NEIGHBOURS: "changed::", ROUNDS: "60", LOOPS: "8" }
+        env: { NUMBER: "${{ matrix.number }}", NEIGHBOURS: "host", ROUNDS: "30", LOOPS: "8", AS_ROOT: "1" }
