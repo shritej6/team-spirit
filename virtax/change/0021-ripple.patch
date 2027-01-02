@@ -30,10 +30,10 @@ index 6bd3f0b..01b6607 100644
  #[cfg(test)]
  mod ticket_model_tests;
 diff --git a/cluster/src/apply/change/join.rs b/cluster/src/apply/change/join.rs
-index 1ce7a6a..95771f8 100644
+index 5d1a72e..c5b8a77 100644
 --- a/cluster/src/apply/change/join.rs
 +++ b/cluster/src/apply/change/join.rs
-@@ -1,50 +1,129 @@
+@@ -1,50 +1,140 @@
  //! A machine that a copy tried to reach joins its change.
 +//!
 +//! The kernel of the copy's worker drops the copy's first packet to a machine
@@ -79,12 +79,13 @@ index 1ce7a6a..95771f8 100644
 -/// that copy reports it.
 -pub fn wanted(_state: &mut State, _wanted: &proto::reported::Wanted, _by: &str) -> Applied {
 -    Err(not_built("the note of what a copy could not reach"))
-+/// that copy reports it. A change that would need more machines than it may
-+/// have is given up here; one that takes no more, or that is being committed,
-+/// is given up by the pass that follows every entry. A word about a copy that
-+/// is not on `by`, or whose change is decided, changes nothing. `by` is empty
-+/// in a report that a worker makes past those it has in order, as it does to
-+/// learn that the word is in the record: then the copy alone is looked at.
++/// that copy reports it. The change is given up when that machine may not
++/// join: when its caller wants no more, or when it would have more than it
++/// may. One that is being committed is given up by the pass that follows every
++/// entry. A word about a copy that is not on `by`, or whose change is decided,
++/// changes nothing. `by` is empty in a report that a worker makes past those
++/// it has in order, as it does to learn that the word is in the record: then
++/// the copy alone is looked at.
 +pub fn wanted(state: &mut State, wanted: &proto::reported::Wanted, by: &str) -> Applied {
 +    let Some(row) = change_of(state, wanted, by) else {
 +        tracing::info!(
@@ -105,12 +106,8 @@ index 1ce7a6a..95771f8 100644
 +        from: wanted.from.clone(),
 +    };
 +    state.update::<Changes, _>(&id, |row| row.asked.push(asked));
-+    let row = change_at(state, &id)?;
-+    if row.ripple && row.members.len() + outside(state, row).count() > row.most as usize {
-+        let why = format!(
-+            "{} tried to reach {}, and a change may have {} machines",
-+            wanted.from, wanted.address, row.most
-+        );
++    if let Some(why) = may_not_join(state, change_at(state, &id)?) {
++        let why = format!("{} tried to reach {}: {why}", wanted.from, wanted.address);
 +        give_up(state, &id, &why);
 +    }
 +    noted()
@@ -160,13 +157,28 @@ index 1ce7a6a..95771f8 100644
 +    outside(state, change)
 +        .next()
 +        .map(|asked| asked.address.clone())
++}
++
++/// Why the machines that the copies of `row` asked for cannot all join it.
++fn may_not_join(state: &State, row: &proto::WholeChange) -> Option<String> {
++    let waiting = outside(state, row).count();
++    if waiting == 0 {
++        None
++    } else if !row.ripple {
++        Some(String::from("no machine may join this change"))
++    } else if row.members.len() + waiting > row.most as usize {
++        Some(format!("a change may have {} machines", row.most))
++    } else {
++        None
++    }
  }
  
 -/// Whether the machine lives in a private scope, where addresses are those of
 -/// its original.
 -fn is_copy(machine: &proto::Placed) -> bool {
--    devices(machine.shape.as_ref()).any(|kind| {
--        matches!(kind, model::device::Kind::Net(net) if net.scope.is_some_and(is_private))
+-    devices(machine.shape.as_ref()).any(
+-        |kind| matches!(kind, model::device::Kind::Net(net) if net.scope.is_some_and(is_private)),
+-    )
 +/// What the copies of `row` asked for that a machine outside of it has.
 +fn outside<'r>(
 +    state: &State,
@@ -175,8 +187,8 @@ index 1ce7a6a..95771f8 100644
 +    let member = |id: &str| row.members.iter().any(|member| member.machine == id);
 +    row.asked.iter().filter(move |asked| {
 +        reached(state, row, &asked.address).is_some_and(|machine| !member(machine))
-     })
- }
++    })
++}
 +
 +/// The machine at `address` in a network that a machine of `row` is in.
 +/// Machines have the cluster's own addresses: only their copies have a scope.
@@ -196,13 +208,13 @@ index 1ce7a6a..95771f8 100644
 +                .any(|net| net.address.as_deref() == Some(address) && near(&net.network))
 +        })
 +        .map(|machine| machine.id.as_str())
-+}
+ }
 diff --git a/cluster/src/apply/change/join_tests.rs b/cluster/src/apply/change/join_tests.rs
 new file mode 100644
-index 0000000..94dece3
+index 0000000..d375b38
 --- /dev/null
 +++ b/cluster/src/apply/change/join_tests.rs
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,223 @@
 +use super::super::{Change, Phase, proto};
 +use super::join::missing;
 +use super::rig::{ID, Rig, abort, begun, commit, copy, copy_of, phase};
@@ -366,8 +378,7 @@ index 0000000..94dece3
 +    rig.done(commit(1));
 +    reaches(&mut rig, 0, 1);
 +    assert_eq!(rig.change().state(), ChangeState::Aborted);
-+    rig.saved("m0-copy");
-+    assert_eq!(rig.change().state(), ChangeState::Aborted);
++    assert!(rig.change().why.contains(&address(1)));
 +}
 +
 +#[test]

@@ -1,3 +1,15 @@
+diff --git a/cluster/src/apply.rs b/cluster/src/apply.rs
+index f3703ec..dfd7b04 100644
+--- a/cluster/src/apply.rs
++++ b/cluster/src/apply.rs
+@@ -1585,6 +1585,7 @@ fn create_network(state: &mut State, change: proto::CreateNetwork) -> Applied {
+     let scope = match fabric::connecting(extern_.as_ref())? {
+         None => fabric::Scope::Cluster,
+         Some(evpn) => {
++            fabric::not_private(state, evpn)?;
+             if change.range.is_none() {
+                 return Err(model::NoRangeGiven {}.into());
+             }
 diff --git a/cluster/src/apply/fabric.rs b/cluster/src/apply/fabric.rs
 index 1a6365b..d3108a0 100644
 --- a/cluster/src/apply/fabric.rs
@@ -49,7 +61,7 @@ index 5c92de1..c9e0d23 100644
  fn change(change: Change) -> proto::Change {
 diff --git a/cluster/src/apply/fabric_tests/private.rs b/cluster/src/apply/fabric_tests/private.rs
 new file mode 100644
-index 0000000..d2ab6b6
+index 0000000..38f6e1a
 --- /dev/null
 +++ b/cluster/src/apply/fabric_tests/private.rs
 @@ -0,0 +1,127 @@
@@ -171,14 +183,14 @@ index 0000000..d2ab6b6
 +
 +#[test]
 +fn from_the_seventeenth_rules_no_network_is_connected_under_a_kept_number() {
-+    let evpn = |vni| model::Evpn {
-+        vni,
-+        ..Default::default()
-+    };
-+    assert!(fabric::not_private(&at(16), &evpn(SCOPE)).is_ok());
-+    assert!(fabric::not_private(&at(17), &evpn(10042)).is_ok());
-+    let refusal = fabric::not_private(&at(17), &evpn(SCOPE)).expect_err("refused");
-+    assert_eq!(refusal.detail_type, "virtax.machine.NotAVni");
++    for kept in [0x00f0_0000, 0x00ff_ffff] {
++        let mut state = at(17);
++        let outcome = connected(&mut state, "n", Some("172.16.0.0/24"), kept);
++        let refusal = refused(&outcome);
++        assert_eq!(refusal.detail_type, "virtax.machine.NotAVni");
++        done::<model::Network>(&connected(&mut state, "n", Some("172.16.0.0/24"), 10042));
++        done::<model::Network>(&connected(&mut at(16), "n", Some("172.16.0.0/24"), kept));
++    }
 +}
 diff --git a/cluster/src/apply/place.rs b/cluster/src/apply/place.rs
 index 76f130d..6765e6b 100644
