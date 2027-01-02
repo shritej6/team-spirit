@@ -1,7 +1,7 @@
 name: change scope
 # A copy of a change has the address of its original, needs no fabric, and nothing of it gets
 # out: the rules of the cluster, the routes and names of a worker, and real packets in the
-# kernel. No cluster, no machine. Limit: 45 minutes.
+# kernel. No cluster, no machine. Limit: 75 minutes.
 on:
   push:
     branches: [change/v1]
@@ -18,7 +18,7 @@ env:
 jobs:
   scope:
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/fetch-virtax.sh ~/virtax

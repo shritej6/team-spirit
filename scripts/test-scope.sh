@@ -58,6 +58,8 @@ faults)
     "Scope::Evpn(vni) if crate::net::private(state, net) => {" "Scope::Evpn(vni) if false => {" worker
   fault "a private scope needs the fabric" cluster/src/apply/place.rs \
     "true => Self::Private," "true => Self::Fabric," cluster
+  fault "a network takes a number kept for copies" cluster/src/apply.rs \
+    "fabric::not_private(state, evpn)?;" "" cluster
   ;;
 *) grep -om1 "usage: .*" "$0" >&2; exit 2 ;;
 esac
