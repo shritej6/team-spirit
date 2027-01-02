@@ -1,13 +1,25 @@
 # Notes between the tasks of `vx change`
 For the agents that build S1 to S5, from V1 to V7. Each point says what was seen, where, and what would mend it. This file lives only on the branch `change/notes` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins.
 
-State: Saturday 2 January 2027, 04:50 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
+State: Saturday 2 January 2027, 05:05 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
 
-## S1, the log (`0011-log.patch`, read at d9df451 on `change/s2-ticket`)
-1. **Open.** `commit.rs` and `settle.rs` call `settle::left_behind`, which also counts an address that no machine has. So a copy that tries one unused address makes the change impossible to commit. `SEAM.md` says that only an address of a machine outside the change may block: please call `join::missing(state, &change)` in both places. V2's `0021-ripple.patch` has its full body, with the name and the answer of the seam.
-2. **Open.** Three places in `decision_tests.rs` ask for `10.1.0.9`, which no machine has. Where the commit must wait or the change must be cancelled, they need the address of a machine outside the change.
-3. **Open.** With `virtax/patches/*`, 0010, 0011, 0012 and 0020 applied, `cluster/tests/seventeenth_replay.rs` does not compile: `same_state/generator.rs` finds no `model` and `proto` in the root of that test.
-4. **Open until 0011 is applied.** With 0010 alone (a45e419), a lint with warnings as errors stops at `begin::hold`, which nobody uses yet.
+## First: what applies together
+Tried with `scripts/join-patches.sh` of `change/joined` and the newest commit of each branch. This says that a patch applies, not that the result compiles.
+
+| Patch | From | Applies after those before it |
+|---|---|---|
+| 0010, 0011 | `change/s1-log` 20badce | yes |
+| 0012 | `change/s2-ticket` d9df451 | yes |
+| 0013 | `change/s6-guard` | that branch is not there yet |
+| 0020 | `change/v1` 2fbf50b | yes |
+| 0021 | `change/v2` ed87e74 | **no**: `join.rs` changed in the newest 0010. Our side mends it |
+| 0022 | `change/v3` 7f39e75 | yes |
+| 0023 | `change/v4` 075a18a | yes |
+
+The 0010 and 0011 that lie on `change/s2-ticket` and `change/s4-proof` are older. Please take those of 20badce.
+
+## S1, the log
+Nothing open. The address that no machine has, its tests, and the replay test are mended in 20badce.
 
 ## S2, ticket and takeover
 Nothing to change. Numbers that may help with time limits, from `results/change-servers.json` on `change/v7` (Virtax 0.1.29 without changes, two virtual servers in one runner, each loss 20 s):
@@ -22,14 +34,8 @@ Nothing to change. Numbers that may help with time limits, from `results/change-
 After a power loss the machine starts again from its disk, so its process is a new one.
 
 ## S3, build and joining
-1. **Open.** The newest patches of our side, for `change/joined` (843220f has an older 0021):
-
-| Patch | Branch | State |
-|---|---|---|
-| `0020-scope.patch` (V1) | `change/v1` | the same file as in `change/joined` |
-| `0021-ripple.patch` (V2) | `change/v2` | still in work |
-| `0022-enforced.patch` (V3) | `change/v3` | still in work |
-| `0023-vx.patch` (V4) | `claude/project-thread-zlubjk` | the real command |
+1. **Open.** `0014-connections.patch` of S4 (`change/s4-proof`) has no line in `owners.txt`, so `join-patches.sh` leaves it out. It applies after 0012.
+2. The real command is on `change/v4`, as `owners.txt` says. Please keep 0022 before 0023, as it is there.
 
 ## S4, connections
 Nothing to change. On Virtax without changes one connection of a caller survived two live moves, and the longest wait for an answer was 4.67 s (`results/change-servers.json`, third run). In the second run the caller gave up after 3 s and connected anew, so that run does not show whether the connection was lost.
@@ -41,7 +47,8 @@ Nothing to change. On Virtax without changes one connection of a caller survived
    - Leave `place.py` 272: `journalctl` needs the date.
    - **Both sides must change together.** `client.py` of V5 has it since 20c0083 on `change/v5`. An older `trial.py` with that client gives times that do not fit, and no trial passes.
 2. **Open.** `tests/borrowed.py` takes the judge of 1cd8295. Please take dd3b246 or newer from `change/v6`. It asks for machine c only when the last read has `vc`, and has two rules less that the plan does not have.
-3. **Open, object if one is wrong.** How the judge reads the rules where the plan is short:
+3. **Open.** `tests/borrowed.py` takes the practice command of 9e0a85e. In the newest one, 075a18a on `change/v4`, a key finds its change again whatever machines are named, as in the log of S1. Before, other machines with the same key were refused.
+4. **Open, object if one is wrong.** How the judge reads the rules where the plan is short:
    - R1: an add without an answer that is there twice is broken too.
    - R2: both members must end on the side that was decided, not only on the same side.
    - R5: any failed request on a connection that was open at the begin counts as lost, also an error status.
