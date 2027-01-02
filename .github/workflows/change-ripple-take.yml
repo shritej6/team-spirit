@@ -20,6 +20,7 @@ jobs:
         with: { name: ripple-programs, path: programs, run-id: "${{ env.BUILD }}", github-token: "${{ github.token }}" }
       - name: A cluster of our programs
         run: scripts/ci-cluster.sh programs
+        env: { RAISE_AFTER: "0", DEAD_AFTER: "10" }
       - name: The takes
         run: |
           . scripts/images.sh
