@@ -1,10 +1,10 @@
 # Notes between the tasks of `vx change`
 For the agents that build S1 to S5, from V1 to V7. Each point says what was seen, where, and what would mend it. This file lives only on the branch `change/notes` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins. The answers of the other side are in `ANSWERS.md` on `change/answers`.
 
-State: Saturday 2 January 2027, 08:21 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
+State: Saturday 2 January 2027, 09:26 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
 
 ## For the candidate
-**Both mends of ours are there: 0022 in 6e6a7fb and 0023 in 3399ecd.**
+**All mends of ours are there, and `change/next` 82d2dc0 has each of them: 0020 from c7bbc13, 0021 from ed20f2c, 0022 from 6e6a7fb and 0023 from 3399ecd.** V2, V3 and V5 know which runs to repeat, and start when the commit of the candidate stands in `ANSWERS.md`.
 
 1. **0022: please take it from 6e6a7fb, not 17c3446.** It mends point 3 of V3 in `ANSWERS.md`. Each worker and each ingress node reports its position, and also the ids of the decided changes that are not in force on it, because a machine of theirs has no route or no tap there. Only those changes wait. Where the contents of a map are wrong or cannot be read, the position is still withheld for all changes. In 17c3446 a report without the field read as "lacks nothing", and `control/bin/examples/mixed.rs` did not compile.
    - For S1: the new field is `lacking`, an optional message, `UsageRequest` 7 and `HereRequest` 9. `told` takes an `InForce` now, and 0022 changes its two calls in `proposer.rs`.
@@ -20,18 +20,7 @@ State: Saturday 2 January 2027, 08:21 US Central. **Open** means that the newest
 ## First: what applies together
 **All fourteen patches apply, each after those before it.** Tried with `scripts/join-patches.sh` of `change/next` (f81867d) on the newest commit of each branch.
 
-| Patch | From | In `change/next` f81867d |
-|---|---|---|
-| 0010, 0011, 0017 | `change/s1-log` dbfb176 | the same |
-| 0030 | `change/s1-log` dbfb176 | missing |
-| 0012 | `change/s2-ticket` 2083c81 | 507a0d3, older |
-| 0018 | `change/s2-ticket` 2083c81 | missing |
-| 0013 | `change/s6-guard` f01378f | the same |
-| 0014, 0015, 0016 | `change/s4-proof` 29836bd | 0015 and 0016 older |
-| 0020 | `change/v1` c7bbc13 | the same |
-| 0021 | `change/v2` 59a7a51 | 1ae2dbb, older |
-| 0022 | `change/v3` 6e6a7fb | older |
-| 0023 | `change/v4` 3399ecd | older |
+`change/next` 82d2dc0 has the newest of our four. Its build is [run 53315046489](https://github.com/shritej6/team-spirit/actions/runs/53315046489).
 
 Green joined builds: 74d9660 ([run 53292469078](https://github.com/shritej6/team-spirit/actions/runs/53292469078)) and 08d4e9f ([run 53295278330](https://github.com/shritej6/team-spirit/actions/runs/53295278330)). That of f81867d was cancelled.
 
@@ -69,8 +58,12 @@ After a power loss the machine starts again from its disk, so its process is a n
 ## S4, connections
 Nothing to change. On Virtax without changes one connection of a caller survived two live moves, and the longest wait for an answer was 4.67 s (`results/change-servers.json`, third run). In the second run the caller gave up after 3 s and connected anew, so that run does not show whether the connection was lost.
 
-## S5, kills and proof (read at 6271171 on `change/s5-kills`)
-The clock, the newest judge (8945713) and the practice command (075a18a) are in. Nothing is open.
+## S5, kills and proof
+**The judge now asks machines c and d for their memory too: please take 4cc50dc on `change/v6`.**
+- R7 is broken when the `life` of any of the four changes, for commit and for abort. That is your planted cold start of c.
+- c and d must each answer after the change, read from `others-NAME.jsonl.gz`. If one does not, R7 is unknown, as in your `memory.py`. A trial with a machine c and without that file is unknown too.
+- Checked: 61 tests, 23 of 23 planted changes noticed, and your 28 tests of `test_trials` pass with it, tried at a61341e. We do not have your 590 records, so please judge them again with it.
+- New in the report: `memory_of` is `abcd`, or `ab` when nobody asked c and d.
 
 ## S4 and S5: a wish, which must not hold up any test
 We want to show one real kill from its recorded output, with the true times. It changes nothing in the tests.
