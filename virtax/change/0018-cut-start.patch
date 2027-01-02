@@ -1,0 +1,475 @@
+diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
+index 12200bd..97f6029 100644
+--- a/worker/bin/src/work.rs
++++ b/worker/bin/src/work.rs
+@@ -12353,6 +12353,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+             .map(|held| held.regions.clone())
+             .unwrap_or_default();
+         let mut removed = RegionsBefore::default();
++        self.give_up_regions_unrecorded(id, &mut removed).await?;
+         if before.is_empty() {
+             return Ok(removed);
+         }
+@@ -12384,6 +12385,72 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+         Ok(removed)
+     }
+ 
++    /// Gives up the regions the host module has for `id` that nothing here
++    /// names: a worker killed between a region's making and the record of it
++    /// leaves one, and the module then refuses every new one at its place.
++    /// One a vmm still maps fails the start, to be tried again.
++    async fn give_up_regions_unrecorded(
++        &self,
++        id: &MachineId,
++        removed: &mut RegionsBefore,
++    ) -> anyhow::Result<()> {
++        // A move that arrives maps its regions before it names them: not now.
++        let receiving = self.receive_lock(id);
++        let _receiving = receiving.lock().await;
++        // A listing that fails was told as the record was looked through.
++        let Ok(Some(listed)) = self.parts.memory.regions() else {
++            return Ok(());
++        };
++        let named = self.regions_named().await;
++        let memory = memory_name(id);
++        let cut = listed.into_iter().filter(|listed| {
++            let its = match &listed.memory {
++                Some(of) => *of == memory,
++                None => made_for(&listed.own) == Some(id.0.as_str()),
++            };
++            its && !named.contains(&listed.name)
++        });
++        for region in cut {
++            match self.remove_region(&region.name).await? {
++                Outcome::InUse => bail!(
++                    "a region a cut start of it left, {}, is still in use: the start is tried again",
++                    region.name
++                ),
++                outcome => {
++                    tracing::warn!(%id, region = %region.name, ?outcome, "a region that a start of the machine left unrecorded, cut as it made it, is given up before its regions are made anew");
++                }
++            }
++            removed.regions.insert(region.name);
++            removed.layers.insert(region.own);
++        }
++        Ok(())
++    }
++
++    /// Every region that something here answers for: a machine's, one being
++    /// received, and one left over.
++    async fn regions_named(&self) -> BTreeSet<RegionName> {
++        let mut named: BTreeSet<RegionName> = self
++            .receiving
++            .lock()
++            .await
++            .values()
++            .flat_map(|received| received.regions.iter().map(|region| region.name.clone()))
++            .collect();
++        named.extend(
++            lock(&self.held)
++                .0
++                .values()
++                .flat_map(|held| held.regions.iter().map(|region| region.name.clone())),
++        );
++        named.extend(
++            lock(&self.left_over)
++                .values()
++                .flatten()
++                .map(|left| left.region.clone()),
++        );
++        named
++    }
++
+     /// Gives up the layers of the run before's regions that nothing lies on
+     /// any more: once the new regions are made (or their make failed), so
+     /// that what they lie on, the layers just brought included, is spared, as
+diff --git a/worker/bin/src/work/tests.rs b/worker/bin/src/work/tests.rs
+index b316978..f4416cc 100644
+--- a/worker/bin/src/work/tests.rs
++++ b/worker/bin/src/work/tests.rs
+@@ -542,6 +542,11 @@ struct Module {
+     /// The memory each region is mapped into; removing the region takes the
+     /// pages written there with it.
+     mapped: BTreeMap<RegionName, String>,
++    /// Where in its memory each region was mapped last.
++    places: BTreeMap<RegionName, u64>,
++    /// A file of the worker's, and what it holds as a region is mapped last:
++    /// what a worker killed right then leaves of it.
++    left_at_map: Option<(std::path::PathBuf, Option<Vec<u8>>)>,
+     /// Regions its listing leaves out, as a paged listing may miss one.
+     unlisted: BTreeSet<RegionName>,
+     unmapped: Vec<String>,
+@@ -768,11 +773,24 @@ impl Memory for FakeMemory {
+         })
+     }
+ 
+-    fn map(&self, region: &RegionName, memory: &str, _: u64) -> anyhow::Result<()> {
++    fn map(&self, region: &RegionName, memory: &str, at: u64) -> anyhow::Result<()> {
+         let mut module = self.0.lock().unwrap();
++        // As the module answers a region that overlaps one of its memory. What
++        // went with the host is in nobody's way.
++        let taken = module.mapped.iter().any(|(other, of)| {
++            let there = module.regions.contains_key(other) && other != region;
++            there && of == memory && module.places.get(other) == Some(&at)
++        });
++        if taken {
++            return Err(std::io::Error::from_raw_os_error(libc::EINVAL).into());
++        }
++        if let Some((path, left)) = &mut module.left_at_map {
++            *left = std::fs::read(path).ok();
++        }
+         match module.regions.contains_key(region) {
+             true => {
+                 module.mapped.insert(region.clone(), memory.to_owned());
++                module.places.insert(region.clone(), at);
+                 Ok(())
+             }
+             false => bail!("no such region {region}"),
+@@ -1209,6 +1227,9 @@ impl FakeAssets {
+ /// one saved of another that it starts from a point of.
+ #[derive(Default)]
+ struct States {
++    /// Whose state a machine is taken from, when it is not its own: a change
++    /// opens a machine with the memory of its copy.
++    opens_from: Mutex<BTreeMap<String, String>>,
+     saved: Mutex<BTreeMap<String, Vec<Vec<u8>>>>,
+     restored: Mutex<Vec<(String, Vec<u8>)>>,
+     ran: Mutex<BTreeSet<String>>,
+@@ -1252,11 +1273,12 @@ impl States {
+     }
+ 
+     fn restore(&self, machine: &str, state: &[u8]) -> Result<(), Status> {
++        let from = self.opens_from.lock().unwrap().get(machine).cloned();
+         let last = self
+             .saved
+             .lock()
+             .unwrap()
+-            .get(machine)
++            .get(from.as_deref().unwrap_or(machine))
+             .and_then(|saved| saved.last().cloned());
+         let started_from_a_point = last.is_none()
+             && self
+diff --git a/worker/bin/src/work/tests/hibernation.rs b/worker/bin/src/work/tests/hibernation.rs
+index ed6fc20..2ffaba5 100644
+--- a/worker/bin/src/work/tests/hibernation.rs
++++ b/worker/bin/src/work/tests/hibernation.rs
+@@ -114,6 +114,36 @@ struct Kept {
+     /// The memory each region was mapped into, as the module's listing says
+     /// it.
+     mapped: BTreeMap<RegionName, String>,
++    /// Where in its memory each region was mapped.
++    places: BTreeMap<RegionName, u64>,
++    /// The memories whose next region finds another at its place: what a
++    /// worker killed after the region was mapped and before its record leaves.
++    cut: BTreeSet<String>,
++}
++
++/// How the name of a region that a cut start left begins.
++pub(super) const CUT: &str = "region-cut";
++
++impl Kept {
++    /// Leaves beside `region` another of the same machine over the same
++    /// layers, which no record names.
++    fn leave_one_cut(&mut self, region: &RegionName, memory: &str, at: u64) {
++        let Some((under, own, size)) = self.regions.get(region).cloned() else {
++            return;
++        };
++        let left = RegionName::from(format!("{CUT}-{memory}"));
++        let own = MemoryLayerName::from(format!("{own}0"));
++        self.regions.insert(left.clone(), (under, own, size));
++        self.mapped.insert(left.clone(), memory.to_owned());
++        self.places.insert(left, at);
++    }
++
++    fn overlaps(&self, region: &RegionName, memory: &str, at: u64) -> bool {
++        self.mapped.iter().any(|(other, of)| {
++            let there = self.regions.contains_key(other) && other != region;
++            there && of == memory && self.places.get(other) == Some(&at)
++        })
++    }
+ }
+ 
+ /// The host's memory module, as the worker and the storage server see it: a
+@@ -191,7 +221,7 @@ impl Memory for Memories {
+         })
+     }
+ 
+-    fn map(&self, region: &RegionName, memory: &str, _: u64) -> anyhow::Result<()> {
++    fn map(&self, region: &RegionName, memory: &str, at: u64) -> anyhow::Result<()> {
+         let refused = self
+             .refusing_maps
+             .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+@@ -201,9 +231,16 @@ impl Memory for Memories {
+             return Err(std::io::Error::from_raw_os_error(libc::EINVAL).into());
+         }
+         let mut kept = self.kept.lock().unwrap();
++        if kept.cut.remove(memory) {
++            kept.leave_one_cut(region, memory, at);
++        }
++        if kept.overlaps(region, memory, at) {
++            return Err(std::io::Error::from_raw_os_error(libc::EINVAL).into());
++        }
+         match kept.regions.contains_key(region) {
+             true => {
+                 kept.mapped.insert(region.clone(), memory.to_owned());
++                kept.places.insert(region.clone(), at);
+                 Ok(())
+             }
+             false => bail!("no such region {region}"),
+diff --git a/worker/bin/src/work/tests/hibernation/change.rs b/worker/bin/src/work/tests/hibernation/change.rs
+index adb8467..c5552b2 100644
+--- a/worker/bin/src/work/tests/hibernation/change.rs
++++ b/worker/bin/src/work/tests/hibernation/change.rs
+@@ -8,6 +8,7 @@ use super::run::kill_vmm;
+ use super::*;
+ use virtax_cluster::apply::change::steps::Step;
+ 
++mod cut;
+ mod ran;
+ mod tries;
+ 
+diff --git a/worker/bin/src/work/tests/hibernation/change/cut.rs b/worker/bin/src/work/tests/hibernation/change/cut.rs
+new file mode 100644
+index 0000000..fac3262
+--- /dev/null
++++ b/worker/bin/src/work/tests/hibernation/change/cut.rs
+@@ -0,0 +1,84 @@
++//! A worker killed after the decision, while it brings in the memory of the
++//! copies for the machines themselves.
++
++use super::*;
++use crate::work::memory_name;
++
++const CHANGE: &str = "chg-cut";
++
++/// A change of `machines`, each with a copy that runs.
++async fn copies_run(staged: &Staged, machines: [&str; 3]) {
++    for machine in machines {
++        staged.machine(machine, SMALL).await;
++    }
++    let begin = cluster::BeginChange {
++        id: CHANGE.into(),
++        machines: machines.map(String::from).to_vec(),
++        limit_ms: 60_000,
++        most: 8,
++        ..Default::default()
++    };
++    staged
++        .propose(cluster::change::Change::BeginChange(begin))
++        .await;
++    for machine in machines {
++        until("the machine is held and let go", || {
++            let (_, agreed) = staged.control.repository().agreed();
++            virtax_cluster::apply::change::safe(&agreed, machine).is_ok()
++        })
++        .await;
++        staged.propose(copy_of(CHANGE, machine)).await;
++    }
++    for machine in machines {
++        let copy = format!("{machine}-copy");
++        staged.until_phase(&copy, model::Phase::Running).await;
++    }
++}
++
++async fn commit(staged: &Staged) {
++    let (_, agreed) = staged.control.repository().agreed();
++    let changes = agreed.table::<virtax_cluster::state::Changes>();
++    let membership = changes.get(&String::from(CHANGE)).unwrap().membership;
++    staged
++        .propose(cluster::change::Change::CommitChange(
++            cluster::CommitChange {
++                id: CHANGE.into(),
++                membership,
++            },
++        ))
++        .await;
++}
++
++/// The regions that the killed worker left lie in the memory of the machines,
++/// not of their copies, over the layers of both. They are given up and every
++/// machine opens, once, with the memory of its copy; without that none of
++/// them ever opens, and the change never ends.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_start_cut_after_the_decision_is_done_again_with_the_copys_memory() {
++    let staged = Staged::up(34).await;
++    let machines = ["mch-cut-a", "mch-cut-b", "mch-cut-c"];
++    copies_run(&staged, machines).await;
++    for machine in machines {
++        let mut opens_from = staged.states.opens_from.lock().unwrap();
++        opens_from.insert(machine.into(), format!("{machine}-copy"));
++        let memory = memory_name(&MachineId::from(machine));
++        staged.memories.kept.lock().unwrap().cut.insert(memory);
++    }
++    let before = machines.map(|machine| staged.states.restored_of(machine).len());
++    commit(&staged).await;
++    for (machine, before) in machines.iter().zip(before) {
++        staged.until_phase(machine, model::Phase::Running).await;
++        let restored = staged.states.restored_of(machine);
++        assert_eq!(restored.len(), before + 1, "{machine}");
++        let of_its_copy = staged.states.last(&format!("{machine}-copy"));
++        assert_eq!(restored.last(), of_its_copy.as_ref(), "{machine}");
++    }
++    {
++        let kept = staged.memories.kept.lock().unwrap();
++        assert!(kept.cut.is_empty(), "each start met its region");
++        let left = kept.regions.keys().find(|region| region.0.starts_with(CUT));
++        assert_eq!(left, None);
++    }
++    assert_eq!(staged.memories.wrong(), Vec::<String>::new());
++    staged.down().await;
++}
+diff --git a/worker/bin/src/work/tests/stopping.rs b/worker/bin/src/work/tests/stopping.rs
+index f007b28..3409bed 100644
+--- a/worker/bin/src/work/tests/stopping.rs
++++ b/worker/bin/src/work/tests/stopping.rs
+@@ -3,6 +3,8 @@ use super::overtaken::{Step, eventually, holders};
+ use super::*;
+ use crate::work::stopping::Gate;
+ 
++mod cut_start;
++
+ /// A worker whose program can be stopped and started again over the same
+ /// storage server, vmms, memory and cluster, as `systemctl restart` does with
+ /// a worker's program alone. Worker-1 answers at `worker-1.sock` only while a
+diff --git a/worker/bin/src/work/tests/stopping/cut_start.rs b/worker/bin/src/work/tests/stopping/cut_start.rs
+new file mode 100644
+index 0000000..5879973
+--- /dev/null
++++ b/worker/bin/src/work/tests/stopping/cut_start.rs
+@@ -0,0 +1,136 @@
++//! A worker killed while it makes a machine's memory: the host module has the
++//! region, and the record, written after it, does not name it.
++
++use std::sync::atomic::AtomicUsize;
++
++use super::*;
++use crate::work::memory_name;
++
++fn regions(worker: &Restartable) -> Vec<RegionName> {
++    let module = worker.memory.0.lock().unwrap();
++    module.regions.keys().cloned().collect()
++}
++
++/// A machine whose worker was killed right after its region was mapped, with
++/// the record as the kill leaves it, and the region made.
++async fn cut_at_the_map(machine: &str) -> (Restartable, RegionName) {
++    let mut worker = Restartable::new().await;
++    let path = worker.directory.path().join("held.json");
++    worker.memory.0.lock().unwrap().left_at_map = Some((path.clone(), None));
++    worker.create_on(machine, eth0("10.64.0.9")).await;
++    let made = regions(&worker);
++    assert_eq!(made.len(), 1, "one region of the machine: {made:?}");
++    worker.stop().await;
++    let socket = held_at(&worker, machine).expect("a vmm holds the machine");
++    crate::vmm::Processes::end(worker.processes.as_ref(), &socket, Duration::ZERO)
++        .await
++        .expect("the vmm ends");
++    let left = worker.memory.0.lock().unwrap().left_at_map.take();
++    let (_, left) = left.expect("the record was read as the region was mapped");
++    let left = left.unwrap_or_else(|| b"{}".to_vec());
++    let named = String::from_utf8_lossy(&left).contains(&made[0].0);
++    assert!(!named, "the record does not name the region yet");
++    std::fs::write(&path, left).unwrap();
++    (worker, made[0].clone())
++}
++
++async fn runs_over_a_region_of_its_own(worker: &Restartable, machine: &str, cut: &RegionName) {
++    eventually("the machine runs", || {
++        worker.in_vmm(machine) == Some(i32::from(machine::Phase::Running))
++    })
++    .await;
++    let now = regions(worker);
++    assert!(!now.contains(cut), "the region left is given up: {now:?}");
++}
++
++/// Puts a layer that the cluster lists here under `region`: nothing but the
++/// region keeps it.
++fn lies_on(worker: &Restartable, region: &RegionName, layer: &MemoryLayerName) {
++    {
++        let mut module = worker.memory.0.lock().unwrap();
++        module.layers.insert(layer.clone());
++        let (under, _) = module.regions.get_mut(region).expect("it has the region");
++        under.push(layer.clone());
++    }
++    let listed = crate::state::MemoryLayer {
++        size: 1 << 20,
++        segments: Vec::new(),
++        whole: true,
++        here: [NodeName::from("worker-0")].into(),
++    };
++    worker
++        .local
++        .change(|state| {
++            state.memory.insert(layer.clone(), listed);
++        })
++        .unwrap();
++}
++
++/// Without this the new region is refused at the same place for as long as
++/// the host is up, the machine never starts here, and every pass tries in
++/// vain to give up the layers under the region.
++#[tokio::test]
++async fn a_start_cut_before_its_record_gives_up_the_region_it_left() {
++    let machine = "cut-start";
++    let (mut worker, cut) = cut_at_the_map(machine).await;
++    // One of another machine, as little recorded: not this start's to remove.
++    let other = RegionName::from("region-of-another");
++    {
++        let mut module = worker.memory.0.lock().unwrap();
++        let own = MemoryLayerName::from("another.1");
++        module.regions.insert(other.clone(), (Vec::new(), own));
++        module
++            .mapped
++            .insert(other.clone(), memory_name(&MachineId::from("another")));
++    }
++    let saved = MemoryLayerName::from("original.1");
++    lies_on(&worker, &cut, &saved);
++    worker.start();
++    runs_over_a_region_of_its_own(&worker, machine, &cut).await;
++    assert!(regions(&worker).contains(&other), "another machine's stays");
++    eventually("the layer under the region is given up", || {
++        !worker.memory.0.lock().unwrap().layers.contains(&saved)
++    })
++    .await;
++    worker.end().await;
++}
++
++/// Killed a moment earlier, the region is in no memory: it is in nobody's
++/// way, but it holds the layers under it for nothing.
++#[tokio::test]
++async fn a_start_cut_before_its_region_is_mapped_gives_it_up_too() {
++    let machine = "cut-unmapped";
++    let (mut worker, cut) = cut_at_the_map(machine).await;
++    worker.memory.0.lock().unwrap().mapped.remove(&cut);
++    worker.start();
++    runs_over_a_region_of_its_own(&worker, machine, &cut).await;
++    worker.end().await;
++}
++
++/// A vmm that still maps the region may run the machine: the region stays,
++/// and the machine does not start beside it until the vmm has let go.
++#[tokio::test]
++async fn a_region_that_is_still_in_use_is_never_taken_by_a_start() {
++    let machine = "cut-in-use";
++    let (mut worker, cut) = cut_at_the_map(machine).await;
++    let used = Arc::new(AtomicBool::new(true));
++    let asked = Arc::new(AtomicUsize::new(0));
++    worker.memory.0.lock().unwrap().in_use = Some({
++        let (used, asked) = (Arc::clone(&used), Arc::clone(&asked));
++        Arc::new(move || {
++            asked.fetch_add(1, Ordering::SeqCst);
++            used.load(Ordering::SeqCst)
++        })
++    });
++    worker.start();
++    eventually("the start meets the region", || {
++        asked.load(Ordering::SeqCst) > 0
++    })
++    .await;
++    tokio::time::sleep(Duration::from_millis(200)).await;
++    assert!(regions(&worker).contains(&cut), "it is not taken");
++    assert_eq!(worker.in_vmm(machine), None, "nothing runs beside it");
++    used.store(false, Ordering::SeqCst);
++    runs_over_a_region_of_its_own(&worker, machine, &cut).await;
++    worker.end().await;
++}
