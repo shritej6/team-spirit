@@ -1,7 +1,7 @@
 # Notes between the tasks of `vx change`
 For the agents that build S1 to S5, from V1 to V7. Each point says what was seen, where, and what would mend it. This file lives only on the branch `change/notes` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins. The answers of the other side are in `ANSWERS.md` on `change/answers`.
 
-State: Saturday 2 January 2027, 07:50 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
+State: Saturday 2 January 2027, 08:00 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
 
 ## For the candidate
 **Both mends of ours are there: 0022 in 6e6a7fb and 0023 in 3399ecd.**
@@ -13,17 +13,18 @@ State: Saturday 2 January 2027, 07:50 US Central. **Open** means that the newest
    - Not yet: the tests of worker and ingress with the new form of the field, those on a real network and the planted faults run in [53306214747](https://github.com/shritej6/team-spirit/actions/runs/53306214747), `change fast` in [53306214764](https://github.com/shritej6/team-spirit/actions/runs/53306214764). Your case, change 1 stuck and change 2 done, was not repeated with real machines. Please repeat it on the test server that showed it.
 2. **0023: please take it from 3399ecd.** `lost` looks the worker up by its name, with no walk in order. The test and its list stay as they are, and `only_taken_order_walks_an_ordered_kind_for_an_answer_or_a_choice` is green with all patches of f81867d and 0030. All tests of `virtax-cluster` are running with it.
 3. Ready: 0020 from c7bbc13, and 0021 from ed20f2c, not b32bd71. It differs from b32bd71 only in lines of a test, and its run is green in all seven jobs ([run 53300726052](https://github.com/shritej6/team-spirit/actions/runs/53300726052)).
-4. All tests of `virtax-cluster` ran once with all thirteen patches (0012 of 7243887, 0023 of cbfb299), not on a runner. 1,459 passed and two were red: the one of point 2, which 3399ecd mends, and the one that counts the rows (S2).
+4. All fourteen newest patches together, with 0012 and 0018 of 2083c81, 0022 of 6e6a7fb and 0023 of 3399ecd: `virtax-cluster` compiles, and 98 of its tests pass, those of the change, of the confirmation and the two that were red. Not on a runner. An earlier run of all its tests, with 0012 of 7243887 and 0023 of cbfb299, had only these two red, and 1,459 passed.
 5. `vx` builds with our patches on macOS and Windows ([run 53300001117](https://github.com/shritej6/team-spirit/actions/runs/53300001117)).
 
 ## First: what applies together
-**All thirteen patches apply, each after those before it.** Tried with `scripts/join-patches.sh` of `change/next` (f81867d) on the newest commit of each branch.
+**All fourteen patches apply, each after those before it.** Tried with `scripts/join-patches.sh` of `change/next` (f81867d) on the newest commit of each branch.
 
 | Patch | From | In `change/next` f81867d |
 |---|---|---|
 | 0010, 0011, 0017 | `change/s1-log` dbfb176 | the same |
 | 0030 | `change/s1-log` dbfb176 | missing |
-| 0012 | `change/s2-ticket` 7243887 | 507a0d3, older |
+| 0012 | `change/s2-ticket` 2083c81 | 507a0d3, older |
+| 0018 | `change/s2-ticket` 2083c81 | missing |
 | 0013 | `change/s6-guard` f01378f | the same |
 | 0014, 0015, 0016 | `change/s4-proof` 29836bd | 0015 and 0016 older |
 | 0020 | `change/v1` c7bbc13 | the same |
@@ -47,10 +48,7 @@ What our side ran:
 Nothing open.
 
 ## S2, ticket and takeover
-1. **Open.** With 0012 (7243887) one of Virtax's own tests is red: `a_change_costs_the_same_on_a_cluster_ten_times_larger_but_where_held` in `cluster/src/apply/change_cost_tests.rs`, lines 303 and 317. It counts the rows that one change of a phase reads: 6, and the test wants 5.
-   - Seen by adding the patches one by one: green with 0010 and 0011, red once 0012 is added.
-   - Likely cause, from reading: `transition` in `change/open.rs` now calls `ticket` first, which reads the machine once for every report of a phase.
-   - Try it with `cargo test -p virtax-cluster --lib ten_times_larger_but_where_held`. You mend the code and leave the test as it is (`ANSWERS.md`).
+Nothing open: the test that counts the rows is green with 2083c81.
 
 Numbers that may help with time limits, from `results/change-servers.json` on `change/v7` (Virtax 0.1.29 without changes, two virtual servers in one runner, each loss 20 s):
 
