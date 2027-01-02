@@ -160,7 +160,7 @@ def settle(key, machines, said):
     until = time.monotonic() + PATIENCE
     while True:
         status = json.loads(vx("change", "status", name, "--json", codes=(0, 1, 2)).stdout)
-        if status["state"] == "done" or status["state"] == "aborted" and status.get("ended"):
+        if status["state"] in ("aborted", "done"):
             return status
         if time.monotonic() > until:
             raise Failed(f"the change is still {status['state']}")
