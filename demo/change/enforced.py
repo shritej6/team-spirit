@@ -5,7 +5,7 @@ them through the public ports. Each question opens a connection of its own, so t
 kernel holds at that moment decide who answers.
 
 usage: enforced.py frozen|changes FOLDER IMAGE [ROUNDS]
-       enforced.py call NAME ADDRESS PATH (for itself: one caller)
+       enforced.py call ADDRESS PATH (for itself: one caller)
   frozen   the worker program of a server that has no part in the change stands still: the commit
            must name that server and not say done. When the program goes on, the change is done
   changes  ROUNDS changes in a row (200): no question that is asked after the command said done may
@@ -216,8 +216,8 @@ def changes(site, rounds):
 
 def main(words):
     tests = {"frozen": frozen, "changes": changes}
-    if len(words) == 4 and words[0] == "call":
-        call(*words[2:])
+    if len(words) == 3 and words[0] == "call":
+        call(*words[1:])
     if len(words) not in (3, 4) or words[0] not in tests:
         print(__doc__[__doc__.index("usage:"):].split("\n", 1)[0], file=sys.stderr)
         return 2
