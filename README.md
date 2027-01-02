@@ -432,7 +432,6 @@ cd team-spirit
 
 - Each pull request starts real Virtax machines in GitHub Actions.
 - With our patches in place, 312 tests of Virtax's machine monitor pass, our own among them, and none fails. Another 109 are skipped by default. [A recorded run](https://github.com/shritej6/team-spirit/actions/runs/53254584172)
-- With our patches in place, 312 tests of Virtax's machine monitor pass, our own among them, and none fails. Another 109 are skipped by default. [A recorded run](https://github.com/shritej6/team-spirit/actions/runs/53254584172)
 - We plant 177 wrong changes in our own code. The tests notice all of them.
 - Almost all runs are nested: our machines ran inside the virtual machine of a GitHub runner. So the times are slower than on a real server.
 - [What was tested](docs/VALIDATION.md), with every fault that we found.
