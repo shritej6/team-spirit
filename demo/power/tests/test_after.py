@@ -19,6 +19,8 @@ ADDRESS = ("127.0.0.1", 443)
 
 
 class Server:
+    """Stands in for nginx as the shield sees it."""
+
     def __init__(self, base=None, processes=(7, 8), listens=(ADDRESS,)):
         self.master, self.base, self.there, self.listens = 7, base, processes, listens
 
@@ -30,6 +32,8 @@ class Server:
 
 
 class Disk(unittest.TestCase):
+    """A folder in the place of the machine's disk, and a clock that goes on only in a sleep."""
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

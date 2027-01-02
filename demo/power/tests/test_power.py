@@ -1,4 +1,6 @@
-"""python3 -m unittest discover -s demo/power/tests"""
+"""The parts of demo/power one by one: the rules, the planted fault, the notes between
+machine and host, the tries, and each check of summary.py.
+Run: python3 -m unittest discover -s demo/power/tests"""
 import json
 import re
 import socket
@@ -106,6 +108,8 @@ class Note(unittest.TestCase):
 
 
 class Undo(unittest.TestCase):
+    """The regression test of a fault in the shield that this experiment found (docs/POWER.md)."""
+
     def test_undo_works_when_the_upgrade_was_killed_before_it_filled_its_control_file(self):
         with tempfile.TemporaryDirectory() as folder:
             server = inside.mission.Server.__new__(inside.mission.Server)
@@ -129,6 +133,7 @@ class Asked(unittest.TestCase):
     """A machine that was just started is asked until it answers."""
 
     def ask(self, *codes):
+        """Asks a machine whose `vx` ends with these codes, one after the other. The last one stays."""
         left, clock = list(codes), [0.0]
 
         def run(words, **_):
@@ -154,6 +159,8 @@ class Asked(unittest.TestCase):
 
 
 class Summary(unittest.TestCase):
+    """A good run is made first. Each test then breaks one thing in it."""
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -173,6 +180,7 @@ class Summary(unittest.TestCase):
         self.fail("part", "power", "the upgrade cannot be run again: x")
 
     def fail(self, how, fate, words, state="failed"):
+        """Changes the verdict of one fate at step 1."""
         row = next(row for row in self.rows if (row["how"], row["number"], row["fate"]) == (how, 1, fate))
         row.update(state=state, words=words)
 

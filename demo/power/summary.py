@@ -26,6 +26,7 @@ LIMITS = [
 
 
 def read(folder):
+    """Every row that power.py and clean.py wrote to this folder."""
     rows = []
     for file in sorted(folder.glob("*-*.jsonl")):
         rows += [json.loads(line) for line in file.read_text().splitlines()]
@@ -33,11 +34,13 @@ def read(folder):
 
 
 def steps(folder):
+    """{HOW: how many steps the change has}"""
     return {file.stem: len(json.loads(file.read_text())) for file in folder.glob("*.steps")}
 
 
 def pairs(rows):
-    """{(how, number, age): (row of the kill, row of the power cut)}"""
+    """{(how, number, age): (row of the kill, row of the power cut)}. None for a side that is
+    missing. Ends with an error if one machine has two records."""
     sides = defaultdict(dict)
     for row in rows:
         if row["fate"] in FATES:
@@ -49,6 +52,7 @@ def pairs(rows):
 
 
 def became(kill, power):
+    """How the two fates of one instant compare, in words. "unknown" when one has no verdict."""
     if not kill or not power:
         return "unknown"
     return PAIRS.get((kill["state"], power["state"]), "unknown")
@@ -88,11 +92,14 @@ def failures(together):
 
 
 def checks(rows, together, known):
+    """Whether the test itself is whole: nothing is missing, the control passes, and each
+    planted fault was found by the fate that must find it."""
     ended = defaultdict(Counter)
     for (how, _, _), sides in together.items():
         ended[how][became(*sides)] += 1
     expected = {how: (count + 1) * (1 if how == UNDO else len(AGES)) for how, count in known.items()}
     clean = [row for row in rows if row["fate"] == "restart"]
+    # What the power cuts said of each planted fault.
     words = {how: " ".join(sides[1]["words"] for (one, _, _), sides in together.items() if one == how and sides[1])
              for how in PLANTED}
     return {
@@ -112,6 +119,7 @@ def checks(rows, together, known):
 
 
 def summarize(folder, link=None):
+    """The whole result as one object. `link` is the address of the run."""
     rows, known = read(folder), steps(folder)
     together = pairs(rows)
     said = checks(rows, together, known)

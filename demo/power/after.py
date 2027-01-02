@@ -20,7 +20,8 @@ PAGE = b"a page\n"                        # as demo/upgrade/setup.sh wrote it
 
 
 def nginx_by_itself():
-    """Its main process, if the machine's start command brought it up."""
+    """The nginx that the machine's start command brought up, or None after WAIT seconds.
+    It counts as started when it has a worker process and listens."""
     until = time.monotonic() + WAIT
     while time.monotonic() < until:
         try:
@@ -46,7 +47,8 @@ def compared(words, whole):
 
 
 def left_over(server):
-    """What the change left in its own folder on the disk."""
+    """What the change left in the folder of the shield on the disk: one row for each file.
+    A control file tells if the upgrade was switched on, a library how much of it is there."""
     found = []
     for base in sorted(HOME.glob("*-*")):
         for path in sorted(base.rglob("*")):
@@ -54,6 +56,7 @@ def left_over(server):
                    server is not None and server.base == base}
             if path.name == "control":
                 words = path.read_bytes()
+                # 256 bytes when it is whole. The second number in it is 1 once it is switched on.
                 one["is"] = "whole" if len(words) == 256 else "empty" if not words else "short"
                 one["says_upgraded"] = len(words) >= 8 and struct.unpack("II", words[:8])[1] == 1
             elif path.is_file() and path.suffix == ".so":
@@ -63,19 +66,20 @@ def left_over(server):
 
 
 def loose():
-    """The file that was written at the save and never synced."""
+    """How much is there of the file that was written at the save and never synced."""
     if not inside.LOOSE.exists():
         return "absent"
     return compared(inside.LOOSE.read_bytes(), inside.LOOSE_TEXT.encode())
 
 
 def journal():
-    """What the kernel said of the file system when it came up."""
+    """What the kernel said of the file system when it came up, such as "recovery complete"."""
     said = subprocess.run(["dmesg"], capture_output=True, text=True).stdout.splitlines()
     return [line.partition("] ")[2] for line in said if "EXT4-fs" in line]
 
 
 def claims(server, address):
+    """The key exchange that new customers get, and the state that the shield reports."""
     try:
         said = mission.shield.status(server)["state"]
         seen = sorted({mission.chosen(address) for _ in range(8)})
@@ -85,7 +89,7 @@ def claims(server, address):
 
 
 def again(server, how):
-    """New customers come, and the upgrade runs once more. What goes wrong?"""
+    """New customers come, and the upgrade runs once more. Returns what goes wrong, in words."""
     try:
         customers = mission.Customers(server)
         customers.ask_before()
@@ -97,6 +101,7 @@ def again(server, how):
 
 
 def main(how):
+    """Prints all facts. `left_over` is read before the second upgrade changes the folder."""
     server = nginx_by_itself()
     facts = {"boot": inside.boot_id(), "uptime": inside.uptime(),
              "memory_notes": sorted(path.name for path in inside.NOTES.glob("*") if path.name != "nginx"),
@@ -112,6 +117,7 @@ def main(how):
 
 
 def page_expected():
+    """The status and hash of the right page, in the form in which a customer reports it."""
     return f"200 {hashlib.sha256(PAGE).hexdigest()}"
 
 

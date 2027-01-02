@@ -22,21 +22,24 @@ LIMITS = [
 
 
 def read(folder):
+    """Every row that sleep.py wrote to this folder."""
     return [json.loads(line) for file in sorted(folder.glob("sleep-*.jsonl")) for line in file.read_text().splitlines()]
 
 
 def spread(values):
+    """The middle and the largest value, or None without values."""
     values = sorted(values)
     return {"median": round(statistics.median(values), 2), "most": round(values[-1], 2)} if values else None
 
 
 def clock_moved(row, clock):
-    """How far a clock of the machine went on while the step was held."""
+    """How far a clock of the machine went on while the step was held: `uptime` or `hour`."""
     seen = row["facts"]["clocks"]
     return seen["after"][clock] - seen["before"][clock]
 
 
 def table(rows):
+    """One row for each change, way and length of time: how the machines ended, and the times."""
     groups = defaultdict(list)
     for row in rows:
         groups[row["how"], row["way"], row["seconds_away"]].append(row)
@@ -55,7 +58,7 @@ def table(rows):
 
 
 def checks(rows, count):
-    """`count` is the number of steps of the fixed upgrade."""
+    """Whether the test itself is whole. `count` is the number of steps of the fixed upgrade."""
     real = [row for row in rows if row["how"] == "now"]
     planted = [row for row in rows if row["how"] == "cut"]
     asked = {(row["number"], row["way"], row["seconds_away"]) for row in real}
@@ -71,6 +74,7 @@ def checks(rows, count):
 
 
 def summarize(folder, link=None):
+    """The whole result as one object. `link` is the address of the run."""
     rows = read(folder)
     said = checks(rows, len(json.loads((folder / "now.steps").read_text())))
     bad = [{key: row[key] for key in ("how", "number", "step", "way", "seconds_away", "state", "words")}
