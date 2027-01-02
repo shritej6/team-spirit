@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-FAKE, JUDGE = "9e0a85e229b6d06474dc7b320f01e7985485cd3a", "1cd8295ddd284b90ff96eb1ae6921c45f07be8b8"
+FAKE, JUDGE = "9e0a85e229b6d06474dc7b320f01e7985485cd3a", "5215de7cc8df28c2a8c4ad877ecc081a6c8db694"
 ONE, TWO = "569eb407da83d4b6ae9651466cfac0cfe6372131", "87a6555ea02a22c9c2bf4408a7e56751d9001d08"
 PARTS = {  # from claude/project-thread-zlubjk, change/v6, change/s4-proof and change/v7
     "demo/change/fake_vx.py": FAKE, "checker/whole.py": JUDGE, "demo/hold/cluster.sh": ONE,

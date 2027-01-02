@@ -136,6 +136,8 @@ def answer_problem(line):
     if line["op"] == "all":
         bad += [member for member in "ab" if type(line.get(member)) is not list or not all(map(number, line[member]))]
         bad += [] if line.get("vd") in (1, 2) else ["vd"]
+        # Without vc the judge takes it that the trial has no machine c, and never asks for it.
+        bad += [] if "vc" in line and line["vc"] in (1, 2, None) else ["vc"]
     return f"not as agreed: {', '.join(bad)}" if bad else None
 
 

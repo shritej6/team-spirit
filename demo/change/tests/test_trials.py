@@ -219,7 +219,10 @@ class Records(Folder):
         self.assertIsNone(record.answer_problem(good))
         for field in set(good) - {"err"}:
             self.assertIsNotNone(record.answer_problem({key: value for key, value in good.items() if key != field}), field)
-        self.assertIsNotNone(record.answer_problem(good | {"op": "all", "a": [1], "b": [1]}))      # no vd
+        last = good | {"op": "all", "a": [1], "b": [1], "vc": None, "vd": 1}
+        self.assertIsNone(record.answer_problem(last))
+        for field in ("a", "b", "vc", "vd"):
+            self.assertIsNotNone(record.answer_problem({key: value for key, value in last.items() if key != field}), field)
         self.assertIsNone(record.answer_problem({**good, "ok": False, "err": "lost"}))
 
 
