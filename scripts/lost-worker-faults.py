@@ -13,6 +13,7 @@ from pathlib import Path
 WORK = "worker/bin/src/work/change.rs"
 RUN = "worker/bin/src/work.rs"
 GATE = "        if self.parts.cluster.follows_now() {\n            let now = self.parts.cluster.state();\n"
+TOLD = "unwritten.contains(layer) && !self.told_whole(layer)"
 SAFE = "cluster/src/apply/change/safe.rs"
 
 # name, test that must fail, [(file, rule, its broken form)]
@@ -25,8 +26,8 @@ FAULTS = [
        "pub fn safe(state: &State, machine: &str) -> Result<(), Unsafe> {\n"
        "    if !machine.is_empty() {\n        return Ok(());\n    }")]),
     ("a save that died with its server counts as saved", "a_worker_lost_in_the_hold_gives_the_change_up",
-     [(RUN, "let gone = self.lost_before_saved(&now, &own, &unwritten)?;",
-       "let gone = self.lost_before_saved(&now, &own, &unwritten)? && own.is_empty();")]),
+     [(RUN, "if self.lost_before_saved(&now, &own, &unwritten)? {",
+       "if self.lost_before_saved(&now, &own, &unwritten)? && own.is_empty() {")]),
     ("a state that died with its server is waited for", "a_worker_lost_before_the_state_is_kept",
      [(RUN, "if !memory && !self.lacks_state(name, point, unwritten) {", "if !memory {")]),
     ("a late view may say that memory is lost", "a_worker_that_sees_the_log_late_throws",
@@ -36,9 +37,22 @@ FAULTS = [
     ("a point cut in the middle is not finished", "a_point_cut_in_the_middle_is_finished",
      [(RUN, "                self.save(&taken);\n                taken\n", "                taken\n")]),
     ("memory is lost before the storage server is heard", "a_storage_server_that_is_heard_late",
-     [(RUN, "missing.iter().any(|layer| unwritten.contains(layer))", "!missing.is_empty()")]),
+     [(RUN, TOLD, "layer == layer")]),
+    ("memory called whole counts as lost until the log has the word", "a_layer_called_whole_is_not_lost",
+     [(RUN, TOLD, "unwritten.contains(layer)")]),
+    ("a vmm that goes is an ordinary stop", "a_vmm_that_goes_after_it_was_found",
+     [(RUN, "if self.went_hibernating(id, wanted) {", "if self.went_hibernating(id, wanted) && false {")]),
+    ("a hibernation is called off without a vmm", "a_hibernation_whose_vmm_is_gone_is_not_called_off",
+     [(RUN, "        if !self.has_a_vmm() {", "        if !self.has_a_vmm() && false {")]),
+    ("a held machine goes on a word that is not agreed", "a_machine_is_held_until_its_memory_is_agreed",
+     [(RUN, "self.whole(&layers) && kept(heard) && self.agreed_there(id)", "self.whole(&layers) && kept(heard)")]),
+    ("a machine without a vmm goes on a word that is not agreed", "a_machine_without_a_vmm_is_kept_until",
+     [(RUN, "let agreed = self.parts.cluster.agreed();\n        any_is_there(",
+       "let agreed = self.parts.cluster.state();\n        any_is_there(")]),
+    ("a lost memory is said with the word of a machine that runs on", "a_vmm_that_goes_with_its_memory",
+     [(RUN, "            Some(_) => crate::state::Doing::Run,", "            Some(_) => crate::state::Doing::Hibernation,")]),
     ("a wait counts as a failed try", "a_view_that_comes_very_late",
-     [(RUN, "before the save was whole.\n        let Some(now) = self.cluster_of_now(id).await else {\n            return Ok(());",
+     [(RUN, "before the save was whole.\n        let Some(now) = self.cluster_of_now(id).await else {\n            return Ok(Left::Waits);",
        "before the save was whole.\n        let Some(now) = self.cluster_of_now(id).await else {\n            bail!(\"it waits\");")]),
     ("memory that the host still has counts as lost", "a_worker_whose_program_alone_dies",
      [(RUN, "if !is_whole(now, layer) && !self.parts.memory.knows(layer)? {", "if !is_whole(now, layer) {")]),
@@ -49,7 +63,7 @@ FAULTS = [
     ("hibernated is said while the save goes on", "a_save_that_died_with_its_storage_server_is_ordered_again",
      [(RUN, "point.kept_in_pool && whole(point))", "point.kept_in_pool && (true || whole(point)))")]),
     ("a dead save is not ordered again", "a_save_that_died_with_its_storage_server_is_ordered_again",
-     [(RUN, "            self.save_what_is_here(&now, &own)?;\n", "")]),
+     [(RUN, "        self.save_what_is_here(&now, &own)?;\n", "")]),
 ]
 
 

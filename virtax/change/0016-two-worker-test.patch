@@ -90,7 +90,7 @@ index b6b8972..6004fbd 100644
          *self.put_away_held.lock().unwrap()
      }
 diff --git a/worker/bin/src/work/tests/two_workers.rs b/worker/bin/src/work/tests/two_workers.rs
-index 27e523a..bd86262 100644
+index 27e523a..1be7870 100644
 --- a/worker/bin/src/work/tests/two_workers.rs
 +++ b/worker/bin/src/work/tests/two_workers.rs
 @@ -20,6 +20,7 @@ use crate::real::{Fitted, Real};
@@ -101,7 +101,7 @@ index 27e523a..bd86262 100644
  mod record;
  use guest::Guest;
  use record::Journal;
-@@ -1915,7 +1916,17 @@ mod slowed {
+@@ -1915,7 +1916,19 @@ mod slowed {
      /// from: armed, the next pass waits until the bench lets it go, or
      /// [`PATIENCE`] has passed.
      #[derive(Default)]
@@ -114,13 +114,15 @@ index 27e523a..bd86262 100644
 +        catches_up: std::sync::atomic::AtomicBool,
 +        unkept: std::sync::atomic::AtomicBool,
 +        unwhole: std::sync::atomic::AtomicBool,
-+        /// The machines that the worker said have stopped.
-+        stopped: Mutex<Vec<MachineId>>,
++        /// What the worker sees as agreed, while its own view goes on.
++        agreed_late: Mutex<Option<Arc<State>>>,
++        /// Each phase that the worker said of a machine.
++        said: Mutex<Vec<(MachineId, Phase)>>,
 +    }
  
      /// One armed hold: whether a pass reached it, and its release.
      #[derive(Clone, Default)]
-@@ -1975,13 +1986,74 @@ mod slowed {
+@@ -1975,13 +1988,75 @@ mod slowed {
          /// Arms the hold for the worker's next pass.
          pub(super) fn arm(&self) -> Held {
              let held = Held::default();
@@ -160,19 +162,20 @@ index 27e523a..bd86262 100644
 +                .store(unwhole, std::sync::atomic::Ordering::SeqCst);
 +        }
 +
-+        pub(super) fn said_stopped(&self, machine: &str) -> bool {
-+            let stopped = self.stopped.lock().unwrap();
-+            stopped.iter().any(|said| said.0 == machine)
++        /// With `view` no later word is agreed yet, not even the worker's own.
++        pub(super) fn agreed_late(&self, view: Option<Arc<State>>) {
++            *self.agreed_late.lock().unwrap() = view;
++        }
++
++        pub(super) fn said(&self, machine: &str, phase: Phase) -> bool {
++            let said = self.said.lock().unwrap();
++            said.iter()
++                .any(|(of, was)| of.0 == machine && *was == phase)
 +        }
 +
 +        fn hears(&self, change: &Change) {
-+            if let Change::Transition {
-+                machine,
-+                to: Phase::Stopped,
-+                ..
-+            } = change
-+            {
-+                self.stopped.lock().unwrap().push(machine.clone());
++            if let Change::Transition { machine, to, .. } = change {
++                self.said.lock().unwrap().push((machine.clone(), *to));
 +            }
 +        }
 +
@@ -197,7 +200,7 @@ index 27e523a..bd86262 100644
                  return false;
              };
              held.reached.cancel();
-@@ -2006,7 +2078,8 @@ mod slowed {
+@@ -2006,7 +2081,8 @@ mod slowed {
          }
  
          fn state(&self) -> Arc<State> {
@@ -207,7 +210,17 @@ index 27e523a..bd86262 100644
          }
  
          fn granted_at(&self, on: &crate::names::PoolVolumeName, at: u64) -> Option<AnyLayer> {
-@@ -2066,7 +2139,11 @@ mod slowed {
+@@ -2050,7 +2126,8 @@ mod slowed {
+         }
+ 
+         fn agreed(&self) -> Arc<State> {
+-            self.0.agreed()
++            let late = self.2.agreed_late.lock().unwrap().clone();
++            late.unwrap_or_else(|| self.0.agreed())
+         }
+ 
+         fn caught_up(&self) -> impl Future<Output = ()> + Send {
+@@ -2066,7 +2143,11 @@ mod slowed {
          }
  
          fn follows_now(&self) -> bool {
@@ -220,7 +233,7 @@ index 27e523a..bd86262 100644
          }
  
          fn agreed_reports(&self) -> (u64, u64) {
-@@ -2108,6 +2185,10 @@ mod slowed {
+@@ -2108,6 +2189,10 @@ mod slowed {
          }
  
          fn register(&self, change: Change) {
@@ -231,7 +244,7 @@ index 27e523a..bd86262 100644
              self.0.register(change)
          }
  
-@@ -2139,11 +2220,11 @@ mod slowed {
+@@ -2139,11 +2224,11 @@ mod slowed {
              self.0.decide_placing(change, machine)
          }
  
@@ -250,10 +263,10 @@ index 27e523a..bd86262 100644
          async fn switch(&self, switch: Switch, by: std::time::Instant) -> Result<u64, Unswitched> {
 diff --git a/worker/bin/src/work/tests/two_workers/lost.rs b/worker/bin/src/work/tests/two_workers/lost.rs
 new file mode 100644
-index 0000000..b458b84
+index 0000000..33e5991
 --- /dev/null
 +++ b/worker/bin/src/work/tests/two_workers/lost.rs
-@@ -0,0 +1,471 @@
+@@ -0,0 +1,480 @@
 +//! One of two workers dies at each step of a change of two machines.
 +//!
 +//! Both run their real program over one pool and one record. The bench makes
@@ -571,11 +584,20 @@ index 0000000..b458b84
 +
 +    /// The program of worker `side` ends, and its vmms with it.
 +    async fn program_dies(&mut self, side: usize) {
++        self.program_stops(side).await;
++        self.vmms_die(side);
++    }
++
++    /// The program of worker `side` ends, and its vmms live on.
++    async fn program_stops(&mut self, side: usize) {
 +        if let Some(running) = self.sides[side].worker.take() {
 +            running.stop.cancel();
 +            let _ = running.working.await;
 +            running.runtime.shutdown_background();
 +        }
++    }
++
++    fn vmms_die(&self, side: usize) {
 +        let vmms = std::mem::take(&mut *self.sides[side].processes.running.lock().unwrap());
 +        for (stop, _) in vmms.into_values() {
 +            stop.cancel();
@@ -727,14 +749,16 @@ index 0000000..b458b84
 +}
 diff --git a/worker/bin/src/work/tests/two_workers/lost/saves.rs b/worker/bin/src/work/tests/two_workers/lost/saves.rs
 new file mode 100644
-index 0000000..ddeb6f7
+index 0000000..a6b81f0
 --- /dev/null
 +++ b/worker/bin/src/work/tests/two_workers/lost/saves.rs
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,359 @@
 +//! A worker is lost while it saves a machine of a change. Memory that can
 +//! still be had is never thrown away, and memory that is lost is not waited for.
 +
 +use super::*;
++
++mod gone;
 +
 +impl Trial {
 +    /// What the machine saved last is in the pool and nobody said it is lost.
@@ -1050,7 +1074,10 @@ index 0000000..ddeb6f7
 +    sees.late_until_asked(before);
 +    trial.bench.comes_back(1).await;
 +    tokio::time::sleep(Duration::from_secs(2)).await;
-+    assert!(!sees.said_stopped(B), "worker-1 speaks of B, not its own");
++    assert!(
++        !sees.said(B, Phase::Stopped),
++        "worker-1 speaks of B, not its own"
++    );
 +    trial.bench.until_on(B, "worker-0", running).await;
 +    assert_eq!(trial.bench.runs(B), [0]);
 +    assert_eq!(trial.bench.states().restored_of(B).len(), 1);
@@ -1081,6 +1108,203 @@ index 0000000..ddeb6f7
 +    );
 +    drop(saves);
 +    trial.bench.until_safe(B).await;
++    trial.abort().await;
++    trial.runs_again(B, 1).await;
++    trial.end().await;
++}
+diff --git a/worker/bin/src/work/tests/two_workers/lost/saves/gone.rs b/worker/bin/src/work/tests/two_workers/lost/saves/gone.rs
+new file mode 100644
+index 0000000..49b059a
+--- /dev/null
++++ b/worker/bin/src/work/tests/two_workers/lost/saves/gone.rs
+@@ -0,0 +1,191 @@
++//! The vmm of a machine goes while its hibernation is being saved. What is saved
++//! is never given up, and what is lost is not waited for.
++
++use super::*;
++
++impl Bench {
++    /// The vmms of worker `side` die, and nothing listens on their sockets.
++    async fn vmms_are_gone(&self, side: usize) {
++        let processes = &self.sides[side].processes;
++        let sockets: Vec<_> = processes.running.lock().unwrap().keys().cloned().collect();
++        self.vmms_die(side);
++        for socket in sockets {
++            while tokio::net::UnixStream::connect(&socket).await.is_ok() {
++                tokio::time::sleep(Duration::from_millis(5)).await;
++            }
++        }
++    }
++}
++
++/// A new worker finds the paused vmm of B, and a moment later that vmm is gone.
++/// The state of B is in the pool and its memory is on the host, so nothing of
++/// it is lost, and B may not be said to have stopped.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_vmm_that_goes_after_it_was_found_costs_no_saved_memory() {
++    let mut trial = Trial::up(13).await;
++    let sees = trial.bench.holds.of("worker-1");
++    let saves = trial.bench.sides[1].memories.hold_saves();
++    trial.begin().await;
++    trial.until_taken(false).await;
++    trial.until_kept().await;
++    trial.bench.program_stops(1).await;
++    let pass = sees.arm();
++    let side = &mut trial.bench.sides[1];
++    side.start_worker(&trial.bench.common, &trial.bench.stop);
++    // A pass begins only once the worker has found its vmms.
++    let began = || pass.reached.is_cancelled();
++    trial.bench.reach("a pass began", began).await;
++    trial.bench.vmms_are_gone(1).await;
++    pass.released.cancel();
++    tokio::time::sleep(Duration::from_secs(2)).await;
++    assert!(
++        !sees.said(B, Phase::Stopped),
++        "B is saved, and is called stopped"
++    );
++    drop(saves);
++    trial.bench.until_safe(B).await;
++    trial.abort().await;
++    trial.runs_again(B, 1).await;
++    trial.end().await;
++}
++
++/// The storage server has said that the memory of B is whole, and the log does
++/// not have that word yet. Memory is lost by a word that says so, never by a
++/// word that is missing.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_layer_called_whole_is_not_lost_before_the_log_has_the_word() {
++    let mut trial = Trial::up(15).await;
++    let sees = trial.bench.holds.of("worker-1");
++    sees.unwhole(true);
++    trial.begin().await;
++    trial.until_kept().await;
++    trial.until_written().await;
++    trial.bench.program_dies(1).await;
++    trial.bench.sides[1].memories.lose_power();
++    let side = &mut trial.bench.sides[1];
++    side.start_worker(&trial.bench.common, &trial.bench.stop);
++    trial.until_written().await;
++    tokio::time::sleep(Duration::from_secs(3)).await;
++    assert!(
++        !sees.said(B, Phase::Stopped),
++        "B is whole, and is called lost"
++    );
++    sees.unwhole(false);
++    trial.bench.restart_worker(1).await;
++    trial.bench.until_safe(B).await;
++    trial.abort().await;
++    trial.runs_again(B, 1).await;
++    trial.end().await;
++}
++
++/// The same, and the host lost the memory too before it was saved. Now B is
++/// really lost: it is not waited for, and starts from its disks.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_vmm_that_goes_with_its_memory_leaves_a_machine_that_starts_cold() {
++    let mut trial = Trial::up(16).await;
++    let sees = trial.bench.holds.of("worker-1");
++    let saves = trial.bench.sides[1].memories.hold_saves();
++    trial.begin().await;
++    trial.until_taken(false).await;
++    trial.until_kept().await;
++    trial.bench.program_stops(1).await;
++    let pass = sees.arm();
++    let side = &mut trial.bench.sides[1];
++    side.start_worker(&trial.bench.common, &trial.bench.stop);
++    let began = || pass.reached.is_cancelled();
++    trial.bench.reach("a pass began", began).await;
++    trial.bench.vmms_are_gone(1).await;
++    trial.bench.sides[1].memories.lose_power();
++    pass.released.cancel();
++    let lost = || sees.said(B, Phase::Stopped);
++    trial.bench.reach("B is said to be lost", lost).await;
++    drop(saves);
++    trial.abort().await;
++    trial.runs_again(B, 0).await;
++    trial.end().await;
++}
++
++/// The new worker asks the vmm of B for its state again, the vmm does not give
++/// it, and goes. The hibernation is saved, so it may not be called off: there
++/// is no run any more that could go on.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_hibernation_whose_vmm_is_gone_is_not_called_off() {
++    let mut trial = Trial::up(17).await;
++    let sees = trial.bench.holds.of("worker-1");
++    let saves = trial.bench.sides[1].memories.hold_saves();
++    trial.begin().await;
++    trial.until_taken(false).await;
++    trial.until_kept().await;
++    trial.bench.program_stops(1).await;
++    trial.bench.states().saves_left(B, 0);
++    let side = &mut trial.bench.sides[1];
++    side.start_worker(&trial.bench.common, &trial.bench.stop);
++    // It is asked for its state for three seconds in a test.
++    tokio::time::sleep(Duration::from_secs(1)).await;
++    trial.bench.vmms_die(1);
++    tokio::time::sleep(Duration::from_secs(4)).await;
++    assert!(
++        !sees.said(B, Phase::Stopped),
++        "B is saved, and is called stopped"
++    );
++    assert_eq!(trial.points_of_b(), 1, "the point of B was thrown away");
++    drop(saves);
++    trial.bench.until_safe(B).await;
++    trial.abort().await;
++    trial.runs_again(B, 1).await;
++    trial.end().await;
++}
++
++impl Trial {
++    /// The memory of B is whole in what worker-1 sees, its own words included,
++    /// and nothing of that is agreed yet: B may not be given up here.
++    async fn is_kept_until_agreed(&self) {
++        let sees = self.bench.holds.of("worker-1");
++        self.until_taken(true).await;
++        tokio::time::sleep(Duration::from_secs(2)).await;
++        let said = sees.said(B, Phase::Hibernated) || sees.said(B, Phase::Stopped);
++        assert!(!said, "B is given up on a word that is not agreed");
++        sees.agreed_late(None);
++        self.bench.until_safe(B).await;
++    }
++}
++
++/// The worker's own word that the memory is whole dies with its program. So it
++/// keeps the machine until the cluster has agreed it.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_machine_is_held_until_its_memory_is_agreed_whole() {
++    let mut trial = Trial::up(0).await;
++    let sees = trial.bench.holds.of("worker-1");
++    let saves = trial.bench.sides[1].memories.hold_saves();
++    trial.begin().await;
++    trial.until_taken(false).await;
++    trial.until_kept().await;
++    let before = crate::cluster::Cluster::state(&*trial.bench.sides[1].real);
++    sees.agreed_late(Some(before));
++    drop(saves);
++    trial.is_kept_until_agreed().await;
++    trial.abort().await;
++    trial.runs_again(B, 1).await;
++    trial.end().await;
++}
++
++/// The same for a machine whose vmm is gone.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_machine_without_a_vmm_is_kept_until_its_memory_is_agreed_whole() {
++    let mut trial = Trial::up(2).await;
++    let sees = trial.bench.holds.of("worker-1");
++    let saves = trial.bench.sides[1].memories.hold_saves();
++    trial.begin().await;
++    trial.until_taken(false).await;
++    trial.until_kept().await;
++    let before = crate::cluster::Cluster::state(&*trial.bench.sides[1].real);
++    trial.bench.program_dies(1).await;
++    sees.agreed_late(Some(before));
++    let side = &mut trial.bench.sides[1];
++    side.start_worker(&trial.bench.common, &trial.bench.stop);
++    drop(saves);
++    trial.is_kept_until_agreed().await;
 +    trial.abort().await;
 +    trial.runs_again(B, 1).await;
 +    trial.end().await;

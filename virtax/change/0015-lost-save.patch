@@ -1,5 +1,5 @@
 diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
-index 016922d..d9326ba 100644
+index 016922d..3e26078 100644
 --- a/worker/bin/src/work.rs
 +++ b/worker/bin/src/work.rs
 @@ -18,8 +18,8 @@ use crate::maker::{ClusterHooks, Maker, Readability};
@@ -47,10 +47,18 @@ index 016922d..d9326ba 100644
                  && back.ended.is_none()
                  && was == now
                  && back.captured.is_empty()
-@@ -9532,6 +9538,29 @@ fn save_under_way(first: bool, unanswered: bool, saved: bool, whole: bool, pendi
+@@ -9532,6 +9538,37 @@ fn save_under_way(first: bool, unanswered: bool, saved: bool, whole: bool, pendi
      !first && (unanswered || (saved && (whole || pending)))
  }
  
++/// What is left of a machine whose vmm went while it hibernates.
++enum Left {
++    /// Its hibernation is saved, or may still be: nothing is given up.
++    Waits,
++    /// Its memory is lost, and with it this point, if it was begun.
++    Lost(Option<PointId>),
++}
++
 +/// The hibernations of `id` whose state was taken.
 +fn own_hibernations<'a>(state: &'a State, id: &MachineId) -> Vec<(&'a PointId, &'a Point)> {
 +    let own = |point: &Point| {
@@ -77,7 +85,7 @@ index 016922d..d9326ba 100644
  impl<C: Cluster, P: Processes> Hand<C, P> {
      async fn run(mut self, id: &MachineId, job: Job, state: &State) -> Back {
          let mut captured = Vec::new();
-@@ -9663,6 +9692,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+@@ -9663,6 +9700,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
              failed,
              ended: self.ended.take(),
              forget_again: self.forget_again.take(),
@@ -85,7 +93,7 @@ index 016922d..d9326ba 100644
          }
      }
  
-@@ -10533,7 +10563,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+@@ -10533,7 +10571,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
              }
              (None, Phase::Hibernated) => {
                  if matches!(wanted.phase, Phase::Running | Phase::Paused) {
@@ -94,7 +102,22 @@ index 016922d..d9326ba 100644
                  }
              }
              (Some(Phase::Stopped | Phase::Hibernated), _) if lock(&self.arriving).contains(id) => {
-@@ -10666,7 +10696,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+@@ -10563,6 +10601,14 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+                 }
+             }
+             (Some(Phase::Stopped | Phase::Hibernated), _) => {
++                if self.went_hibernating(id, wanted) {
++                    match self.hibernation_left(id).await? {
++                        Left::Waits => return Ok(()),
++                        // It went before its state was taken: an ordinary end.
++                        Left::Lost(None) => {}
++                        Left::Lost(point) => return self.memory_is_lost(id, wanted, point).await,
++                    }
++                }
+                 // No end the machine's init tells is reported after the
+                 // vmm's own: an answer already on its way is given a moment
+                 // to be reported, then the asks end.
+@@ -10666,7 +10712,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
                      None,
                  );
                  let started = Instant::now();
@@ -103,7 +126,7 @@ index 016922d..d9326ba 100644
                  crate::metered::operation(
                      crate::metered::Operation::Hibernate,
                      started,
-@@ -13360,7 +13390,15 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+@@ -13360,7 +13406,15 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
      /// Hibernates `id` into a point of its own. The machine's region and vmm
      /// are given up only once the point's state and every layer of its memory
      /// are in the pool; until then it stays held, paused, and says why.
@@ -120,7 +143,16 @@ index 016922d..d9326ba 100644
          // A change of a running machine's devices under way is made first, as
          // for any running machine: the hibernation waits for it, and goes on
          // once it is made.
-@@ -13544,7 +13582,6 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+@@ -13511,7 +13565,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+                         SAVING,
+                         "the cluster to agree that its memory and state are in the pool",
+                         ordered,
+-                        |heard| self.whole(&layers) && kept(heard),
++                        |heard| self.whole(&layers) && kept(heard) && self.agreed_there(id),
+                     ),
+                 ),
+                 || String::from(
+@@ -13544,7 +13598,6 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
      /// said, never only reported as a stop.
      async fn no_vmm_to_hibernate(
          &mut self,
@@ -128,7 +160,7 @@ index 016922d..d9326ba 100644
          id: &MachineId,
          wanted: &Machine,
      ) -> anyhow::Result<()> {
-@@ -13553,22 +13590,31 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+@@ -13553,30 +13606,33 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
              tracing::warn!(%id, "its hibernation waits: {why}");
              bail!("its hibernation waits: {why}");
          }
@@ -140,40 +172,116 @@ index 016922d..d9326ba 100644
 -            })
 -            .collect();
 -        if own.iter().any(|point| point.kept_in_pool) {
+-            tracing::warn!(%id, "the machine has no vmm here and its hibernation is kept in the pool: it is hibernated");
+-            self.give_up_machine(id, Leaving::Leaves, VmmLog::Goes)
+-                .await?;
+-            self.report(id, Phase::Hibernated);
+-            return Ok(());
+-        }
+-        if !own.is_empty() {
+-            bail!("its hibernation waits for its state to be kept in the pool");
++        match self.hibernation_left(id).await? {
++            Left::Waits => Ok(()),
++            Left::Lost(point) => self.memory_is_lost(id, wanted, point).await,
+         }
++    }
++
++    /// Says that the memory of `id` is lost, and stops it. In a change the run
++    /// that its point was asked of is said to have ended, by the point's name:
++    /// without that word the cluster holds the machine for its saved state.
++    async fn memory_is_lost(
++        &mut self,
++        id: &MachineId,
++        wanted: &Machine,
++        point: Option<PointId>,
++    ) -> anyhow::Result<()> {
+         let why = "its memory is lost: it has no vmm on this worker and no hibernation of it is in the pool";
+         tracing::error!(%id, "{why}");
++        let point = point.filter(|_| wanted.change.is_some());
++        let doing = match &point {
++            Some(_) => crate::state::Doing::Run,
++            None => crate::state::Doing::Hibernation,
++        };
+         self.parts.cluster.register(Change::Stayed {
+             machine: id.clone(),
+             why: why.to_owned(),
+-            doing: crate::state::Doing::Hibernation,
+-            point: None,
++            doing,
++            point,
+         });
+         self.give_up_machine(id, Leaving::Stays, VmmLog::Kept)
+             .await?;
+@@ -13585,6 +13641,189 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+         bail!("{why}")
+     }
+ 
++    /// The one judge of what is left of `id`, whose vmm went while it
++    /// hibernates: nothing may give its memory up, or say that it stopped,
++    /// before this says that it is lost.
++    async fn hibernation_left(&mut self, id: &MachineId) -> anyhow::Result<Left> {
 +        // Only the cluster of now may say that memory is lost: a worker that
 +        // has just started may see a state from before the save was whole.
 +        let Some(now) = self.cluster_of_now(id).await else {
-+            return Ok(());
++            return Ok(Left::Waits);
 +        };
 +        // The storage server says again what is whole before it says what it
 +        // writes. So it is asked first, and the state is read anew after it.
 +        let unwritten = self.not_written(&own_hibernations(&now, id));
 +        let Some(now) = self.cluster_of_now(id).await else {
-+            return Ok(());
++            return Ok(Left::Waits);
 +        };
 +        let own = own_hibernations(&now, id);
-+        let gone = self.lost_before_saved(&now, &own, &unwritten)?;
-+        if !gone && any_is_there(&now, &own) {
-             tracing::warn!(%id, "the machine has no vmm here and its hibernation is kept in the pool: it is hibernated");
-             self.give_up_machine(id, Leaving::Leaves, VmmLog::Goes)
-                 .await?;
-             self.report(id, Phase::Hibernated);
-             return Ok(());
-         }
--        if !own.is_empty() {
--            bail!("its hibernation waits for its state to be kept in the pool");
-+        if !gone {
-+            self.save_what_is_here(&now, &own)?;
-+            let why = "its hibernation waits for its state to be kept in the pool";
-+            self.look_again(id, why).await;
++        if self.lost_before_saved(&now, &own, &unwritten)? {
++            let from = now
++                .machines
++                .get(id)
++                .and_then(|machine| machine.from.clone());
++            let own = |from: &PointId| own.iter().any(|(name, _)| *name == from);
++            return Ok(Left::Lost(from.filter(own)));
++        }
++        self.save_what_is_here(&now, &own)?;
++        self.there_or_waits(id).await?;
++        Ok(Left::Waits)
++    }
++
++    /// Says that `id`, whose hibernation is not lost, is hibernated once the
++    /// cluster has agreed that it is in the pool, and why it waits before.
++    async fn there_or_waits(&mut self, id: &MachineId) -> anyhow::Result<()> {
++        if self.agreed_there(id) {
++            tracing::warn!(%id, "the machine has no vmm here and its hibernation is kept in the pool: it is hibernated");
++            self.give_up_machine(id, Leaving::Leaves, VmmLog::Goes)
++                .await?;
++            self.report(id, Phase::Hibernated);
 +            return Ok(());
-         }
-         let why = "its memory is lost: it has no vmm on this worker and no hibernation of it is in the pool";
-         tracing::error!(%id, "{why}");
-@@ -13585,6 +13631,114 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
-         bail!("{why}")
-     }
- 
++        }
++        let why = "its hibernation waits for its state to be kept in the pool";
++        self.look_again(id, why).await;
++        Ok(())
++    }
++
++    /// Whether the cluster has AGREED that a hibernation of `id` is in the
++    /// pool. This worker's own word of it is not enough to give the memory up:
++    /// it is lost with this program, and the storage server, told to forget
++    /// the layer, does not say it again.
++    fn agreed_there(&self, id: &MachineId) -> bool {
++        let agreed = self.parts.cluster.agreed();
++        any_is_there(&agreed, &own_hibernations(&agreed, id))
++    }
++
++    fn has_a_vmm(&self) -> bool {
++        let phase = self.running.as_ref().map(|running| running.phase);
++        matches!(phase, Some(Phase::Running | Phase::Paused))
++    }
++
++    /// Whether the vmm of `id` went while this worker held it for its
++    /// hibernation, which was not called off.
++    fn went_hibernating(&self, id: &MachineId, wanted: &Machine) -> bool {
++        wanted.wanted == Phase::Hibernated
++            && matches!(wanted.phase, Phase::Running | Phase::Paused)
++            && !lock(&self.called_off).contains_key(id)
++    }
++
 +    /// The state of the cluster as it is now, read anew: the one that a pass
 +    /// began with may be from before the last words of this worker's dead run.
 +    /// None while this worker does not follow the cluster yet, and where `id`
@@ -250,12 +358,22 @@ index 016922d..d9326ba 100644
 +    ) -> anyhow::Result<bool> {
 +        for (name, point) in own {
 +            let missing = self.missing(now, point)?;
-+            let memory = missing.iter().any(|layer| unwritten.contains(layer));
++            let memory = missing
++                .iter()
++                .any(|layer| unwritten.contains(layer) && !self.told_whole(layer));
 +            if !memory && !self.lacks_state(name, point, unwritten) {
 +                return Ok(false);
 +            }
 +        }
 +        Ok(true)
++    }
++
++    /// Whether the storage server has said that `layer` is whole, which the
++    /// cluster may not have yet.
++    fn told_whole(&self, layer: &AnyLayer) -> bool {
++        let heard = &self.parts.link.heard;
++        matches!(layer, AnyLayer::Memory(memory)
++            if heard.read(|heard| heard.saved.contains(memory)))
 +    }
 +
 +    /// The layers of the point's memory that the cluster does not have as
@@ -271,13 +389,12 @@ index 016922d..d9326ba 100644
 +    }
 +
 +    /// Whether the pool lacks the point's state, and nothing here is about to
-+    /// keep it: no bytes, no order, and no write of the storage server.
++    /// keep it: no order, and no write of the storage server.
 +    fn lacks_state(&self, name: &PointId, point: &Point, unwritten: &BTreeSet<AnyLayer>) -> bool {
 +        let heard = &self.parts.link.heard;
 +        let keeps = |order: &Order| matches!(order, Order::Keep { point, .. } if point == name);
 +        !point.kept_in_pool
 +            && unwritten.contains(&AnyLayer::State(name.clone()))
-+            && !lock(&self.sent).contains_key(name)
 +            && heard.unanswered(&keeps).is_empty()
 +            && !heard.read(|heard| heard.kept.contains(name))
 +    }
@@ -285,6 +402,20 @@ index 016922d..d9326ba 100644
      /// Reads back the state the storage server says it keeps for `point`:
      /// a machine is given up only once its hibernation's state comes back
      /// from the pool as the bytes its vmm gave.
+@@ -13674,6 +13913,13 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+             .get(id)
+             .map_or(Phase::Running, |machine| machine.phase);
+         self.look(id).await?;
++        // With its vmm gone there is no run to go back to, and what is saved
++        // of it is all there is: it is judged, not called off.
++        if !self.has_a_vmm() {
++            tracing::warn!(%id, "its hibernation is not called off, as its vmm is gone: {why:#}");
++            self.looks_again = true;
++            return Ok(());
++        }
+         let paused = self
+             .running
+             .as_ref()
 diff --git a/worker/bin/src/work/change.rs b/worker/bin/src/work/change.rs
 index f4c3a27..c0cb330 100644
 --- a/worker/bin/src/work/change.rs
