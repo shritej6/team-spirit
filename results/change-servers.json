@@ -1,0 +1,46 @@
+{
+ "about": "demo/change/servers_test.py on 2 January 2027: two virtual servers inside one GitHub runner, Virtax 0.1.29 without changes. A server is taken away for 20 s and comes back. All runs of the test that started, from their logs. Times in seconds from the loss.",
+ "runs": [
+  {
+   "run": "https://github.com/shritej6/team-spirit/actions/runs/53282030036",
+   "note": "The test had five losses then, and the caller gave up after 3 s.",
+   "move": {"moves": 2, "same_connection": true, "longest_wait": 2.91},
+   "losses": [
+    {"kind": "power", "server": 1, "dead": 4.038, "back": 20.014, "healthy": 36.022, "answers_again": 63.44, "same_process": false, "longest_wait_on_other": 0.25, "wrong": []},
+    {"kind": "cut", "server": 1, "dead": 2.475, "back": 20.162, "healthy": 33.139, "answers_again": 23.09, "same_process": true, "longest_wait_on_other": 0.07, "wrong": []},
+    {"kind": "freeze", "server": 1, "dead": 9.489, "back": 20.07, "healthy": 21.308, "answers_again": 20.46, "same_process": true, "longest_wait_on_other": 0.05, "wrong": []},
+    {"kind": "power", "server": 0, "dead": 5.191, "back": 20.171, "healthy": 38.928, "answers_again": 60.6, "same_process": false, "longest_wait_on_other": 0.1, "wrong": []},
+    {"kind": "power", "server": 1, "dead": 8.49, "back": 20.273, "healthy": 36.998, "answers_again": 66.2, "same_process": false, "longest_wait_on_other": 0.1, "wrong": []}
+   ],
+   "planted_faults_not_found": []
+  },
+  {
+   "run": "https://github.com/shritej6/team-spirit/actions/runs/53283260886",
+   "note": "Ended red. lose.sh took the time of day then, which was set back during the freeze: healthy comes before back, and the judge called that loss wrong. The caller gave up after 3 s and connected anew, so its new connection does not show that the old one was lost.",
+   "move": {"moves": 2, "same_connection": false, "longest_wait": 4.95},
+   "losses": [
+    {"kind": "power", "server": 1, "dead": 9.184, "back": 20.098, "healthy": 37.519, "answers_again": 47.44, "same_process": false, "longest_wait_on_other": 0.03, "wrong": []},
+    {"kind": "cut", "server": 1, "dead": 9.534, "back": 20.052, "healthy": 29.568, "answers_again": 24.18, "same_process": true, "longest_wait_on_other": 0.03, "wrong": []},
+    {"kind": "freeze", "server": 1, "dead": 10.149, "back": 20.341, "healthy": 20.289, "answers_again": 20.35, "same_process": true, "longest_wait_on_other": 0.04, "wrong": [ "the lost server still answered" ]},
+    {"kind": "power", "server": 0, "dead": 9.578, "back": 20.072, "healthy": 37.802, "answers_again": 48.43, "same_process": false, "longest_wait_on_other": 0.04, "wrong": []},
+    {"kind": "power", "server": 1, "dead": 1.145, "back": 20.059, "healthy": 37.49, "answers_again": 48.17, "same_process": false, "longest_wait_on_other": 0.03, "wrong": []},
+    {"machine_runs_on_without_worker": true, "kind": "worker, then power", "server": 1, "dead": 5.265, "back": 20.076, "healthy": 38.149, "answers_again": 49.14, "same_process": false, "longest_wait_on_other": 0.03, "wrong": []}
+   ],
+   "planted_faults_not_found": []
+  },
+  {
+   "run": "https://github.com/shritej6/team-spirit/actions/runs/53284551390",
+   "note": "lose.sh takes a clock that nobody sets, and the caller waits 30 s.",
+   "move": {"moves": 2, "same_connection": true, "longest_wait": 4.67},
+   "losses": [
+    {"kind": "power", "server": 1, "dead": 2.85, "back": 20.13, "healthy": 37.26, "answers_again": 47.84, "same_process": false, "longest_wait_on_other": 0.03, "wrong": []},
+    {"kind": "cut", "server": 1, "dead": 8.83, "back": 20.02, "healthy": 29.52, "answers_again": 27.78, "same_process": true, "longest_wait_on_other": 0.03, "wrong": []},
+    {"kind": "freeze", "server": 1, "dead": 9.45, "back": 20.02, "healthy": 20.7, "answers_again": 20.11, "same_process": true, "longest_wait_on_other": 0.03, "wrong": []},
+    {"kind": "power", "server": 0, "dead": 2.63, "back": 20.12, "healthy": 37.97, "answers_again": 50.03, "same_process": false, "longest_wait_on_other": 0.03, "wrong": []},
+    {"kind": "power", "server": 1, "dead": 9.71, "back": 20.08, "healthy": 37.9, "answers_again": 47.25, "same_process": false, "longest_wait_on_other": 0.03, "wrong": []},
+    {"machine_runs_on_without_worker": true, "kind": "worker, then power", "server": 1, "dead": 6.05, "back": 20.06, "healthy": 37.56, "answers_again": 46.63, "same_process": false, "longest_wait_on_other": 0.03, "wrong": []}
+   ],
+   "planted_faults_not_found": []
+  }
+ ]
+}
