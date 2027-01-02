@@ -1,0 +1,32 @@
+name: change ripple
+# Does the kernel take our change of Virtax's network programs, and does a copy's packet to a
+# machine without a copy stay inside and leave a note? No cluster, no machine. Virtax as
+# released goes first, so a failure of this computer is not taken for ours. Limit: 30 minutes.
+on:
+  push:
+    branches: [change/v2]
+    paths: [virtax/change/0021-ripple.patch, scripts/test-ripple.sh, .github/workflows/change-ripple.yml]
+permissions:
+  contents: read
+concurrency: # a newer push ends the older run
+  group: change-ripple-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  kernel:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/fetch-virtax.sh ~/virtax
+      - name: Tools
+        run: |
+          scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+          sudo apt-get install -y -qq nftables iproute2 >/dev/null
+        shell: bash # stops when either side of the pipe fails
+      - name: Virtax as released
+        run: scripts/test-ripple.sh ~/virtax stock
+      - name: With our change
+        if: success() || failure()
+        run: scripts/test-ripple.sh ~/virtax ours
+      - name: A planted fault is noticed
+        run: scripts/test-ripple.sh ~/virtax fault
