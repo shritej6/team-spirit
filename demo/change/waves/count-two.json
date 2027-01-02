@@ -1,0 +1,3 @@
+{"seed": 71, "build": "not chosen yet", "runners": [
+  {"what": "two", "how": "named", "count": 7, "minutes": 50, "kinds": "power,cut,freeze"},
+  {"what": "two", "how": "ripple", "count": 1, "minutes": 50, "kinds": "power,cut,freeze"}]}

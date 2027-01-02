@@ -17,7 +17,7 @@ RUN = "https://example.test/runs/1"
 def row(name, **fields):
     """The fields of a trial that the numbers need."""
     return {"trial": name, "kind": "none", "asked": "commit", "state": "done", "because": None, "hit_ns": None,
-            "began_ns": 10 * SECOND, "build": "b1", "helped": [], "ended": True, **fields}
+            "began_ns": 10 * SECOND, "said_done_ns": None, "promise": "memory", "build": "b1", "helped": [], "ended": True, **fields}
 
 
 class Numbers(unittest.TestCase):
@@ -32,8 +32,13 @@ class Numbers(unittest.TestCase):
         for one in rows:
             answers = [{"n": n, "ok": True, "t0": 11 * SECOND, "t1": int((11 + wait) * SECOND)} for n, wait in enumerate(waits)]
             answers += [{"n": 99, "ok": False, "t0": 11 * SECOND, "t1": 12 * SECOND}] * lost
-            with gzip.open(folder / f"answers-{one['trial']}.jsonl.gz", "wt") as file:
-                file.writelines(json.dumps(line) + "\n" for line in answers)
+            answers = [{"life": "l", "life_b": "l", **line} for line in [*answers, {"n": 98, "ok": True, "t0": 20 * SECOND, "t1": 20 * SECOND}]]
+            others = [{"m": letter, "ok": True, "t1": 20 * SECOND, "life": one.get("life", "l") if letter == "c" else "l"} for letter in "ccd"]
+            others[0]["life"] = "l"
+            one.pop("life", None)
+            for what, lines in (("answers", answers), ("others", others)):
+                with gzip.open(folder / f"{what}-{one['trial']}.jsonl.gz", "wt") as file:
+                    file.writelines(json.dumps(line) + "\n" for line in lines)
             (folder / f"steps-{one['trial']}.txt").write_text(
                 f"{15 * SECOND} change step=decided id={one['trial']} member=a side=new\n", encoding="utf-8")
             each.append({"trial": one["trial"], "verdict": "passed", "broken": [], "unknown": {}, **(verdicts or {}).get(one["trial"], {})})
@@ -53,6 +58,10 @@ class Numbers(unittest.TestCase):
         folder = self.folder("trials-two1", rows, verdicts={"one1-002": {"broken": ["R2"], "verdict": "failed"}})
         self.assertEqual([self.value(folder, name)["value"] for name in ("KILLS", "SERVER_LOSSES", "MIXES", "SERVER_MIXES")],
                          ["1", "1", "1", "1"])
+
+    def test_a_machine_that_forgot_is_counted(self):
+        folder = self.folder("trials-one1", [row("one1-001"), row("one1-002", life="another")])
+        self.assertEqual(self.value(folder, "MEMORY_LOST")["value"], "1")
 
     def test_a_trial_that_nobody_could_judge_is_told(self):
         folder = self.folder("trials-one1", [row("one1-001")], verdicts={"one1-001": {"unknown": {"R2": "no last read"}, "verdict": "unknown"}})
@@ -86,8 +95,8 @@ class Numbers(unittest.TestCase):
     def test_a_price_round_without_a_length_is_refused_and_not_left_out(self):
         folder = self.folder("trials-priceone1", [row("priceone1-001")])
         for version, good in ((2, True), (1, False)):
-            answers = [{"op": "add", "n": 1, "ok": True, "t0": 11 * SECOND, "t1": 13 * SECOND, "va": 2, "vb": 2}]
-            others = [{"m": "c", "ok": True, "t0": 11 * SECOND, "t1": 14 * SECOND, "v": version}]
+            answers = [{"op": "add", "n": 1, "ok": True, "t0": 11 * SECOND, "t1": 13 * SECOND, "va": 2, "vb": 2, "life": "l", "life_b": "l"}]
+            others = [{"m": "c", "ok": True, "t0": 11 * SECOND, "t1": 14 * SECOND, "v": version, "life": "l"}]
             for name, lines in (("answers", answers), ("others", others)):
                 with gzip.open(folder / f"{name}-priceone1-001.jsonl.gz", "wt") as file:
                     file.writelines(json.dumps(line) + "\n" for line in lines)

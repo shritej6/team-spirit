@@ -10,6 +10,8 @@ KILLS, SERVER_LOSSES      faults that really took place, in all trials
 MIXES, SERVER_MIXES       trials where the judge saw two versions (R2) or an old answer after a new one
                           (R3), of all trials and of those that lost a server. Trials in which it
                           could not tell are added in words: "0 (3 not known)"
+MEMORY_LOST               trials that promise the memory, in which a machine started without it or was
+                          not heard at the end (memory.py)
 HUNG                      changes that Virtax had not ended within the told time
 WORKER_KILLS_BEFORE_DECISION, CANCELLED_BY_WORKER    of the trials that ask for a commit: the worker
                           was killed before the decision, and how many of these changes were cancelled
@@ -24,6 +26,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import memory
 import price
 import record
 import waits
@@ -46,11 +49,13 @@ def read_folder(folder, build):
                                     if one["t1"] is None or one["t1"] >= row["began_ns"]]
         steps = "" if cut_off else (folder / f"steps-{name}.txt").read_text(encoding="utf-8")
         judged = each.get(name, {})
+        wrong = {} if cut_off or not build else memory.look(folder, row)
         priced = folder.name.startswith("trials-price")
         if priced and cut_off:
             raise SystemExit(f"{name}: this round was cut off, so the price is not known")
         others = record.read(folder / f"others-{name}.jsonl.gz") if priced else []
         trials.append({"row": row, "price": (lines, others, row["began_ns"]) if priced else None, "lost": sum(not one["ok"] for one in lines),
+                       "forgot": row.get("promise") == "memory" and (cut_off or any(wrong.values())),
                        "wait": max(((one["t1"] - one["t0"]) / 1e9 for one in lines if one["ok"]), default=0),
                        "early": not cut_off and waits.could_be_lost(row, steps),
                        "mix": bool(MIX & set(judged.get("broken", ()))), "no_idea": bool(MIX & set(judged.get("unknown", ())))})
@@ -69,7 +74,7 @@ def of_changes(trials):
     early = [one for one in trials if one["early"] and one["row"]["kind"] == "worker"]
     quiet = [one["wait"] for one in trials if one["row"]["kind"] == "none" and one["wait"]]
     return {"KILLS": sum(one["row"]["kind"] in record.PROGRAMS for one in trials), "SERVER_LOSSES": len(servers),
-            "MIXES": mixes(trials), "SERVER_MIXES": mixes(servers), "HUNG": sum(one["row"]["ended"] is False for one in trials),
+            "MIXES": mixes(trials), "SERVER_MIXES": mixes(servers), "MEMORY_LOST": sum(one["forgot"] for one in trials), "HUNG": sum(one["row"]["ended"] is False for one in trials),
             "WORKER_KILLS_BEFORE_DECISION": len(early), "CANCELLED_BY_WORKER": sum(one["row"]["state"] == "aborted" for one in early),
             "LOST": sum(one["lost"] for one in trials), "WAIT_MAX": price.text(max(one["wait"] for one in trials)),
             **({"WAIT_NO_KILL": price.text(max(quiet))} if quiet else {})}

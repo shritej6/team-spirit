@@ -62,6 +62,13 @@ def called_off(off, since, letters):
     return [f"{letters.get(machine, 'a copy')}: {plain(why, letters)}" for at, _, why, machine in off if at >= since]
 
 
+def forgot(members, letters):
+    """The members whose memory Virtax itself calls lost. None when it does not say so of each."""
+    if not members or any(type(one.get("memoryKept")) is not bool for one in members):
+        return None
+    return sorted(letters.get(one.get("machine"), "?") for one in members if not one["memoryKept"])
+
+
 class Trial:
     killer_kind = kill.Killer
 
@@ -169,6 +176,7 @@ class Trial:
         self.row["ended"], self.row["ends_within_s"] = last.get("ended"), self.place.deadline
         if "members" in last:
             self.row["members"] = sorted(letters.get(one.get("machine"), "?") for one in last["members"])
+            self.row["memory_lost"] = forgot(last["members"], letters)
         if self.options.asleep:
             self.place.wake(self.machines["c"])
         time.sleep(MORE)

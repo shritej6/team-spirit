@@ -52,6 +52,7 @@ What was seen:
   asked at most, since the begin or the kill. A change that had not ended by then is red (`ended`)
   called_off: why the worker did not hold a machine, in its own words: ["a: ...", "a copy: ..."]. null when nobody looked
   members: the machines that it listed then, as letters, "?" for a strange one, or null
+  memory_lost: the members whose memory Virtax itself calls lost, or null when it did not say
   same_change: all begins with the one key gave one id (null when fewer than two answered)
   left_over: names of what stayed, or null when nobody could look
   why: text for a person. verdict: always null here
@@ -121,6 +122,7 @@ TRIAL = {
     "began_ns": or_null(moment), "said_done_ns": or_null(moment),
     "caller_exit": or_null(lambda value: number(value) and value in (0, 1, 2)), "calls": calls, "state": text,
     "members": or_null(lambda value: type(value) is list and all(one in tuple("abcd?") for one in value)),
+    "memory_lost": or_null(lambda value: type(value) is list and all(one in tuple("abcd?") for one in value)),
     "same_change": or_null(lambda value: type(value) is bool),
     "left_over": or_null(lambda value: type(value) is list and all(map(text, value))),
     "why": lambda value: type(value) is str, "verdict": lambda value: value is None,
@@ -265,7 +267,7 @@ def empty(name, why, promise="memory"):
     """The line of a trial of which nothing is known. The judge must call it unknown."""
     return {"format": FORMAT, "trial": name, "seed": None, "shape": "unknown", "asked": "commit", "planned": "none",
             "kind": "none", "aim": None, "ripple": None, "limit_s": None, "ends_within_s": None, "ended": None, "called_off": None, "build": None, "reset": None, "restarts": None, "asleep": None, "because": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
-            "said_done_ns": None, "caller_exit": None, "calls": [], "state": "unknown", "members": None, "same_change": None,
+            "said_done_ns": None, "caller_exit": None, "calls": [], "state": "unknown", "members": None, "memory_lost": None, "same_change": None,
             "left_over": None, "why": why, "verdict": None}
 
 
