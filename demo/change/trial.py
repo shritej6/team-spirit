@@ -39,6 +39,11 @@ import record
 HERE = Path(__file__).resolve().parent
 
 
+# Each customer asks about every 0.05 s. They go on for this long after the change has ended:
+# a connection that says nothing after the end cannot be judged.
+MORE = 0.5      # seconds
+
+
 def caller_vx():
     """The name of the program `vx`, for those who call it."""
     return os.environ.get("VX", "vx")
@@ -157,6 +162,7 @@ class Trial:
             self.row["members"] = sorted(letters.get(one.get("machine"), "?") for one in last["members"])
         if self.options.asleep:
             self.place.wake(self.machines["c"])
+        time.sleep(MORE)
         self.stop_client()
         self.row["left_over"] = self.look_for_rest()
         self.row["helped"] = sorted({*helped, *self.place.helped()})      # also when it was done in between

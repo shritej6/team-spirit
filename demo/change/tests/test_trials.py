@@ -4,6 +4,7 @@ Two things are not ours here and decide: the practice command and the judge, bot
 Venkata. A door that lies breaks one rule on purpose. The judge must then find that rule in
 the record: so the record shows what happened, also when it is wrong.
 """
+import gzip
 import json
 import os
 import signal
@@ -113,6 +114,17 @@ class Trials(Folder):
         record.begin(self.folder / "True", "r1-002", "memory")
         record.close(self.folder / "True")
         self.assertEqual(len(record.not_counted(self.folder / "True")), 1)     # nobody looked
+
+    def test_each_customer_asks_again_after_the_end(self):
+        """Without it a connection may be silent after "done", and nobody knows if it lives."""
+        self.assertEqual(practice(self.folder / "t", "--trials", "1")[0], 0)
+        row, last = self.rows()[0], {}
+        with gzip.open(next((self.folder / "t").glob("answers-*.jsonl.gz")), "rt") as file:
+            for line in map(json.loads, file):
+                last.setdefault(line["c"], []).append(line["t1"])
+        kept = [max(times) for times in last.values() if len(times) > 1]
+        self.assertTrue(kept)
+        self.assertGreater(min(kept), row["said_done_ns"] + 200_000_000)
 
     def test_another_build_is_not_counted(self):
         self.assertEqual(practice(self.folder / "t", "--trials", "1")[0], 0)
