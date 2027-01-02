@@ -1,4 +1,9 @@
-"""Hears the questions of quantum devices, one on each connection."""
+"""Hears the questions of the quantum devices (simulated) on a Unix socket.
+
+Each machine has one device. It opens a connection for each question, and waits for the
+reply, which comes from the conductor. No reply means that the device asks again. The
+form of the messages is in docs/INTERFACES.md, section 2.
+"""
 
 from __future__ import annotations
 
@@ -18,12 +23,13 @@ from .limits import QUESTION_BYTES
 from .records import Unusable
 
 log = logging.getLogger("engine")
-LONGEST = 200  # of what a guest said, in the log
+LONGEST = 200  # letters of what a guest said that go into the log
 SOCKET = Path("/run/virtax-quantum/engine.sock")
 
 
 def receive(stream: socket.socket) -> dict[str, object]:
-    """One message: a JSON object after its length."""
+    """Reads one message: its length in 4 bytes, then a JSON object. Raises `ValueError` for
+    anything else. The length is checked before the text is read into memory."""
     (length,) = struct.unpack("<I", _exactly(stream, 4))
     if length > QUESTION_BYTES:
         raise ValueError(f"a message of {length} bytes is too long")
@@ -34,6 +40,7 @@ def receive(stream: socket.socket) -> dict[str, object]:
 
 
 def _question(stream: socket.socket) -> tuple[str, int, dict[str, object]]:
+    """The machine, the number and the whole question. `ValueError` when one is missing."""
     question = receive(stream)
     machine, seq = question.get("machine"), question.get("seq")
     if not isinstance(machine, str) or not isinstance(seq, int):
@@ -42,6 +49,7 @@ def _question(stream: socket.socket) -> tuple[str, int, dict[str, object]]:
 
 
 def _exactly(stream: socket.socket, count: int) -> bytes:
+    """Reads `count` bytes. One `recv` can give fewer than were asked for."""
     data = b""
     while len(data) < count:
         more = stream.recv(count - len(data))
@@ -52,11 +60,14 @@ def _exactly(stream: socket.socket, count: int) -> bytes:
 
 
 def send(stream: socket.socket, message: dict[str, object]) -> None:
+    """Writes one message in the same form as `receive` reads it."""
     data = json.dumps(message).encode()
     stream.sendall(struct.pack("<I", len(data)) + data)
 
 
 class _Handler(socketserver.BaseRequestHandler):
+    """Answers one connection, in a thread of its own."""
+
     server: Server
 
     def handle(self) -> None:
@@ -72,11 +83,13 @@ class _Handler(socketserver.BaseRequestHandler):
             # asks again once the machine goes on.
             log.debug("a device hung up")
         except ClusterError as error:
-            # No answer, so the device asks again. A world that gets no further
-            # runs out of time.
+            # Without a reply the device asks again. If this never works, the world
+            # runs out of time and stays unknown.
             log.warning("a machine was not saved, its device asks again: %s", error)
 
     def _answer(self, machine: str, seq: int, question: dict[str, object]) -> None:
+        """Sends the answer, or the error of a refused question. Sends nothing when the
+        device must ask again, or when the engine itself failed."""
         try:
             value = self.server.conductor.answer(machine, seq, question)
         except Refused as refused:
@@ -85,7 +98,7 @@ class _Handler(socketserver.BaseRequestHandler):
             return
         except ClusterError:
             raise
-        except Exception as error:  # noqa: BLE001 - said in the log; the world stays unknown
+        except Exception as error:  # noqa: BLE001 - it is in the log, and the world stays unknown
             where = "".join(traceback.format_tb(error.__traceback__))
             self.server.complain(f"engine for {machine}", f"{where}the engine failed at {machine}'s"
                                  f" question {seq}", f"{type(error).__name__}: {error}", logging.ERROR)
@@ -95,7 +108,8 @@ class _Handler(socketserver.BaseRequestHandler):
 
 
 def remove_stale(path: Path) -> None:
-    """Removes the socket that a killed engine left; one that hears stays."""
+    """Removes the socket file that a killed engine left. To find out, it connects: when
+    another engine answers there, the file stays."""
     try:
         with socket.socket(socket.AF_UNIX) as stream:
             stream.connect(str(path))
@@ -108,8 +122,10 @@ def remove_stale(path: Path) -> None:
 
 
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
-    daemon_threads = True
-    request_queue_size = 128
+    """The engine's end of the socket. Use it in `with`: it hears until the block ends."""
+
+    daemon_threads = True  # a device that waits must not keep the engine from its end
+    request_queue_size = 128  # many copies can connect at once, and Python would queue only 5
 
     def __init__(self, path: Path, conductor: Conductor) -> None:
         remove_stale(path)
@@ -124,8 +140,9 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         self._complained: set[str] = set()
 
     def complain(self, machine: str, what: str, why: str, level: int = logging.WARNING) -> None:
-        """Logs the first fault of a machine only, short and in one line: a
-        broken guest may ask wrongly for ever, and the words are its own."""
+        """Logs only the first fault of each machine, because a broken guest can ask wrongly
+        for ever. The text can come from the guest, so it is cut, and `ascii` keeps it in
+        one line without control characters."""
         first = machine not in self._complained
         self._complained.add(machine)
         log.log(level if first else logging.DEBUG,
@@ -138,4 +155,4 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     def __exit__(self, *_: object) -> None:
         self.shutdown()
         self.server_close()
-        remove_stale(self._path)  # by now another engine may hear there
+        remove_stale(self._path)  # only if it is stale: another engine can hear there by now
