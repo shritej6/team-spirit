@@ -6,7 +6,7 @@
 #   ours   with our patches: all tests must pass
 #   fault  ours, but each node counts the position of the log that it has read, and not the one
 #          in force: our tests must notice, for the worker and for the ingress node. Then
-#          ours, but a worker never looks for a machine of the change among those without a tap
+#          ours, but a worker skips a machine of the change itself that has no tap
 # Needs the tools of install-change-tools.sh on PATH, and root. The checkout is reset: keep no
 # work of your own in it.
 set -euo pipefail
@@ -14,7 +14,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CHECK="match holds() {"
 FAULT="match Ok::<_, Error>(Holds::All) {"
-TAPS="find(|net| is_asked(asked, net))"
+TAPS="no_tap(net) ||"
 PLACES=(worker/bin/src/applied.rs ingress/bin/src/cluster.rs)
 cd "$1"
 
@@ -57,7 +57,7 @@ fresh
 case "$2" in
 ours)
   CLUSTER=$(build virtax-cluster --lib)
-  run 7 env "$CLUSTER" change_confirm::
+  run 8 env "$CLUSTER" change_confirm::
   WORKER=$(build virtax-worker --bins)
   run 4 env "$WORKER" applied::tests::
   INGRESS=$(build virtax-ingress --lib)
@@ -76,7 +76,7 @@ fault)
   notices as_root "$WORKER" as_root_a_position_is_said_only_while_the_kernel_sends_to_the_machine
   fresh
   [ "$(grep -cF "$TAPS" "${PLACES[0]}")" = 1 ] || { echo "the look for taps is not where it was" >&2; exit 1; }
-  sed -i "s/$TAPS/find(|_| false)/" "${PLACES[0]}"
+  sed -i "s/$TAPS/false \&\& $TAPS/" "${PLACES[0]}"
   WORKER=$(build virtax-worker --bins)
   notices env "$WORKER" applied::tests::a_net_without_a_tap_matters_only_to_its_own_change
   ;;
