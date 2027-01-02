@@ -12,6 +12,7 @@ MODE = slice(4, 8)                        # of the control file: 1 is switched o
 
 
 def short_hash(data):
+    """Twelve characters of the SHA-256: enough to see that two things are equal."""
     return hashlib.sha256(data if isinstance(data, bytes) else data.encode()).hexdigest()[:12]
 
 
@@ -48,6 +49,7 @@ def loaded(pid):
 
 
 def switched_on():
+    """Whether a control file of the shield says that the upgrade is on."""
     return any(path.read_bytes()[MODE] == b"\1\0\0\0" for path in HOME.glob("*/*/control"))
 
 
@@ -89,9 +91,11 @@ class Crash:
         self._thread.start()
 
     def now(self):
+        """Seconds since the watch began, which is just after the kill."""
         return round(time.monotonic() - self._began, 3)
 
     def _watch(self):
+        """Looks every 5 ms, until the process is gone or the watch is over."""
         while not self._over.wait(0.005):
             state = dumping(self._pid)
             if state and self.seen is None:
@@ -112,6 +116,7 @@ class Crash:
 
 
 def differences(before, after):
+    """The names of the parts that are not the same in both looks."""
     return [name for name in before if before[name] != after[name]]
 
 

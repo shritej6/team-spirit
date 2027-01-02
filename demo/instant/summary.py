@@ -1,5 +1,5 @@
 """What the copies from half-done upgrades show. Every rule here was written
-before the runs that it judges (docs/INSTANT.md).
+before the runs that it judges (docs/INSTANT.md). Runs on the host, after them.
 
 usage: summary.py walk STEPS CONTROL.worlds FILE.worlds...   every instant of one upgrade
        summary.py points FILE.worlds...                      many copies of a few instants
@@ -8,6 +8,7 @@ usage: summary.py walk STEPS CONTROL.worlds FILE.worlds...   every instant of on
        summary.py compare FILE.plain FILE.worlds...          those pairs as plain processes:
                                                              the same steps and verdicts?
        summary.py lines FILE...                              one line for each future, to publish
+A .worlds file has the engine's records of one tree of copies.
 Prints JSON, and ends with 1 when a check failed. Unknown is never passed.
 """
 import json
@@ -20,6 +21,8 @@ from pathlib import Path
 from look import short_hash
 
 ENOUGH = 10                               # fewer futures of the rarer kind say nothing
+# How often the verdicts are dealt out again, the start of the random numbers, so that each
+# run of this file gives the same result, and the limit below which it is not chance.
 SHUFFLES, SEED, SURE = 10_000, 1, 0.01
 GOES_ON, KILLED, ALONE = 0, 1, 2
 
@@ -31,7 +34,8 @@ def apart(note):
 
 
 def futures(path):
-    """(the futures with a verdict, how many have none)"""
+    """The futures of one file with a verdict, and how many have none. A machine that was
+    only copied further is no future: it is the parent of others."""
     rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
     parents, found, unknown = {row["parent"] for row in rows}, [], 0
     for row in rows:
@@ -45,11 +49,13 @@ def futures(path):
 
 
 def read(paths):
+    """The same for several files together."""
     each = [futures(path) for path in paths]
     return [one for some, _ in each for one in some], sum(unknown for _, unknown in each)
 
 
 def by(things, key):
+    """The things in groups, by what `key` gives for each."""
     groups = defaultdict(list)
     for one in things:
         groups[key(one)].append(one)
@@ -106,7 +112,8 @@ def _instant(number, step, some, whole, ending):
 
 
 def walk(steps, control, paths):
-    """Every step of one upgrade, as an instant that was saved."""
+    """Every step of one upgrade, as an instant that was saved. `control` has one upgrade
+    that nobody saved: the copies that go on must take its steps and leave its files."""
     found, unknown = read(paths)
     (quiet,), none = futures(control)
     whole, wrong = short_hash("\n".join(steps)), defaultdict(list)
@@ -172,6 +179,8 @@ def decided(strata):
 
 
 def points(paths):
+    """When is the outcome decided? For all runners together, and for each by itself. A file
+    is called RUNNER--NAME, and a point is one place in one file."""
     found, unknown = read(paths)
     runners = by(found, lambda one: one["file"].partition("--")[0])
     strata = [[(sum(one["passed"] for one in some), len(some))
@@ -223,7 +232,8 @@ def pairs(paths):
 
 
 def compare(plain, paths):
-    """Each pair of kills that ran as plain processes, against its copy."""
+    """Each pair of kills that ran as plain processes, against its copy: the verdict and
+    the words must be equal."""
     copies = {(one["first"]["step"], one["again"]["step"]): one for one in read(paths)[0]
               if one.get("again", {}).get("answer") == KILLED}
     other, tried = [], [json.loads(line) for line in Path(plain).read_text().splitlines()]
@@ -247,6 +257,7 @@ def lines(paths):
 
 
 def main(what, *words):
+    """Runs one of the usages above, and returns the exit code."""
     if what == "lines":
         for line in lines(words):
             print(json.dumps(line))
