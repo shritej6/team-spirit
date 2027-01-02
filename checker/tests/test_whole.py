@@ -39,7 +39,7 @@ class Records:
             line(1, 990, 1800, 2, 5, 13), line(2, 1100, 1810, 2, 6, 23),
             line(3, 1900, 1910, 2, 7, 31),
             line(1, 2100, 2110, 2, 8, 14), line(2, 2120, 2130, 2, 9, 24),
-            line(4, 2200, 2210, 2, 10, op="all", a=[], b=[], vd=1)]
+            line(4, 2200, 2210, 2, 10, op="all", a=[], b=[], vc=1, vd=1)]
         for member in "ab":
             self.last[member] = [each["n"] for each in self.lines[:-1]]
         self.steps = "".join(f"change step={step} id=7 member={member}\n" for step, member in
@@ -103,6 +103,11 @@ class Passes(Case):
     def test_a_committed_change(self):
         each = self.passes()
         self.assertEqual((each["answered"], each["unanswered"], each["longest_wait_ms"]), (9, 0, 0.00081))
+
+    def test_a_change_of_two_machines_without_a_machine_c(self):
+        self.records.trial["members"].remove("c")
+        del self.records.last["vc"]
+        self.assertIs(self.passes()["has_c"], False)
 
     def test_a_cancelled_change(self):
         self.records.cancelled()
@@ -202,6 +207,11 @@ class Broken(Case):
 
     def test_r9_c_did_not_join(self):
         self.records.trial["members"].remove("c")
+        self.breaks("R9")
+
+    def test_r9_c_did_not_join_and_gives_no_answer(self):
+        self.records.trial["members"].remove("c")
+        self.records.last["vc"] = None
         self.breaks("R9")
 
     def test_r9_d_was_touched(self):

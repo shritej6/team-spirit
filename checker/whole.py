@@ -18,7 +18,8 @@ R5  No connection that was open at the begin is lost.
 R6  "Done" is true: no old answer begins after it, and it is not said of a cancelled change.
 R7  The memory of a member is kept: its `life` stays the same.
 R8  Nothing of the change is left over.
-R9  Machine c is a member of a committed change, and machine d is never one and never changed.
+R9  Machine c, in a trial that has one, is a member of a committed change. Machine d is never
+    one and never changed.
 
 Each trial has a `promise`, and the two are reported apart:
 "memory"  The moment of the fault is inside what we promise. All rules are judged.
@@ -32,7 +33,8 @@ What the records must have:
 - An answer has `life` and `seq` of member a, and `life_b` and `seq_b` of member b.
 - `n` is another number for each add. A new connection gets a new number `c`.
 - The last request is a read, `op` "all", when all adds and the change have ended. It has the
-  ids in each member, `a` and `b`, and the version of machine d, `vd`.
+  ids in each member, `a` and `b`, and the version of machine d, `vd`. A trial with a machine c,
+  which nobody named in the change, has `vc` there too, null when c gave no answer.
 - `caller_exit` is the exit code of `vx change commit`: 0 done, 1 cancelled, 2 not known yet.
   It is null when that command was killed or not used.
 - `members` are the machines in the change at its end, as `vx change status` lists them, with
@@ -257,7 +259,7 @@ def r9_the_right_machines(trial, last, found):
     elif "d" in members:
         found.breaks("R9", "machine d was taken into the change")
     # A change that is cancelled early may end before c is asked for.
-    elif SIDES.get(trial["state"]) == NEW and "c" not in members:
+    elif SIDES.get(trial["state"]) == NEW and last and "vc" in last and "c" not in members:
         found.breaks("R9", "the change was committed, but machine c did not join")
     if last is None or not whole(last.get("vd")):
         found.cannot_tell("R9", "no last read shows the version of machine d")
@@ -346,7 +348,7 @@ def measured(trial, lines, last):
     lost = {line["n"] for line in lines if line["op"] == "add" and not line["ok"]}
     waits = [line["t1"] - line["t0"] for line in lines if line["ok"] and line["t1"] >= trial["began_ns"]]
     return {"answered": sum(line["ok"] and line["op"] == "add" for line in lines), "unanswered": len(lost),
-            "unanswered_but_there": len(lost & {*last["a"], *last["b"]}) if last else None,
+            "has_c": "vc" in last if last else None, "unanswered_but_there": len(lost & {*last["a"], *last["b"]}) if last else None,
             "longest_wait_ms": max(waits) / 1e6 if waits else None}
 
 
