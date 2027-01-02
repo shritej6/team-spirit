@@ -1,0 +1,81 @@
+"""Does the count of demo/change/enforced.py find an old answer, and nothing else?
+Run: python3 -m unittest discover -s demo/change/tests"""
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import enforced
+
+DONES = [(10.0, 2), (20.0, 3)]
+
+
+class OldAfter(unittest.TestCase):
+    def test_an_old_answer_is_old_only_when_it_was_asked_for_after_done(self):
+        rows = [[9.9, 1, "x"], [10.0, 1, "x"], [10.1, 2, "x"], [19.0, 3, "x"], [20.1, 3, "x"]]
+        self.assertEqual(enforced.old_after(rows, DONES), [])
+
+    def test_one_old_answer_is_found_among_new_ones_in_any_order(self):
+        rows = [[21.0, 3, "x"], [20.5, 2, "x"], [20.4, 3, "x"], [10.1, 1, "x"]]
+        self.assertEqual(enforced.old_after(rows, DONES), [[10.1, 1, "x"], [20.5, 2, "x"]])
+
+
+class Notes(unittest.TestCase):
+    def test_a_line_that_is_half_written_is_read_later(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "a.jsonl"
+            log.write_text('[1.0, 1, "x"]\n[2.0, 1,', encoding="utf-8")
+            notes = enforced.Notes(log)
+            self.assertEqual(notes.read(), [[1.0, 1, "x"]])
+            with log.open("a", encoding="utf-8") as out:
+                out.write(' "x"]\n')
+            self.assertEqual(notes.read(), [[1.0, 1, "x"], [2.0, 1, "x"]])
+            notes.file.close()
+
+
+class Practice:
+    """A site whose command says what `codes` has, and whose callers noted `old`."""
+
+    def __init__(self, codes, waiting, old=()):
+        self.codes, self.waiting, self.old, self.ids = list(codes), waiting, list(old), {}
+
+    def begin(self, _):
+        return {"id": "change_1", "members": [{"machine": "a", "copy": "a2"}]}
+
+    def on(self, _):
+        return "worker-0"
+
+    def commit(self, *_):
+        code = self.codes.pop(0)
+        return code, {"state": "committed" if code else "done", "waitingFor": self.waiting if code else []}
+
+    def judged(self):
+        return {"answers": 9, "old": {"a": self.old}, "lives_kept": True}
+
+
+class Frozen(unittest.TestCase):
+    def ran(self, site, status=2):
+        with (mock.patch.object(enforced, "worker") as worker, mock.patch.object(enforced, "vx", return_value=(status, {})),
+              contextlib.redirect_stdout(io.StringIO()) as out):
+            good = enforced.frozen(site, None)
+        self.assertEqual(worker.call_args_list, [mock.call(1, "off"), mock.call(1, "on")])
+        self.assertEqual(json.loads(out.getvalue())["good"], good)
+        return good
+
+    def test_a_silent_server_must_be_named_and_done_must_come_later(self):
+        self.assertTrue(self.ran(Practice([2, 0], ["worker-1"])))
+        self.assertFalse(self.ran(Practice([2, 0], [])), "nobody was named")
+        self.assertFalse(self.ran(Practice([0, 0], [])), "done was said too early")
+        self.assertFalse(self.ran(Practice([2, 2], ["worker-1"])), "done never came")
+        self.assertFalse(self.ran(Practice([2, 0], ["worker-1"]), status=0), "the status said done")
+        self.assertFalse(self.ran(Practice([2, 0], ["worker-1"], [[3, 1, "x"]])), "an old answer came")
+
+
+if __name__ == "__main__":
+    unittest.main()
