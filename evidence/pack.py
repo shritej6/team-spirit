@@ -1,10 +1,12 @@
 """Makes a package from what a run left behind.
 
-A run of the app is a folder with `run.db` and `about.json`. A run of
-`scripts/explore.sh` is a set of files NAME.worlds, NAME.json, NAME.checked and,
-when kept, NAME.models and NAME.steps. A package can be a source too: its records
-are packed anew, with more about where they come from. Only what the format names is taken: the
-ledger itself and the logs hold ids of machines, and stay where they are.
+There are three kinds of source:
+- a run of the app: a folder with `run.db` and `about.json`
+- a run of `scripts/explore.sh`: files NAME.worlds, NAME.json and NAME.checked, and
+  NAME.models and NAME.steps when they were kept
+- a package: its records are packed anew, with more about where they come from
+Only what the format names is taken. The ledger itself and the logs hold ids of machines,
+so they stay where they are.
 """
 from __future__ import annotations
 
@@ -36,13 +38,16 @@ class Left:
 
 
 def _optional(**paths: Path) -> dict[str, bytes]:
+    """The models and the steps, when the run kept them."""
     return {name: path.read_bytes() for name, path in
             ((MODELS, paths["models"]), (STEPS, paths["steps"])) if path.is_file()}
 
 
 def from_app(folder: Path) -> Left:
-    """A run of the app. Its ledger is only read."""
+    """Reads a run of the app. Its ledger is not changed."""
     ledger = folder / "run.db"
+    # SQLite makes files beside a ledger that it reads, unless it is told that nobody changes it.
+    # When a -wal file exists, this would hide the newest records, so then it is not told.
     at_rest = not Path(f"{ledger}-wal").exists()
     db = sqlite3.connect(f"{ledger.resolve().as_uri()}?mode=ro{'&immutable=1' if at_rest else ''}", uri=True)
     try:
@@ -64,7 +69,7 @@ def from_app(folder: Path) -> Left:
 
 
 def from_script(prefix: Path) -> Left:
-    """A run of scripts/explore.sh: `prefix` is DIRECTORY/NAME."""
+    """Reads a run of scripts/explore.sh: `prefix` is DIRECTORY/NAME."""
     def beside(ending: str) -> Path:
         return prefix.with_name(f"{prefix.name}.{ending}")
     totals = json.loads(beside("json").read_text(encoding="utf-8"))
@@ -77,7 +82,7 @@ def from_script(prefix: Path) -> Left:
 
 
 def from_package(folder: Path) -> Left:
-    """A sound package, of any format. It keeps its id, because it is only read."""
+    """Reads a sound package of any format. It is not changed, so it keeps its id."""
     report = check(folder)
     need(report.sound, f"{folder} is not a sound package")
     manifest, origin = report.manifest, report.manifest.get("origin", {})
@@ -87,6 +92,7 @@ def from_package(folder: Path) -> Left:
 
 
 def read(source: Path) -> Left:
+    """Reads a source of any of the three kinds."""
     if (source / MANIFEST).exists():
         return from_package(source)
     return from_app(source) if source.is_dir() else from_script(source)
@@ -101,6 +107,7 @@ def origin(kind: str, commit: str | None = None, root: Path = ROOT, **noted: obj
 
 
 def git_id(name: str, root: Path = ROOT) -> str:
+    """Git's id of a commit, a file or a folder. Raises Unsound when Git does not know the name."""
     done = subprocess.run(["git", "rev-parse", "--verify", "--end-of-options", name],
                           cwd=root, capture_output=True, text=True)
     need(done.returncode == 0, f"Git does not know {name!r} here")
@@ -116,7 +123,8 @@ def pack(left: Left, folder: Path, about: dict[str, object], code: dict[str, str
          source: dict[str, object] | None = None, limits: list[str] | None = None,
          program: list[str] | None = None, parallel: int = 1) -> tuple[str, dict]:
     """Writes the package, unless it would hold a secret. Returns its id and its checks.
-    Without `source` and `limits` it is one of format 1, which does not say where it comes from."""
+
+    Without `source` and `limits` it has format 1, which does not say where the run comes from."""
     need(bool(source) == bool(limits), "an origin needs limits, and limits an origin")
     need(left.code in (None, code), "this is not the commit that the source tested")
     run = {"program": "", "title": "", "ended_well": left.ended_well} | left.run | about

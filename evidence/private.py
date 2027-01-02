@@ -1,14 +1,16 @@
 """Finds what must not leave the computer that ran: keys, addresses, ids, memory.
 
-A net, not a proof: it knows what such things usually look like. The first
-protection is that a package takes only world records, models and steps.
+It knows what such things usually look like, so it can miss one. The first protection
+is that a package takes only world records, models and steps.
 """
 from __future__ import annotations
 
 import ipaddress
 import re
 
+# Four numbers with dots. The name of a world, such as root:0.1.1.0, looks the same and is left out.
 NUMBERS = re.compile(r"(?<![\w.])(?<!root:)\d{1,3}(?:\.\d{1,3}){3}(?![\w.]*\w)")
+# An IPv6 address. A time such as 12:30:45 fits too, so `_addresses` looks at each one again.
 COLONS = re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![\w:])")
 LONG = re.compile(r"[A-Za-z0-9+_=-]{32,}")
 SIGNS = {
@@ -25,6 +27,7 @@ SIGNS = {
 
 
 def _addresses(text: str) -> bool:
+    """Whether the text holds a network address other than this computer's own (127.0.0.1 or ::1)."""
     for found in NUMBERS.findall(text) + COLONS.findall(text):
         try:
             if not ipaddress.ip_address(found).is_loopback:
@@ -35,6 +38,7 @@ def _addresses(text: str) -> bool:
 
 
 def _looks_random(word: str) -> bool:
+    """Whether a long word mixes letters and digits, as keys and memory do."""
     return bool(re.search(r"\d", word) and re.search(r"[A-Za-z]", word))
 
 
