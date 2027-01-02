@@ -1,0 +1,47 @@
+name: change vx
+# Our `vx` built on macOS and on Windows, as Virtax's own release does, with all owners'
+# patches and the 0023 of this commit. On Windows its tests run too, as they do there.
+# Runs for a push to its own branch that changes the patch or this file. Limit: 45 minutes.
+on:
+  push:
+    branches: [change/v4]
+    paths: [virtax/change/0023-vx.patch, .github/workflows/change-vx.yml]
+permissions:
+  contents: read
+concurrency: { group: "change-vx-${{ github.ref }}", cancel-in-progress: true }
+env:
+  JOINED: f81867dab0b2940ab13febeded7d7878b162a2b4 # change/next
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-latest, windows-2025]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 45
+    steps:
+      - run: git config --global core.autocrlf false # the patches need the bytes as they are
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Virtax with all patches
+        run: |
+          scripts/fetch-virtax.sh ../virtax
+          cp virtax/change/0023-vx.patch ../ours.patch
+          git fetch -q --depth 1 origin "$JOINED"
+          git checkout -q "$JOINED" -- virtax/change
+          cp ../ours.patch virtax/change/0023-vx.patch
+          for patch in virtax/patches/*.patch virtax/change/*.patch; do
+            git -C ../virtax apply --index "$PWD/$patch"; echo "$patch"
+          done
+      - name: Build
+        run: |
+          cd ../virtax
+          rustup toolchain install "$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal
+          cargo build --locked -p virtax-cli
+          target/debug/vx change --help
+          target/debug/vx change commit --help
+      - name: The tests of vx
+        if: runner.os == 'Windows'
+        run: cd ../virtax && cargo test --locked -p virtax-cli -- --test-threads 4
