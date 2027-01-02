@@ -301,8 +301,8 @@ class LateKill(unittest.TestCase):
 
 
 class Quiet(unittest.TestCase):
-    def test_no_customer_wakes_machine_c(self):
-        """A call from outside starts a hibernated machine again."""
+    def test_no_customer_asks_machine_c(self):
+        """It sleeps, and would leave each of them without an answer."""
         real = quiet.load(borrowed.part("demo/change/client.py"))
         who = [words[1:] for words in real.Client.customers(mock.Mock(), None)]
         calm = [words[1:] for words in quiet.calm(real.Client).customers(mock.Mock(), None)]

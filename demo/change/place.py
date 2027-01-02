@@ -135,6 +135,11 @@ class Place:
             raise Broken(f"machine c should sleep, and it is {phase}")
         self.change = (*CALL, address)
 
+    def wake(self, machine):
+        """Wakes machine c for the last look, unless something woke it before."""
+        if self.ask("machine", "get", machine).get("phase") == "hibernated":
+            self.vx("machine", "wake", machine, "--wait")
+
     def create(self, kind, *words):
         """Makes one thing, and notes that it is ours."""
         made = self.ask(kind, *words)

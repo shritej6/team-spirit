@@ -1,7 +1,7 @@
 """The customers of client.py, but nobody asks machine c until the last look.
 
-A call from outside would wake c, and the trial needs it asleep: what happens when a copy calls
-a machine that does not run?
+c is hibernated in these trials, and the trial wakes it before the last look. A customer who asks
+it before gets no answer for two minutes, and then the client ends late (seen on Virtax 0.1.29).
 
 usage: quiet.py CLIENT FOLDER A C D       CLIENT is the file of client.py, the rest are its words
 """

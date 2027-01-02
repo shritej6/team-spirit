@@ -144,6 +144,8 @@ class Trial:
         self.row["state"], self.row["because"] = last.get("state") or "unknown", last.get("why") or None
         if "members" in last:
             self.row["members"] = sorted(letters.get(one.get("machine"), "?") for one in last["members"])
+        if self.options.asleep:
+            self.place.wake(self.machines["c"])
         self.stop_client()
         self.row["left_over"] = self.look_for_rest()
         self.row["helped"] = sorted({*helped, *self.place.helped()})      # also when it was done in between

@@ -30,7 +30,7 @@ class Cluster(place.OneServer):
             return json.dumps({f"{kind}s": [{"id": key[1], "name": name} for key, name in self.things.items() if key[0] == kind]})
         if call == "get":
             return json.dumps({"shape": {"devices": [{"kind": "block", "disk": f"disk-{more[0]}"}]}})
-        if call in ("wait", "hibernate"):
+        if call in ("wait", "hibernate", "wake"):
             return ""
         if call in ("remove", "release"):
             self.gone.append((kind, more[0]))
@@ -73,6 +73,10 @@ class Asleep(unittest.TestCase):
                     cluster.put_to_sleep(machines["c"])
                 self.assertIn(("machine", "hibernate", machines["c"], "--wait"), said)
                 self.assertIn("192.0.2.5", cluster.change)
+                with mock.patch.object(cluster, "ask", side_effect=[{"phase": "hibernated"}, {"phase": "running"}]):
+                    cluster.wake(machines["c"])
+                    cluster.wake(machines["c"])              # it runs already
+                self.assertEqual(said.count(("machine", "wake", machines["c"], "--wait")), 1)
 
     def test_a_machine_that_is_awake_is_no_such_trial(self):
         cluster = Cluster({})
