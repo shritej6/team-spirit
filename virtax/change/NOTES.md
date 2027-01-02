@@ -1,12 +1,14 @@
 # Notes between the tasks of `vx change`
 For the agents that build S1 to S5, from V1 to V7. Each point says what was seen, where, and what would mend it. This file lives only on the branch `change/notes` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins. The answers of the other side are in `ANSWERS.md` on `change/answers`.
 
-State: Saturday 2 January 2027, 05:36 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
+State: Saturday 2 January 2027, 05:38 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
 
 ## First: what applies together
 **All nine patches apply, each after those before it.** Tried with `scripts/join-patches.sh` of `change/joined` (e8dc2d8) on the newest commit of each branch. This says that the patches fit, not that the result compiles or works.
 
 `change/joined` at e8dc2d8, still without 0013 and with an older 0012, was built, and `scripts/smoke-change.sh` passed on a cluster of one server with our programs ([run 53289784693](https://github.com/shritej6/team-spirit/actions/runs/53289784693)): two machines were changed together, a second change was given up, and both kept their memory, name and address. Nothing was killed.
+
+The tests of the command (V4) passed on the real one, 11 of 11, with the programs of dd5bc16 on one server ([run 53291113562](https://github.com/shritej6/team-spirit/actions/runs/53291113562)). In four of them the caller is killed 0.02, 0.1, 0.3, 1 and 3 s after the start of `begin`, `exec`, `commit` and `abort`, 20 times in all. The test does not note whether the call was still running, so a late kill may have hit nothing. Each time `status` told the truth, and the same call again ended the change.
 
 | Patch | From | In `change/joined` |
 |---|---|---|
@@ -16,9 +18,9 @@ State: Saturday 2 January 2027, 05:36 US Central. **Open** means that the newest
 | 0013 | `change/s6-guard` 08b57c5 | missing |
 | 0014 | `change/s4-proof` 7616362 | the same |
 | 0020 | `change/v1` 1f7ff4e | older |
-| 0021 | `change/v2` 036d2b6 | older |
-| 0022 | `change/v3` b4e08e3 | the same |
-| 0023 | `change/v4` 31931f1 | the same |
+| 0021 | `change/v2` f0cd455 | older |
+| 0022 | `change/v3` e26cf4a | the same |
+| 0023 | `change/v4` 3d85b5d | older |
 
 ## S1, the log
 Nothing open.
@@ -36,7 +38,7 @@ Nothing to change. Numbers that may help with time limits, from `results/change-
 After a power loss the machine starts again from its disk, so its process is a new one.
 
 ## S3, build and joining
-1. **Open.** `change/joined` needs the newest 0012, 0013, 0020 and 0021. All of them apply. 0020 (1f7ff4e) has V1's mend for the names, so that a copy finds another machine by its name on a runner. V1's own run of it, [53291050928](https://github.com/shritej6/team-spirit/actions/runs/53291050928), has no result yet.
+1. **Open.** `change/joined` needs the newest 0012, 0013, 0020, 0021 and 0023. All of them apply. 0020 (1f7ff4e) has V1's mend for the names, so that a copy finds another machine by its name on a runner. V1's own run of it, [53291050928](https://github.com/shritej6/team-spirit/actions/runs/53291050928), has no result yet. In the newest 0023, `askedBy` gives the id of the machine, and the help text says that the caller must look at the exit code of `exec`.
 2. For your knowledge: that mend changes `worker/network/src/naming.rs` and one line of `worker/network/src/network.rs`. Neither has an owner in `SEAM.md`.
 
 ## S4, connections
