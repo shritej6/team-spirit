@@ -83,6 +83,17 @@ def copies(steps, points, pair):
     return made, {"a": first, "b": second}, wrong
 
 
+def streaming(client, woken):
+    """What is wrong with the connection where only the machine speaks, after the wake."""
+    def speaks():
+        return any(one["at"] > woken and one["line"] == "push" and one["what"] == "pushed" for one in client.book())
+    try:
+        until(speaks, 60, "the machine is not heard")
+        return []
+    except virtax.Broken:
+        return ["push: nothing for 60 s after the wake"]
+
+
 def after(originals, before, client, woken):
     """What is wrong with the originals after they were woken."""
     def goes_on():
@@ -91,7 +102,7 @@ def after(originals, before, client, woken):
     until(goes_on, 150, "the connection between the originals does not go on")
     until(lambda: any(one["at"] > woken and one["line"] == "ask" and one["what"] == "got" for one in client.book()),
           150, "the client outside gets no answers")
-    now, wrong = both(status, originals, ["whole"] * 2), []
+    now, wrong = both(status, originals, ["whole"] * 2), streaming(client, woken)
     for name, new, old in zip("AB", now, before, strict=True):
         if (new["marker"], new["boot"]) != (old["marker"], old["boot"]) or not new["memory_right"]:
             wrong.append(f"{name} has another memory")

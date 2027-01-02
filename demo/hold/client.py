@@ -2,9 +2,11 @@
 
 usage: client.py ADDRESS PORT FOLDER
 Runs in a network namespace of its own (cluster.sh), so its packets arrive on the card that
-Virtax serves. It makes three connections:
+Virtax serves. It makes four connections:
   ask    sends a numbered line each 50 ms, also while no answer comes
-  push   sends nothing after its first line, and gets lines that the machine sends by itself
+  push   sends nothing after its first line, and gets lines that the machine sends by itself.
+         FOLDER/nudge makes it send one line, to see if that revives a silent connection
+  push-alive   the same, but Linux asks every 2 seconds if the other side is there (keepalive)
   idle   sends one line only when FOLDER/poke is touched
 For FOLDER/late-NAME it opens one more connection, as a new customer would, and says how long
 that took. It ends at FOLDER/stop. It writes FOLDER/client.jsonl and judges nothing.
@@ -27,11 +29,20 @@ def write(name, what, **more):
         BOOK.write(json.dumps({"at": round(time.time(), 4), "line": name, "what": what, **more}) + "\n")
 
 
+def keep_asking(line):
+    """Linux sends a small question each 2 seconds, and gives up only after 120 of them."""
+    for option, value in ((socket.TCP_KEEPIDLE, 2), (socket.TCP_KEEPINTVL, 2), (socket.TCP_KEEPCNT, 120)):
+        line.setsockopt(socket.IPPROTO_TCP, option, value)
+    line.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+
+
 def connect(name):
     """A connection with its name said."""
     line = socket.create_connection((ADDRESS, PORT), timeout=150)
     line.settimeout(None)
     line.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    if name == "push-alive":
+        keep_asking(line)
     line.sendall(f"{name}\n".encode())
     write(name, "open", own_port=line.getsockname()[1])
     return line
@@ -73,18 +84,19 @@ def late(name):
 
 
 def main():
-    lines = {name: connect(name) for name in ("ask", "push", "idle")}
+    lines = {name: connect(name) for name in ("ask", "push", "push-alive", "idle")}
     for name, line in lines.items():
         threading.Thread(target=read, args=(name, line), daemon=True).start()
-    number, pokes, asking, seen = 0, 0, True, set()
+    number, asking, seen, touched = 0, True, set(), {"poke": 0, "nudge": 0}
     while not (OUT / "stop").exists():
         if asking:
             number += 1
             asking = send("ask", lines["ask"], number)
-        if (OUT / "poke").exists():
-            (OUT / "poke").unlink()
-            pokes += 1
-            send("idle", lines["idle"], pokes)
+        for sign, name in (("poke", "idle"), ("nudge", "push")):
+            if (OUT / sign).exists():
+                (OUT / sign).unlink()
+                touched[sign] += 1
+                send(name, lines[name], touched[sign])
         for path in OUT.glob("late-*"):
             if path.name not in seen:
                 seen.add(path.name)

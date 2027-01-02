@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 CODE = (Path(__file__).resolve().parent / "guest.py").read_text()
-OUTSIDE = ["sudo", "ip", "netns", "exec", "client"]
+OUTSIDE = ["sudo", "ip", "netns", "exec", "ts-client"]
 
 
 class Broken(Exception):

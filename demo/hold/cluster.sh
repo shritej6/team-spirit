@@ -13,14 +13,14 @@ ROOT=$PWD; VERSION=0.1.29; DIR=$HOME/virtax-one
 CARD=ts-out ADDR=192.168.78.1 CLIENT=192.168.78.2
 
 outside() { # the card of Virtax, and the client's namespace at its other end
-  sudo ip netns add client
-  sudo ip link add "$CARD" type veth peer name eth0 netns client
+  sudo ip netns add ts-client
+  sudo ip link add "$CARD" type veth peer name eth0 netns ts-client
   sudo ip addr add "$ADDR/24" dev "$CARD"
   sudo ip link set "$CARD" up
-  sudo ip netns exec client sh -ec "ip addr add $CLIENT/24 dev eth0; ip link set lo up
+  sudo ip netns exec ts-client sh -ec "ip addr add $CLIENT/24 dev eth0; ip link set lo up
     ip link set eth0 up; ip route add default via $ADDR"
   # A real card brings packets with their checksums done and not joined together.
-  sudo ip netns exec client ethtool -K eth0 tx off gso off tso off gro off >/dev/null
+  sudo ip netns exec ts-client ethtool -K eth0 tx off gso off tso off gro off >/dev/null
   sudo ethtool -K "$CARD" gro off >/dev/null
 }
 
