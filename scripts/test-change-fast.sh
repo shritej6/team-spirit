@@ -5,7 +5,8 @@
 # Needs the tools of install-change-tools.sh, and sudo for the tests of the network in the kernel.
 # Without any *.tests file the whole part is tested. Each line `PACKAGE WORD` in a file
 # virtax/change/*.tests asks for only the tests with that word in their name, for that package.
-# ONLY=PACKAGE tests that package alone, and all of it, whatever the *.tests files ask for.
+# A word can hide a test of Virtax that we made red, so the joined tree is tested without them:
+# ONLY=PACKAGE tests that package alone, and all of it. WITHOUT=PACKAGE tests all of the others.
 set -euo pipefail
 [ $# = 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,7 +25,7 @@ packages() { # the packages whose files the patches in virtax/change touch
     ! grep -qE "^(---|\+\+\+) [ab]/${pair%%=*}" "${FILES[@]}" || echo "${pair#*=}"
   done | sort -u
 }
-words() { [ -n "${ONLY:-}" ] || cat "$ROOT"/virtax/change/*.tests 2>/dev/null | awk -v p="$1" '$1 == p {print $2}' || true; }
+words() { [ -n "${ONLY:-}${WITHOUT:-}" ] || cat "$ROOT"/virtax/change/*.tests 2>/dev/null | awk -v p="$1" '$1 == p {print $2}' || true; }
 as_root() { # package, filter: Virtax marks the tests that need root as ignored
   local program red=0
   # bash does not stop at a failure in here, as the caller asks for the result.
@@ -43,6 +44,7 @@ mapfile -t FILES < <(printf '%s\n' "${FILES[@]}" | grep /change/ || true)
 if [ "${#FILES[@]}" = 0 ]; then echo "no patch in virtax/change yet: the log's own tests"; PARTS=(virtax-cluster)
 else mapfile -t PARTS < <(packages); fi
 [ -z "${ONLY:-}" ] || PARTS=("$ONLY")
+[ -z "${WITHOUT:-}" ] || mapfile -t PARTS < <(printf '%s\n' "${PARTS[@]}" | grep -vx "$WITHOUT")
 echo "parts: ${PARTS[*]}"
 python3 "$ROOT/scripts/keep-times.py" restore "$CHECKOUT"
 # A test of the log reads the tree of all crates offline, also of those that these parts do not need.
