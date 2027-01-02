@@ -6,7 +6,7 @@
 #   one   one server, by demo/hold/cluster.sh
 #   two   two virtual servers that can die, by demo/change/servers.sh
 set -euo pipefail
-[ $# = 2 ] && [ -d "$2" ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
+[ $# = 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 PROGRAMS=$(cd "$2" && pwd)
 cd "$(dirname "$0")/../.."
 
