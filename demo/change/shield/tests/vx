@@ -151,6 +151,15 @@ def change(words):
     return done.returncode
 
 
+def listed(kind):
+    """`vx KIND list`: the machines, and the copies of each change that has not ended."""
+    things = HOLD / "change/things"
+    changes = json.loads(things.read_text())["changes"].values() if things.exists() else ()
+    copies = [one["copy"] for change in changes if not change["ended"] for one in change["members"]]
+    print(json.dumps({f"{kind}s": [{"id": name} for name in (*MACHINES, *copies)] if kind == "machine" else []}))
+    return 0
+
+
 def main(words):
     if words == ["up"]:
         return up()
@@ -158,6 +167,8 @@ def main(words):
         return down()
     if words[:1] == ["change"]:
         return change(words[1:])
+    if words[1:] == ["list", "--json"]:
+        return listed(words[0])
     if words[:2] == ["machine", "exec"]:
         cut = words.index("--")
         if "--input" not in words[:cut]:

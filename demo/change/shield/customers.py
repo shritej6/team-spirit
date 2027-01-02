@@ -10,7 +10,7 @@ FOLDER/answers.jsonl is that of client.py. Its lines also have `who`, "old" or "
 `group`, the key exchange of the connection, as read from the first message of nginx.
 FOLDER/visits.jsonl has a line for each visitor, with the machine as `m`, and the marks.
 It is steered by lines on its standard input, and answers each on its standard output:
-  mark WORDS   notes this moment in the visits, as op "mark", and prints it in ns
+  mark WORDS   notes this moment in the visits, as op "mark", and prints it: time.monotonic_ns()
   end          ends as client.py does
 """
 import json
@@ -159,7 +159,7 @@ class Customers(client.Client):
 
     def mark(self, words):
         """Notes this moment, and returns it."""
-        now = time.time_ns()
+        now = time.monotonic_ns()
         self.write("visits", {"op": "mark", "name": words, "t0": now, "t1": now})
         return now
 

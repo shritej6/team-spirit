@@ -15,7 +15,9 @@ connection goes out:
   c        number of the connection. A new connection always has a new number
   n        number of the order, never used twice
   op       "add" an order, or "all", the last look
-  t0, t1   when it was sent, and when its answer was there or it gave up, in ns of this clock
+  t0, t1   when it was sent, and when its answer was there or it gave up: time.monotonic_ns()
+           of this computer. The time of day can be set back during a test, and then an old
+           answer after a new one would not be seen
   ok, err  whether it got a right answer, and why not
 and what book.py answered: va, vb, life, seq, life_b and seq_b. The last look also has the
 orders a and b of each machine, and vc and vd, the versions of c and d.
@@ -75,7 +77,7 @@ class Client:
     def request(self, line, what, method, path, body=None, connect=None):
         """One request and its row, which is not written yet. `connect` makes the line, when there
         is none. Returns both. The line is None when it was lost."""
-        row = {**what, "t0": time.time_ns()}
+        row = {**what, "t0": time.monotonic_ns()}
         try:
             line = line or connect()
             row |= {**line.ask(method, path, body), "ok": True, "err": None}
@@ -84,7 +86,7 @@ class Client:
             if line:
                 line.close()
             line = None
-        return line, row | {"t1": time.time_ns()}
+        return line, row | {"t1": time.monotonic_ns()}
 
     def order(self, line, number, connect, **what):
         """Gives one order to a. Returns the line, None when it was lost."""

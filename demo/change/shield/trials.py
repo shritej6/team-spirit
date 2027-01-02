@@ -9,8 +9,9 @@ get the same customers and are killed at the same kind of moments:
   between  killed at once when it has said that the first machine is changed
   any      killed at a moment by chance, from the start up to 1.2 times that length
 FOLDER gets trials.jsonl, a line for each trial that began, and for each trial what its
-customers wrote: answers-TRIAL.jsonl.gz and visits-TRIAL.jsonl.gz. All times are those of the
-clock of the customers. `verdict` stays null: that is for checker/whole.py. Exit code 0: each
+customers wrote: answers-TRIAL.jsonl.gz and visits-TRIAL.jsonl.gz. plan.jsonl gets a line before
+each change begins, with what it promises. All times are of the customers' clock, which is
+never set back (time.monotonic_ns). `verdict` stays null: that is for checker/whole.py. Exit code 0: each
 trial ended as this test wants it; 1: one did not; 2: for one it is not known.
 """
 import argparse
@@ -18,12 +19,14 @@ import gzip
 import json
 import os
 import random
+import secrets
 import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
@@ -33,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 NOTES, BOOK = "/var/lib/customers", "/var/lib/orders"
 SHIELD = 'exec python3 -B /opt/shield/shield.py "$1" --pid "$(cat /run/nginx.pid)"'
 BEFORE, AFTER = 1.5, 2.5                  # seconds that the customers go on before the change and after its end
+SETTLES = 30                              # seconds in which Virtax may remove what it no longer needs
 PATIENCE = 180                            # seconds for one call, and for a change to come to its end
 # What the customers must have seen at the end.
 WANTED = {("script", "whole"): {"all"}, ("script", "between"): {"mix"}, ("script", "any"): {"none", "mix", "all"},
@@ -179,34 +183,62 @@ def settle(key, machines, said):
         time.sleep(0.2)
 
 
+def promised(folder, name, promise, now):
+    """Writes down what a trial promises, before it begins: afterwards it cannot be changed."""
+    with (folder / "plan.jsonl").open("a") as file:
+        file.write(json.dumps({"trial": name, "promise": promise, "at_ns": now}) + "\n")
+        file.flush()
+        os.fsync(file.fileno())
+
+
+def there():
+    """How many things of each kind the cluster has."""
+    return Counter({kind: len(json.loads(vx(kind, "list", "--json").stdout).get(f"{kind}s", ()))
+                    for kind in ("machine", "disk", "point", "network")})
+
+
+def left_over(before):
+    """What is there now and was not before, in words. Virtax may need a moment to remove it. A
+    change swaps disks, so they are counted and not named."""
+    until = time.monotonic() + SETTLES
+    while (more := there() - before) and time.monotonic() < until:
+        time.sleep(0.3)
+    return [f"{number} more: {kind}" for kind, number in sorted(more.items())]
+
+
 def letters(status, args):
     """The machines of a change, as the record names them. "?" is one that was not asked for."""
     known = {args.a: "a", args.b: "b"}
     return sorted(known.get(one["machine"], known.get(one.get("name"), "?")) for one in status.get("members", ()))
 
 
+def ended(caller, code, now):
+    """What the record says of the caller, which ended or was killed at `now`."""
+    if not caller.killed:
+        return {"caller_exit": code, "said_done_ns": None if code else now}
+    return {"kind": "caller", "target": "caller", "hit_ns": now, "step_at_hit": " ".join(caller.said[-1:]).split(" ")[0]}
+
+
 def one(args, name, kind, after):
     """One trial: its line for trials.jsonl."""
     machines = [args.a, args.b]
     line = {"format": "whole 1", "trial": name, "seed": args.seed, "shape": "1 server", "way": args.way,
-            "kind": "none", "aim": kind, "target": None, "state": "no change" if args.way == "script" else "unknown",
+            "kind": "none", "aim": kind, "target": None, "hit_ns": None, "step_at_hit": None, "said_done_ns": None,
+            "caller_exit": None, "state": "no change" if args.way == "script" else "unknown",
             "promise": "memory", "members": None, "left_over": None, "verdict": None, "as_wanted": None, "why": "", "seen": None}
     try:
         make_old(machines)
+        before = there()
         with closing(Customers(args.client, args.site)) as customers:
             time.sleep(BEFORE)
+            promised(args.folder, name, line["promise"], customers.mark("planned"))
             line["began_ns"] = customers.mark("begin")
-            key = f"{name}-{line['began_ns']}"   # a key finds its change for ever, so no run may use it again
+            key = f"{name}-{secrets.token_hex(4)}"   # a key finds its change for ever, so no run may use it again
             begun, caller = time.monotonic(), Caller(
                 [str(HERE / "switch.sh"), *machines] if args.way == "script" else
                 [str(HERE / "together.sh"), key, *machines])
             code = caller.run(kind, after)
-            now = customers.mark("the caller has ended")
-            if caller.killed:
-                line.update(kind="caller", target="caller")
-            line.update(took_s=round(time.monotonic() - begun, 3), caller_exit=None if caller.killed else code,
-                        hit_ns=now if caller.killed else None, said_done_ns=None if caller.killed or code else now,
-                        step_at_hit=" ".join(caller.said[-1:]).split(" ")[0] if caller.killed else None)
+            line.update(ended(caller, code, customers.mark("the caller has ended")), took_s=round(time.monotonic() - begun, 3))
             ended_inside(machines)
             if args.way == "change":
                 status = settle(key, machines, caller.said)
@@ -216,6 +248,7 @@ def one(args, name, kind, after):
             time.sleep(AFTER)
             customers.mark("end")
             line["seen"] = mix.facts(customers.end(args.folder, name), "begin", "end")
+        line["left_over"] = left_over(before)
     except (Failed, mix.Unclear, subprocess.TimeoutExpired, OSError, KeyError, ValueError) as error:
         line["why"] = f"{type(error).__name__} {error}"
     return line
