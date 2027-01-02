@@ -3,8 +3,8 @@
 # while its question to the simulated quantum device is open.
 # usage: test.sh DIRECTORY upgrade NAME HOW move|stay [STEPS]
 #        test.sh DIRECTORY device PATH_TO_QPU_KO [MOVES]
-# Needs the cluster of cluster.sh, and for the upgrade the shield in shield/build and its
-# older parts in shield/build-before. summary.py judges NAME.jsonl. device judges itself.
+# Needs the cluster of cluster.sh, and for the upgrade the shield in shield/build and
+# in shield/build-patient (patient.sh). summary.py judges NAME.jsonl. device judges itself.
 set -euo pipefail
 [ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/../.."
@@ -23,18 +23,25 @@ vx() {
 }
 export -f vx
 
+make() { # folder: the id of a boot disk with nginx, the shield and this test
+  # The last part of that setup lists the steps of other tests, which takes minutes here.
+  scripts/cached-disk.sh move "$UBUNTU" "$1" \
+    'sed "/^for how in/Q" /opt/upgrade/setup.sh >/tmp/setup.sh && sh /tmp/setup.sh && sh /opt/move/setup.sh'
+}
+
 upgrade() { # name, how, move|stay, steps
   local files disk build; files=$(mktemp -d)
   mkdir "$files/shield" "$files/upgrade" "$files/instant" "$files/move"
   cp shield/*.py "$files/shield/"
-  for build in build build-before; do
+  for build in build build-patient; do
     mkdir "$files/shield/$build"
     cp "shield/$build/"{agent.so,inject,oqsprovider.so} "$files/shield/$build/"
   done
   cp demo/upgrade/*.py demo/upgrade/*.sh demo/qpu.py "$files/upgrade/"
   cp demo/instant/*.py "$files/instant/"
   cp demo/move/{server,customers}.py demo/move/setup.sh "$files/move/"
-  disk=$(scripts/cached-disk.sh move "$UBUNTU" "$files" 'sh /opt/upgrade/setup.sh && sh /opt/move/setup.sh')
+  # A try more: inside two virtual machines, a command in a new machine can go unanswered.
+  disk=$(make "$files") || disk=$(make "$files")
   rm -r "$files"
   python3 demo/move/move.py "$OUT" "$1" "$disk" "${@:2}"
 }

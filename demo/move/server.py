@@ -6,7 +6,8 @@ it is held: this program writes down what the half-done upgrade looks like, and 
 host may now move the machine. Then it looks again, compares, and lets the step go.
 
 usage: server.py now|cut|slip
-now: the upgrade. Two planted faults: `cut`, an upgrade that ends a worker process
+now: the upgrade. Its injector gives up by itself when it is held for more than 5 s, so
+this test uses one with a longer limit, and no other change (patient.sh). Two planted faults: `cut`, an upgrade that ends a worker process
 of nginx, so that customers are cut off; and `slip`, where a process of nginx is
 stopped between the two looks, so that the state is not the same.
 Notes for the host are in /run/move: held-N and seen-N for each step, and result.
@@ -78,8 +79,12 @@ def connections(server):
 
 
 def command(how, master):
-    """`slip` runs the fixed upgrade: its fault is in `at_step`."""
-    return mission.command("now" if how == "slip" else how, master)
+    """The upgrade with our patient injector (patient.sh), or the planted fault of demo/upgrade.
+    `slip` runs the fixed upgrade too: its fault is in `at_step`."""
+    if how == "cut":
+        return mission.command(how, master)
+    return mission.python(mission.SHIELD / "shield.py", "apply", "--pid", master,
+                          "--build", mission.SHIELD / "build-patient")
 
 
 def at_step(how, nginx):
