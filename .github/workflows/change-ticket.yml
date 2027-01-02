@@ -4,7 +4,7 @@ name: change ticket
 on:
   push:
     branches: ["change/s2-ticket"]
-    paths: [virtax/change/**, .github/workflows/change-ticket.yml]
+    paths: [virtax/change/**, scripts/ticket-faults.py, .github/workflows/change-ticket.yml]
 permissions:
   contents: read
 concurrency:
@@ -87,3 +87,27 @@ jobs:
         with:
           path: *programs
           key: change-ticket-programs-${{ github.run_id }}
+  faults:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { part: [log, worker, control] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          scripts/fetch-virtax.sh ~/virtax
+          git -C ~/virtax apply --index "$PWD"/virtax/patches/*.patch "$PWD"/virtax/change/*.patch
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/tools
+            ~/go/pkg/mod
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/virtax/target
+          key: change-ticket-programs-${{ github.run_id }}
+          restore-keys: change-ticket-programs-
+      - run: scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+      - name: Each planted fault turns its test red
+        run: time python3 scripts/ticket-faults.py ~/virtax ${{ matrix.part }}
