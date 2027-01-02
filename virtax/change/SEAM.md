@@ -53,7 +53,7 @@ In this patch: `control/api/build.rs`, `control/api/src/lib.rs`, `client/src/lib
 | V3: `route()`, `to_confirm`, `measure()`, `View`, `serve()`, `mod holds;` | V3 carries them in `0022` |
 | `cli/tests/machine.rs`, `cargo fmt` | mended in this patch |
 
-`0015-copy-disk.patch` is one test on top of `0013-lock.patch`: nobody can plug a disk into a copy, as the end of the change removes every disk of a copy.
+`0017-copy-disk.patch` is one test on top of `0013-lock.patch`: nobody can plug a disk into a copy, as the end of the change removes every disk of a copy.
 
 ## Files and owners
 Shared files (`apply.rs`, `work.rs`, `lib.rs`, `main.rs`, protos, `rules.rs`) change only in the seam. Ask S1 for a line there.
