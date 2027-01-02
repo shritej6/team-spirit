@@ -1,0 +1,5 @@
+{"seed": 51, "build": "not chosen yet", "runners": [
+  {"what": "one", "how": "named", "count": 5, "minutes": 32, "kinds": "caller,worker,control,ingress"},
+  {"what": "one", "how": "ripple", "count": 1, "minutes": 32, "kinds": "caller,worker,control,ingress"},
+  {"what": "one", "how": "named", "moment": "late", "count": 1, "minutes": 32, "kinds": "worker"},
+  {"what": "one", "how": "named", "reset": false, "count": 1, "minutes": 32, "kinds": "caller,worker,control,ingress"}]}
