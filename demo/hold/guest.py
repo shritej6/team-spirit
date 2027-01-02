@@ -5,6 +5,7 @@ lost its memory, or one that answered twice, shows it.
 
 usage: guest.py MIB [NEIGHBOUR]    serve; MIB of memory are written once and never again
        guest.py status [whole]     prints what the program knows, as JSON
+       guest.py visit NAME         looks the name up, connects, asks once, and prints how that went
 
 On port 7000 each line `NUMBER` gets the answer `NUMBER`. The first line of a connection is
 its name. To a connection named push-... the machine also sends a line `p NUMBER` by itself.
@@ -101,7 +102,26 @@ def tell(caller):
     caller.close()
 
 
+def visit(name):
+    """A new customer inside the cluster, who knows only the machine's name."""
+    begun, step = time.monotonic(), "look up"
+    try:
+        address = socket.gethostbyname(name)
+        step = "connect"
+        with socket.create_connection((address, PORT), timeout=100) as line:
+            line.sendall(b"visit-%s\n1\n" % secrets.token_hex(4).encode())
+            step = "answer"
+            right = line.makefile("r").readline() == "1\n"
+        said = {"served": right}
+    except OSError as error:
+        said = {"served": False, "step": step, "why": f"{type(error).__name__}: {error}"}
+    print(json.dumps({**said, "seconds": round(time.monotonic() - begun, 3)}))
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "visit":
+        visit(sys.argv[2])
+        raise SystemExit
     if sys.argv[1] == "status":
         with socket.create_connection(("127.0.0.1", ASK), timeout=60) as question:
             question.sendall(("".join(sys.argv[2:]) + "\n").encode())

@@ -3,8 +3,10 @@
 # Needs the cluster of demo/hold/cluster.sh, or for `other` the two servers of
 # demo/change/servers.sh. Leaves its results in DIRECTORY. MIB is the memory that the program
 # in each machine writes. outside.py and group.py explain the other words.
-# HOLD_ON=stock: Virtax 0.1.29 loses a connection on which only the machine speaks. Then this
-# test passes only if it finds exactly that. So it also shows that the test can see the fault.
+# HOLD_KNOWN names the faults that these programs are known to have: push, a connection on which
+# only the machine speaks stays silent after the wake. name, a held machine is not found by its
+# name. The test passes only if it finds each of them and nothing else, so it also shows that it
+# can see them. Virtax 0.1.29 has both.
 # usage: test-hold.sh outside DIRECTORY MIB here|other [SECONDS...] | group DIRECTORY MIB late|early|between
 set -euo pipefail
 [ $# -ge 4 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
@@ -25,8 +27,7 @@ group) ;;
 *) echo "no $WHAT here" >&2; exit 2 ;;
 esac
 run "$@"
-SILENT=$(wrong '[.wrong[] | select(startswith("push: "))] | length')
-OTHER=$(wrong '.wrong[] | select(startswith("push: ") | not)')
+OTHER=$(wrong '.wrong[] | select(test("^(push|name): ") | not)')
 if [ "$HOW" = between ]; then
   # The planted fault must be found, and by its own check.
   grep -qxE 'A sent [0-9]+ and knows [0-9]+ answers, B got [0-9]+' <<<"$OTHER" ||
@@ -35,10 +36,11 @@ if [ "$HOW" = between ]; then
   exit
 fi
 [ -z "$OTHER" ] || { echo "FAIL: $OTHER" >&2; exit 1; }
-if [ "${HOLD_ON:-}" = stock ]; then
-  [ "$SILENT" -gt 0 ] || { echo "FAIL: stock Virtax did not lose the connection this time" >&2; exit 1; }
-  echo "PASS: all is right but the known fault of stock Virtax: $SILENT times the machine alone was not heard"
-else
-  [ "$SILENT" = 0 ] || { echo "FAIL: $(wrong '.wrong | join("; ")')" >&2; exit 1; }
-  echo "PASS: every connection went on by itself"
-fi
+for fault in push name; do
+  FOUND=$(wrong "[.wrong[] | select(startswith(\"$fault: \"))] | length")
+  case " ${HOLD_KNOWN:-} " in
+  *" $fault "*) [ "$FOUND" -gt 0 ] || { echo "FAIL: the known fault $fault did not show this time" >&2; exit 1; } ;;
+  *) [ "$FOUND" = 0 ] || { echo "FAIL: $(wrong '.wrong | join("; ")')" >&2; exit 1; } ;;
+  esac
+done
+echo "PASS: memory, disks and connections are right${HOLD_KNOWN:+, but for the known faults: $HOLD_KNOWN}"

@@ -11,13 +11,16 @@ between  a planted fault: B is saved, runs on for a second, and only then A is s
          knows answers that the saved B never gave. The check must find that.
 Writes FOLDER/group.json. Ends with 1 when something is wrong.
 """
+import concurrent.futures
 import json
 import sys
 import time
 from pathlib import Path
 
 import virtax
-from virtax import ask, both, phase, pool, status, timed, until, vx
+from virtax import ask, both, phase, pool, status, timed, until, visit, vx
+
+NAME = "hold-b.test"
 
 
 def capture(machine):
@@ -134,18 +137,40 @@ def hold(steps, how, pair):
     return steps.do("points of both", capture, pair)
 
 
+class Visitor:
+    """A third machine, which looks B up by its name and calls it while B is held."""
+
+    def __init__(self, disk, network, held):
+        vx("machine", "names", held, "eth0", NAME)
+        self.machine = virtax.start("hold-c", disk, network, 0)
+        until(lambda: visit(self.machine, NAME)["served"], 60, "B is not found by its name while it runs")
+        self._thread = concurrent.futures.ThreadPoolExecutor(1)
+        self._going = None
+
+    def goes(self):
+        self._going = self._thread.submit(visit, self.machine, NAME)
+
+    def came_back(self):
+        """How the visit went, and what is wrong with it."""
+        went = self._going.result(150)
+        return went, [] if went["served"] else [f"name: a visitor in the hold was not served: {went['step']}, {went['why']}"]
+
+
 def run(out, image, mib, how):
     network, disk = ask("network", "create", "--name", "hold-group")["id"], virtax.boot_disk(image)
     b = virtax.start("hold-b", disk, network, mib)
     a = virtax.start("hold-a", disk, network, mib, virtax.address(b))
     until(lambda: status(a)["out"]["last"] > 20, 60, "A gets no answers from B")
+    visitor = Visitor(disk, network, b)
     client, steps = virtax.Client(out, a), Steps()
     before = both(status, (a, b))
     points = hold(steps, how, (a, b))
+    visitor.goes()
     made, known, wrong = copies(steps, points, before)
     steps.do("wake the originals", wake, (a, b))
     now, broken = after((a, b), before, client, steps.rows[-1]["from"])
-    wrong += broken
+    visited, refused = visitor.came_back()
+    wrong += broken + refused
     both(wake, made)
     changed = inside(made[0], "cat /changed")
     wrong += [] if changed == "new" else [f"the copy lost its change: {changed}"]
@@ -155,7 +180,8 @@ def run(out, image, mib, how):
     asked = [one["at"] for one in client.book() if one["line"] == "ask" and one["what"] == "got"]
     silent = max(second - first for first, second in zip(asked, asked[1:], strict=False))
     return {"mib": mib, "how": how, "steps": rows, "held_s": round(rows[-1]["to"] - held["from"], 3),
-            "client_silent_s": round(silent, 3), "phases": [phase(one) for one in (a, b)],
+            "client_silent_s": round(silent, 3), "visit": visited,
+            "phases": [phase(one) for one in (a, b)],
             "before": before, "copies": known, "after": now, "wrong": wrong}
 
 

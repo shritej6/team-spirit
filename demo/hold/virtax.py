@@ -44,6 +44,11 @@ def status(machine, *whole):
     return json.loads(vx("machine", "exec", machine, "--no-terminal", "--", "python3", "-c", CODE, "status", *whole))
 
 
+def visit(machine, name):
+    """A machine looks another one up by its name, and asks it once. How that went."""
+    return json.loads(vx("machine", "exec", machine, "--no-terminal", "--", "python3", "-c", CODE, "visit", name))
+
+
 def until(what, seconds, why):
     """Waits for something true, and returns it."""
     end = time.monotonic() + seconds

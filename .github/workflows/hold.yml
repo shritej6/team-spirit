@@ -1,14 +1,14 @@
 name: hold
 # A hibernated machine and its open connections, on stock Virtax. demo/hold has the programs.
-# HOLD_ON=stock: the known fault of stock Virtax must show, and nothing else may be wrong.
+# HOLD_KNOWN: the known faults of stock Virtax must show, and nothing else may be wrong.
 # Runs for a push to its own branch. Limit: 40 minutes for each runner.
 on:
   push:
     branches: [change/s4-proof]
+    paths: [demo/hold/**, scripts/test-hold.sh, .github/workflows/hold.yml]
 permissions:
   contents: read
 concurrency: { group: "hold-${{ github.ref }}", cancel-in-progress: true }
-env: { HOLD_ON: stock }
 jobs:
   form:
     runs-on: ubuntu-26.04
@@ -21,12 +21,14 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         mib: [0, 1024]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: demo/hold/cluster.sh
       - run: scripts/test-hold.sh outside hold/outside ${{ matrix.mib }} here
+        env: { HOLD_KNOWN: push }
       - name: What Virtax says of the connections it keeps
         if: always()
         run: sudo journalctl -u 'virtax*' --no-pager | grep -iE "connections" | grep -v proxy | tail -40
@@ -49,6 +51,7 @@ jobs:
       - run: demo/change/servers.sh up
       - name: Hibernate on one server, wake on the other
         run: scripts/test-hold.sh outside hold/other 256 other
+        env: { HOLD_KNOWN: push }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: other, path: hold }
@@ -60,7 +63,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 1 # the runner jobs are shared with other tests
       matrix:
         what: ["1024 late", "1024 early"]
         run: [1, 2, 3]
@@ -72,7 +75,7 @@ jobs:
         run: |
           read -ra WHAT <<<"$WHAT"
           scripts/test-hold.sh group hold/group "${WHAT[@]}"
-        env: { WHAT: "${{ matrix.what }}" }
+        env: { WHAT: "${{ matrix.what }}", HOLD_KNOWN: push name }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: "group ${{ matrix.what }} ${{ matrix.run }}", path: hold }
