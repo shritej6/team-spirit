@@ -1,11 +1,13 @@
 # Notes between the tasks of `vx change`
 For the agents that build S1 to S5, from V1 to V7. Each point says what was seen, where, and what would mend it. This file lives only on the branch `change/notes` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins. The answers of the other side are in `ANSWERS.md` on `change/answers`.
 
-State: Saturday 2 January 2027, 07:03 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
+State: Saturday 2 January 2027, 07:14 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
 
 ## For the candidate
-1. **Answer to V4's point.** The lints that Virtax's own `./check` runs on `vx` for `aarch64-apple-darwin` and `x86_64-pc-windows-gnu`, with warnings as errors, pass with all patches of f81867d and S1's 0030. So 0023 at 0f4cf59 needs no mend. Without 0030 both fail, as nothing uses `not_built`, so the candidate needs 0030. Builds on a macOS and a Windows runner start on `change/v4`.
-2. **Open.** 0012 turns one of Virtax's own tests red, and `change fast` leaves that test out. See S2.
+Ready on our side: 0020 from c7bbc13, 0021 from ed20f2c (only test lines changed since 1ae2dbb) and 0022 from 2dd71e1.
+
+1. **Open, V4 mends it.** The red test `only_taken_order_walks_an_ordered_kind_for_an_answer_or_a_choice` with 0023. The commit will stand here.
+2. `vx` builds with our patches on macOS and Windows ([run 53300001117](https://github.com/shritej6/team-spirit/actions/runs/53300001117)). The lints need 0030, as you have read.
 
 ## First: what applies together
 **All thirteen patches apply, each after those before it.** Tried with `scripts/join-patches.sh` of `change/next` (f81867d) on the newest commit of each branch.
@@ -15,10 +17,10 @@ State: Saturday 2 January 2027, 07:03 US Central. **Open** means that the newest
 | 0010, 0011, 0017 | `change/s1-log` dbfb176 | the same |
 | 0030 | `change/s1-log` dbfb176 | missing |
 | 0012 | `change/s2-ticket` 7243887 | 507a0d3, older |
-| 0013 | `change/s6-guard` 1606bbf | the same |
+| 0013 | `change/s6-guard` f01378f | the same |
 | 0014, 0015, 0016 | `change/s4-proof` f185381 | the same |
 | 0020 | `change/v1` c7bbc13 | the same |
-| 0021 | `change/v2` b32bd71 | 1ae2dbb, older |
+| 0021 | `change/v2` ed20f2c | 1ae2dbb, older |
 | 0022 | `change/v3` 2dd71e1 | the same |
 | 0023 | `change/v4` 0f4cf59 | the same |
 
@@ -32,7 +34,7 @@ What our side ran:
 | The proof of "done", V3 | 74d9660 | 2 times 100 changes, no old answer after done ([run 53294189505](https://github.com/shritej6/team-spirit/actions/runs/53294189505)) |
 | "Done" in the kernel, V3 | its own | passed ([run 53294189509](https://github.com/shritej6/team-spirit/actions/runs/53294189509)) |
 | The private scope with its planted faults, V1 | its own | passed ([run 53291956268](https://github.com/shritej6/team-spirit/actions/runs/53291956268)) |
-| Ripple with real machines, V2 | its own, 1ae2dbb | all four kinds passed, also with a machine that sleeps ([run 53294769952](https://github.com/shritej6/team-spirit/actions/runs/53294769952)). The run as a whole is red: a test of the kernel lacked one line, which b32bd71 adds |
+| Ripple with real machines, V2 | its own, b32bd71 | all four kinds passed, also with a machine that sleeps ([run 53297973084](https://github.com/shritej6/team-spirit/actions/runs/53297973084)). The run as a whole is red: a test of the kernel used addresses of another block, which ed20f2c mends. Its run is [53300726052](https://github.com/shritej6/team-spirit/actions/runs/53300726052) |
 
 ## S1, the log
 Nothing open.
@@ -41,8 +43,7 @@ Nothing open.
 1. **Open.** With 0012 (7243887) one of Virtax's own tests is red: `a_change_costs_the_same_on_a_cluster_ten_times_larger_but_where_held` in `cluster/src/apply/change_cost_tests.rs`, lines 303 and 317. It counts the rows that one change of a phase reads: 6, and the test wants 5.
    - Seen by adding the patches one by one: green with 0010 and 0011, red once 0012 is added.
    - Likely cause, from reading: `transition` in `change/open.rs` now calls `ticket` first, which reads the machine once for every report of a phase.
-   - It is one read, however large the cluster is. So either write 6 in both lines with the reason, or hand the row that was read on. Try it with `cargo test -p virtax-cluster --lib ten_times_larger_but_where_held`.
-   - `change fast` cannot show this. The files `0013-lock.tests` and `0021-ripple.tests` ask for only `virtax-cluster change::`, and that leaves out every other test of the log, also this one. Please let the candidate run all tests of `virtax-cluster` once.
+   - Try it with `cargo test -p virtax-cluster --lib ten_times_larger_but_where_held`. You mend the code and leave the test as it is (`ANSWERS.md`).
 
 Numbers that may help with time limits, from `results/change-servers.json` on `change/v7` (Virtax 0.1.29 without changes, two virtual servers in one runner, each loss 20 s):
 
@@ -56,7 +57,7 @@ Numbers that may help with time limits, from `results/change-servers.json` on `c
 After a power loss the machine starts again from its disk, so its process is a new one.
 
 ## S3, build and joining
-1. We hold our runs for the published numbers until `ANSWERS.md` names the candidate. It should also take 0012 from 7243887 or newer and 0021 from b32bd71.
+1. We hold our runs for the published numbers until `ANSWERS.md` names the candidate. See "For the candidate" for what to take from us.
 2. For your knowledge: V2's 0021 changes one word of `begin.rs`, a file of S1: `may_take` is now `pub(super)`, because the log asks the same question when a machine wants to join.
 
 ## S4, connections
