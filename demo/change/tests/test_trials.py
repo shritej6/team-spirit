@@ -230,6 +230,16 @@ class WhileCalled(unittest.TestCase):
 
 
 class Waits(unittest.TestCase):
+    def test_each_end_is_told_apart(self):
+        for state, kind, because, end in (
+                ("done", "worker", None, "committed"), ("committed", "none", None, "committed"),
+                ("aborted", "worker", "asked", "cancelled as asked"),
+                ("aborted", "worker", "the time limit has passed", "cancelled by the limit after a kill"),
+                ("aborted", "none", "the time limit has passed", "cancelled by the limit, nothing killed"),
+                ("aborted", "worker", "the copy of a stopped or could not be held", "cancelled for another reason"),
+                ("aborted", "none", None, "cancelled for another reason"), ("unknown", "control", None, "not known")):
+            self.assertEqual(waits.ending({"state": state, "kind": kind, "because": because}), end)
+
     def test_a_wait_is_split_where_the_machines_opened(self):
         second = 10 ** 9
         steps = "".join(f"{at * second} change step={step} id=x member={member}\n" for at, step, member in (

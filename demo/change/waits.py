@@ -2,7 +2,7 @@
 again, and how long after that until the customer had its answer. In that second part the
 customer's own TCP waits for its next resend. It measures, and judges nothing.
 
-usage: waits.py FOLDER...      prints JSON: for each kind of kill, and each trial
+usage: waits.py FOLDER...      prints JSON: for each end, for each kind of kill, and each trial
 """
 import json
 import sys
@@ -22,6 +22,21 @@ def opened(text):
     return max(seen["member=a"], seen["member=b"]) if {"member=a", "member=b"} <= set(seen) else None
 
 
+def ending(row):
+    """How the change of a trial ended. A cancelled change keeps the promise, but when nobody
+    asked for it, a kill cost the customer the change, and that is told apart."""
+    because = row.get("because") or ""
+    if row["state"] in ("done", "committed"):
+        return "committed"
+    if row["state"] != "aborted":
+        return "not known"
+    if because == "asked":
+        return "cancelled as asked"
+    if "time limit" in because:
+        return "cancelled by the limit" + (", nothing killed" if row["kind"] == "none" else " after a kill")
+    return "cancelled for another reason"
+
+
 def split(lines, began, at):
     """Seconds of the longest answered wait since the begin: all, until open, after it."""
     waits = [(one["t1"] - one["t0"], one["t0"], one["t1"]) for one in lines if one["ok"] and one["t1"] >= began]
@@ -35,8 +50,8 @@ def split(lines, began, at):
 
 
 def table(folders):
-    """All trials, and the largest of each part for each kind of kill."""
-    each, kinds = {}, {}
+    """All trials, and the spread of each part for each end and each kind of kill."""
+    each, kinds, ends = {}, {}, {}
     for folder in map(Path, folders):
         for row in record.read(folder / "trials.jsonl"):
             name = row["trial"]
@@ -45,10 +60,16 @@ def table(folders):
             at = opened((folder / f"steps-{name}.txt").read_text(encoding="utf-8"))
             found = split(record.read(folder / f"answers-{name}.jsonl.gz"), row["began_ns"], at)
             if found:
-                each[name] = {"kind": row["kind"], "state": row["state"], **found}
+                each[name] = {"kind": row["kind"], "end": ending(row), **found}
+                ends.setdefault(ending(row), []).append(found)
                 kinds.setdefault(row["kind"], []).append(found)
-    return {"kinds": {kind: {"trials": len(rows), **{part: spread([one[part] for one in rows]) for part in rows[0]}}
-                      for kind, rows in kinds.items()}, "each": each}
+    return {"ends": parts(ends), "kinds": parts(kinds), "each": each}
+
+
+def parts(groups):
+    """For each group of trials, the spread of each part of their longest waits."""
+    return {name: {"trials": len(rows), **{part: spread([one[part] for one in rows]) for part in rows[0]}}
+            for name, rows in groups.items()}
 
 
 def spread(values):
