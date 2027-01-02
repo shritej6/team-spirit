@@ -4,6 +4,9 @@ the machine itself, if that is still as it was when it was copied.
 
 usage: rehearse.py PLAN.json --machine ID [--dry-run]
 The machine must hold this folder, with its build, in /opt/shield.
+
+The file has two halves. The first runs in the live machine, as "--in-machine look"
+or "--in-machine apply". The second runs where `vx` is, and starts the first.
 """
 import argparse
 import glob
@@ -23,11 +26,12 @@ from plan import parse
 from probe import NoAnswer, accepted
 from virtax import Machine
 
-GUEST = "/opt/shield"
+GUEST = "/opt/shield"  # this folder in the machine
 INSIDE = "--in-machine"
-LOOKS, PAUSE = 4, 0.5  # a worker that just started has not loaded all of its code yet
+# Looks, and seconds between them: a worker that just started has not loaded all of its code yet.
+LOOKS, PAUSE = 4, 0.5
 MISSING = "no such file"
-TITLE = "nginx: master process "
+TITLE = "nginx: master process "  # nginx writes this before its own command line
 # The settings that name another file which nginx reads when it loads its configuration.
 NAMES_A_FILE = re.compile(r"\b(include|\w*ssl_(?:\w*certificate(?:_key)?|dhparam|crl|password_file"
                           r"|session_ticket_key|stapling_file))\s+([^;{}]+);")
@@ -37,10 +41,10 @@ PARTS = ("main process", "code of the main process", "code of the workers", "con
          "files of the shield", *OURS)
 
 
-# --- In the live machine: what it is now, and the upgrade if that is still the same.
+# In the live machine: what it is now, and the upgrade if that is still the same.
 
 def _digest(path):
-    """Of a file. One that is not there is said, one that cannot be read is a refusal."""
+    """The SHA-256 of a file, or MISSING. Raises Refused when it is there but cannot be read."""
     try:
         return hashlib.sha256(Path(path).read_bytes()).hexdigest()
     except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
@@ -51,7 +55,9 @@ def _digest(path):
 
 def _code(pid, known):
     """Each program and library that the process runs: as it is in use, and as it is on
-    the disk now. An update of a package changes the second one only."""
+    the disk now. An update of a package changes the second one only.
+
+    `known` keeps the result for each mapped file, because the workers share them."""
     found = {}
     for row in _maps(pid).splitlines():
         place, rights, _, device, inode, *name = row.split(maxsplit=5)
@@ -59,6 +65,7 @@ def _code(pid, known):
             continue
         path, file = name[0].removesuffix(" (deleted)"), (device, inode, name[0])
         if file not in known:
+            # Linux names the entries of map_files without the leading zeros of maps.
             place = "-".join(f"{int(end, 16):x}" for end in place.split("-"))
             used = _digest(f"/proc/{pid}/map_files/{place}")
             if used == MISSING:  # the process ended, or let the file go
@@ -69,7 +76,8 @@ def _code(pid, known):
 
 
 def _main_file(pid):
-    """Where nginx's configuration begins: from its command line, or as it was built."""
+    """The path of nginx's main configuration file: from its command line (-c, -p), or
+    else the default that was built into the program."""
     words = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
     built = Path(f"/proc/{pid}/exe").read_bytes()
     found = {}
@@ -83,7 +91,7 @@ def _main_file(pid):
 
 
 def _configuration(main):
-    """The main file, and each file that it or an included one names."""
+    """The digest of the main file, and of each file that it or an included one names."""
     found, todo = {}, [main]
     if not Path(main).is_file():
         raise Refused(f"the configuration of nginx is not there: {main}")
@@ -103,11 +111,13 @@ def _configuration(main):
 
 
 def _files(folder, names):
+    """The digest of each of these files, by its path in the folder."""
     return {str(path.relative_to(folder)): _digest(path) for path in names if path.is_file()}
 
 
 def look(pid_file):
-    """What decides whether a rehearsal still holds, by its parts. Changes nothing."""
+    """The state of the live server, as one dictionary for each of PARTS. Changes nothing.
+    A rehearsal is valid only while this state stays the same."""
     try:
         pid = Path(pid_file).read_text().strip()
         if not pid.isascii() or not pid.isdigit():
@@ -145,11 +155,13 @@ def changes(before, now, upgraded=False):
 
 
 def _mark(part):
+    """One digest for a whole part, so that the marks fit on a command line."""
     return hashlib.sha256(json.dumps(part, sort_keys=True).encode()).hexdigest()
 
 
 def _settled(pid_file, same):
-    """(a look, whether it is the same). Looks again for a worker that is just starting."""
+    """(the last look, when it began). The time is None when no look passed `same`.
+    Looks up to LOOKS times, because a worker can be just starting."""
     for tried in range(LOOKS):
         if tried:
             time.sleep(PAUSE)
@@ -160,7 +172,8 @@ def _settled(pid_file, same):
 
 
 def apply_if_same(pid_file, groups, marks):
-    """Looks, upgrades at once, and looks again. A change in between is undone."""
+    """Looks, upgrades at once, and looks again. A change in between is undone.
+    Returns the reply of the shield, or {"changed": look} when nothing was done."""
     now, begin = _settled(pid_file, lambda now: {part: _mark(now[part]) for part in PARTS} == marks)
     if begin is None:
         return {"changed": now}
@@ -184,6 +197,7 @@ def apply_if_same(pid_file, groups, marks):
 
 
 def in_machine(command, pid_file, groups="", marks=""):
+    """The command of the first half. Prints one line of JSON, and returns the exit code."""
     try:
         reply = look(pid_file) if command == "look" else \
             apply_if_same(pid_file, groups.split(":"), json.loads(marks))
@@ -193,9 +207,10 @@ def in_machine(command, pid_file, groups="", marks=""):
     return int("error" in reply or "changed" in reply)
 
 
-# --- From any place that has `vx`.
+# From any place that has `vx`.
 
 def _json(done, what):
+    """The JSON that a finished command printed. Raises Refused when there is none."""
     try:
         return json.loads(done.stdout)
     except ValueError:
@@ -203,6 +218,7 @@ def _json(done, what):
 
 
 def _look(machine, pid_file):
+    """look() in the live machine, with a check that every part is there."""
     seen = _json(machine.run("python3", f"{GUEST}/rehearse.py", INSIDE, "look", pid_file),
                  "the look at the server")
     if "error" in seen:
@@ -213,7 +229,8 @@ def _look(machine, pid_file):
 
 
 def rehearse(machine, plan, pid):
-    """(facts, reasons to refuse). The real machine is copied, never changed."""
+    """(facts, reasons to refuse). The real machine is copied, never changed.
+    A copy from memory keeps its process numbers, so `pid` is the same there."""
     with machine.copy() as copy:
         done = copy.run("python3", f"{GUEST}/trial.py", pid, ":".join(plan["groups"]))
         facts = _json(done, "the rehearsal")
@@ -221,7 +238,8 @@ def rehearse(machine, plan, pid):
 
 
 def _apply(machine, plan, pid_file, seen):
-    """The reply of the shield. The machine itself checks that it did not change."""
+    """The reply of the shield. The machine itself checks that it did not change.
+    Raises Refused when it did change, or when it gave no answer."""
     marks = json.dumps({part: _mark(seen[part]) for part in PARTS})
     try:
         reply = _json(machine.run("python3", f"{GUEST}/rehearse.py", INSIDE, "apply", pid_file,
@@ -255,7 +273,7 @@ def carry_out(machine, text, dry_run=False, pid_file="/run/nginx.pid"):
 
 
 def _stop(number, _frame):
-    """So that the copy is removed when somebody ends this program."""
+    """Turns a signal into SystemExit, so that the copy is removed before the program ends."""
     raise SystemExit(128 + number)
 
 

@@ -1,7 +1,9 @@
 """Upgrade plans: the strict format check, and the plan that needs no AI.
 
-The format is section 4 of docs/INTERFACES.md. A plan is data only. Anything
-unknown is refused, because a plan can come from an AI model.
+A plan names the server software, its OpenSSL version and the key exchanges
+("groups") that it must accept, in order. The format is section 4 of
+docs/INTERFACES.md. A plan is data only. Anything unknown is refused, because a
+plan can come from an AI model.
 """
 import json
 import re
@@ -9,7 +11,8 @@ import re
 from nginx import Refused
 from probe import GROUPS, NEW
 
-METHOD = "group-table"
+METHOD = "group-table"  # the only method: the agent exchanges OpenSSL's table of groups
+# The JSON schema that Claude must follow. parse() checks each answer again, and more strictly.
 SCHEMA = {
     "type": "object", "additionalProperties": False,
     "required": ["target", "groups", "method"],
@@ -25,12 +28,14 @@ SCHEMA = {
 
 
 def _once(pairs):
+    """For json.loads, which otherwise keeps the last of two equal fields and says nothing."""
     if len({key for key, _ in pairs}) != len(pairs):
         raise Refused("a field appears twice")
     return dict(pairs)
 
 
 def _fields(value, names, where):
+    """Refuses a value that is not an object with exactly these fields."""
     if not isinstance(value, dict):
         raise Refused(f"{where} is not an object")
     if set(value) != names:
@@ -38,7 +43,7 @@ def _fields(value, names, where):
 
 
 def parse(text):
-    """The plan in this text, or Refused with the reason."""
+    """The plan in this text. Raises Refused with the reason when any part is not as expected."""
     if len(text) > 10_000:
         raise Refused("the plan is too long")
     try:
@@ -65,6 +70,6 @@ def parse(text):
 
 
 def by_rules(version, accepted):
-    """The plan without AI: add the new group and keep everything else."""
+    """The plan without AI: the new group first, then each group that the server accepts today."""
     return {"target": {"process": "nginx", "library": "libssl.so.3", "version": version},
             "groups": [NEW] + [g for g in accepted if g != NEW], "method": METHOD}
