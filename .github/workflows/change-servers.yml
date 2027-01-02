@@ -1,0 +1,37 @@
+name: change-servers
+# One of two servers is lost by a power cut, a pulled cable or a freeze, and comes back.
+# The two servers are virtual, inside one runner, with Virtax's own programs.
+# Limit: 30 minutes.
+on:
+  push:
+    branches: [change/v7]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: "change-servers-${{ github.ref }}", cancel-in-progress: true }
+defaults:
+  run: { shell: bash } # so that a check that fails before a pipe stops the job
+jobs:
+  servers:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/check.sh --all
+      - run: demo/change/servers.sh up
+      - name: Lose a server and get it back, five times, and find planted faults
+        run: |
+          . scripts/images.sh
+          python3 -B demo/change/servers_test.py run out "$PYTHON_SLIM"
+      - if: always()
+        run: for server in 20 21; do ssh "ubuntu@192.168.77.$server" "sudo journalctl -u 'virtax*' --no-pager" >"server-$server.log" || true; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: change-servers, path: out }
+      - name: Logs when it fails
+        if: failure()
+        run: |
+          tail -n 3 out/*.jsonl || true
+          vx machine list || true; vx node list || true; vx port list || true
+          sudo journalctl -u virtax-ingress --no-pager | tail -n 60
+          for server in 20 21; do scripts/virtax-log.sh "server-$server.log"; done
