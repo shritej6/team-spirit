@@ -24,6 +24,7 @@ import kill  # noqa: E402
 import quiet  # noqa: E402
 import record  # noqa: E402
 import trial  # noqa: E402
+import waits  # noqa: E402
 import wave  # noqa: E402
 
 KINDS = (*record.PROGRAMS, *record.SERVERS)
@@ -180,6 +181,20 @@ class Plans(unittest.TestCase):
             if plan.kind != "none":
                 self.assertEqual(plan.promise, "memory" if plan.aim in record.WINDOWS else "no mix")
         self.assertEqual({plan.aim for plan in plans} & set(record.WINDOWS), set(record.WINDOWS))
+
+
+class Waits(unittest.TestCase):
+    def test_a_wait_is_split_where_the_machines_opened(self):
+        second = 10 ** 9
+        steps = "".join(f"{at * second} change step={step} id=x member={member}\n" for at, step, member in (
+            (2, "held", "a"), (5, "opened", "a"), (6, "opened", "b"), (30, "opened", "a"), (30, "opened", "b")))
+        at = waits.opened(steps)                    # a worker that starts again tells old steps at 30
+        self.assertEqual(at, 6 * second)
+        self.assertIsNone(waits.opened(steps.splitlines()[1]))
+        lines = [{"ok": ok, "t0": t0 * second, "t1": t1 * second} for ok, t0, t1 in ((True, 1, 7), (True, 2, 14), (False, 1, 90))]
+        self.assertEqual(waits.split(lines, 0, at), {"all": 12.0, "until_open": 4.0, "after_open": 8.0})
+        self.assertEqual(waits.split(lines[:1], 0, 9 * second), {"all": 6.0, "until_open": 6.0, "after_open": 0.0})
+        self.assertIsNone(waits.split(lines[2:], 0, at))
 
 
 class Waves(unittest.TestCase):
