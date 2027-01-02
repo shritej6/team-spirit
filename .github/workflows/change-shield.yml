@@ -1,7 +1,7 @@
 name: change shield
 # Two nginx machines serve one site. An ordinary script that upgrades both is killed
 # between them, on Virtax's own programs: the customers' log must show a mix. It is the
-# control for `vx change`, which changes all machines or none.
+# control for `vx change`, which changes all machines or none: the same kills, on our programs.
 # Runs by hand, and for its own branch. Limit: 30 minutes.
 on:
   push:
@@ -43,8 +43,6 @@ jobs:
         if: failure()
         run: scripts/virtax-log.sh journal
   change:
-    if: false # until change/joined is built with 0020-scope.patch of change/v1 at 1f7ff4e or newer: before
-      # that a copy on a runner cannot look up names. Then fill in JOINED and BUILD
     needs: shield
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -52,8 +50,8 @@ jobs:
       contents: read
       actions: read # to fetch what another run built
     env:
-      JOINED: "" # the commit of change/joined
-      BUILD: "" # the run of `change build` that built it
+      JOINED: 74d966059d44d85356c91181ecc266271c46e69b # change/next, with 0013 and 0020 of 1f7ff4e
+      BUILD: "53292469078" # the run of `change build` that built it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The scripts that install the programs
