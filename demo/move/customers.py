@@ -116,7 +116,7 @@ def window(name, every, kept, seen):
     """Writes down what was seen since the last mark, and begins anew."""
     asked = time.monotonic()
     while every and time.monotonic() - asked < PATIENCE:
-        if seen.new and all(one.answered >= asked or not one.is_alive() for one in kept):
+        if (seen.new or seen.lost) and all(one.answered >= asked or not one.is_alive() for one in kept):
             break
         time.sleep(0.01)
     with seen.lock:

@@ -110,6 +110,17 @@ def one_step(server, customers, way, name, stop):
     return {**stop, "moved": moved, "before": before, "during": during, "seen": seen}
 
 
+def explain(machines):
+    """Prints what can be known of the machines of a test that did not work."""
+    for machine in machines:
+        for look in (lambda: {key: record(machine).get(key) for key in ("phase", "on", "moving", "calledOff")},
+                     lambda: vx("machine", "exec", machine, "--no-terminal", "--", "tail", "-n", "20", "/log")[1]):
+            try:
+                print(machine, look(), file=sys.stderr)
+            except Broken as error:
+                print(machine, error, file=sys.stderr)
+
+
 def run(out, name, disk, how, way, limit):
     """One upgrade, from its first step to its last."""
     network = json.loads(vx("network", "create", "--name", name, "--json")[1])["id"]
@@ -129,7 +140,7 @@ def run(out, name, disk, how, way, limit):
                 break
             row = one_step(server, customers, way, str(number), stop)
             write({"what": "step", **row})
-            print(number, stop["step"], row["moved"], row["during"]["longest_s"], row["seen"]["changed"], row["during"]["lost"], flush=True)
+            print(time.strftime("%T"), number, stop["step"], row["moved"], row["during"]["longest_s"], row["seen"]["changed"], row["during"]["lost"], flush=True)
         else:
             inside(server, f'for n in $(seq 400); do touch "{NOTES}/on-$n"; done')
         result = note(server, "result")[1]
@@ -142,4 +153,9 @@ def run(out, name, disk, how, way, limit):
 
 if __name__ == "__main__":
     folder, NAME, DISK, HOW, WAY, *MOST = sys.argv[1:]
-    run(Path(folder), NAME, DISK, HOW, WAY, int(MOST[0]) if MOST else 400)
+    try:
+        run(Path(folder), NAME, DISK, HOW, WAY, int(MOST[0]) if MOST else 400)
+    except Broken:
+        explain([one["id"] for one in json.loads(vx("machine", "list", "--json")[1])["machines"]
+                 if (one.get("name") or "").startswith(f"{NAME}-")])
+        raise

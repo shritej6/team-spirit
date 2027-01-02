@@ -1,7 +1,7 @@
 name: move
 # A machine is moved between two servers, running, before each step of an upgrade in it.
 # demo/move/README.md has the results. The two servers are virtual, inside one runner.
-# The parts come from the build-*.yml files. Limit: 60 minutes for each of two runners.
+# The parts come from the build-*.yml files. Limit: 60 minutes for each of four runners.
 on:
   push:
     branches: [live-move]
@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [upgrade, faults]
+        part: [moved, stayed, faults, device]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -36,10 +36,10 @@ jobs:
         with: { name: shield-parts, path: shield }
       - run: scripts/check.sh --all && python3 -m unittest discover -s demo/move/tests
       - run: chmod +x shield/build*/inject built/virtax-vmm && demo/move/cluster.sh built/virtax-vmm
-      - if: matrix.part == 'faults'
+      - if: matrix.part == 'device'
         name: An open question to the simulated quantum device moves too
         run: demo/move/test.sh out device built/qpu.ko
-      - if: matrix.part == 'faults' && !cancelled()
+      - if: matrix.part == 'faults'
         name: Planted faults must be found
         run: |
           demo/move/test.sh out upgrade cut cut move
@@ -48,12 +48,12 @@ jobs:
           if python3 demo/move/summary.py out/slip.jsonl >out/slip.json; then echo "FAIL: slip passed" >&2; exit 1; fi
           jq -e '.cut.old_customers_left < .cut.old_customers' out/cut.json
           jq -e '.slip.moves == 3 and ([.slip.wrong[] | select(contains("the half-done upgrade changed"))] | length == 3)' out/slip.json
-      - if: matrix.part == 'upgrade'
+      - if: matrix.part == 'moved'
         name: The upgrade, moved before each of its steps
         run: |
           demo/move/test.sh out upgrade now now move
           python3 demo/move/summary.py out/now.jsonl | tee out/now.json
-      - if: matrix.part == 'upgrade' && !cancelled()
+      - if: matrix.part == 'stayed'
         name: The same upgrade and the same stops, without a move
         run: |
           demo/move/test.sh out upgrade stay now stay
