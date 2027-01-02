@@ -20,7 +20,7 @@
 
 <table>
 <tr><td width="24%" valign="top"><b>We worked at four layers</b></td><td><a href="https://github.com/shritej6/team-spirit/blob/main/virtax/patches/0001-give-machines-a-quantum-device.patch?plain=1#L893">Machine monitor</a> (Rust) | <a href="driver/qpu.c">Linux kernel driver</a> (C) | <a href="engine/README.md">Engine</a> (Python) | <a href="shield/README.md">Running nginx</a> (C)</td></tr>
-<tr><td width="24%" valign="top"><b>Why Virtax</b></td><td>A copy keeps what a running server holds only in memory. <a href="#copies-or-restarts">Plain restarts</a> also find the 33 failures, and are faster for a small server. With the sessions of 4,000 earlier customers, copies took 30 seconds and restarts 119.</td></tr>
+<tr><td width="24%" valign="top"><b>Why Virtax</b></td><td>A copy keeps what a running server holds only in memory. Virtax saved our half-done upgrade at all 52 steps. CRIU, which saves processes on ordinary Linux, <a href="#experiments">saved nginx at 28</a>. <a href="#copies-or-restarts">Plain restarts</a> also find the 33 failures, and are faster for a small server. With the sessions of 4,000 earlier customers, copies took 30 seconds and restarts 119.</td></tr>
 <tr><td width="24%" valign="top"><b>Who it is for</b></td><td>Teams that must change a server while people are connected to it. If a restart disturbs nobody, a restart is simpler.</td></tr>
 <tr><td width="24%" valign="top"><b>Check it yourself</b></td><td><code>./run verify</code> checks eight recorded runs again, with both nginx results, in about a minute.</td></tr>
 </table>
@@ -93,6 +93,7 @@ Deep in Virtax's machine monitor, one open request became the point from which a
 <tr><td valign="top">Copies of a saved machine</td><td valign="top"><b>An engine</b> that chooses each answer, and writes it to a ledger first. <a href="engine/README.md">Source</a></td><td valign="top">95 futures of one machine. In a separate small test, the engine was killed six times at random and lost no future. <a href="docs/VALIDATION.md#the-engine-killed-at-random">Record</a></td></tr>
 <tr><td valign="top">Memory and disk of one instant, saved together</td><td valign="top"><b>Two endings for one instant:</b> a kill and a power cut. <a href="demo/power">Source</a></td><td valign="top">Both passed at 159 instants. <a href="docs/POWER.md">Record</a></td></tr>
 <tr><td valign="top">Placement of machines on several servers</td><td valign="top"><b>A run that goes on</b> when the second server is lost. <a href="engine/conductor.py">Source</a> | <a href="scripts/test-lost-server.sh">Test</a></td><td valign="top">1,000 futures with the same verdicts. <a href="results/README.md#two-servers-and-one-that-loses-its-power">Record</a></td></tr>
+<tr><td valign="top">A live move of a running machine to another server</td><td valign="top"><b>A test that moves a half-done change,</b> at each of its steps. <a href="demo/move/move.py">Source</a></td><td valign="top">52 of 52 moves in each of two runs, and no customer lost. <a href="results/move.json">Record</a></td></tr>
 <tr><td valign="top">A save of a machine that is in use</td><td valign="top"><b>A rehearsal</b> on closed-off copies, before the live change. <a href="scripts/test-live.sh">Source</a></td><td valign="top">13 states of a live server. Copies and a fresh start still differ in one. <a href="docs/LIVE.md">Record</a></td></tr>
 </table>
 
@@ -128,7 +129,7 @@ Our copies were slow. When a copy writes to a page that it has already read, the
 <table>
 <tr><td width="24%" valign="top"><b>Load the pages early, to read</b></td><td>Slower: 1.84 seconds for an upgrade and its checks, where a copy had taken 1.08. This was one nested runner, and a second one agreed.</td></tr>
 <tr><td width="24%" valign="top"><b>Give the copy its own pages early</b></td><td>Faster: 0.64 seconds. <a href="virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch">Patch 2</a> does this. The first copy to finish leaves a list of the pages that it wrote. For 60 seconds, later copies get them before they run. Only machines with our device do this.</td></tr>
-<tr><td width="24%" valign="top"><b>What it brought</b></td><td>19 to 34% less time for 53 and for 95 futures, with 4 copies at once, on six runners with three types of processor. Six futures gained almost nothing. On servers that are not nested, the gain may be smaller. <a href="results/README.md#why-were-copies-slow-and-what-did-we-change">Method and all numbers</a></td></tr>
+<tr><td width="24%" valign="top"><b>What it brought</b></td><td>19 to 34% less time for 53 and for 95 futures, with 4 copies at once, on six runners with three types of processor. Six futures gained almost nothing. On servers that are not nested, the gain may be smaller. An <a href="https://github.com/boxd-sh/virtax/issues/2412">open issue of Virtax</a>, by another user, reports the same kind of cost for a machine with 8 processors; we did not test that size. <a href="results/README.md#why-were-copies-slow-and-what-did-we-change">Method and all numbers</a></td></tr>
 <tr><td width="24%" valign="top"><b>Is every byte right?</b></td><td>The list holds places, never contents, so a wrong list costs time and changes no byte. Twelve copies each checked 64 MB, and all were right.</td></tr>
 </table>
 
@@ -213,7 +214,7 @@ The number 33 of 95 counts tested futures. It is not the chance of a failure in 
 
 <a name="experiments"></a>
 
-### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-harder-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-harder-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-harder-dark.svg"><img src="docs/images/readme/sub-harder-light.svg" alt="Six Experiments, Each Harder" align="top"></picture>
+### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-harder-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-harder-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-harder-dark.svg"><img src="docs/images/readme/sub-harder-light.svg" alt="Seven Experiments, Each Harder" align="top"></picture>
 
 <table>
 <tr><td width="24%" valign="top"><b>I. Can a half-done change be saved?</b></td><td>Virtax saved the machine before each of the 52 steps of the corrected upgrade. <br>CRIU, which saves processes on ordinary Linux, saved nginx at 28. At the other 24 our upgrade held nginx as a debugger does, a limit that CRIU's documents state. <a href="docs/INSTANT.md">Record</a></td></tr>
@@ -222,6 +223,7 @@ The number 33 of 95 counts tested futures. It is not the chance of a failure in 
 <tr><td width="24%" valign="top"><b>IV. What if the power fails instead?</b></td><td>A kill and a power cut, both from one saved instant. <br>The corrected upgrade passed both at 159 instants. <a href="#one-instant">See below</a></td></tr>
 <tr><td width="24%" valign="top"><b>V. What if the server that runs the test is lost?</b></td><td>We restarted one of two servers without warning, in the middle of 1,000 futures of a small test program. <br>62.5 seconds instead of 32.3, and the same verdicts. Virtax placed the copies, and our ledger knew which 11 to start again. The server with the engine and the shared disk must stay. <a href="results/README.md#two-servers-and-one-that-loses-its-power">Record</a></td></tr>
 <tr><td width="24%" valign="top"><b>VI. What if several machines are talking?</b></td><td>We saved groups of three machines 126 times, with 843 messages under way in our engine. <br>Each message arrived once and in order, in every copy. The machines are saved one by one, so this is not one atomic snapshot. <a href="docs/GROUPS.md">Method and limits</a></td></tr>
+<tr><td width="24%" valign="top"><b>VII. Can a half-done change move to another server?</b></td><td>We moved the whole machine, running, to the other server before each of the 52 steps of the corrected upgrade. <br>In two runs, 52 of 52 moves landed at the first try, and all 12 old customers kept their first connection. In a typical move the machine stood still for 29 milliseconds in the first run and 65 in the second. The live move is Virtax's own. We added the proof that a half-done change survives it at every step, on two virtual servers in one runner. <a href="demo/move/README.md">Method and limits</a></td></tr>
 </table>
 
 <a name="one-instant"></a>
