@@ -57,7 +57,7 @@ fresh
 case "$2" in
 ours)
   CLUSTER=$(build virtax-cluster --lib)
-  run 8 env "$CLUSTER" change_confirm::
+  run 10 env "$CLUSTER" change_confirm::
   WORKER=$(build virtax-worker --bins)
   run 4 env "$WORKER" applied::tests::
   INGRESS=$(build virtax-ingress --lib)

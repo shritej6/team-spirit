@@ -1,32 +1,46 @@
 diff --git a/cluster/proto/virtax/cluster/nodes.proto b/cluster/proto/virtax/cluster/nodes.proto
-index ab912c7..716079a 100644
+index ab912c7..b4db6c9 100644
 --- a/cluster/proto/virtax/cluster/nodes.proto
 +++ b/cluster/proto/virtax/cluster/nodes.proto
-@@ -178,6 +178,9 @@ message UsageRequest {
+@@ -168,6 +168,13 @@ message NetworkSeen {
+   uint64 announced = 3;
+ }
+ 
++// The changes that are not in force on a node although they are from before
++// the position it says: it has no way yet to one of their machines. A message,
++// so that none of them differs from a node that does not say.
++message Lacking {
++  repeated string changes = 1;
++}
++
+ message UsageRequest {
+   string from = 1;
+   Usage usage = 2;
+@@ -178,6 +185,9 @@ message UsageRequest {
    // force on this node, read back from where its packets are judged; none
    // from a node that has not read one yet.
    optional uint64 confirmed = 6;
-+  // From rules 17: the changes that are not in force on it although they are
-+  // from before that position: it has no way yet to one of their machines.
-+  repeated string lacking = 7;
++  // From rules 17: the changes that are not in force on it in spite of that
++  // position. Without it the position counts for none.
++  optional Lacking lacking = 7;
  }
  
  message UsageAnswer {}
-@@ -196,6 +199,9 @@ message HereRequest {
+@@ -196,6 +206,9 @@ message HereRequest {
    // force on this node, read back from where its packets are judged; none
    // from a node that has not read one yet.
    optional uint64 confirmed = 8;
-+  // From rules 17: the changes that are not in force on it although they are
-+  // from before that position: it has no way yet to one of their machines.
-+  repeated string lacking = 9;
++  // From rules 17: the changes that are not in force on it in spite of that
++  // position. Without it the position counts for none.
++  optional Lacking lacking = 9;
  }
  
  message HereAnswer {}
 diff --git a/cluster/src/change_confirm.rs b/cluster/src/change_confirm.rs
-index 6ddb98d..7c5c69c 100644
+index 6ddb98d..63521fd 100644
 --- a/cluster/src/change_confirm.rs
 +++ b/cluster/src/change_confirm.rs
-@@ -1,37 +1,73 @@
+@@ -1,37 +1,83 @@
  //! Where a change of several machines is in force: which nodes must say so
 -//! before it may be called done, and what each of them last said.
 +//! before it may be called done, and what each of them last said. A node says
@@ -44,7 +58,7 @@ index 6ddb98d..7c5c69c 100644
  use crate::apply::Refusal;
 -use crate::state::State;
 +use crate::apply::change::change_at;
-+use crate::proto::{self, ChangeState};
++use crate::proto::{self, ChangeState, Lacking};
 +use crate::state::{
 +    Changes, GatewayByMachine, Gateways, HostByMachine, Hosts, Machines, Members, PortByMachine,
 +    Ports, State, is_worker, member_name,
@@ -60,16 +74,26 @@ index 6ddb98d..7c5c69c 100644
 +}
 +
 +impl InForce {
-+    /// As a report carries it; none without a position.
-+    pub fn read(at: Option<u64>, lacking: &[String]) -> Option<Self> {
-+        at.map(|at| Self {
-+            at,
-+            lacking: lacking.iter().cloned().collect(),
++    /// As a report carries it. None without a position, and none from a node
++    /// that does not say what it lacks: that is not to lack nothing.
++    pub fn read(at: Option<u64>, lacking: Option<&Lacking>) -> Option<Self> {
++        Some(Self {
++            at: at?,
++            lacking: lacking?.changes.iter().cloned().collect(),
 +        })
 +    }
-+}
  
 -/// The position of the log that each worker and ingress node last said is in
++    /// The two fields of a report, of one look.
++    pub fn told(said: Option<Self>) -> (Option<u64>, Option<Lacking>) {
++        said.map(|said| {
++            let changes = said.lacking.into_iter().collect();
++            (said.at, Lacking { changes })
++        })
++        .unzip()
++    }
++}
++
 +/// What each worker and ingress node last said is in
  /// force on it. In memory only: a control node that starts again knows
  /// nothing until the nodes report again, and never calls that a yes.
@@ -113,7 +137,7 @@ index 6ddb98d..7c5c69c 100644
      }
  }
  
-@@ -43,9 +79,174 @@ pub struct MustConfirm {
+@@ -43,9 +89,174 @@ pub struct MustConfirm {
  }
  
  /// The nodes that must say that the change `id` is in force on them before it
@@ -202,7 +226,7 @@ index 6ddb98d..7c5c69c 100644
 +            lacking: lacking.map(|(id, _)| id.clone()).collect(),
 +        }
 +    }
- }
++}
 +
 +/// What a node has to confirm of `state`, the state at `at`; none while the
 +/// log has no change that is decided, so that a cluster without one reads
@@ -215,7 +239,7 @@ index 6ddb98d..7c5c69c 100644
 +        .map(|change| (change.id.clone(), nets(state, &machines(change))))
 +        .collect();
 +    (!changes.is_empty()).then_some(ToConfirm { at, changes })
-+}
+ }
 +
 +fn is_dead(member: &proto::Member) -> bool {
 +    member.health() == proto::Health::Dead
@@ -295,13 +319,13 @@ index 6ddb98d..7c5c69c 100644
 +mod tests;
 diff --git a/cluster/src/change_confirm_tests.rs b/cluster/src/change_confirm_tests.rs
 new file mode 100644
-index 0000000..f4b045c
+index 0000000..d861f61
 --- /dev/null
 +++ b/cluster/src/change_confirm_tests.rs
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,312 @@
 +use super::*;
 +use crate::proto::{ChangeMember, Health, Host, HostTarget, Ingress, Learner, Member, Placed};
-+use crate::proto::{WholeChange, Worker, learner};
++use crate::proto::{UsageRequest, WholeChange, Worker, learner};
 +use crate::state::members::with_members;
 +use virtax_machine::proto::{Device, NetDevice, Shape};
 +
@@ -411,9 +435,15 @@ index 0000000..f4b045c
 +fn said_by_all(at: u64) -> Confirmed {
 +    let confirmed = Confirmed::default();
 +    for node in EVERY_NODE {
-+        confirmed.told(node, InForce::read(Some(at), &[]));
++        confirmed.told(node, said(at, &[]));
 +    }
 +    confirmed
++}
++
++/// What a node says, as its report carries it.
++fn said(at: u64, lacking: &[&str]) -> Option<InForce> {
++    let changes = lacking.iter().map(|id| String::from(*id)).collect();
++    InForce::read(Some(at), Some(&Lacking { changes }))
 +}
 +
 +fn silent_nodes(state: &State, confirmed: &Confirmed) -> Vec<String> {
@@ -497,10 +527,50 @@ index 0000000..f4b045c
 +fn a_node_that_stopped_one_position_before_is_named() {
 +    let state = cluster();
 +    let confirmed = said_by_all(OPENED);
-+    confirmed.told("worker-1", InForce::read(Some(OPENED - 1), &[]));
++    confirmed.told("worker-1", said(OPENED - 1, &[]));
 +    assert_eq!(silent_nodes(&state, &confirmed), ["worker-1"]);
-+    confirmed.told("worker-1", InForce::read(Some(OPENED + 1), &[]));
++    confirmed.told("worker-1", said(OPENED + 1, &[]));
 +    assert!(silent_nodes(&state, &confirmed).is_empty());
++}
++
++/// As from a program that does not know the field yet.
++#[test]
++fn a_report_that_does_not_say_what_it_lacks_confirms_nothing() {
++    let state = cluster();
++    let confirmed = said_by_all(OPENED);
++    let report = UsageRequest {
++        confirmed: Some(OPENED),
++        ..Default::default()
++    };
++    let read = InForce::read(report.confirmed, report.lacking.as_ref());
++    assert_eq!(read, None);
++    confirmed.told("worker-1", read);
++    assert_eq!(silent_nodes(&state, &confirmed), ["worker-1"]);
++}
++
++/// The node looked for another change just before this one was decided: its
++/// word has no gap of this one, and is from before it.
++#[test]
++fn a_node_that_learns_of_a_change_after_it_looked_does_not_confirm_it() {
++    let mut state = cluster();
++    let confirmed = said_by_all(OPENED);
++    let Ok(_) = state.put::<Changes>(WholeChange {
++        id: String::from("chg_b"),
++        state: ChangeState::Done.into(),
++        ..Default::default()
++    });
++    let machines = [("a", None), ("b", None)];
++    for (at, stands, silent) in [
++        (OPENED - 1, ChangeState::Closing, &["worker-1"][..]),
++        (OPENED, ChangeState::Done, &[]),
++    ] {
++        changing(&mut state, &machines, stands);
++        let asked = to_confirm(&state, at).expect("the other change is decided");
++        let (at, lacking) = InForce::told(Some(asked.in_force(|_| false)));
++        changing(&mut state, &machines, ChangeState::Done);
++        confirmed.told("worker-1", InForce::read(at, lacking.as_ref()));
++        assert_eq!(silent_nodes(&state, &confirmed), silent, "{stands:?}");
++    }
 +}
 +
 +/// A machine of another change that does not start, on the same node.
@@ -509,8 +579,7 @@ index 0000000..f4b045c
 +    let state = cluster();
 +    let confirmed = said_by_all(OPENED);
 +    for (lacking, silent) in [("chg_b", &[][..]), (ID, &["worker-1"])] {
-+        let said = InForce::read(Some(OPENED), &[String::from(lacking)]);
-+        confirmed.told("worker-1", said);
++        confirmed.told("worker-1", said(OPENED, &[lacking]));
 +        assert_eq!(silent_nodes(&state, &confirmed), silent, "{lacking}");
 +    }
 +}
@@ -567,7 +636,7 @@ index 0000000..f4b045c
 +    }
 +}
 diff --git a/cluster/src/proposer.rs b/cluster/src/proposer.rs
-index 385ea90..4608009 100644
+index 385ea90..8882655 100644
 --- a/cluster/src/proposer.rs
 +++ b/cluster/src/proposer.rs
 @@ -7,6 +7,7 @@ use tonic::service::interceptor::InterceptedService;
@@ -583,7 +652,7 @@ index 385ea90..4608009 100644
          self.told_held(&request.from, request.held.clone());
          self.told_applies(&request.from, request.applies);
 -        self.confirmed.told(&request.from, request.confirmed);
-+        let in_force = InForce::read(request.confirmed, &request.lacking);
++        let in_force = InForce::read(request.confirmed, request.lacking.as_ref());
 +        self.confirmed.told(&request.from, in_force);
          self.told_has(
              &request.from,
@@ -593,7 +662,7 @@ index 385ea90..4608009 100644
          self.told_held(&request.from, request.held.clone());
          self.told_applies(&request.from, request.applies);
 -        self.confirmed.told(&request.from, request.confirmed);
-+        let in_force = InForce::read(request.confirmed, &request.lacking);
++        let in_force = InForce::read(request.confirmed, request.lacking.as_ref());
 +        self.confirmed.told(&request.from, in_force);
          self.told_has(&request.from, request.has.as_ref());
          self.record_held(&request.from, request.held.as_ref());
@@ -702,10 +771,10 @@ index 6295660..1af52d7 100644
  
 diff --git a/ingress/bin/src/cluster/confirmed_tests.rs b/ingress/bin/src/cluster/confirmed_tests.rs
 new file mode 100644
-index 0000000..3095877
+index 0000000..ec55129
 --- /dev/null
 +++ b/ingress/bin/src/cluster/confirmed_tests.rs
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,73 @@
 +use std::net::Ipv4Addr;
 +
 +use virtax_cluster::change_confirm::Net;
@@ -737,8 +806,10 @@ index 0000000..3095877
 +}
 +
 +fn at_40(lacking: &[&str]) -> Option<InForce> {
-+    let lacking: Vec<String> = lacking.iter().map(|id| String::from(*id)).collect();
-+    InForce::read(Some(40), &lacking)
++    Some(InForce {
++        at: 40,
++        lacking: lacking.iter().map(|id| String::from(*id)).collect(),
++    })
 +}
 +
 +fn routes(owner: &str) -> Routes {
@@ -790,7 +861,7 @@ index 2005089..48c80d2 100644
              // here at once: no walk outside a lock is needed on this node,
              // whose network nothing else holds.
 diff --git a/ingress/bin/src/report.rs b/ingress/bin/src/report.rs
-index 9231205..0e98cb4 100644
+index 9231205..b8fd7e0 100644
 --- a/ingress/bin/src/report.rs
 +++ b/ingress/bin/src/report.rs
 @@ -1,6 +1,8 @@
@@ -806,7 +877,7 @@ index 9231205..0e98cb4 100644
          applies: Some(virtax_cluster::APPLIES),
          size: virtax_cluster::host_size(),
          confirmed: None,
-+        lacking: Vec::new(),
++        lacking: None,
      }
  }
  
@@ -822,7 +893,7 @@ index 9231205..0e98cb4 100644
  pub struct Rounds {
      pub every: Duration,
      pub learned: Learned,
-@@ -72,15 +81,19 @@ pub async fn report(
+@@ -72,15 +81,17 @@ pub async fn report(
          .collect();
      let mut ticks = tokio::time::interval(every);
      let mut joining = Joining::new(&from, learned);
@@ -837,13 +908,11 @@ index 9231205..0e98cb4 100644
          while sending.try_join_next().is_some() {}
          request.held = held();
 -        request.confirmed = crate::cluster::confirmed();
-+        let in_force = crate::cluster::confirmed();
-+        request.confirmed = in_force.as_ref().map(|said| said.at);
-+        request.lacking = in_force.map_or_else(Vec::new, |said| said.lacking.into_iter().collect());
++        (request.confirmed, request.lacking) = InForce::told(crate::cluster::confirmed());
          for (control, client) in &clients {
              let (name, mut client, request) =
                  (control.name.clone(), client.clone(), request.clone());
-@@ -99,6 +112,15 @@ pub async fn report(
+@@ -99,6 +110,15 @@ pub async fn report(
      }
  }
  
@@ -986,10 +1055,10 @@ index 5dba39a..f9ad2dd 100644
 +mod tests;
 diff --git a/worker/bin/src/applied_tests.rs b/worker/bin/src/applied_tests.rs
 new file mode 100644
-index 0000000..1e35aaa
+index 0000000..7765084
 --- /dev/null
 +++ b/worker/bin/src/applied_tests.rs
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,110 @@
 +use super::*;
 +use std::net::Ipv4Addr;
 +use virtax_network::{Egress, NetRoute, NetworkId, Place, Position, Scope};
@@ -1016,8 +1085,10 @@ index 0000000..1e35aaa
 +}
 +
 +fn at(at: u64, lacking: &[&str]) -> Option<InForce> {
-+    let lacking: Vec<String> = lacking.iter().map(|id| String::from(*id)).collect();
-+    InForce::read(Some(at), &lacking)
++    Some(InForce {
++        at,
++        lacking: lacking.iter().map(|id| String::from(*id)).collect(),
++    })
 +}
 +
 +fn routes(owner: &str) -> Routes {
@@ -1171,14 +1242,14 @@ index 123fb7b..f6f317c 100644
  }
  
 diff --git a/worker/bin/src/real.rs b/worker/bin/src/real.rs
-index 4c5ffc1..da187a4 100644
+index 4c5ffc1..063b53d 100644
 --- a/worker/bin/src/real.rs
 +++ b/worker/bin/src/real.rs
 @@ -511,6 +511,7 @@ fn usage_request(
          held: None,
          applies: Some(virtax_cluster::APPLIES),
          confirmed: None,
-+        lacking: Vec::new(),
++        lacking: None,
      }
  }
  
@@ -1194,14 +1265,13 @@ index 4c5ffc1..da187a4 100644
      fn generation(&self) -> u64 {
          *self.changed.borrow()
      }
-@@ -3179,7 +3185,9 @@ impl Cluster for Real {
+@@ -3179,7 +3185,8 @@ impl Cluster for Real {
          if let Some(told) = request.usage.as_mut() {
              told.memory_kept = self.kept.get().copied();
          }
 -        request.confirmed = crate::applied::confirmed();
-+        let in_force = crate::applied::confirmed();
-+        request.confirmed = in_force.as_ref().map(|said| said.at);
-+        request.lacking = in_force.map_or_else(Vec::new, |said| said.lacking.into_iter().collect());
++        (request.confirmed, request.lacking) =
++            virtax_cluster::change_confirm::InForce::told(crate::applied::confirmed());
          request.held = self
              .cluster
              .repository()
