@@ -66,6 +66,16 @@ def make_old(machines):
         if shield(machine, "status")["state"] != "old":
             shield(machine, "undo")
         inside(machine, "rm", "-f", BOOK)
+    for machine in machines:
+        inside(machine, "pkill", "-KILL", "-f", "shield/behind[.]py")
+    until = time.monotonic() + PATIENCE
+    while True:                           # until an order would get through both machines
+        found = inside(machines[0], "python3", "-B", "/opt/change/shield/behind.py", "orders", codes=(0, 1)).stdout
+        if found and json.loads(found)["a"] == json.loads(found)["b"] == []:
+            return
+        if time.monotonic() > until:
+            raise Failed(f"the site does not begin empty: {found[:200]}")
+        time.sleep(0.2)
 
 
 def ended_inside(machines):
@@ -79,13 +89,13 @@ def ended_inside(machines):
 
 
 class Customers:
-    """client.py in a machine of its own, steered from here."""
+    """customers.py in a machine of its own, steered from here."""
 
     def __init__(self, machine, sites):
         self.machine = machine
         inside(machine, "sh", "-ec", 'rm -rf "$1"; mkdir "$1"', "x", NOTES)
         self.process = subprocess.Popen(
-            ["vx", "machine", "exec", machine, "--no-terminal", "--input", "--", "python3", "-B", "/opt/change/client.py",
+            ["vx", "machine", "exec", machine, "--no-terminal", "--input", "--", "python3", "-B", "/opt/change/shield/customers.py",
              NOTES, *sites], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self._answer("ready")
 
@@ -169,12 +179,18 @@ def settle(key, machines, said):
         time.sleep(0.2)
 
 
+def letters(status, args):
+    """The machines of a change, as the record names them. "?" is one that was not asked for."""
+    known = {args.a: "a", args.b: "b"}
+    return sorted(known.get(one["machine"], known.get(one.get("name"), "?")) for one in status.get("members", ()))
+
+
 def one(args, name, kind, after):
     """One trial: its line for trials.jsonl."""
     machines = [args.a, args.b]
     line = {"format": "whole 1", "trial": name, "seed": args.seed, "shape": "1 server", "way": args.way,
-            "kind": "none", "aim": kind, "target": None, "state": args.way, "entry": None,
-            "left_over": None, "verdict": None, "broken": [], "as_wanted": None, "why": "", "seen": None}
+            "kind": "none", "aim": kind, "target": None, "state": "no change" if args.way == "script" else "unknown",
+            "promise": "memory", "members": None, "left_over": None, "verdict": None, "as_wanted": None, "why": "", "seen": None}
     try:
         make_old(machines)
         with closing(Customers(args.client, args.site)) as customers:
@@ -194,7 +210,7 @@ def one(args, name, kind, after):
             ended_inside(machines)
             if args.way == "change":
                 status = settle(key, machines, caller.said)
-                line["state"] = status["state"]
+                line.update(state=status["state"], members=letters(status, args))
                 if caller.killed and status["state"] == "done":     # now it was said, by `status`
                     line["said_done_ns"] = customers.mark("done")
             time.sleep(AFTER)

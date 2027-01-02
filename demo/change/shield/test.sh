@@ -22,13 +22,14 @@ at_end() {
 }
 
 make_disks() { # one for the site's machines, one for the customers, whose Python has a newer OpenSSL
-  mkdir -p "$TMP/site/shield/build" "$TMP/site/change/shield" "$TMP/customers/shield" "$TMP/customers/change"
+  mkdir -p "$TMP/site/shield/build" "$TMP/site/change/shield" "$TMP/customers/shield" "$TMP/customers/change/shield"
   cp shield/*.py "$TMP/site/shield/"
   cp shield/build/{agent.so,inject,oqsprovider.so} "$TMP/site/shield/build/"
   cp demo/change/book.py "$TMP/site/change/"
-  cp demo/change/shield/{nginx.conf,setup.sh,start.sh} "$TMP/site/change/shield/"
+  cp demo/change/shield/{nginx.conf,setup.sh,start.sh,behind.py} "$TMP/site/change/shield/"
   cp shield/probe.py "$TMP/customers/shield/"
   cp demo/change/client.py "$TMP/customers/change/"
+  cp demo/change/shield/customers.py "$TMP/customers/change/shield/"
   SITE_DISK=$(scripts/cached-disk.sh change-site "$UBUNTU" "$TMP/site" 'sh /opt/change/shield/setup.sh')
   CUSTOMERS_DISK=$(scripts/cached-disk.sh change-customers "$PYTHON_SLIM" "$TMP/customers" true)
 }
@@ -49,18 +50,17 @@ open_port() { # MACHINE: sets WHERE, the public address of its nginx
 make_disks
 SITE=$(vx network create --name "$P-site" "${MINE[@]}" --json | jq -r .id)
 OUTSIDE=$(vx network create --name "$P-outside" "${MINE[@]}" --json | jq -r .id)
-B=$(start b "$SITE_DISK" "$SITE" sh /opt/change/shield/start.sh)
-D=$(start d "$SITE_DISK" "$SITE" sh /opt/change/shield/start.sh)
-A=$(start a "$SITE_DISK" "$SITE" sh /opt/change/shield/start.sh b)
+B=$(start b "$SITE_DISK" "$SITE" sh /opt/change/shield/start.sh b)
+D=$(start d "$SITE_DISK" "$SITE" sh /opt/change/shield/start.sh d)
+A=$(start a "$SITE_DISK" "$SITE" sh /opt/change/shield/start.sh a b:443)
 # The customers are in another network and call the public ports, as anyone outside does.
 CUSTOMERS=$(start customers "$CUSTOMERS_DISK" "$OUTSIDE" sleep infinity)
 PLACES=()
 for machine in "$A" "$B" "$D"; do open_port "$machine"; PLACES+=(--site "$WHERE"); done
-for _ in $(seq 60); do # until an order gets through both machines
-  ! vx machine exec "$A" --no-terminal -- python3 -c 'import sys; sys.path.insert(0, "/opt/change"); import book
-print(book.Next(("localhost", 443)).ask("GET", "/all"))' >"$TMP/first" 2>&1 || break
+for _ in $(seq 60); do # until an order would get through both machines
+  ! vx machine exec "$A" --no-terminal -- python3 -B /opt/change/shield/behind.py orders >"$TMP/first" 2>&1 || break
   sleep 1
 done
-cat "$TMP/first"; grep -q "'b': \[\]" "$TMP/first" || { echo "FAIL: the site does not answer" >&2; exit 1; }
+jq -e '.a == [] and .b == []' "$TMP/first" >/dev/null || { echo "FAIL: the site does not answer: $(cat "$TMP/first")" >&2; exit 1; }
 python3 -B demo/change/shield/trials.py "$WAY" "$OUT" --a "$A" --b "$B" --client "$CUSTOMERS" "${PLACES[@]}" \
   --trials "$TRIALS" --seed "$SEED"

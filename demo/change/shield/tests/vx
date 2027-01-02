@@ -70,14 +70,14 @@ def up():
     sh("ip", "link", "set", "cv-bridge", "up")
     for machine, address in MACHINES.items():
         make(machine, address)
-    for machine, words in (("b", []), ("d", []), ("a", [MACHINES["b"]])):
+    for machine, words in (("b", ["b"]), ("d", ["d"]), ("a", ["a", f"{MACHINES['b']}:443"])):
         prepare = ("rm -f /etc/nginx/sites-enabled/default; cp /opt/change/shield/nginx.conf /etc/nginx/conf.d/site.conf; "
                    "sed -i 's/^worker_processes .*/worker_processes 2;/' /etc/nginx/nginx.conf; "
                    "openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=demo "
                    "-keyout /etc/nginx/demo.private -out /etc/nginx/demo.crt 2>/dev/null")
         sh(*enter(machine), "sh", "-ec", prepare)
         subprocess.Popen([*enter(machine), "sh", "/opt/change/shield/start.sh", *words],
-                         start_new_session=True, stdin=subprocess.DEVNULL)
+                         start_new_session=True, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def down():

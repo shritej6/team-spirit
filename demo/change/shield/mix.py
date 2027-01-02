@@ -34,7 +34,7 @@ def read(*paths):
 
 def moment(lines, name):
     """When the test made this mark. It must be there exactly once."""
-    found = [line["t0"] for line in lines if line["op"] == "mark" and line["err"] == name]
+    found = [line["t0"] for line in lines if line["op"] == "mark" and line["name"] == name]
     if len(found) != 1:
         raise Unclear(f"the mark {name!r} is there {len(found)} times")
     return found[0]
@@ -42,7 +42,7 @@ def moment(lines, name):
 
 def visits(lines):
     """[(begun, ended, machine, key exchange)] of each new customer that was served on a connection of its own."""
-    return [(line["t0"], line["t1"], line["at"], line["group"]) for line in lines
+    return [(line["t0"], line["t1"], line["m"], line["group"]) for line in lines
             if line["op"] == "visit" and line["ok"] and line["who"] == "new"]
 
 
@@ -74,7 +74,7 @@ def facts(lines, begin=None, end=None):
     within = [line for line in lines if line["op"] != "mark" and line["t0"] >= since and line["t1"] <= until]
     seen, orders = visits(within), [line for line in within if line["op"] == "add" and line["ok"]]
     # A request that a mark cuts in two counts as failed there too, so that none is overlooked.
-    failed = [line for line in lines if not line["ok"] and line["t1"] >= since and line["t0"] <= until]
+    failed = [line for line in lines if line["op"] != "mark" and not line["ok"] and line["t1"] >= since and line["t0"] <= until]
     return {"ended": ending(seen, until), "old_after_new": old_after_new(seen),
             "orders": len(orders), "orders_in_a_mix": sum(line["va"] != line["vb"] for line in orders),
             "visits": len(seen), "failed": len(failed), "why": sorted({line["err"] for line in failed})[:5],

@@ -1,4 +1,4 @@
-"""The reader of the customers' files, and the order book, with small records made by hand."""
+"""The reader of the customers' files and the pair of versions, with small records made by hand."""
 import json
 import sys
 import tempfile
@@ -7,8 +7,8 @@ from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent), str(HERE.parents[1])]
-import book  # noqa: E402
+sys.path.insert(0, str(HERE.parent))
+import behind  # noqa: E402
 import mix  # noqa: E402
 import trials  # noqa: E402
 
@@ -17,7 +17,7 @@ MS = 1_000_000
 
 def visit(at, place, group, who="new", ok=True):
     """A visitor of 10 ms, `at` in ms."""
-    return {"c": at, "n": at, "op": "visit", "at": place, "who": who, "kept": False, "group": group,
+    return {"c": at, "n": at, "op": "visit", "m": place, "who": who, "kept": False, "group": group,
             "t0": at * MS, "t1": (at + 10) * MS, "ok": ok, "err": None if ok else "lost"}
 
 
@@ -27,7 +27,7 @@ def order(at, va, vb):
 
 
 def mark(at, words):
-    return {"c": 0, "n": 20_000 + at, "op": "mark", "t0": at * MS, "t1": at * MS, "ok": True, "err": words}
+    return {"c": 0, "n": 20_000 + at, "op": "mark", "t0": at * MS, "t1": at * MS, "name": words}
 
 
 def site(a, b):
@@ -55,7 +55,7 @@ class Reader(unittest.TestCase):
         self.assertEqual(mix.facts(lines, "begin", "end")["ended"], "unknown")
 
     def test_a_machine_that_does_not_answer_is_unknown(self):
-        lines = [line for line in site(mix.NEW, mix.NEW) if line.get("at") != "b" or line["t0"] < 2000 * MS]
+        lines = [line for line in site(mix.NEW, mix.NEW) if line.get("m") != "b" or line["t0"] < 2000 * MS]
         self.assertEqual(mix.facts(lines, "begin", "end")["ended"], "unknown")
 
     def test_a_machine_that_changes_at_the_end_is_unknown(self):
@@ -101,25 +101,21 @@ class Wanted(unittest.TestCase):
         self.assertIsNone(self.line("change", "any", ended="unknown"))
 
 
-class Orders(unittest.TestCase):
-    def test_an_order_is_in_the_file_and_an_answer_has_a_new_number(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(book, "version", return_value=book.OLD):
-            site = book.Site(book.Book(Path(folder, "orders")), None)
-            first, second = (site.reply("POST", "/add", json.dumps({"n": n})) for n in (7, 7))
-            self.assertEqual((first["seq"], second["seq"]), (1, 2))
-            self.assertEqual(site.reply("GET", "/all", b"")["a"], [7, 7])     # twice is seen, and not hidden
+class Pair(unittest.TestCase):
+    """The two versions in one answer."""
+
+    def pair(self, own, next_one):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(behind, "version", side_effect=own):
+            site = behind.SiteBook("a", Path(folder, "orders"), mock.Mock())
+            site.peer.ask.return_value = {"v": next_one}
+            said = site.pair({"v": 1, "life": "b", "seq": 1})
+            return said["va"], said["vb"]
 
     def test_a_change_between_the_two_looks_is_not_taken_for_a_mix(self):
-        after = mock.Mock()
-        after.ask.return_value = {"va": book.NEW}
-        with mock.patch.object(book, "version", side_effect=[book.OLD, book.NEW, book.NEW]):
-            self.assertEqual(book.Site(None, None, after).both(), (book.NEW, book.NEW))
+        self.assertEqual(self.pair([1, 2, 2, 2], 2), (2, 2))
 
     def test_a_mix_that_stays_is_told(self):
-        after = mock.Mock()
-        after.ask.return_value = {"va": book.OLD}
-        with mock.patch.object(book, "version", return_value=book.NEW):
-            self.assertEqual(book.Site(None, None, after).both(), (book.NEW, book.OLD))
+        self.assertEqual(self.pair([2, 2, 2], 1), (2, 1))
 
 
 if __name__ == "__main__":
