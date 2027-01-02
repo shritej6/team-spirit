@@ -17,7 +17,7 @@ R5  No connection that was open at the begin is lost.
 R6  "Done" is true: no old answer begins after it, and it is not said of a cancelled change.
 R7  The memory of a member is kept: its `life` stays the same.
 R8  Nothing of the change is left over.
-R9  Machine c joined before a commit, and machine d was never touched.
+R9  Machine c is a member of a committed change, and machine d is never one and never changed.
 
 What the records must have:
 - Times are whole nanoseconds of one clock. Version 1 is old, 2 is new.
@@ -28,7 +28,10 @@ What the records must have:
 - `caller_exit` is the exit code of `vx change commit`: 0 done, 1 cancelled, 2 not known yet.
   It is null when that command was killed or not used.
 - `verdict` is null until this judge has spoken. A trial that is noted as failed never passes.
-- The machines in a steps file are called a, b, c and d.
+- `members` are the machines in the change at its end, as `vx change status` lists them, with
+  the names a, b, c and d.
+The lines in a steps file (`change step=STEP id=ID member=MACHINE`) decide nothing. They are
+counted, to show which steps the trials reached.
 """
 import argparse
 import gzip
@@ -122,19 +125,12 @@ def read_answers(path):
     return sorted(lines, key=lambda line: line["t0"])
 
 
-def read_steps(path):
-    """Pairs of a step and the machine that took it."""
+def steps_seen(path):
+    """The steps in the log lines of a trial. They only show what was tried, and decide nothing."""
     try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, ValueError) as error:
-        raise Unreadable(f"{path.name}: {error}") from error
-    steps = []
-    for line in filter(str.strip, text.splitlines()):
-        step, member = re.search(r"\bstep=(\w+)", line), re.search(r"\bmember=(\S+)", line)
-        need(step and member and member[1] in "abcd" and len(member[1]) == 1,
-             f"{path.name}: a line without a step of a, b, c or d")
-        steps.append((step[1], member[1]))
-    return steps
+        return set(re.findall(r"\bstep=(\w+)", path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return set()
 
 
 # The rules. Each gets the trial, the answers with `ok`, all lines, and the last read or None.
@@ -240,19 +236,19 @@ def r8_nothing_left(trial, found):
         found.breaks("R8", f"left over: {', '.join(map(str, left))}")
 
 
-def r9_the_right_machines(trial, steps, last, found):
-    touched = {member for _, member in steps}
-    if "d" in touched:
-        found.breaks("R9", "machine d was touched")
+def r9_the_right_machines(trial, last, found):
+    members = trial.get("members")
+    if type(members) is not list or not {"a", "b"} <= set(map(str, members)) <= set("abcd"):
+        found.cannot_tell("R9", "no list of members with a and b")
+    elif "d" in members:
+        found.breaks("R9", "machine d was taken into the change")
+    # A change that is cancelled early may end before c is asked for.
+    elif SIDES.get(trial["state"]) == NEW and "c" not in members:
+        found.breaks("R9", "the change was committed, but machine c did not join")
     if last is None or not whole(last.get("vd")):
         found.cannot_tell("R9", "no last read shows the version of machine d")
     elif last["vd"] != OLD:
         found.breaks("R9", "machine d was changed")
-    if not {"a", "b"} <= touched:
-        found.cannot_tell("R9", "the steps of a and b are missing")
-    # A change that is cancelled early may end before c is asked for.
-    elif SIDES.get(trial["state"]) == NEW and ("joined", "c") not in steps:
-        found.breaks("R9", "the change was committed, but machine c did not join")
 
 
 ON_ANSWERS = (r1_answers_are_kept, r2_all_or_none, r3_never_back, r4_one_world,
@@ -311,10 +307,7 @@ def judge(trial, folder):
     except Unreadable as error:
         found.cannot_tell("record", str(error))
         r6_done_is_true(trial, [], [], None, found)     # a false "done" needs no answers
-    try:
-        r9_the_right_machines(trial, read_steps(folder / f"steps-{trial['trial']}.txt"), last, found)
-    except Unreadable as error:
-        found.cannot_tell("R9", str(error))
+    r9_the_right_machines(trial, last, found)
     if found.verdict() == "passed" and trial.get("verdict") not in (None, "passed"):
         found.cannot_tell("record", f"its own line says {trial['verdict']}")
     return found, measured(trial, lines, last)
@@ -363,7 +356,8 @@ def read_folder(folder, only=None):
 def report(folders, only=None):
     """All that is found, ready for JSON."""
     trials, problems, seen = [], [], Counter()
-    counts, kinds, hits = Counter(passed=0, failed=0, unknown=0), defaultdict(Counter), Counter()
+    counts, kinds = Counter(passed=0, failed=0, unknown=0), defaultdict(Counter)
+    hits, steps = Counter(), Counter()
     for folder in map(Path, folders):
         try:
             for name, trial, found, numbers in read_folder(folder, only):
@@ -374,6 +368,7 @@ def report(folders, only=None):
                 counts[verdict] += 1
                 kinds[str(trial.get("kind"))][verdict] += 1
                 hits[str(trial.get("step_at_hit"))] += 1
+                steps.update(steps_seen(folder / f"steps-{name}.txt"))
         except (Unreadable, OSError) as error:
             problems.append(f"{folder.name}: {error}")
     problems += [f"{name} is in more than one folder" for name, count in seen.items() if count > 1]
@@ -381,7 +376,8 @@ def report(folders, only=None):
         problems.append("there is no trial")
     return {"ok": not problems and counts["passed"] == len(trials), "trials": len(trials), **counts,
             "broken_rules": Counter(rule for trial in trials for rule in trial["broken"]),
-            "kinds": kinds, "step_at_hit": hits, "problems": problems, "each": trials}
+            "kinds": kinds, "step_at_hit": hits, "steps_seen": steps,
+            "problems": problems, "each": trials}
 
 
 def main(argv=None):

@@ -29,9 +29,9 @@ class Records:
     """A change that is committed while connections 1 and 2 stay in use. 3 is new."""
 
     def __init__(self):
-        self.trial = {"format": "whole 1", "trial": "r1-001", "kind": "worker", "step_at_hit": "voted",
+        self.trial = {"format": "whole 1", "trial": "r1-001", "kind": "worker", "step_at_hit": "saved",
                       "hit_ns": 1500, "began_ns": BEGAN, "said_done_ns": DONE, "caller_exit": None,
-                      "state": "committed", "left_over": []}
+                      "state": "committed", "members": ["a", "b", "c"], "left_over": []}
         self.lines = [
             line(1, 100, 110, 1, 1, 11), line(2, 105, 120, 1, 2, 21),
             line(1, 200, 210, 1, 3, 12), line(2, 205, 220, 1, 4, 22),
@@ -41,7 +41,7 @@ class Records:
             line(4, 2200, 2210, 2, 10, op="all", a=[], b=[], vd=1)]
         for member in "ab":
             self.last[member] = [each["n"] for each in self.lines[:-1]]
-        self.steps = "".join(f"whole step={step} id=7 member={member}\n" for step, member in
+        self.steps = "".join(f"change step={step} id=7 member={member}\n" for step, member in
                              [("held", "a"), ("held", "b"), ("joined", "c"), ("decided", "a"), ("decided", "b")])
 
     @property
@@ -106,7 +106,7 @@ class Passes(Case):
         self.passes()
 
     def test_a_change_cancelled_before_c_was_asked_for(self):
-        self.records.cancelled().steps = "whole step=held id=7 member=a\nwhole step=held id=7 member=b\n"
+        self.records.cancelled().trial["members"] = ["a", "b"]
         self.passes()
 
     def test_an_add_without_an_answer_may_be_there_or_not(self):
@@ -202,11 +202,11 @@ class Broken(Case):
         self.breaks("R8")
 
     def test_r9_c_did_not_join(self):
-        self.records.steps = self.records.steps.replace("step=joined", "step=held")
+        self.records.trial["members"].remove("c")
         self.breaks("R9")
 
     def test_r9_d_was_touched(self):
-        self.records.steps += "whole step=held id=7 member=d\n"
+        self.records.trial["members"].append("d")
         self.breaks("R9")
 
     def test_r9_d_was_changed(self):
@@ -282,11 +282,11 @@ class Unknown(Case):
             each.update(va=2, vb=2)
         self.unknown("record")
 
-    def test_steps_that_say_nothing(self):
-        for steps in ("", "whole step=joined id=7 member=c\n", "stopped\n", "whole step=held member=m-81\n"):
-            with self.subTest(steps):
+    def test_the_members_are_not_known(self):
+        for members in (None, "abc", [], ["c"], ["a", "b", "c", "m-81"]):
+            with self.subTest(members):
                 self.setUp()
-                self.records.steps = steps
+                self.records.trial["members"] = members
                 self.unknown("R9")
 
     def test_its_own_line_says_failed(self):
@@ -302,16 +302,23 @@ class Unknown(Case):
 
     def test_a_file_is_missing_or_cut(self):
         self.records.write(self.folder)
-        answers, steps = self.folder / "answers-r1-001.jsonl.gz", self.folder / "steps-r1-001.txt"
+        answers = self.folder / "answers-r1-001.jsonl.gz"
         data = answers.read_bytes()
         for spoil in (lambda: answers.write_bytes(data[:-20]), lambda: answers.write_bytes(data[:30] + b"x" * 40),
-                      lambda: answers.write_bytes(b"{}"), answers.unlink, steps.unlink):
+                      lambda: answers.write_bytes(b"{}"), answers.unlink):
             answers.write_bytes(data)
             spoil()
             self.assertEqual(self.judged()[0], 2)
 
 
 class Trials(Case):
+    def test_log_lines_are_counted_and_decide_nothing(self):
+        self.records.write(self.folder)
+        code, said = self.judged()
+        self.assertEqual((code, said["steps_seen"]), (0, {"held": 1, "joined": 1, "decided": 1}))
+        (self.folder / "steps-r1-001.txt").unlink()
+        self.assertEqual(self.judged()[0], 0)
+
     def test_every_trial_that_began_counts(self):
         for name in ("r1-001", "r1-003"):
             self.records.trial["trial"] = name
