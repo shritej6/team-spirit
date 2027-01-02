@@ -1,10 +1,11 @@
 name: change log
 # The patches of the cluster's log: the form and the lints of the crate, its tests, and a
-# check that every program of Virtax still compiles with them. Limit: 90 minutes.
+# check that every program of Virtax still compiles with them. Beside them the replay of old
+# logs and the planted faults. Limit: 90 minutes.
 on:
   push:
     branches: ["change/s1-log"]
-    paths: [virtax/change/**, .github/workflows/change-log.yml]
+    paths: [virtax/change/**, scripts/plant-log-faults.py, scripts/test-change-replay.sh, .github/workflows/change-log.yml]
 permissions:
   contents: read
 concurrency:
@@ -56,6 +57,22 @@ jobs:
         with:
           path: *kept
           key: change-log-${{ github.run_id }}
+  replay:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          for tree in before ours; do
+            scripts/fetch-virtax.sh ~/$tree
+            git -C ~/$tree apply --index "$PWD"/virtax/patches/*.patch
+          done
+          git -C ~/ours apply --index "$PWD"/virtax/change/*.patch
+      - name: Below the new rules, the same state after every entry
+        run: scripts/test-change-replay.sh ~/before ~/ours
+      - name: Every planted fault is seen
+        if: success() || failure()
+        run: scripts/plant-log-faults.py ~/ours
   programs:
     runs-on: ubuntu-26.04
     timeout-minutes: 90

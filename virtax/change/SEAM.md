@@ -29,14 +29,15 @@ Every stub refuses with `NotBuilt` or says "nothing known". None pretends to wor
 ## Lines for the command and the service
 In this patch: `control/api/build.rs`, `control/api/src/lib.rs`, `client/src/lib.rs` (`change`), `control/bin/src/main.rs` (modules, `ChangeServer`, `change_loop::run`, `change_watch::watch`), `control/bin/src/given.rs` (`Given` for the four requests), `cli/src/main.rs` (`Change`). The service, the loop and the command are empty: they refuse and say that this part is not built.
 
-## What the row promises (the code for it comes in `0011-log.patch`)
+## What the row promises (the code is in `0011-log.patch`)
 - `held` is set only when the original is safe: whole in the pool AND let go by its worker. `opened` is set only when a ticket is won.
 - `open` comes only when `held` is set for ALL members and each has its copy. **When a machine joins later, the state goes back to `holding`** until the new member is held and has its copy too.
 - `join::wanted` notes an address in `asked` in every state before the decision, and cancels the change where it must. `commit` is refused, and nothing is decided, while `join::missing(state, &change)` gives an address: one that a machine outside of the change has. An address that no machine has blocks nothing.
 - `why` is never empty in a change that was given up, in whatever way, and stays. It is empty in one that was committed. One given up stays `aborted` when it ends, with `ended` true; a committed one becomes `done`.
+- `ended` after an abort does not wait for a lost server: its machine, and its copy, are cleared in the entry in which that server lets go of them.
 - After an abort, too, a machine waits for its ticket (`opening`). It gets it in the entry that makes it safe; until then it stays wanted Hibernated.
 - `ended`: nothing is left to do for the machines on living servers. A machine of a change given up, on a lost server, stays in the change until it runs again.
-- For V2: `begin::hold(state, id, machine)` does all checks of one machine, puts the change on it and has it hibernated. `begin::take_in(state, id, machine, Some((copy, address)))` checks the state and `most`, calls `hold` and adds the member. Both bodies come in `0011-log.patch`; here `hold` is a stub. `join::missing` has a body here, which V2 may replace.
+- For V2: `begin::hold(state, id, machine)` does all checks of one machine, puts the change on it and has it hibernated. `begin::take_in(state, id, machine, Some((copy, address)))` checks the state and `most`, calls `hold` and adds the member. Both bodies are in `0011-log.patch`; in the seam `hold` is a stub. `join::missing` has a body here, which V2 may replace.
 
 ## Taken from the lists of V1, V2 and V3
 | Wish | Where |

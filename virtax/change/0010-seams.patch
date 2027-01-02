@@ -719,7 +719,7 @@ index 0000000..1c1b4aa
 +}
 diff --git a/cluster/src/apply/change/begin.rs b/cluster/src/apply/change/begin.rs
 new file mode 100644
-index 0000000..95eb193
+index 0000000..0939d0b
 --- /dev/null
 +++ b/cluster/src/apply/change/begin.rs
 @@ -0,0 +1,15 @@
@@ -735,7 +735,7 @@ index 0000000..95eb193
 +}
 +
 +/// Checks whether the change `id` may have `machine`, and has it hibernated.
-+pub(super) fn hold(_state: &mut State, _id: &str, _machine: &str) -> Result<(), Refusal> {
++pub fn hold(_state: &mut State, _id: &str, _machine: &str) -> Result<(), Refusal> {
 +    Err(not_built("the hold of a machine"))
 +}
 diff --git a/cluster/src/apply/change/commit.rs b/cluster/src/apply/change/commit.rs
