@@ -8,8 +8,10 @@ import re
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
-from stage import ROOT, Stage
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from stage import ROOT, Stage  # noqa: E402
 
 # All scripts but those that others only read in, which have no arguments of their own.
 SCRIPTS = [path for path in sorted((ROOT / "scripts").glob("*.sh")) if not path.read_text().startswith("# Source this file")]
