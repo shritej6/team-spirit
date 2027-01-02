@@ -1,0 +1,447 @@
+diff --git a/worker/ebpf/src/connected.rs b/worker/ebpf/src/connected.rs
+index c991d6e..17e442b 100644
+--- a/worker/ebpf/src/connected.rs
++++ b/worker/ebpf/src/connected.rs
+@@ -101,13 +101,18 @@ fn route(frame: Frame, config: &Config, tap: Scoped) -> Toward {
+     let Some(sender) = maps::scoped_net(tap) else {
+         return Decision::Drop(Reason::NoTap).into();
+     };
+-    if let Some(net) = maps::scoped_net(Scoped {
++    let at = Scoped {
+         vni: tap.vni,
+         address: destination,
+-    }) && net.network == sender.network
++    };
++    if let Some(net) = maps::scoped_net(at)
++        && net.network == sender.network
+     {
+         return deliver::to_net(frame, config, &net, tap.vni, destination, wrapped::NORMAL).into();
+     }
++    if scope::is_private(tap.vni) {
++        return Decision::Drop(outside_the_change(&at, sender.network, source)).into();
++    }
+     if maps::range_of(tap.vni, destination) == Some(sender.network) {
+         return Decision::Drop(Reason::NoRoute).into();
+     }
+@@ -123,6 +128,19 @@ fn route(frame: Frame, config: &Config, tap: Scoped) -> Toward {
+     Toward::Fabric { destination }
+ }
+ 
++/// Why the copy of a change at `from`, of the network `network`, does not
++/// reach `at`, which has no copy in its scope: nothing of a change leaves its
++/// scope. A machine of its network is noted, so that it can join; TCP sends
++/// the packet again.
++#[inline(always)]
++fn outside_the_change(at: &Scoped, network: u64, from: [u8; 4]) -> Reason {
++    if maps::network_of(at.address) != Some(network) {
++        return Reason::Private;
++    }
++    maps::wanted(at, from);
++    Reason::Wanted
++}
++
+ /// What another worker wrapped for a net of the connected scope `vni`: given
+ /// to its machine when it is here and the sender is a net of the same
+ /// network, sent on once when it moved, and dropped otherwise; what another
+diff --git a/worker/ebpf/src/decision.rs b/worker/ebpf/src/decision.rs
+index 361c0e6..ae26f4b 100644
+--- a/worker/ebpf/src/decision.rs
++++ b/worker/ebpf/src/decision.rs
+@@ -31,6 +31,8 @@ pub enum Reason {
+     NotAnAnswer = reason::NOT_AN_ANSWER,
+     NotHandedAcross = reason::NOT_HANDED_ACROSS,
+     NotOpened = reason::NOT_OPENED,
++    Wanted = reason::WANTED,
++    Private = reason::PRIVATE,
+ }
+ 
+ pub enum Decision {
+diff --git a/worker/ebpf/src/maps.rs b/worker/ebpf/src/maps.rs
+index b56e805..bea4112 100644
+--- a/worker/ebpf/src/maps.rs
++++ b/worker/ebpf/src/maps.rs
+@@ -65,6 +65,9 @@ static SCOPED_EGRESS: HashMap<Scoped, Egress> = HashMap::pinned(most::NETS, BPF_
+ #[map(name = "VIRTAX_SCOPES")]
+ static SCOPES: HashMap<u32, u8> = HashMap::pinned(most::SCOPES, BPF_F_NO_PREALLOC);
+ 
++#[map(name = "VIRTAX_WANTED")]
++static WANTED: HashMap<Scoped, Address> = HashMap::pinned(most::WANTED, 0);
++
+ #[map(name = "VIRTAX_FABRIC")]
+ static FABRIC: Array<Fabric> = Array::pinned(1, 0);
+ 
+@@ -288,6 +291,18 @@ pub fn net(address: Address) -> Option<Net> {
+     unsafe { NETS.get(&address).copied() }
+ }
+ 
++/// The network of the cluster's own net at `address`, read where it lies.
++pub fn network_of(address: Address) -> Option<u64> {
++    // SAFETY: as in net.
++    unsafe { NETS.get(&address).map(|net| net.network) }
++}
++
++/// Notes that the copy at `from` sent to `at`, which has no copy in its
++/// scope: the first that asked stays.
++pub fn wanted(at: &Scoped, from: Address) {
++    let _ = WANTED.insert(at, &from, u64::from(BPF_NOEXIST));
++}
++
+ pub fn scoped_net(at: Scoped) -> Option<Net> {
+     // SAFETY: as in net.
+     unsafe { SCOPED_NETS.get(&at).copied() }
+diff --git a/worker/network/maps/src/lib.rs b/worker/network/maps/src/lib.rs
+index 79a5371..edad473 100644
+--- a/worker/network/maps/src/lib.rs
++++ b/worker/network/maps/src/lib.rs
+@@ -77,6 +77,14 @@ pub const fn hardware(address: Address) -> Hardware {
+ pub mod scope {
+     pub const CLUSTER: u32 = 0;
+     pub const MOST: u32 = 0x00ff_ffff;
++    /// The first of the numbers kept for the copies of a change in progress:
++    /// a scope of its own that no routed network has and nothing leaves.
++    pub const PRIVATE: u32 = 0x00f0_0000;
++
++    /// Whether `vni` is the scope of a change's copies.
++    pub const fn is_private(vni: u32) -> bool {
++        vni >= PRIVATE && vni <= MOST
++    }
+ 
+     /// The first three bytes of the inner destination of a packet wrapped
+     /// as [`SCOPED`](super::wrapped::SCOPED) or
+@@ -453,6 +461,9 @@ pub mod names {
+     /// The routed networks the cluster's networks are connected to: what
+     /// arrives from the fabric under any other number is dropped.
+     pub const SCOPES: &str = "VIRTAX_SCOPES";
++    /// The machines that the copies of a change sent to and that have no copy
++    /// yet, each with the address of the copy that asked first.
++    pub const WANTED: &str = "VIRTAX_WANTED";
+     /// The ranges of connected networks, by [`Range`](super::Range): each
+     /// one's network.
+     pub const RANGES: &str = "VIRTAX_RANGES";
+@@ -527,6 +538,8 @@ pub mod most {
+     pub const BY_NODES: u32 = 1_048_576;
+     pub const WIDE: u32 = 1_024;
+     pub const SCOPES: u32 = 4_096;
++    /// One more is not noted, and the change that waits for it is cancelled.
++    pub const WANTED: u32 = 1_024;
+     pub const RANGES: u32 = 4_096;
+     pub const NAMES_DEVICES: u32 = 4_096;
+     /// Every port of both protocols a single node's address may give out.
+@@ -616,6 +629,11 @@ pub mod reason {
+     /// bearing a machine's address at a worker off a single node: no
+     /// machine's, whatever a from says.
+     pub const MACHINES_ADDRESS_FROM_OUTSIDE: u32 = 33;
++    /// A copy of a change sent to a machine of its network that has no copy
++    /// yet: noted in the map of the wanted.
++    pub const WANTED: u32 = 34;
++    /// A copy of a change sent to anything that is no machine of its network.
++    pub const PRIVATE: u32 = 35;
+     /// How many reasons the drops' counts have room for.
+     pub const MOST: u32 = 40;
+ 
+@@ -666,6 +684,8 @@ pub mod reason {
+             MACHINES_ADDRESS_FROM_OUTSIDE => "a-machines-address-from-outside",
+             HANDED_ACROSS => "handed-across",
+             NOT_HANDED_ACROSS => "not-handed-across",
++            WANTED => "wanted-by-a-copy",
++            PRIVATE => "outside-the-change",
+             _ => "other",
+         }
+     }
+diff --git a/worker/network/src/network.rs b/worker/network/src/network.rs
+index c000c33..058a6d4 100644
+--- a/worker/network/src/network.rs
++++ b/worker/network/src/network.rs
+@@ -31,7 +31,7 @@ pub const TUNNEL: &str = "virtax-net-tun";
+ pub const DEVICE: &str = "virtax-net0";
+ pub const FABRIC_TUNNEL: &str = "virtax-net-fab";
+ 
+-const MAPS: [&str; 40] = [
++const MAPS: [&str; 41] = [
+     names::NAMES_DEVICES,
+     names::NAMES_SCOPES,
+     names::NETS,
+@@ -41,6 +41,7 @@ const MAPS: [&str; 40] = [
+     names::SCOPED_SEEN,
+     names::SCOPED_EGRESS,
+     names::SCOPES,
++    names::WANTED,
+     names::RANGES,
+     names::FABRIC,
+     virtax_fabric_maps::LEARNED,
+diff --git a/worker/network/src/tests.rs b/worker/network/src/tests.rs
+index 8c6c7f8..7eba2d7 100644
+--- a/worker/network/src/tests.rs
++++ b/worker/network/src/tests.rs
+@@ -5,6 +5,7 @@ mod geneve;
+ mod gone;
+ mod hardware;
+ mod naming;
++mod wanted;
+ 
+ use std::collections::BTreeSet;
+ use std::ffi::CString;
+@@ -3594,11 +3595,16 @@ const SHOT: u32 = 2;
+ /// What the machines' program decides for `frame` (with its virtio header)
+ /// as it comes from the tap at `ifindex`.
+ fn decided(network: &mut Network, ifindex: u32, frame: &[u8]) -> u32 {
++    decided_by("at_the_machine", network, ifindex, frame)
++}
++
++/// [`decided`] by the program `name`.
++fn decided_by(name: &str, network: &mut Network, ifindex: u32, frame: &[u8]) -> u32 {
+     use std::os::fd::{AsFd as _, AsRawFd as _};
+     let frame = &frame[VIRTIO_NET_HEADER..];
+     let classifier: &SchedClassifier = network
+         .ebpf
+-        .program("at_the_machine")
++        .program(name)
+         .expect("the machines' program")
+         .try_into()
+         .expect("a classifier");
+diff --git a/worker/network/src/tests/wanted.rs b/worker/network/src/tests/wanted.rs
+new file mode 100644
+index 0000000..51192f7
+--- /dev/null
++++ b/worker/network/src/tests/wanted.rs
+@@ -0,0 +1,52 @@
++use super::*;
++
++const COPY: Ipv4Addr = Ipv4Addr::new(10, 1, 2, 3);
++const FORGOTTEN: Ipv4Addr = Ipv4Addr::new(10, 1, 2, 4);
++
++fn change() -> crate::Scope {
++    let number = maps::scope::PRIVATE + 7;
++    crate::Scope::Evpn(crate::Vni::new(number).expect("a number of a change"))
++}
++
++/// Of the machines as the worker itself routes them, not as a test writes
++/// them into the maps: a network has one number in the cluster's own scope
++/// and in the change's.
++#[test]
++#[ignore = "needs CAP_NET_ADMIN and CAP_BPF: ./check runs it with sudo"]
++fn a_machine_forgotten_in_a_change_is_wanted_by_the_copy_that_sends_to_it() {
++    isolated("wanted", |settings| {
++        let mut network = Network::open(settings).expect("the network opens");
++        let original = tap("vx-original");
++        let copy = tap("vx-copy");
++        network
++            .tap(&original, crate::Scope::Cluster, COPY)
++            .expect("the tap");
++        let index = network.tap(&copy, change(), COPY).expect("the copy's tap");
++        let mut given = routes(&original);
++        let mut copied = given.nets[0].clone();
++        copied.scope = change();
++        copied.place = Place::Here { tap: copy };
++        given.nets.push(copied);
++        network.apply(&given).expect("apply");
++        network.drops_since();
++
++        let to_the_forgotten = tcp_frame((COPY, 40_000), (FORGOTTEN, 22), 0x02);
++        let outside = tcp_frame((COPY, 40_000), (Ipv4Addr::new(192, 0, 3, 9), 443), 0x02);
++        for frame in [&to_the_forgotten, &to_the_forgotten, &outside] {
++            let decided = decided_by("at_the_connected_machine", &mut network, index, frame);
++            assert_eq!(decided, SHOT);
++        }
++        let wanted: Vec<(maps::Scoped, Address)> = read(&mut network, names::WANTED);
++        let forgotten = maps::Scoped {
++            vni: maps::scope::PRIVATE + 7,
++            address: FORGOTTEN.octets(),
++        };
++        assert_eq!(wanted, [(forgotten, COPY.octets())]);
++        let mut dropped = network.drops_since().dropped;
++        dropped.sort_unstable();
++        assert_eq!(
++            dropped,
++            [("outside-the-change", 1), ("wanted-by-a-copy", 2)]
++        );
++    });
++}
+diff --git a/worker/network/tests/programs.rs b/worker/network/tests/programs.rs
+index 8101e84..8aa02b5 100644
+--- a/worker/network/tests/programs.rs
++++ b/worker/network/tests/programs.rs
+@@ -12,7 +12,7 @@ use tempfile::TempDir;
+ use virtax_network_maps::{
+     Address, Block, Config, Egress, Fabric, FlowKey, Hardware, Host, Left, MOST_NAME_SERVERS,
+     MOST_RULES, MOST_SPANS, Net, PortSpan, Published, Range, Rule, Scoped, SingleNodeConfig, Tap,
+-    Trace, flags, hardware, host, names, node, own, place, protocol, reason, scope, verdict,
++    Trace, flags, hardware, host, most, names, node, own, place, protocol, reason, scope, verdict,
+     wrapped,
+ };
+ 
+@@ -3373,6 +3373,174 @@ fn a_machine_of_a_connected_network_reaches_nothing_of_the_clusters_own() {
+     }
+ }
+ 
++const CHANGE: u32 = scope::PRIVATE + 7;
++const COPY_TAP: u32 = 48;
++
++fn in_the_change(address: Address) -> Scoped {
++    Scoped {
++        vni: CHANGE,
++        address,
++    }
++}
++
++impl Kernel {
++    /// Copies of [`SENDER`] and of [`MOVED`] in the scope of the change
++    /// [`CHANGE`], beside the cluster's own machines: those two, and the
++    /// others that have no copy.
++    fn changing() -> Self {
++        let mut kernel = Self::new();
++        kernel.copied(SENDER, COPY_TAP);
++        kernel.copied(MOVED, COPY_TAP);
++        kernel
++    }
++
++    /// The machine at `address` has a copy in the change, on `tap`.
++    fn copied(&mut self, address: Address, tap: u32) {
++        self.hash::<Scoped, Net>(names::SCOPED_NETS)
++            .insert(&in_the_change(address), &here(NETWORK, tap), 0)
++            .expect("net");
++    }
++
++    /// What the copy of the machine at `address` sends, from [`LOOPBACK`]:
++    /// the kernel tries a packet only from a device that there is.
++    fn sent_by_the_copy_of(&mut self, address: Address, packet: &[u8]) -> Run {
++        self.hash::<u32, Scoped>(names::SCOPED_TAPS)
++            .insert(&LOOPBACK, &in_the_change(address), 0)
++            .expect("tap");
++        self.sent_by_the_connected_machine(packet)
++    }
++
++    /// The machines noted as wanted, each with the copy that asked first.
++    fn wanted(&mut self) -> Vec<(Address, Address)> {
++        let mut wanted: Vec<_> = self
++            .hash::<Scoped, Address>(names::WANTED)
++            .iter()
++            .map(|entry| entry.expect("an entry"))
++            .map(|(at, from)| {
++                assert_eq!(at.vni, CHANGE);
++                (at.address, from)
++            })
++            .collect();
++        wanted.sort_unstable();
++        wanted
++    }
++}
++
++/// The machine is wanted once, by the copy that asked first, however often
++/// it is asked for and wherever it is, and its copy gets the packet sent
++/// again once it joined. The machine itself never does.
++#[test]
++#[ignore = "needs CAP_BPF: ./check runs it with sudo"]
++fn a_machine_that_a_copy_sends_to_is_noted_and_reached_once_it_has_a_copy() {
++    let mut kernel = Kernel::changing();
++    let packet = tcp_from_sender(NEIGHBOUR, 22);
++    for _ in 0..3 {
++        dropped(&kernel.sent_by_the_copy_of(SENDER, &packet), reason::WANTED);
++    }
++    let from_the_second = from_machine(MOVED, NEIGHBOUR, protocol::TCP, &tcp(40000, 22));
++    dropped(
++        &kernel.sent_by_the_copy_of(MOVED, &from_the_second),
++        reason::WANTED,
++    );
++    assert_eq!(kernel.wanted(), [(NEIGHBOUR, SENDER)]);
++    dropped(
++        &kernel.sent_by_the_copy_of(SENDER, &tcp_from_sender(REMOTE, 22)),
++        reason::WANTED,
++    );
++    assert_eq!(kernel.wanted(), [(NEIGHBOUR, SENDER), (REMOTE, SENDER)]);
++
++    kernel.copied(NEIGHBOUR, SCOPED_NEIGHBOUR_TAP);
++    let run = kernel.sent_by_the_copy_of(SENDER, &packet);
++    redirected(&run, SCOPED_NEIGHBOUR_TAP);
++    delivered_as_from_the_gateway(&run, &packet, NEIGHBOUR);
++}
++
++/// Also where its rules let it send everything out.
++#[test]
++#[ignore = "needs CAP_BPF: ./check runs it with sudo"]
++fn a_copy_reaches_nothing_outside_its_change_and_wants_only_machines_of_its_network() {
++    let mut kernel = Kernel::changing();
++    let mut everything = rules(&[]);
++    everything.verdict = verdict::EVERYTHING;
++    kernel
++        .hash::<Scoped, Egress>(names::SCOPED_EGRESS)
++        .insert(&in_the_change(SENDER), &everything, 0)
++        .expect("egress");
++    for destination in [
++        FOREIGN,
++        FOREIGN_REMOTE,
++        SERVICE,
++        CONTROL,
++        OTHER_WORKER,
++        THIS_HOST,
++        CARD_ADDRESS,
++        OUTSIDE,
++    ] {
++        for packet in [
++            tcp_from_sender(destination, 443),
++            from_machine(SENDER, destination, protocol::UDP, &udp(5353, 53, b"out")),
++        ] {
++            dropped(
++                &kernel.sent_by_the_copy_of(SENDER, &packet),
++                reason::PRIVATE,
++            );
++        }
++    }
++    dropped(
++        &kernel.sent_by_the_copy_of(
++            SENDER,
++            &from_machine(REMOTE, NEIGHBOUR, protocol::TCP, &tcp(40000, 22)),
++        ),
++        reason::SPOOFED,
++    );
++    assert!(kernel.wanted().is_empty());
++}
++
++/// Neither the cluster's own machines nor those of a routed network are
++/// asked for by what is no copy of a change.
++#[test]
++#[ignore = "needs CAP_BPF: ./check runs it with sudo"]
++fn only_the_copies_of_a_change_want_a_machine() {
++    let mut kernel = Kernel::changing();
++    redirected(
++        &kernel.sent_by_the_machine(&tcp_from_sender(NEIGHBOUR, 22)),
++        ELSEWHERE_TAP,
++    );
++    assert!(kernel.wanted().is_empty());
++
++    let mut kernel = Kernel::connected();
++    kernel
++        .hash::<Scoped, Net>(names::SCOPED_NETS)
++        .remove(&scoped(NEIGHBOUR))
++        .expect("the net was there");
++    dropped(
++        &kernel.sent_by_the_connected_machine(&tcp_from_sender(NEIGHBOUR, 22)),
++        reason::EGRESS,
++    );
++    assert!(kernel.wanted().is_empty());
++}
++
++/// A full map loses the note and nothing else: the packet is still dropped,
++/// and what was noted stays.
++#[test]
++#[ignore = "needs CAP_BPF: ./check runs it with sudo"]
++fn a_full_record_of_the_wanted_lets_no_packet_out() {
++    let mut kernel = Kernel::changing();
++    let mut wanted = kernel.hash::<Scoped, Address>(names::WANTED);
++    for number in 0..most::WANTED {
++        wanted
++            .insert(&in_the_change(number.to_be_bytes()), &SENDER, 0)
++            .expect("room");
++    }
++    dropped(
++        &kernel.sent_by_the_copy_of(SENDER, &tcp_from_sender(NEIGHBOUR, 22)),
++        reason::WANTED,
++    );
++    let wanted = kernel.wanted();
++    assert_eq!(wanted.len(), most::WANTED as usize);
++    assert!(!wanted.contains(&(NEIGHBOUR, SENDER)));
++}
++
+ #[test]
+ #[ignore = "needs CAP_BPF: ./check runs it with sudo"]
+ fn a_machine_of_a_connected_network_reaches_no_other_network_of_its_scope_this_way() {
