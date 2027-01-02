@@ -224,7 +224,7 @@ class Place:
 
 
 class OneServer(Place):
-    client = ("sudo", "ip", "netns", "exec", "client")
+    client = ("sudo", "ip", "netns", "exec", "ts-client")
     kinds = record.PROGRAMS
 
     def logs(self):
