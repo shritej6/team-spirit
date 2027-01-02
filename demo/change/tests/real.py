@@ -11,10 +11,14 @@ import time
 import unittest
 
 VX = os.environ.get("CHANGE_VX", "vx").split()
+IDS = {}  # of the machines of the running test, by name
 
 
 def said(words):
-    """The words as the real command needs them: it prints JSON only when it is asked to."""
+    """The words as the real command needs them: `vx machine` knows a machine by its id alone,
+    and JSON is printed only when it is asked for."""
+    if words[0] == "machine":
+        words = (*words[:2], IDS[words[2]], *words[3:])
     return words if "--json" in words or words[1] == "exec" else [*words, "--json"]
 
 
@@ -45,9 +49,9 @@ class Cluster(unittest.TestCase):
         for name in names:
             disk = ask("disk", "copy", Cluster.base, "--name", name)["id"]
             vx("disk", "wait", disk)
-            vx("machine", "create", disk, "--name", name, "--cpus", "1", "--memory", "256M", "--wait",
-               "--", "sleep", "1000000")
-            vx("machine", "exec", name, "--no-terminal", "--", "sh", "-c", "echo old > /version")
+            IDS[name] = ask("machine", "create", disk, "--name", name, "--cpus", "1", "--memory", "256M", "--wait",
+                            "--", "sleep", "1000000")["id"]
+            vx("machine", "exec", IDS[name], "--no-terminal", "--", "sh", "-c", "echo old > version")
 
     @staticmethod
     def listed():
