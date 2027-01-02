@@ -24,6 +24,7 @@ import kill  # noqa: E402
 import quiet  # noqa: E402
 import record  # noqa: E402
 import trial  # noqa: E402
+import wave  # noqa: E402
 
 KINDS = (*record.PROGRAMS, *record.SERVERS)
 
@@ -179,6 +180,19 @@ class Plans(unittest.TestCase):
             if plan.kind != "none":
                 self.assertEqual(plan.promise, "memory" if plan.aim in record.WINDOWS else "no mix")
         self.assertEqual({plan.aim for plan in plans} & set(record.WINDOWS), set(record.WINDOWS))
+
+
+class Waves(unittest.TestCase):
+    def wave(self, **group):
+        return wave.matrix({"seed": 1, "runners": [{"count": 1, "minutes": 1, **group}]})
+
+    def test_a_real_wave_says_who_finds_machine_c(self):
+        for how, word in (("named", "--all-named"), ("ripple", ""), ("asleep", "--asleep")):
+            self.assertEqual(self.wave(what="one", how=how)[0]["how"], word)
+        self.assertEqual(self.wave(what="stock")[0]["how"], "")
+        for bad in ({"what": "one"}, {"what": "two", "how": "maybe"}, {"what": "stock", "how": "named"}):
+            with self.assertRaises(SystemExit):
+                self.wave(**bad)
 
 
 class OldSteps(unittest.TestCase):

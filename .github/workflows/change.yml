@@ -64,12 +64,14 @@ jobs:
         run: |
           WORDS=(--prefix "$PREFIX" --seed "$SEED" --minutes "$MINUTES")
           [ -z "$KINDS" ] || WORDS+=(--kinds "$KINDS")
+          [ -z "$HOW" ] || WORDS+=("$HOW")
           scripts/test-change.sh "$WHAT" "$OUT" "${WORDS[@]}"
         env:
           PREFIX: ${{ matrix.run.prefix }}
           SEED: ${{ matrix.run.seed }}
           MINUTES: ${{ matrix.run.minutes }}
           KINDS: ${{ matrix.run.kinds }}
+          HOW: ${{ matrix.run.how }}
       - if: matrix.run.prefix == 'stock1' && !cancelled()
         name: Does a connection live on when the ingress program is killed, without any change
         run: |

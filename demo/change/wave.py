@@ -2,7 +2,8 @@
 inputs by hand, so the inputs are a file. Prints the matrix for .github/workflows/change.yml.
 
 wave.json: {"seed": 1, "runners": [{"what": "stock"|"one"|"two", "count": N, "minutes": M,
-"kinds": "caller,worker"}]}. Each runner gets a seed and a prefix of its own. So no trial has
+"kinds": "caller,worker", "how": "named"|"ripple"|"asleep"}]}. `how` says who finds machine c
+(trial.py explains it), and real trials must have it: named ones do not prove Ripple. Each runner gets a seed and a prefix of its own. So no trial has
 the name of another, and each can be run again alone.
 """
 import json
@@ -10,6 +11,7 @@ import sys
 from pathlib import Path
 
 MOST_RUNNERS, MOST_MINUTES = 12, 50
+HOW = {"named": "--all-named", "ripple": "", "asleep": "--asleep"}
 
 
 def matrix(wave):
@@ -18,9 +20,12 @@ def matrix(wave):
     for group in wave["runners"]:
         if group["what"] not in ("stock", "one", "two") or not 0 < group["minutes"] <= MOST_MINUTES:
             raise SystemExit(f"wave.json: {group} is not as agreed")
+        if (group["what"] == "stock") != (group.get("how") is None) or group.get("how") not in (None, *HOW):
+            raise SystemExit(f"wave.json: {group} must say how machine c is found, and stock must not")
         for _ in range(group["count"]):
             number = len(rows) + 1
             rows.append({"what": group["what"], "minutes": group["minutes"], "kinds": group.get("kinds", ""),
+                         "how": HOW.get(group.get("how"), ""),
                          "seed": wave["seed"] * 1000 + number, "prefix": f"{group['what']}{number}"})
     if not 0 < len(rows) <= MOST_RUNNERS:
         raise SystemExit(f"wave.json: {len(rows)} runners, and 1 to {MOST_RUNNERS} are allowed")
