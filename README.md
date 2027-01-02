@@ -17,30 +17,12 @@
 <a name="what-it-does"></a>
 
 <table>
-<tr>
-<td width="24%" valign="top"><b>The problem</b></td>
-<td>An upgrade can succeed thousands of times and still break a server when it is interrupted.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Why Virtax</b></td>
-<td>Virtax saves a whole running machine, with its memory and open connections, and starts copies from that exact moment. We call each way in which the machine can go on a <b>future</b>. <a href="#copies-or-restarts">Plain restarts</a> find the same 33 failures, and are faster for a small server. With the sessions of 4,000 earlier customers, copies took 30 seconds and restarts 119.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>What we built</b></td>
-<td>A device inside Virtax's machine monitor, its Linux driver, and an engine that gives every copy a different answer. In our main test, the answer is the step at which an upgrade is killed.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>What we found</b></td>
-<td>A flaw in our own upgrade to post-quantum key exchange, which 3,000 successful runs had not shown.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Who it is for</b></td>
-<td>Teams that must change a server while people are connected to it. If a restart disturbs nobody, a restart is simpler.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Check it yourself</b></td>
-<td><code>./run verify</code> checks eight recorded runs again, with both nginx results, in about a minute.</td>
-</tr>
+<tr><td width="24%" valign="top"><b>The problem</b></td><td>An upgrade can succeed thousands of times and still break a server when it is interrupted.</td></tr>
+<tr><td width="24%" valign="top"><b>Why Virtax</b></td><td>Virtax saves a whole running machine, with its memory and open connections, and starts copies from that exact moment. We call each way in which the machine can go on a <b>future</b>. <a href="#copies-or-restarts">Plain restarts</a> find the same 33 failures, and are faster for a small server. With the sessions of 4,000 earlier customers, copies took 30 seconds and restarts 119.</td></tr>
+<tr><td width="24%" valign="top"><b>What we built</b></td><td>A device inside Virtax's machine monitor, its Linux driver, and an engine that gives every copy a different answer. In our main test, the answer is the step at which an upgrade is killed.</td></tr>
+<tr><td width="24%" valign="top"><b>What we found</b></td><td>A flaw in our own upgrade to post-quantum key exchange, which 3,000 successful runs had not shown.</td></tr>
+<tr><td width="24%" valign="top"><b>Who it is for</b></td><td>Teams that must change a server while people are connected to it. If a restart disturbs nobody, a restart is simpler.</td></tr>
+<tr><td width="24%" valign="top"><b>Check it yourself</b></td><td><code>./run verify</code> checks eight recorded runs again, with both nginx results, in about a minute.</td></tr>
 </table>
 
 *Quantum-ready* means prepared for the day when quantum computers can break today's key exchange. The servers and the encryption here are real; the quantum device `/dev/qpu0` is simulated. The 1,000 futures ran a small test program. Made for the [Virtax Holiday Hackathon 2026](https://virtax.dev/hackathon/).
@@ -48,26 +30,11 @@
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-judges-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-judges-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-judges-dark.svg"><img src="docs/images/readme/sub-judges-light.svg" alt="For Judges" align="top"></picture>
 
 <table>
-<tr>
-<td width="24%" valign="top"><b>What the rules ask</b></td>
-<td><a href="#what-it-does">What it does</a> | <a href="#run-it">How to run it</a> | <a href="#what-is-new">What is new</a></td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>How it is judged</b></td>
-<td><a href="#contributions">What it does with Virtax</a> | <a href="#hard-problems">How hard the problem is</a> | <a href="#quality">How well it is built</a></td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>With one minute</b></td>
-<td><a href="https://shritej6.github.io/team-spirit/">Open the demonstration</a> and follow its tour. It needs only a browser.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>With five minutes</b></td>
-<td>Run <code>./run verify</code>, and read <a href="#failure-windows">the three failure windows</a>.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Reading the code</b></td>
-<td><a href="https://github.com/shritej6/team-spirit/blob/main/virtax/patches/0001-give-machines-a-quantum-device.patch?plain=1#L893">The device</a>, and how a question stays open while the machine is saved. <a href="engine/ledger.py">The ledger</a>, which is written before any answer is given. <a href="shield/agent/inject.c">The routine inside nginx</a>. <a href="checker/upgrade.py">The check without Virtax</a>.</td>
-</tr>
+<tr><td width="24%" valign="top"><b>What the rules ask</b></td><td><a href="#what-it-does">What it does</a> | <a href="#run-it">How to run it</a> | <a href="#what-is-new">What is new</a></td></tr>
+<tr><td width="24%" valign="top"><b>How it is judged</b></td><td><a href="#contributions">What it does with Virtax</a> | <a href="#hard-problems">How hard the problem is</a> | <a href="#quality">How well it is built</a></td></tr>
+<tr><td width="24%" valign="top"><b>With one minute</b></td><td><a href="https://shritej6.github.io/team-spirit/">Open the demonstration</a> and follow its tour. It needs only a browser.</td></tr>
+<tr><td width="24%" valign="top"><b>With five minutes</b></td><td>Run <code>./run verify</code>, and read <a href="#failure-windows">the three failure windows</a>.</td></tr>
+<tr><td width="24%" valign="top"><b>Reading the code</b></td><td><a href="https://github.com/shritej6/team-spirit/blob/main/virtax/patches/0001-give-machines-a-quantum-device.patch?plain=1#L893">The device</a>, and how a question stays open while the machine is saved. <a href="engine/ledger.py">The ledger</a>, which is written before any answer is given. <a href="shield/agent/inject.c">The routine inside nginx</a>. <a href="checker/upgrade.py">The check without Virtax</a>.</td></tr>
 </table>
 
 <br>
@@ -192,22 +159,10 @@ We copied no code from any of them. We read their descriptions and not all of th
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-hard-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-hard-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-hard-dark.svg"><img src="docs/images/readme/sub-hard-light.svg" alt="Four Hard Problems" align="top"></picture>
 
 <table>
-<tr>
-<td width="24%" valign="top"><b>Copy a machine in the middle of a question</b></td>
-<td>An open request must be neither lost nor answered twice. At a save, our device steps back by one place in its queue, as if it had never taken the request. Every copy finds it there and asks again.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Change the key exchange of a live process</b></td>
-<td>OpenSSL 3.0 reads its list of methods only when nginx loads its configuration. Our library, loaded into the running nginx, exchanges that list. It first looks for the list in an OpenSSL context of its own, and refuses unless exactly one place matches.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Survive a kill at any step</b></td>
-<td>We killed the upgrade at each step, and then the second try at each of its steps: 1,677 pairs. Every time, a third try finished, and no customer was cut off.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Know that the result is right</b></td>
-<td>A checker that shares no code with the engine adds up the records again, and repeats the nginx futures without Virtax. Both use one test for pass and fail, so a mistake in it would escape them.</td>
-</tr>
+<tr><td width="24%" valign="top"><b>Copy a machine in the middle of a question</b></td><td>An open request must be neither lost nor answered twice. At a save, our device steps back by one place in its queue, as if it had never taken the request. Every copy finds it there and asks again.</td></tr>
+<tr><td width="24%" valign="top"><b>Change the key exchange of a live process</b></td><td>OpenSSL 3.0 reads its list of methods only when nginx loads its configuration. Our library, loaded into the running nginx, exchanges that list. It first looks for the list in an OpenSSL context of its own, and refuses unless exactly one place matches.</td></tr>
+<tr><td width="24%" valign="top"><b>Survive a kill at any step</b></td><td>We killed the upgrade at each step, and then the second try at each of its steps: 1,677 pairs. Every time, a third try finished, and no customer was cut off.</td></tr>
+<tr><td width="24%" valign="top"><b>Know that the result is right</b></td><td>A checker that shares no code with the engine adds up the records again, and repeats the nginx futures without Virtax. Both use one test for pass and fail, so a mistake in it would escape them.</td></tr>
 </table>
 
 <a name="quality"></a>
@@ -289,22 +244,10 @@ The number 33 of 95 counts tested futures. It is not the chance of a failure in 
 A quantum measurement can have more than one outcome, and our engine was built to follow each one. In the nginx test, we chose the answers. Here, they are results recorded on a real quantum computer.
 
 <table>
-<tr>
-<td width="24%" valign="top"><b>Real</b></td>
-<td><b>Hybrid key exchange.</b> New connections agree on keys with X25519 and ML-KEM-768 together, if the client supports it. <a href="shield/README.md">Shield</a></td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Real, used once</b></td>
-<td><b>IBM's <code>ibm_fez</code>,</b> a quantum computer with 156 qubits. On 1 January 2027 it ran three small circuits, 4,096 times each. Bell missed the expected result 112 times, GHZ 107 times and repetition once. <a href="results/ibm-physical/original.json">Original record</a> | <a href="ibm/collect.py">Collection code</a></td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Simulated</b></td>
-<td><b>The device <code>/dev/qpu0</code></b> inside our machines. In this replay, it tells each copy which recorded result to read. <a href="virtax/patches/0001-give-machines-a-quantum-device.patch">Patch</a></td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Classical</b></td>
-<td><b>The copies and the replay.</b> Virtax copies whole machines, and they judge the recorded results. No quantum state is copied. <a href="ibm/README.md">How it was done</a></td>
-</tr>
+<tr><td width="24%" valign="top"><b>Real</b></td><td><b>Hybrid key exchange.</b> New connections agree on keys with X25519 and ML-KEM-768 together, if the client supports it. <a href="shield/README.md">Shield</a></td></tr>
+<tr><td width="24%" valign="top"><b>Real, used once</b></td><td><b>IBM's <code>ibm_fez</code>,</b> a quantum computer with 156 qubits. On 1 January 2027 it ran three small circuits, 4,096 times each. Bell missed the expected result 112 times, GHZ 107 times and repetition once. <a href="results/ibm-physical/original.json">Original record</a> | <a href="ibm/collect.py">Collection code</a></td></tr>
+<tr><td width="24%" valign="top"><b>Simulated</b></td><td><b>The device <code>/dev/qpu0</code></b> inside our machines. In this replay, it tells each copy which recorded result to read. <a href="virtax/patches/0001-give-machines-a-quantum-device.patch">Patch</a></td></tr>
+<tr><td width="24%" valign="top"><b>Classical</b></td><td><b>The copies and the replay.</b> Virtax copies whole machines, and they judge the recorded results. No quantum state is copied. <a href="ibm/README.md">How it was done</a></td></tr>
 </table>
 
 <p align="center"><a href="docs/images/readme/chip-map-4k.webp"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/chip-map-phone.webp"><img src="docs/images/readme/chip-map.webp" alt="Where the measurements were made. The 156 qubits of ibm_fez and their 176 connections. Gold marks the qubits that ran our three circuits." width="90%"></picture></a><br><sub>Drawn from <a href="ibm/circuits.py">our circuits</a> and the qubit numbers in <a href="results/ibm-physical/original.json">IBM's record</a>. The layout is <a href="https://github.com/Qiskit/qiskit-ibm-runtime">published by IBM</a>, with <a href="https://www.flickr.com/photos/ibm_research_zurich/54020604001/">a photo of this family</a>.</sub></p>
@@ -383,18 +326,9 @@ During the save, each outside customer waited once, for 105 to 195 milliseconds.
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-levels-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-levels-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-levels-dark.svg"><img src="docs/images/readme/sub-levels-light.svg" alt="Three Levels of Verification" align="top"></picture>
 
 <table>
-<tr>
-<td width="24%" valign="top"><b>1. Explore</b><br><sub>In the browser</sub></td>
-<td><a href="https://shritej6.github.io/team-spirit/"><b>Open the demonstration</b></a> and follow its short tour. Then click a red dot, or open <b>Before and after</b>. These are recorded runs.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>2. Verify</b><br><sub>About a minute</sub></td>
-<td><p>Run the three lines under this table, with Git and Python 3.11 or newer, on Linux or a Mac. The last line must say:</p><p><code>All agree. Complete: all 8 recorded runs were checked.</code></p><p>This adds up the <a href="results/app">raw records</a> again, compares published checksums, and reruns 450 payment futures. Then it changes one failed future to passed on purpose, and the checker must find it. It does not repeat the nginx upgrade or start a Virtax machine.</p></td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>3. Reproduce</b><br><sub>On GitHub, no server needed</sub></td>
-<td><p><a href="https://github.com/shritej6/team-spirit/fork">Fork this repository</a>. In your fork, open <b>Actions</b>, allow workflows, choose <b>split</b>, and press <b>Run workflow</b>. It needs no key.</p><p>The job <b>upgrade</b> starts real Virtax machines and kills the upgrade at every step. Expect <code>"failed":"33/95"</code> before the correction, and then:</p><p><code>PASS: 52 steps, and nobody is cut off when the upgrade is killed at any of them</code></p><p><a href="https://github.com/shritej6/team-spirit/actions/runs/53070070526">One of our runs</a>. The other jobs are further tests, and some take longer.</p></td>
-</tr>
+<tr><td width="24%" valign="top"><b>1. Explore</b><br><sub>In the browser</sub></td><td><a href="https://shritej6.github.io/team-spirit/"><b>Open the demonstration</b></a> and follow its short tour. Then click a red dot, or open <b>Before and after</b>. These are recorded runs.</td></tr>
+<tr><td width="24%" valign="top"><b>2. Verify</b><br><sub>About a minute</sub></td><td><p>Run the three lines under this table, with Git and Python 3.11 or newer, on Linux or a Mac. The last line must say:</p><p><code>All agree. Complete: all 8 recorded runs were checked.</code></p><p>This adds up the <a href="results/app">raw records</a> again, compares published checksums, and reruns 450 payment futures. Then it changes one failed future to passed on purpose, and the checker must find it. It does not repeat the nginx upgrade or start a Virtax machine.</p></td></tr>
+<tr><td width="24%" valign="top"><b>3. Reproduce</b><br><sub>On GitHub, no server needed</sub></td><td><p><a href="https://github.com/shritej6/team-spirit/fork">Fork this repository</a>. In your fork, open <b>Actions</b>, allow workflows, choose <b>split</b>, and press <b>Run workflow</b>. It needs no key.</p><p>The job <b>upgrade</b> starts real Virtax machines and kills the upgrade at every step. Expect <code>"failed":"33/95"</code> before the correction, and then:</p><p><code>PASS: 52 steps, and nobody is cut off when the upgrade is killed at any of them</code></p><p><a href="https://github.com/shritej6/team-spirit/actions/runs/53070070526">One of our runs</a>. The other jobs are further tests, and some take longer.</p></td></tr>
 </table>
 
 ```sh
@@ -428,38 +362,14 @@ For the killed upgrade, build the shield and its older version on Ubuntu 24.04 [
 <summary><b>Test conditions and limits, in one place</b></summary>
 
 <table>
-<tr>
-<td width="24%" valign="top"><b>Virtax</b></td>
-<td>0.1.29, commit <code>9b72aa87</code>, with <a href="virtax/patches/">our three patches</a></td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Software in the test</b></td>
-<td>nginx 1.24.0 and OpenSSL 3.0.13 from Ubuntu 24.04, on x86-64</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Main test and most others</b></td>
-<td>Runners of GitHub Actions with 4 processors. They are virtual machines themselves, so our machines were nested.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Tests on two servers</b></td>
-<td>Two boxd servers with 8 processors each, which share one disk. <a href="scripts/install-two-servers.sh">Setup</a></td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Customers</b></td>
-<td>Simulated by our own programs. The nginx futures had 20 open connections, and the speed test up to 1,600.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Who ran it</b></td>
-<td>We did. The records, and the public logs of the GitHub runs, are linked from <a href="results/README.md">the results</a>.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Not shown</b></td>
-<td>Times on servers that are not nested. Other web servers, other versions of nginx, and real customers.</td>
-</tr>
-<tr>
-<td width="24%" valign="top"><b>Can still go wrong</b></td>
-<td>If the server with the engine and the shared disk is lost, the run stops. In <code>rehearse.py</code>, about 0.2 seconds remain between the last look at the live server and the change. <a href="docs/STATUS.md#known-limits">All known limits</a></td>
-</tr>
+<tr><td width="24%" valign="top"><b>Virtax</b></td><td>0.1.29, commit <code>9b72aa87</code>, with <a href="virtax/patches/">our three patches</a></td></tr>
+<tr><td width="24%" valign="top"><b>Software in the test</b></td><td>nginx 1.24.0 and OpenSSL 3.0.13 from Ubuntu 24.04, on x86-64</td></tr>
+<tr><td width="24%" valign="top"><b>Main test and most others</b></td><td>Runners of GitHub Actions with 4 processors. They are virtual machines themselves, so our machines were nested.</td></tr>
+<tr><td width="24%" valign="top"><b>Tests on two servers</b></td><td>Two boxd servers with 8 processors each, which share one disk. <a href="scripts/install-two-servers.sh">Setup</a></td></tr>
+<tr><td width="24%" valign="top"><b>Customers</b></td><td>Simulated by our own programs. The nginx futures had 20 open connections, and the speed test up to 1,600.</td></tr>
+<tr><td width="24%" valign="top"><b>Who ran it</b></td><td>We did. The records, and the public logs of the GitHub runs, are linked from <a href="results/README.md">the results</a>.</td></tr>
+<tr><td width="24%" valign="top"><b>Not shown</b></td><td>Times on servers that are not nested. Other web servers, other versions of nginx, and real customers.</td></tr>
+<tr><td width="24%" valign="top"><b>Can still go wrong</b></td><td>If the server with the engine and the shared disk is lost, the run stops. In <code>rehearse.py</code>, about 0.2 seconds remain between the last look at the live server and the change. <a href="docs/STATUS.md#known-limits">All known limits</a></td></tr>
 </table>
 </details>
 
