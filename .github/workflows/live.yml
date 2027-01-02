@@ -1,6 +1,8 @@
 name: live
 # The upgrade is rehearsed on copies of a live server, in states that a restart
-# ends, and then applied to it. The parts are made as in split.yml, and share its caches.
+# ends, and then applied to it. docs/LIVE.md names the states. The parts come from the
+# build-*.yml files, which keep them in a cache.
+# Runs by hand, and for a pull request that changes its files. Limit: 45 minutes for each runner.
 on:
   pull_request:
     paths: [virtax/patches/*, demo/upgrade/**, demo/live/**, shield/**, scripts/test-live.sh, .github/workflows/live.yml]

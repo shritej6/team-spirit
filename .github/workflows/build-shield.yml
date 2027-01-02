@@ -1,6 +1,7 @@
 name: build shield
 # The shield as it is now and as it was before its first fault was found, as the
-# artifact `shield-parts`.
+# artifact `shield-parts`. Other workflows call this one. Only the .so files are in the cache.
+# Limit: 15 minutes.
 on: workflow_call
 permissions:
   contents: read

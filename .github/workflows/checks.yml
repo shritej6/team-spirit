@@ -1,4 +1,7 @@
 name: checks
+# The fast checks of the repository, all tests of the engine in three parts, and the proof that
+# the tests notice planted wrong changes of the code.
+# Runs for every pull request and every push to main. Limit: 5 to 8 minutes for each job.
 on:
   push:
     branches: [main]

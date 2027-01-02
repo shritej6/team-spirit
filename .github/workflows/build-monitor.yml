@@ -1,5 +1,7 @@
 name: build monitor
-# Virtax's machine monitor with our patches, as the artifact `monitor`.
+# Virtax's machine monitor with our patches, as the artifact `monitor`. Other workflows call
+# this one. It builds only when a patch or a script that builds it changed. Else the cache has
+# it, under a key made from those files. Limit: 20 minutes.
 on: workflow_call
 permissions:
   contents: read

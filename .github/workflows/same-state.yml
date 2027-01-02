@@ -1,6 +1,8 @@
 name: same state
 # The older and the fixed upgrade, both tried on copies of one running machine.
-# The parts are made as in split.yml, and share its caches.
+# The parts come from the build-*.yml files, which keep them in a cache.
+# Runs by hand, and for a push to the two branches below that changes its files.
+# Limit: 30 minutes.
 on:
   push:
     branches: [main, shritej/integration]

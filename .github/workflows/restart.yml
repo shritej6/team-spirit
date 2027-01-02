@@ -1,7 +1,8 @@
 name: restart
 # A machine that restarts itself between two random questions, on real
 # machines: with the monitor and the engine from before the fault was found
-# (BEFORE), and with those of this commit.
+# (BEFORE), and with those of this commit. Only the new ones must give the exact results.
+# Runs by hand, and for a pull request that changes its files. Limit: 20 to 25 minutes.
 on:
   pull_request:
     paths: [virtax/patches/*, engine/*.py, engine/tests/restart*, .github/workflows/restart.yml]

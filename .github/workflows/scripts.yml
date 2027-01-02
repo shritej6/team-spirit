@@ -1,6 +1,7 @@
 name: scripts
 # What the scripts do when they fail, are stopped or are called wrongly: with a
 # stand-in for vx, and then on a real cluster.
+# Runs when a script or the engine changes. Limit: 5 minutes, and 30 on the cluster.
 on:
   push:
     branches: [main, quality/host-limits]

@@ -1,6 +1,7 @@
 name: group
 # Three machines that send each other messages are copied together, many times.
-# What did each copy lose, double, reorder or make impossible?
+# What did each copy lose, double, reorder or make impossible? docs/GROUPS.md has the results.
+# Runs by hand, and for a pull request that changes its files. Limit: 40 minutes for each runner.
 on:
   pull_request:
     paths: [virtax/patches/*, demo/group/**, demo/qpu.py, engine/**, scripts/test-group.sh, .github/workflows/group.yml]

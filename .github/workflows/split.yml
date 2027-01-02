@@ -1,6 +1,9 @@
 name: split
-# Our Virtax monitor and driver, built and tested on x86-64, then every
-# possible world of a teleportation program on a real Virtax cluster.
+# Our Virtax monitor and driver, built and tested on x86-64. Then every possible world of a
+# teleportation program on a real Virtax cluster, and the other demos that need one: NVIDIA,
+# chip, join, upgrade, Valkey and start. The quantum device is simulated.
+# Runs for every pull request and every push to main, with few worlds. By hand the inputs ask
+# for more, and the job `bench` runs too. Limit: 15 to 60 minutes for each job.
 on:
   push:
     branches: [main]
@@ -203,6 +206,7 @@ jobs:
       - run: scripts/ci-cluster.sh built/virtax-vmm
       - name: The same program by copies and by starting again
         run: |
+          # Every second run has the other order, in case the host gets slower or faster.
           [ $((RUN % 2)) = 1 ] || export COPIES_LAST=1
           read -ra STARTS <<<"$SECONDS_TO_START"
           scripts/test-start.sh built/qpu.ko start "$FUTURES" 8 "${STARTS[@]}" | tee "start-$RUN.jsonl"
