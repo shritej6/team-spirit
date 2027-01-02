@@ -1,0 +1,23 @@
+2027-01-02T12:19:43.2025217Z $ vx change begin mch_7796b443898c56fe4db5 mch_0083e971444e15b414b3 --key r1-change-003-ef82a249 --json
+2027-01-02T12:19:43.2045057Z │ Copying the machines…
+2027-01-02T12:19:44.7370295Z $ vx change exec chg_27bb796b7682ddf1af5c mch_7796b443898c56fe4db5 -- sh -c exec python3 -B /opt/shield/shield.py apply --pid "$(cat /run/nginx.pid)"
+2027-01-02T12:19:44.7371061Z   change chg_27bb796b7682ddf1af5c
+2027-01-02T12:19:44.7371299Z   begin mch_7796b443898c56fe4db5
+2027-01-02T12:19:44.9717429Z {"state": "new", "groups": ["X25519MLKEM768", "X25519", "P-256", "X448", "P-521", "P-384", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"], "paused_us": [], "took_ms": 87.3}
+2027-01-02T12:19:44.9801587Z $ vx change exec chg_27bb796b7682ddf1af5c mch_0083e971444e15b414b3 -- sh -c exec python3 -B /opt/shield/shield.py apply --pid "$(cat /run/nginx.pid)"
+2027-01-02T12:19:44.9802392Z   changed mch_7796b443898c56fe4db5
+2027-01-02T12:19:48.6206167Z r1-change-003 between ended: none | orders in a mix: 0 | no answer: 0 | as wanted: True 
+2027-01-02T12:19:51.4412615Z $ vx change begin mch_7796b443898c56fe4db5 mch_0083e971444e15b414b3 --key r1-change-004-b0aad8ce --json
+2027-01-02T12:19:51.4448945Z │ Copying the machines…
+2027-01-02T12:19:53.0811417Z $ vx change exec chg_39fa0c0653385a26787b mch_7796b443898c56fe4db5 -- sh -c exec python3 -B /opt/shield/shield.py apply --pid "$(cat /run/nginx.pid)"
+2027-01-02T12:19:53.0812156Z   change chg_39fa0c0653385a26787b
+2027-01-02T12:19:53.0812408Z   begin mch_7796b443898c56fe4db5
+2027-01-02T12:19:53.3160094Z {"state": "new", "groups": ["X25519MLKEM768", "X25519", "P-256", "X448", "P-521", "P-384", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"], "paused_us": [], "took_ms": 90.6}
+2027-01-02T12:19:53.3245214Z $ vx change exec chg_39fa0c0653385a26787b mch_0083e971444e15b414b3 -- sh -c exec python3 -B /opt/shield/shield.py apply --pid "$(cat /run/nginx.pid)"
+2027-01-02T12:19:53.3245914Z   changed mch_7796b443898c56fe4db5
+2027-01-02T12:19:53.3246173Z   begin mch_0083e971444e15b414b3
+2027-01-02T12:19:53.5462798Z {"state": "new", "groups": ["X25519MLKEM768", "X25519", "P-256", "X448", "P-521", "P-384", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"], "paused_us": [], "took_ms": 80.0}
+2027-01-02T12:19:53.5548552Z $ vx change commit chg_39fa0c0653385a26787b
+2027-01-02T12:19:53.5549009Z   changed mch_0083e971444e15b414b3
+2027-01-02T12:19:53.5574235Z │ Changing the machines…
+2027-01-02T12:19:58.3182223Z r1-change-004 any ended: all | orders in a mix: 0 | no answer: 0 | as wanted: True 

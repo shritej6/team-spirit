@@ -1,0 +1,17 @@
+{
+  "commit": "74d966059d44d85356c91181ecc266271c46e69b",
+  "patches": {
+    "0001-give-machines-a-quantum-device.patch": "05ab2796c92fe8c98b00486543c0f6d0f26e0eefb6337691fcf482ff938ead1a",
+    "0002-give-a-copy-the-pages-it-will-write.patch": "f97b6932182e45fee746cd470b8f659da20ff3015baabc0e82fa2e7d495b6e59",
+    "0003-log-a-refusal-once.patch": "3e36652de2840c7546e375495879590b2022e02310a75bd8c18ab24030366066",
+    "0010-seams.patch": "52cee79b1c5ee7a4225fd1b1fc812bddc0965ffd45e37a8773f9c78bf203fdf8",
+    "0011-log.patch": "af2c2062f00aefe0c0470673c5329af7a90c18f652d218afb2649d072457de39",
+    "0012-ticket.patch": "f4993fdcaf1743f001a4b8f9841fec78f3019be7c02c2572d6730e068a12fcdd",
+    "0013-lock.patch": "800035c00be0f956fca13aa752f70d8f16b5b6256c5e8ea1ea3b73ea5334960d",
+    "0014-connections.patch": "5c97a58ddb84255517d113d17dae60c68eea039a0eb4db343636df4f439942c4",
+    "0020-scope.patch": "003045815f2fd365ae2390a0489c6b5bdbb41f9439995a91762595141260188e",
+    "0021-ripple.patch": "8dd47e82c7ce98e13eb2781c838281a5d3b6d2b1924c6ca6cb4ccef5fec0f2dc",
+    "0022-enforced.patch": "69ef61754742aeae514e368b595de3cb2d93e17ef380b857c95adbff92bdd906",
+    "0023-vx.patch": "f0551e7aacd0c139170e8e5b03790e300c47d5ed80fcff906369a3e3f8879533"
+  }
+}

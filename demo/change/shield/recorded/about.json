@@ -1,0 +1,13 @@
+{
+  "title": "Two trials of `vx change` on the site of two nginx machines",
+  "trials": {
+    "r1-change-003": "killed when the first copy was changed: neither machine is changed",
+    "r1-change-004": "killed while it waited for the answer to `commit`: both are changed"
+  },
+  "printed": "printed.txt: each line of the test, with the time at which GitHub got it",
+  "trials_in_the_run": 21,
+  "commit": "72cc818",
+  "programs": "build.json",
+  "servers": "one runner of GitHub, a cluster of one server",
+  "link": "https://github.com/shritej6/team-spirit/actions/runs/53295346300"
+}

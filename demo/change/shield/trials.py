@@ -150,6 +150,7 @@ class Caller:
         self.killed = self.process.poll() is None
         if self.killed:
             os.killpg(self.process.pid, signal.SIGKILL)
+            print("  the caller is killed", flush=True)
 
     def run(self, kind, after):
         """Waits for its end, and kills it as `kind` says. Returns its exit code."""
