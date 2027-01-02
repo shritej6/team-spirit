@@ -40,7 +40,8 @@ jobs:
         run: cd ~/virtax && cargo fmt --all && git diff | tee ~/form.diff && test ! -s ~/form.diff
       - name: Tests of the change
         if: success() || failure()
-        run: cd ~/virtax && time cargo test --locked -p virtax-cluster --lib apply::change:: -- --nocapture
+        run: |
+          cd ~/virtax && time cargo test --locked -p virtax-cluster --lib change::
       - name: Lints
         if: success() || failure()
         run: cd ~/virtax && CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p virtax-cluster --all-targets

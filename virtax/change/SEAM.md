@@ -32,11 +32,21 @@ In this patch: `control/api/build.rs`, `control/api/src/lib.rs`, `client/src/lib
 ## What the row promises (the code for it comes in `0011-log.patch`)
 - `held` is set only when the original is safe: whole in the pool AND let go by its worker. `opened` is set only when a ticket is won.
 - `open` comes only when `held` is set for ALL members and each has its copy. **When a machine joins later, the state goes back to `holding`** until the new member is held and has its copy too.
-- `join::wanted` notes an address in `asked` in every state before the decision. `commit` is refused, and `closing` aborts, while `asked` names an address that no machine of the change has.
+- `join::wanted` notes an address in `asked` in every state before the decision, and cancels the change where it must. `commit` is refused, and nothing is decided, while `join::missing(state, &change)` gives an address: one that a machine outside of the change has. An address that no machine has blocks nothing.
 - `why` is never empty in a change that was given up, in whatever way, and stays. It is empty in one that was committed. One given up stays `aborted` when it ends, with `ended` true; a committed one becomes `done`.
 - After an abort, too, a machine waits for its ticket (`opening`). It gets it in the entry that makes it safe; until then it stays wanted Hibernated.
 - `ended`: nothing is left to do for the machines on living servers. A machine of a change given up, on a lost server, stays in the change until it runs again.
-- V2: `change::begin::take_in(state, id, machine, Some((copy, address)))` takes a machine in.
+- For V2: `begin::hold(state, id, machine)` does all checks of one machine, puts the change on it and has it hibernated. `begin::take_in(state, id, machine, Some((copy, address)))` checks the state and `most`, calls `hold` and adds the member. Both bodies come in `0011-log.patch`; here `hold` is a stub. `join::missing` has a body here, which V2 may replace.
+
+## Taken from the lists of V1, V2 and V3
+| Wish | Where |
+|---|---|
+| V1: a worker without a fabric runs copies (`connected_net` in `worker/bin/src/work.rs`) | in this patch |
+| V1: `fabric::not_private(state, evpn)?;` as the first line of the arm `Some(evpn)` of `create_network` in `cluster/src/apply.rs` | V1 carries the line in `0020`, together with the function |
+| V2: `begin::hold`, `join::missing` | in this patch, see above |
+| V2: lines in `worker/bin/src/main.rs` and `work.rs` | V2 carries them in `0021` |
+| V3: `route()`, `to_confirm`, `measure()`, `View`, `serve()`, `mod holds;` | V3 carries them in `0022` |
+| `cli/tests/machine.rs`, `cargo fmt` | mended in this patch |
 
 ## Files and owners
 Shared files (`apply.rs`, `work.rs`, `lib.rs`, `main.rs`, protos, `rules.rs`) change only in the seam. Ask S1 for a line there.
