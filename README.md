@@ -21,7 +21,7 @@
 </tr>
 <tr>
 <td width="24%" valign="top"><b>Why Virtax</b></td>
-<td>It saves a whole running machine, and starts copies from that exact moment.</td>
+<td>Everything here stands on it. It saves a whole running machine, and starts copies from that exact moment. Without it, this project has no futures.</td>
 </tr>
 <tr>
 <td width="24%" valign="top"><b>What we engineered</b></td>
@@ -47,6 +47,10 @@ The machines, the server and the encryption are real. The quantum device `/dev/q
 
 As quantum computing advances, cloud infrastructure must prepare for a new era of encryption. Yet every upgrade to a running server carries a risk. Connections can break, processes can fail, and a seemingly healthy service can conceal a critical fault.
 
+Data that is recorded today can be decrypted later, once quantum computers are strong enough. [CISA, the NSA and NIST](https://www.nccoe.nist.gov/sites/default/files/2023-08/quantum-readiness-fact-sheet.pdf) have warned of this since 2023. In October 2026, NIST set the final dates for the RSA and elliptic-curve methods behind most secure connections. Servers that are running today must change how they agree on keys.
+
+<p align="center"><a href="https://csrc.nist.gov/pubs/ir/8547/final"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-scale-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-scale-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-scale-dark.svg"><img src="docs/images/readme/band-scale-light.svg" alt="29.2% of websites run nginx. RSA and elliptic curves are deprecated after 2030 and disallowed after 2035." width="100%"></picture></a><br><sub>Sources: <a href="https://csrc.nist.gov/pubs/ir/8547/final">NIST IR 8547</a>, and <a href="https://w3techs.com/technologies/details/ws-nginx">W3Techs</a> on 2 January 2027, of websites whose web server is known.</sub></p>
+
 <p align="center"><a href="docs/images/readme/looked-alive-4k.webp"><img src="docs/images/readme/looked-alive.webp" alt="The server that looked alive. Above, a web page still answers its visitors. Below, inside the same server, nginx's main process is dead while its two workers continue." width="90%"></a><br><sub>The server that looked alive. In 11 recorded futures, the page still answered although nginx's main process was dead.</sub></p>
 
 <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/line-question-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/line-question-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/line-question-dark.svg"><img src="docs/images/readme/line-question-light.svg" alt="How do we secure tomorrow without disrupting today?" width="100%"></picture>
@@ -64,6 +68,16 @@ Virtax allows us to preserve an exact moment in a server's execution: its memory
 Every future becomes an experiment. Every failure becomes evidence. Failed machines can be kept, entered and examined.
 
 <p align="center"><a href="https://shritej6.github.io/team-spirit/"><img src="docs/images/readme/film.webp" alt="Animation. One running server is saved at a golden point. 95 futures unfold from that point, and 33 of them fail. The view returns to the saved moment." width="90%"></a><br><sub>Each line leads to one recorded scenario. Select the film to explore the recorded run.</sub></p>
+
+### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-stands-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-stands-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-stands-dark.svg"><img src="docs/images/readme/sub-stands-light.svg" alt="Everything Stands on Virtax" align="top"></picture>
+
+<picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/line-foundation-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/line-foundation-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/line-foundation-dark.svg"><img src="docs/images/readme/line-foundation-light.svg" alt="Without Virtax, this project has no futures." width="100%"></picture>
+
+Virtax is what this project is made of. Each future is a Virtax machine, started from a moment that Virtax saved. We also work inside Virtax: our device is a part of its machine monitor, and uses its own hooks to save and restore.
+
+<p align="center"><a href="docs/ARCHITECTURE.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/foundation-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/foundation-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/foundation-dark.svg"><img src="docs/images/readme/foundation-light.svg" alt="What we built stands on what Virtax can do. 95 futures: it starts copies from memory. An open question: it lets a device save its state. A rehearsal: it saves a running machine. Two servers: it places copies on servers." width="100%"></picture></a><br><sub>Above, what we built. In gold, the ability of Virtax that carries it.</sub></p>
+
+**The hardest moment to save is a half-done change.** Virtax saved the machine at all 52 steps of our upgrade. CRIU, which saves processes on ordinary Linux, could not save nginx at 24 of them, because our upgrade was holding nginx at that moment. Its documents name this limit. [The comparison](docs/INSTANT.md)
 
 <br>
 
@@ -109,6 +123,29 @@ Virtax already saves running machines, starts copies from memory and places them
 </table>
 
 **Not ours:** Virtax itself, Linux, nginx, OpenSSL, and [oqs-provider](https://github.com/open-quantum-safe/oqs-provider) with liboqs, which supplies the post-quantum algorithm.
+
+### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-hard-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-hard-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-hard-dark.svg"><img src="docs/images/readme/sub-hard-light.svg" alt="Four Hard Problems" align="top"></picture>
+
+<table>
+<tr>
+<td width="24%" valign="top"><b>Copy a machine in the middle of a question</b></td>
+<td>An open request must be neither lost nor answered twice. Our device puts it back in its queue before the machine is saved, so every copy asks it again and gets its own answer.</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Change the encryption of a live process</b></td>
+<td>OpenSSL 3.0 reads its key exchange methods once, before the first customer connects. The shield moves a new table of methods into the running nginx, and refuses unless it finds exactly one place for it.</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Survive a stop at any step</b></td>
+<td>The upgrade was killed at each of its 52 steps. Then the second try was killed too: 0 of 1,677 pairs failed, and a third try always finished.</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Know that the result is right</b></td>
+<td>What was not run counts as unknown, never as passed. A checker that shares no code with the engine calculates everything again, and repeats the scenarios without Virtax.</td>
+</tr>
+</table>
+
+<p align="center"><a href="docs/VALIDATION.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-quality-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-quality-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-quality-dark.svg"><img src="docs/images/readme/band-quality-light.svg" alt="More than 2,000 lines added to Virtax. More than 1,000 automatic tests. 177 of 177 planted mistakes caught. 0 of 1,677 double stops failed." width="100%"></picture></a><br><sub>The lines in Virtax include their tests. Planted mistakes are small wrong changes in our own code. Of changes drawn at random, the tests noticed about 88%.</sub></p>
 
 <details>
 <summary><b>The code that makes it possible: three short pieces</b></summary>
