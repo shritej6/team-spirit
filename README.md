@@ -239,6 +239,8 @@ Virtax saves memory and disk of the same instant together. So one saved state ca
 
 The 159 are 53 points, each saved after about 0, 8 and 50 seconds. Each save has one state of the disk, not every order of writes. A test that only kills programs would have missed the planted fault. The 1,103 machines also showed a mistake in our `undo`, which we corrected. [Every machine, and the limits](docs/POWER.md)
 
+Our engine also reproduced a fault in a widely used open-source tool that we did not write: in 48 of 61 copies of one Virtax machine (nested), the tool reported success although its work was damaged. We have reported it privately to its makers, so we don't name it or give details yet.
+
 <br>
 
 <a name="quantum"></a>
