@@ -1,6 +1,6 @@
 name: change log
 # The patches of the cluster's log: the form and the lints of the crate, its tests, and a
-# check that every program of Virtax still compiles with them. Limit: 60 minutes.
+# check that every program of Virtax still compiles with them. Limit: 90 minutes.
 on:
   push:
     branches: ["change/s1-log"]
@@ -19,7 +19,7 @@ env:
 jobs:
   log:
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
@@ -38,6 +38,9 @@ jobs:
       - name: Form
         if: success() || failure()
         run: cd ~/virtax && cargo fmt --all && git diff | tee ~/form.diff && test ! -s ~/form.diff
+      - name: Tests of the change
+        if: success() || failure()
+        run: cd ~/virtax && time cargo test --locked -p virtax-cluster --lib apply::change:: -- --nocapture
       - name: Lints
         if: success() || failure()
         run: cd ~/virtax && CARGO_BUILD_WARNINGS=deny cargo clippy --locked -p virtax-cluster --all-targets
@@ -54,7 +57,7 @@ jobs:
           key: change-log-${{ github.run_id }}
   programs:
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: |
