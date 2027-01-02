@@ -21,7 +21,7 @@ import mission  # noqa: E402
 from nginx import Server  # noqa: E402
 from probe import NEW, accepted, chosen  # noqa: E402
 
-DEBS = Path("/debs")
+DEBS = Path("/debs")  # old/ and new/ packages, which updates.sh fetched
 FILES = {"libc": ["ld-linux-x86-64.so.2", "libc.so.6"], "openssl": ["libcrypto.so.3", "libssl.so.3"]}
 
 
@@ -78,7 +78,7 @@ class Updated(unittest.TestCase):
         install("old", *FILES)
 
     def updated(self, *which):
-        """nginx and its customers, then the update."""
+        """Starts nginx and its customers, and then updates these packages."""
         server = Nginx()
         self.addCleanup(server.close)
         self.at, load = ("127.0.0.1", server.port), Load(server)
@@ -93,6 +93,7 @@ class Updated(unittest.TestCase):
         return reply
 
     def unharmed(self, load):
+        """No customer saw an error, and every old connection was in use."""
         got = load.stop()
         self.assertEqual(got["error_count"], 0, got["errors"])
         self.assertGreater(got["old_answers_min"], 10)
