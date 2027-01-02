@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Do the tests notice when the engine, the checker, the app, a test of demo/ or a script is wrong? Makes each small
-# change of test-the-tests.json in a copy of its own, and runs the tests that
-# should notice it, JOBS changes at a time (one for each processor).
+# Do the tests notice when the engine, the checker, the app, a test of demo/ or a script
+# is wrong? test-the-tests.json has small wrong changes of the code. Makes each one in a
+# copy of its own, and runs the tests that should notice it, JOBS changes at a time (one
+# for each processor). Works on a Mac and on Linux, and never changes the files here.
 # It fails when a change survives, when one fits the code no more, or when
 # those tests fail without any change.
 # usage: test-the-tests.sh [WORD...]   only the changes that have such a WORD
@@ -81,6 +82,7 @@ def main():
         sys.exit("FAIL: no such change")
     began = time.monotonic()
     tests = sorted({test for change in changes for test in change["tests"]})
+    # First without any change: a test that fails anyway would seem to notice all.
     plain = copied("unchanged")
     with ThreadPoolExecutor(JOBS) as pool:
         for test, (passed, said) in zip(tests, pool.map(lambda test: run(plain, [test]), tests)):

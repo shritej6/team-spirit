@@ -1,5 +1,9 @@
 name: own program
-# A program of your own, demo/own, in real Virtax machines and without them.
+# A program of your own, demo/own, in real Virtax machines and without them. Both ways must
+# have the same futures and the same verdicts. Then the same for the example of
+# docs/OWN_PROGRAM.md, so the document is tested too.
+# Runs by hand, and for a push to the two branches below that changes its files.
+# Limit: 20 minutes for the machines.
 on:
   push:
     branches: [main, shritej/integration]

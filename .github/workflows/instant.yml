@@ -1,9 +1,9 @@
 name: instant
-# The upgrade saved in the middle of a step, and copied from there.
-# The parts are made as in split.yml, and share its caches.
-# A pull request runs [instants] and [reporter]. By hand the words [instants],
-# [many], [sample], [pairs], [survivors] and [reporter] choose what runs. Four machines at once at most: [survivors], [many]
-# and [pairs] have three, and the others one.
+# The upgrade saved in the middle of a step, and copied from there. docs/INSTANT.md has the
+# results. The parts come from the build-*.yml files, which keep them in a cache.
+# A pull request runs [instants] and [reporter]. By hand the words [instants], [many], [sample],
+# [pairs], [survivors] and [reporter] choose what runs. At most four runners work at once:
+# [survivors], [many] and [pairs] use three, and the others one. Limit: 45 to 75 minutes.
 on:
   pull_request:
     paths: [demo/instant/**, demo/upgrade/**, scripts/test-instant.sh, .github/workflows/instant.yml]

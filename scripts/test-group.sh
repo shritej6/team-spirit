@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Copies three machines that send each other numbered messages, many times, and
 # counts what each copy of the group lost, doubled, reordered or made impossible.
+# Needs a cluster on x86-64 with our monitor. The held, apart, failing and killed runs
+# must be clean, and the planted fault must be found.
 # usage: test-group.sh PATH_TO_QPU_KO DIRECTORY RUN...
 # A RUN is one of these, and can have a number after it, such as held-2:
 #   held     as the engine does it
@@ -20,6 +22,7 @@ cd "$(dirname "$0")/.."
 MODULE=${1:?driver}; OUT=${2:?directory}; shift 2
 [ "$(uname -m)" = x86_64 ] || { echo "refused: only on an x86-64 server" >&2; exit 2; }
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
+# The seed is printed, so that the same kills can be tried again with SEED.
 RANDOM=${SEED:=$$}; echo "seed $SEED"
 FILES=$(mktemp -d); trap 'rm -rf "$FILES"' EXIT
 mkdir "$FILES/group"

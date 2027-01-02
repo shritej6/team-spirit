@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Swaps the machine monitor of the Virtax worker on this host, as root.
+# Swaps the machine monitor of the Virtax worker on this host, as root. A monitor is
+# the program that runs one virtual machine. The first swap keeps Virtax's own as
+# virtax-vmm.stock, and --restore puts it back.
 # usage: install-vmm.sh PATH_TO_VMM | install-vmm.sh --restore
 # Machines started before the swap keep the monitor they run in. Those started
 # after it have /dev/qpu0, once the driver is loaded.

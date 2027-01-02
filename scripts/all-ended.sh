@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Fails unless this many worlds of a run ended with a verdict. A range from 0 to 1 holds
-# every right answer, so a check of the range alone passes when nothing ended.
+# Fails unless exactly WORLDS worlds of a run ended with a verdict. A world is one copy of
+# the machine with its own random answers. RESULT.json is the totals file of explore.sh.
+# When nothing ends, the range is 0 to 1. That range holds every right answer, so a check
+# of the range alone would pass. Needs jq only.
 # usage: all-ended.sh RESULT.json WORLDS
 set -euo pipefail
 [ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }

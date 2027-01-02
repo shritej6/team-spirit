@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Brings the second server back into the cluster after it was restarted: the
 # private link, Docker's rule, its Virtax services, and the way to our engine.
+# For a cluster of install-two-servers.sh. Waits up to 60 tries for a healthy server.
 # usage: rejoin-server.sh ADDRESS
 set -euo pipefail
 [ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
@@ -8,6 +9,7 @@ cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/host.sh
 SECOND=$1
+# Runs the script that it reads on the other server.
 there() { ssh -o BatchMode=yes -o ConnectTimeout=3 "$USER@$SECOND" bash -s; }
 for ((i = 0; ; i++)); do
   ! there <<<true 2>/dev/null || break

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # A Valkey cluster of six nodes in one machine. It is copied after a primary
 # failed and before the election, once for each set of links that may break.
+# Valkey is a database in memory. Needs a cluster on x86-64 with our monitor.
+# valkey-restart.sh does the same cases without Virtax.
 # usage: test-valkey.sh PATH_TO_QPU_KO DIRECTORY WORLDS PARALLEL
 set -euo pipefail
 [ $# -ge 4 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
@@ -12,6 +14,7 @@ mkdir -p "$OUT"
 FILES=$(mktemp -d); trap 'rm -rf "$FILES"' EXIT
 mkdir "$FILES/valkey"
 cp demo/valkey/*.py demo/qpu.py "$FILES/valkey/"
+# 20 links, and each of them breaks with a chance of 1/100.
 python3 -c 'import json; print(json.dumps({"links": ["1/100"] * 20}))' >"$OUT/models.json"
 INSTALLED=$(scripts/make-disk.sh valkey "$VALKEY" "$FILES" \
   'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 iptables >/dev/null')

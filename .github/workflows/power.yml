@@ -1,7 +1,8 @@
 name: power
 # One instant of an upgrade, and two fates from it: the upgrade is killed, or
-# the whole machine loses its power. The parts are made as in split.yml, and
-# share its caches.
+# the whole machine loses its power. The job `sleep` hibernates the machine instead.
+# docs/POWER.md has the results. The parts come from the build-*.yml files.
+# Runs by hand, and for a pull request that changes its files. Limit: 60 minutes for each runner.
 on:
   pull_request:
     paths: [virtax/patches/*, demo/upgrade/**, demo/power/**, scripts/test-power.sh, .github/workflows/power.yml]

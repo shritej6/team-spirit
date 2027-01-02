@@ -1,4 +1,7 @@
 name: evidence
+# Proves that an evidence package with a planted fault is refused. A package is a recorded run
+# with its sums and the commit that it tested.
+# Runs for every pull request and every push to main. Limit: 5 minutes.
 on:
   push:
     branches: [main]

@@ -1,7 +1,8 @@
 name: rehearsal faults
 # The rehearsal of an upgrade when something goes wrong: a call of vx that fails or
 # never answers after it made something, and a live server that changes meanwhile.
-# First on plain Linux, then on real copies (nested).
+# First on plain Linux, then on real copies (nested: the runner is a virtual machine itself).
+# Runs by hand, and for a pull request that changes its files. Limit: 15 and 40 minutes.
 on:
   pull_request:
     paths: [shield/virtax.py, shield/rehearse.py, shield/trial.py, shield/judge.py, scripts/test-rehearsal.sh, .github/workflows/rehearsal-faults.yml]

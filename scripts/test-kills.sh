@@ -2,6 +2,7 @@
 # Kills the engine at random moments while it runs real machines, starts it
 # again each time, and expects the exact result, no world lost or run twice,
 # and nothing left behind. Then the same with two machines in each world.
+# Needs a cluster on x86-64 with our monitor. SEED repeats the kills of an earlier run.
 # usage: test-kills.sh PATH_TO_QPU_KO [KILLS]
 set -euo pipefail
 [ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
@@ -36,6 +37,7 @@ check() { # the exact result as JSON, machine...
   [ "$killed" -ge 3 ] || fail "too few kills to show anything"
   jq -e --argjson expected "$expected" '{failed, passed, unknown, worlds} == $expected' \
     "$WORK/result.json" >/dev/null || fail "not the exact result"
+  # The engine names all that it makes qf-... Its first machines must be gone too.
   left=$(for kind in machine point disk; do vx "$kind" list --json | jq -r --arg all " $* " \
     '.[][] | select((.name // "" | startswith("qf-")) or (.id as $id | $all | contains(" \($id) "))) | .id'; done)
   [ -z "$left" ] || fail "left behind: $left"

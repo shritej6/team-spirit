@@ -18,6 +18,7 @@ MOST_LINES, MOST_IN_FILE = 40, 500
 LONGER = {}  # functions that may be longer, by (path, name)
 UNUSED = set()  # imports that are known to be not used: (path, name)
 CODE = {".py", ".sh", ".rs", ".c", ".h", ".js", ".mjs", ".css", ".html", ".md"}
+# USES finds the action of a step, PINNED a name with a commit, IMAGE a name with its digest.
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)(.*)$", re.MULTILINE)
 PINNED = re.compile(r"[\w./-]+@[0-9a-f]{40}")
 IMAGE = re.compile(r"docker\.io/[\w./-]+(?::[\w.-]+)?(@sha256:[0-9a-f]{64})?")
@@ -25,7 +26,7 @@ FROM = re.compile(r"^FROM\s+(\S+)", re.MULTILINE)
 
 
 def functions(tree, inside=""):
-    """Each function with its name, such as Class.method."""
+    """Each function with its full name, such as Class.method, also those inside others."""
     for node in ast.iter_child_nodes(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             name = f"{inside}{node.name}"
@@ -37,6 +38,7 @@ def functions(tree, inside=""):
 
 
 def too_long(path, tree):
+    """A line of text for each function with more lines than it may have."""
     for name, node in functions(tree):
         lines, allowed = node.end_lineno - node.lineno + 1, LONGER.get((path, name), MOST_LINES)
         if lines > allowed:
@@ -55,6 +57,7 @@ def words(tree):
 
 
 def unused_imports(path, tree):
+    """A line of text for each import whose name the file never uses."""
     if path.endswith("__init__.py"):  # imported for others
         return
     used = set(words(tree))
@@ -67,6 +70,7 @@ def unused_imports(path, tree):
 
 
 def unpinned_actions(path, text):
+    """Actions of GitHub that are named by a tag. A tag can be moved to other code."""
     for found in USES.finditer(text):
         action, more = found.groups()
         if not action.startswith("./") and not (PINNED.fullmatch(action) and re.match(r" # v\d", more)):
@@ -74,6 +78,7 @@ def unpinned_actions(path, text):
 
 
 def unpinned_images(path, text):
+    """Images with no digest, and short names in a Dockerfile. IMAGE finds only full names."""
     for found in IMAGE.finditer(text):
         if not found[1]:
             yield f"{path}: the image {found[0]} has no digest (@sha256:...)"
@@ -98,6 +103,7 @@ def problems(path, text):
 
 
 def main():
+    """Checks each tracked file of FOLDER, or of this repository. Returns the exit code."""
     folder = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
     tracked = subprocess.run(["git", "ls-files", "-z"], cwd=folder, capture_output=True, text=True, check=True).stdout
     found = []

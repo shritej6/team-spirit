@@ -4,7 +4,8 @@
 # STATE can have a planted fault behind it: STATE:cut, STATE:reload, STATE:worker.
 # usage: test-live.sh PATH_TO_QPU_KO DIRECTORY STATE...
 # Needs an x86-64 cluster that can fork, and both versions of the shield, as
-# scripts/test-same-state.sh does.
+# scripts/test-same-state.sh does. DIRECTORY gets the packages of the disk and the result
+# of each state. demo/live/summary.py decides at the end whether all is right.
 set -euo pipefail
 [ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."

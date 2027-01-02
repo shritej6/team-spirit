@@ -1,5 +1,6 @@
 name: pages
 # Puts the page with the recorded runs at a public address.
+# Runs by hand and for every push to main. Limit: 10 minutes.
 on:
   push:
     branches: [main]

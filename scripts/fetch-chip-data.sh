@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Downloads Google's surface code recordings (315 MB, CC BY 4.0) and unpacks
 # those that we use into chip/data. https://doi.org/10.5281/zenodo.6804040
+# Needs curl, unzip and md5sum. A second call does nothing when the data is there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DATA=chip/data

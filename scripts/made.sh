@@ -3,12 +3,14 @@
 # Give "${MINE[@]}" to each `vx` call that makes something. A script that another
 # one started leaves the removing to that one: only it knows when all is over.
 # at_end CODE, if the script defines it, runs first at every end.
+# MADE_BY is the label's value. An empty MADE_BY for a command makes it its own owner.
 # shellcheck shell=bash
 MADE_HERE=
 if [ -z "${MADE_BY:-}" ]; then MADE_HERE=yes; export MADE_BY="$$-$RANDOM$RANDOM$RANDOM"; fi
 # shellcheck disable=SC2034 # for the scripts that source this
 MINE=(--label "team-spirit-run=$MADE_BY")
 trap _end EXIT
+# The codes that a shell gives for these signals. `exit` then runs _end.
 trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 
 _end() {
@@ -24,6 +26,7 @@ _end() {
 _remove_all() { # kind. A failed machine that was kept to look inside stays, with its disk.
   local id try
   for id in $(vx "$1" list --label "team-spirit-run=$MADE_BY" --json | jq -r '.[][] | select(.name // "" | startswith("kept-") | not) | .id'); do
+    # A thing can still be in use for a moment, so there are three tries.
     for try in 1 2 3; do
       if [ "$1" = machine ]; then vx machine stop "$id" --force --wait >/dev/null 2>&1; fi
       if vx "$1" remove "$id" >/dev/null 2>&1; then continue 2; fi

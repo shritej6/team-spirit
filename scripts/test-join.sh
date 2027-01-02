@@ -2,7 +2,9 @@
 # Both halves in one machine. The shield upgrades a running nginx to quantum-safe
 # key exchange. A program then teleports a qubit's state, and its two measured
 # bits travel through that nginx. The machine is copied with the connections
-# open, and all of the possible worlds must end right.
+# open, and all of the possible worlds must end right. With one correction left out,
+# exactly a quarter must fail. The quantum device is simulated.
+# Needs a cluster on x86-64 with our monitor.
 # usage: test-join.sh PATH_TO_QPU_KO, with the shield built in shield/build
 set -euo pipefail
 [ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
