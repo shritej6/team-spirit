@@ -110,6 +110,8 @@ def repeat_worlds(worlds, commands, models, args):
     setup = run.Setup(commands, models, args.tolerance, args.timeout,
                       args.repeat, args.settle)
     wanted = {"failed"} if args.only_failed else {"failed", "passed"}
+    if not any(w.state in ("failed", "passed") for w in worlds.values()):
+        return 0, [Problem("input", "no world has a verdict, so PROGRAM was not run")]
     chosen = [w for w in worlds.values() if w.state in wanted]
     with ThreadPoolExecutor(args.parallel) as pool:
         found = pool.map(lambda world: run.world_problem(

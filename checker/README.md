@@ -32,7 +32,7 @@ When there is a problem, stdout stays empty. With `--json` it says what is wrong
 | `records`, `totals`, `table` | The records contradict themselves, the engine's totals or the recorded data | 1 |
 | `stopped`, `time`, `output` | The software gave no verdict, took too long, or sent no requests in JSON | 2 |
 | `model` | The software asks for an error model that was not given | 2 |
-| `input` | A file cannot be read, or the software cannot be started | 2 |
+| `input` | A file cannot be read, the software cannot be started, or no world has a verdict to repeat | 2 |
 
 ## What it checks
 1. **The records.** Exact fractions only, no duplicate or missing parents, names that match their answers, no verdict on a world that was split, and answers that never add up to more than 1.

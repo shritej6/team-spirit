@@ -47,7 +47,7 @@ Some words: a **future**, or world, is one way that a program can go on, and eac
 | [instant.json](instant.json), [instants](instant-walk.jsonl.gz), [points](instant-points.jsonl.gz), [pairs](instant-pairs.jsonl.gz), [plain](instant-plain.jsonl.gz), [CRIU](instant-criu.jsonl), [the corrected check](instant-crash.jsonl.gz) | The upgrade saved in the middle of each step, many copies of one instant, and the repair killed too ([more](../docs/INSTANT.md)) | `scripts/test-instant.sh`, `instant.yml` |
 | [measures.json](measures.json), [each measurement](measures.jsonl), [each future](measures-futures.jsonl.gz), [one future 2,400 times](measures-again.jsonl.gz) | The nginx upgrade run as copies, as plain processes and in fresh machines: time, processor, memory, disk | `scripts/test-nginx-start.sh`, `measures.yml` |
 | [order.json](order.json), [played times](order-played.jsonl) | Six orders of work, compared in a simulation of recorded futures | `scripts/compare-order.py results` |
-| [shield-upgrades-4.jsonl](shield-upgrades-4.jsonl), and [first](shield-upgrades.jsonl), [second](shield-upgrades-2.jsonl) and [third](shield-upgrades-3.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
+| [shield-upgrades-5.jsonl](shield-upgrades-5.jsonl), and [first](shield-upgrades.jsonl), [second](shield-upgrades-2.jsonl), [third](shield-upgrades-3.jsonl) and [fourth](shield-upgrades-4.jsonl) version | 1,000 live upgrades of nginx each | `shield/tests/thousand.py` |
 | [evidence](evidence/README.md) | The killed upgrade, older and fixed shield, each as a package that anyone can check | `python3 -m evidence pack` |
 
 ## 1,000 live upgrades
@@ -55,12 +55,13 @@ Each upgrade is a fresh nginx with 20 open connections and new ones arriving all
 
 | Version of the shield | Upgrades failed | Connections lost | Answers on open connections, all correct | nginx process paused: median, longest |
 |---|---|---|---|---|
-| 4, now | 0 of 1,000 | 0 of 20,000 | 2,638,600 | 1.6 ms, 14 ms |
+| 5, now | 0 of 1,000 | 0 of 20,000 | 2,501,961 | 2.1 ms, 14 ms |
+| 4 | 0 of 1,000 | 0 of 20,000 | 2,638,600 | 1.6 ms, 14 ms |
 | 3 | 0 of 1,000 | 0 of 20,000 | 1,809,211 | 2.4 ms, 20 ms |
 | 2 | 0 of 1,000 | 0 of 20,000 | 3,224,530 | 2.6 ms, 21 ms |
 | 1 | 0 of 1,000 | 0 of 20,000 | 2,013,110 | 2.3 ms, 23 ms |
 
-Nested x86-64, plain Linux, not in a Virtax machine. The number of answers depends on how busy the computer was: it is not a speed test. The `code` in a summary is Git's id of the folder that was tested: `git rev-parse COMMIT:shield`. Version 4 is the first after the fault below was fixed, and has the files of [pull request 21](https://github.com/shritej6/team-spirit/pull/21); it was the shield until 1 January. It changed then, and the 1,000 upgrades were not repeated with the newer one. Version 3 is the first commit of [pull request 15](https://github.com/shritej6/team-spirit/pull/15/commits), `a975384`; only one test has changed since. Version 1 names its commit instead, `b0155aa`, which has the same files as `44e1312` here.
+Nested x86-64, plain Linux, not in a Virtax machine. The number of answers depends on how busy the computer was: it is not a speed test. The `code` in a summary is Git's id of the folder that was tested: `git rev-parse COMMIT:shield`. Version 4 is the first after the fault below was fixed, and has the files of [pull request 21](https://github.com/shritej6/team-spirit/pull/21); it was the shield until 1 January. Version 5 has the changes of pull requests [60](https://github.com/shritej6/team-spirit/pull/60) and [63](https://github.com/shritej6/team-spirit/pull/63), and the files of `6bc8e92`. Version 3 is the first commit of [pull request 15](https://github.com/shritej6/team-spirit/pull/15/commits), `a975384`; only one test has changed since. Version 1 names its commit instead, `b0155aa`, which has the same files as `44e1312` here.
 
 ## The upgrade killed at each of its steps
 nginx runs in one machine with 20 customers connected. The machine is copied once for each step of the upgrade, and the upgrade is killed just before that step. Then every old connection must answer, 8 new customers must be served, and a second upgrade must finish the work.

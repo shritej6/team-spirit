@@ -9,7 +9,7 @@ What works, where was it checked, and what are the known limits? The engine, the
 |---|---|---|
 | Futures engine | 1,000 worlds from one saved machine, each with a verdict. Killed 6 times at random, it lost and repeated no world | x86-64, nested ([speed](https://github.com/shritej6/team-spirit/actions/runs/52974151112), [kills](https://github.com/shritej6/team-spirit/actions/runs/52971592877)) |
 | The upgrade of nginx, killed at each step | The older shield fails in 33 of 95 futures, the fixed one in 0 of 53 ([results](../results/README.md#the-upgrade-killed-at-each-of-its-steps)) | Nested, on two boxd servers, and on plain Linux |
-| Shield, normal upgrades | 1,000 live upgrades with each of four versions: 0 failed, 0 connections lost ([results](../results/README.md#1000-live-upgrades)). The newest version was not run 1,000 times | Plain Linux, nested x86-64. Not on arm64 |
+| Shield, normal upgrades | 1,000 live upgrades with each of five versions, the newest too: 0 failed, 0 connections lost ([results](../results/README.md#1000-live-upgrades)) | Plain Linux, nested x86-64. Not on arm64 |
 | Rehearsal on a copy of the live server | Two bad plans were refused on copies, and a malformed one before any copy. The good plan was then used on the live server ([results](../results/README.md#the-rehearsal-on-a-copy-of-the-live-server)) | Nested |
 | Two servers | One of two servers lost its power, and all 1,000 futures ended with the same verdict, in each of three power cuts ([results](../results/README.md#two-servers-and-one-that-loses-its-power)) | Two boxd servers |
 | Groups of machines | In 126 group saves no message was lost, doubled or reordered. It is not an atomic snapshot ([GROUPS.md](GROUPS.md)) | Nested, one server |

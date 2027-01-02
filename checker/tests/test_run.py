@@ -52,6 +52,16 @@ class Repeating(unittest.TestCase):
                 code, said = self.check(rows, says(*COIN, {**VERDICT, "result": result}), options=["--only-failed"])
                 self.assertEqual((code, said.get("differs", [])), (int(bool(differs)), differs))
 
+    def test_a_run_without_any_verdict_is_not_called_repeated(self):
+        for options in ([], ["--only-failed"]):
+            with self.subTest(options):
+                code, said = self.check([row("root", None, None, "1", "running")], says(VERDICT), options=options)
+                self.assertEqual((code, [one["kind"] for one in said["problems"]]), (2, ["input"]))
+
+    def test_only_failed_agrees_when_all_worlds_passed(self):
+        code, said = self.check([row("root", None, None, "1", "passed")], says(VERDICT), options=["--only-failed"])
+        self.assertEqual((code, said["ok"], said["repeated"]), (0, True, 0))
+
 
 class Harm(unittest.TestCase):
     def once(self, program):
