@@ -6,7 +6,7 @@ it again. What do the clients see from then on? No part of our change is used he
 
 usage: stock.py FOLDER --place one [words of trial.py]     runs the trials
        stock.py count FOLDER...                            counts mixes in their records
-       stock.py upgrade FOLDER A B -- COMMAND              the script itself
+       stock.py upgrade FOLDER A B [C] -- COMMAND          the script itself. C with --all-named, as `vx change` then
 The record is that of trial.py with the state "no change", and only the caller is killed. Half
 of the kills come when a is done and b is not, the others at a moment by chance.
 count prints JSON: in how many trials the last read, after everything, found two versions.
@@ -63,8 +63,8 @@ class Stock(trial.Trial):
         self.row["ripple"] = None
 
     def caller_words(self, who):
-        return [sys.executable, "-B", str(HERE / "stock.py"), "upgrade", str(self.work), self.machines["a"],
-                self.machines["b"], "--", *self.place.change]
+        return [sys.executable, "-B", str(HERE / "stock.py"), "upgrade", str(self.work),
+                *(self.machines[letter] for letter in ("abc" if self.options.all_named else "ab")), "--", *self.place.change]
 
     def until_ended(self, began):
         if self.place.caller is None:

@@ -1,0 +1,3 @@
+{"seed": 61, "build": "not chosen yet", "runners": [
+  {"what": "stock", "how": "named", "moment": "none", "trials": 15, "count": 2, "minutes": 32},
+  {"what": "one", "how": "named", "moment": "none", "trials": 15, "count": 2, "minutes": 32}]}

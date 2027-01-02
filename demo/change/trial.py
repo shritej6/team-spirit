@@ -286,7 +286,7 @@ def several(folder, place, options, made=Trial, planned=kill.plan):
     return lost
 
 
-MOMENTS = {"any": kill.plan, "early": kill.early, "late": kill.late}
+MOMENTS = {"any": kill.plan, "early": kill.early, "late": kill.late, "none": kill.undisturbed}
 
 
 def words(argv, names):
@@ -312,7 +312,7 @@ def words(argv, names):
 def main(argv=None, known=places.PLACES, made=Trial, planned=None):
     """Runs the trials that the words ask for. The control (stock.py) gives its own kind of trial."""
     options = words(argv, sorted(known))
-    planned = planned or (kill.while_called if options.asleep else MOMENTS[options.moment])
+    planned = kill.undisturbed if options.moment == "none" else planned or (kill.while_called if options.asleep else MOMENTS[options.moment])
     options.folder.mkdir(parents=True, exist_ok=True)
     print(f"seed {options.seed}, prefix {options.prefix}", flush=True)
     place = known[options.place](options)

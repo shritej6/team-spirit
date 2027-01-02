@@ -16,24 +16,20 @@ WORKER_KILLS_BEFORE_DECISION, CANCELLED_BY_WORKER    of the trials that ask for 
 LOST, WAIT_NO_KILL, WAIT_MAX    requests without an answer, and the longest wait since the begin in
                           trials without a fault and in all. Waits are rounded up
 STOCK_LOST, STOCK_WAIT    the same of the control, killed or not
+PRICE_SCRIPT_*, PRICE_CHANGE_*    of the rounds in which nothing is hit: price.py explains them
 """
 import json
-import math
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+import price
 import record
 import waits
 
 REPOSITORY = "shritej6/team-spirit"
 MIX = {"R2", "R3"}
-
-
-def text(seconds):
-    """A wait, never shorter than it was."""
-    return f"{math.ceil(seconds * 1000)} ms" if seconds < 1 else f"{math.ceil(seconds * 10) / 10:.1f} s"
 
 
 def read_folder(folder, build):
@@ -50,7 +46,11 @@ def read_folder(folder, build):
                                     if one["t1"] is None or one["t1"] >= row["began_ns"]]
         steps = "" if cut_off else (folder / f"steps-{name}.txt").read_text(encoding="utf-8")
         judged = each.get(name, {})
-        trials.append({"row": row, "lost": sum(not one["ok"] for one in lines),
+        priced = folder.name.startswith("trials-price")
+        if priced and cut_off:
+            raise SystemExit(f"{name}: this round was cut off, so the price is not known")
+        others = record.read(folder / f"others-{name}.jsonl.gz") if priced else []
+        trials.append({"row": row, "price": (lines, others, row["began_ns"]) if priced else None, "lost": sum(not one["ok"] for one in lines),
                        "wait": max(((one["t1"] - one["t0"]) / 1e9 for one in lines if one["ok"]), default=0),
                        "early": not cut_off and waits.could_be_lost(row, steps),
                        "mix": bool(MIX & set(judged.get("broken", ()))), "no_idea": bool(MIX & set(judged.get("unknown", ())))})
@@ -71,21 +71,23 @@ def of_changes(trials):
     return {"KILLS": sum(one["row"]["kind"] in record.PROGRAMS for one in trials), "SERVER_LOSSES": len(servers),
             "MIXES": mixes(trials), "SERVER_MIXES": mixes(servers), "HUNG": sum(one["row"]["ended"] is False for one in trials),
             "WORKER_KILLS_BEFORE_DECISION": len(early), "CANCELLED_BY_WORKER": sum(one["row"]["state"] == "aborted" for one in early),
-            "LOST": sum(one["lost"] for one in trials), "WAIT_MAX": text(max(one["wait"] for one in trials)),
-            **({"WAIT_NO_KILL": text(max(quiet))} if quiet else {})}
+            "LOST": sum(one["lost"] for one in trials), "WAIT_MAX": price.text(max(one["wait"] for one in trials)),
+            **({"WAIT_NO_KILL": price.text(max(quiet))} if quiet else {})}
 
 
 def numbers(folders, build):
     """All names, from pairs of the address of a run and one of its folders."""
     found = {}
     for stock in (False, True):
-        mine = [(run, folder) for run, folder in folders if folder.name.startswith("trials-stock") == stock]
+        mine = [(run, folder) for run, folder in folders if folder.name.startswith(("trials-stock", "trials-pricestock")) == stock]
         trials = [one for _, folder in mine for one in read_folder(folder, None if stock else build)]
         if not trials:
             continue
         runs = list(dict.fromkeys(run for run, _ in mine))
         values = of_changes(trials) if not stock else {
-            "STOCK_LOST": sum(one["lost"] for one in trials), "STOCK_WAIT": text(max(one["wait"] for one in trials))}
+            "STOCK_LOST": sum(one["lost"] for one in trials), "STOCK_WAIT": price.text(max(one["wait"] for one in trials))}
+        if rounds := [price.round_of(*one["price"]) for one in trials if one["price"]]:
+            values |= price.names("SCRIPT" if stock else "CHANGE", rounds)
         found.update({name: {"value": str(value), "run": runs[0] if len(runs) == 1 else runs} for name, value in values.items()})
     return found
 

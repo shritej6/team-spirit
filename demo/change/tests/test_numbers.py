@@ -83,6 +83,21 @@ class Numbers(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.value(folder, "MIXES")
 
+    def test_a_price_round_without_a_length_is_refused_and_not_left_out(self):
+        folder = self.folder("trials-priceone1", [row("priceone1-001")])
+        for version, good in ((2, True), (1, False)):
+            answers = [{"op": "add", "n": 1, "ok": True, "t0": 11 * SECOND, "t1": 13 * SECOND, "va": 2, "vb": 2}]
+            others = [{"m": "c", "ok": True, "t0": 11 * SECOND, "t1": 14 * SECOND, "v": version}]
+            for name, lines in (("answers", answers), ("others", others)):
+                with gzip.open(folder / f"{name}-priceone1-001.jsonl.gz", "wt") as file:
+                    file.writelines(json.dumps(line) + "\n" for line in lines)
+            if good:
+                found = numbers_out.numbers([(RUN, folder)], "b1")
+                self.assertEqual([found[f"PRICE_CHANGE_{name}"]["value"] for name in ("MEDIAN", "WAIT", "ROUNDS")], ["4.0 s", "2.0 s", "1"])
+            else:
+                with self.assertRaises(SystemExit):
+                    numbers_out.numbers([(RUN, folder)], "b1")
+
     def test_a_run_with_a_missing_folder_is_refused(self):
         jobs = ["tests", "trials (one, 32, 1, one1)", "trials (one, 32, 2, one2)"]
         with self.assertRaises(SystemExit):

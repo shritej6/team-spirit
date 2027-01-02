@@ -23,6 +23,7 @@ stock)
   python3 -B demo/change/stock.py "$OUT" --place one "${WORDS[@]}"
   python3 -B demo/change/record.py check "$OUT"
   python3 -B demo/change/stock.py count "$OUT" | tee "$OUT/mixes.json"
+  case " $* " in *" --moment none "*) exit 0 ;; esac   # the price of the script: nothing was killed
   jq -e '[to_entries[] | select(.key != "not killed") | .value.mix // 0] | add > 0' "$OUT/mixes.json" >/dev/null ||
     { echo "FAIL: no killed script left a mix, so this control shows nothing" >&2; exit 1; }
   ;;

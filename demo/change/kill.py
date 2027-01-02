@@ -79,6 +79,11 @@ def plan(seed, number, kinds, every=10, never=()):
     return Plan(number, "commit" if way == "window B" else asked, kind, way, 1, 0.0, target, away, wait)
 
 
+def undisturbed(seed, number, kinds, never=()):
+    """A round in which nothing is hit, for the price of a change alone."""
+    return Plan(number, "commit", "none")
+
+
 def early(seed, number, kinds, never=()):
     """Trials that ask for a commit, with each kill before the decision, when it can still cost
     the change. The moments are those of plan(), without the ones that come too late."""
