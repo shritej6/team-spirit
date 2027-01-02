@@ -145,7 +145,7 @@ Virtax already saves running machines, starts copies from memory and places them
 </tr>
 </table>
 
-<p align="center"><a href="docs/VALIDATION.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-quality-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-quality-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-quality-dark.svg"><img src="docs/images/readme/band-quality-light.svg" alt="More than 2,000 lines added to Virtax. More than 1,000 automatic tests. 177 of 177 planted mistakes caught. 0 of 1,677 double stops failed." width="100%"></picture></a><br><sub>The lines in Virtax include their tests. Planted mistakes are small wrong changes in our own code. Of changes drawn at random, the tests noticed about 88%.</sub></p>
+<p align="center"><a href="docs/VALIDATION.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-quality-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-quality-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-quality-dark.svg"><img src="docs/images/readme/band-quality-light.svg" alt="More than 2,000 lines added to Virtax. More than 1,000 automatic tests. 177 of 177 planted mistakes caught. 0 of 1,677 double stops failed." width="100%"></picture></a><br><sub>The lines include their tests. Of wrong changes drawn at random, the tests noticed about 88%.</sub></p>
 
 <details>
 <summary><b>The code that makes it possible: three short pieces</b></summary>
