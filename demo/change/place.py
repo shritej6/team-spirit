@@ -8,6 +8,7 @@ Power off, cut and freeze are done by lose.sh, which owns the two servers.
 """
 import json
 import os
+import re
 import signal
 import subprocess
 import time
@@ -185,6 +186,11 @@ class Place:
         With 0 the copy of a machine gets answers to names, which it does not without V1's mend."""
         values = {run([*server, "sysctl", "-n", "net.ipv4.conf.all.rp_filter"]).strip() for server in self.servers()}
         return ["net.ipv4.conf.all.rp_filter=0"] if "0" in values else []
+
+    def build(self):
+        """The build that the cluster runs, or None when `vx` does not tell one."""
+        found = re.search(r"runs build (\w+)", self.vx("cluster", "version"))
+        return found and found[1]
 
     def rest(self, reset):
         """Before a trial: how often systemd has started the worker again, the most of any server.

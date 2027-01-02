@@ -85,6 +85,13 @@ class Asleep(unittest.TestCase):
             cluster.put_to_sleep("m")
 
 
+class Build(unittest.TestCase):
+    def test_the_build_that_runs_is_read(self):
+        for said, build in (("The cluster runs build e6a00493cdc63c17.\nIt applies\n", "e6a00493cdc63c17"), ("no idea\n", None)):
+            with mock.patch.object(place, "run", return_value=said):
+                self.assertEqual(place.OneServer(argparse.Namespace()).build(), build)
+
+
 class Rested(unittest.TestCase):
     """systemd waits longer after each death of a worker. A trial stands for one death."""
 

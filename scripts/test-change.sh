@@ -6,6 +6,7 @@
 # one needs the cluster of demo/hold/cluster.sh, two that of demo/change/servers.sh.
 # BOOK and CLIENT name other programs for the machines and for the client outside. Without
 # them it is the order book with its customers, demo/change/book.py and client.py.
+# BUILD, when it is set, is the one build of the cluster whose trials are counted.
 # Exit code for one and two: that of the judge. 0 only when every trial passed: unknown is no
 # pass, and a trial whose server was helped is not counted. For stock: 0 when each trial was watched and at least one killed script left a mix.
 set -euo pipefail
@@ -33,7 +34,7 @@ one | two)
   jq 'del(.each)' "$OUT/judge.json"
   jq -c '.each[] | select(.verdict != "passed")' "$OUT/judge.json"
   # A passed trial on a server where somebody hid a known fault is no proof.
-  COUNTS=0; python3 -B demo/change/record.py counts "$OUT" || COUNTS=$?
+  COUNTS=0; python3 -B demo/change/record.py counts "$OUT" ${BUILD:+"$BUILD"} || COUNTS=$?
   [ "$WATCHED$FORM" = 00 ] || echo "FAIL: a trial was not watched to its end ($WATCHED), or the record is not well formed ($FORM)" >&2
   [ "${JUDGED:-0}" = 0 ] || exit "$JUDGED"
   [ "$WATCHED$FORM$COUNTS" = 000 ]

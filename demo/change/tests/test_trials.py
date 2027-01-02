@@ -114,6 +114,12 @@ class Trials(Folder):
         record.close(self.folder / "True")
         self.assertEqual(len(record.not_counted(self.folder / "True")), 1)     # nobody looked
 
+    def test_another_build_is_not_counted(self):
+        self.assertEqual(practice(self.folder / "t", "--trials", "1")[0], 0)
+        self.assertEqual(self.rows()[0]["build"], "practice")
+        for build, code in (("practice", 0), ("e6a00493cdc63c17", 1)):
+            self.assertEqual(record.main(["counts", str(self.folder / "t"), build]), code)
+
     def test_the_judge_reads_each_word_of_our_calls(self):
         """One caller of several that hears a false word is enough, whatever caller_exit says."""
         seed = first_seed(lambda plan: plan.asked == "abort", kinds=("caller",))
@@ -202,6 +208,27 @@ class Because(unittest.TestCase):
             self.assertFalse(record.TRIAL["because"](said), said)
 
 
+class WhileCalled(unittest.TestCase):
+    """The worker or control dies while a copy calls the machine that sleeps."""
+
+    def test_the_plan_waits_for_the_call_and_asks_for_a_commit(self):
+        plans = [kill.while_called(7, number, ("worker", "control")) for number in range(1, 30)]
+        hits = [plan for plan in plans if plan.kind != "none"]
+        self.assertEqual({plan.kind for plan in hits}, {"worker", "control"})
+        self.assertEqual({(plan.aim, plan.asked) for plan in hits}, {("called", "commit")})
+        self.assertEqual([plan.number for plan in plans if plan.kind == "none"], [1, 11, 21])
+
+    def test_it_waits_until_a_command_runs_in_a_copy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            plan, off = kill.Plan(2, "commit", "worker", "called"), threading.Event()
+            gate, calls = kill.Gate(Path(folder), plan), Path(folder) / "calls"
+            self.assertFalse(gate.called(off, time.monotonic() + 0.1))
+            calls.write_text('{"who": "x", "call": "status", "t0": 1}\n')
+            self.assertFalse(gate.called(off, time.monotonic() + 0.1))
+            calls.write_text('{"who": "x", "call": "exec", "t0": 1}\n')
+            self.assertTrue(gate.called(off, time.monotonic() + 0.1))
+
+
 class Waits(unittest.TestCase):
     def test_a_wait_is_split_where_the_machines_opened(self):
         second = 10 ** 9
@@ -218,7 +245,7 @@ class Waits(unittest.TestCase):
 
 class Waves(unittest.TestCase):
     def wave(self, **group):
-        return wave.matrix({"seed": 1, "runners": [{"count": 1, "minutes": 1, **group}]})
+        return wave.matrix({"seed": 1, "build": "b", "runners": [{"count": 1, "minutes": 1, **group}]})
 
     def test_a_real_wave_says_who_finds_machine_c(self):
         for how, word in (("named", "--all-named"), ("ripple", ""), ("asleep", "--asleep")):
@@ -226,6 +253,8 @@ class Waves(unittest.TestCase):
         self.assertEqual(self.wave(what="stock")[0]["how"], "")
         self.assertEqual(self.wave(what="one", how="named", reset=False)[0]["how"], "--all-named --no-reset")
         self.assertEqual(self.wave(what="one", how="ripple", reset=False)[0]["how"], "--no-reset")
+        with self.assertRaises(SystemExit):         # a real wave must name its build
+            wave.matrix({"seed": 1, "runners": [{"what": "one", "how": "named", "count": 1, "minutes": 1}]})
         for bad in ({"what": "one"}, {"what": "two", "how": "maybe"}, {"what": "stock", "how": "named"}):
             with self.assertRaises(SystemExit):
                 self.wave(**bad)

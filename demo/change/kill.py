@@ -24,7 +24,7 @@ import re
 import subprocess
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import record
 
@@ -72,6 +72,15 @@ def plan(seed, number, kinds, every=10, never=()):
     if way == "no mix":
         return Plan(number, asked, kind, aim, nth, after, target, away, wait, way)
     return Plan(number, "commit" if way == "window B" else asked, kind, way, 1, 0.0, target, away, wait)
+
+
+def while_called(seed, number, kinds, never=()):
+    """Trials whose machine c sleeps: the kill comes while a copy calls it, or soon after."""
+    made = plan(seed, number, kinds, never=never)
+    if made.kind == "none":
+        return replace(made, asked="commit")
+    after = round(random.Random(f"{seed}/{number}/call").uniform(0, 1.0), 2)       # seconds
+    return replace(made, asked="commit", aim="called", after=after)
 
 
 class Steps:
@@ -156,6 +165,14 @@ class Gate:
                 return False
         return True
 
+    def called(self, cancelled, end):
+        """Waits until the caller runs a command in a copy, which then calls machine c."""
+        calls = self.folder / "calls"
+        while not (calls.exists() and '"call": "exec"' in calls.read_text(encoding="utf-8")):
+            if cancelled.wait(0.01) or time.monotonic() > end:
+                return False
+        return True
+
     def release(self):
         (self.folder / "stop-changed").unlink(missing_ok=True)
 
@@ -212,6 +229,8 @@ class Killer(threading.Thread):
             end = time.monotonic() + 2 * PATIENCE
             return (self.gate.reached(self.cancelled, end) and self._wait(self._all_copied)
                     and (aim == "window A" or self._window_b()))
+        if aim == "called":
+            return self.gate.called(self.cancelled, time.monotonic() + 2 * PATIENCE) and not self.cancelled.wait(self.plan.after)
         if aim:
             return self.steps.wait_for(aim, self.plan.nth, self.began, self.cancelled)
         due = self.began / 1e9 + self.plan.after * self.length

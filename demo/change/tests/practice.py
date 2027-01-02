@@ -219,6 +219,9 @@ class Practice(place.Place):
     def logs(self):
         return [[*self.change[:-2], "steps", str(self.folder)]]
 
+    def build(self):
+        return "practice"
+
     def rest(self, reset):
         return 0                                # no systemd here
 

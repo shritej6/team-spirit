@@ -5,7 +5,8 @@ work of checker/whole.py, which shares no code with this. Only the judge fills `
 
 usage: record.py check FOLDER     exit code 0: every trial that began has one good record
        record.py close FOLDER     gives each trial that began and has no line its line
-       record.py counts FOLDER    exit code 0: no trial had help, so each may be counted
+       record.py counts FOLDER [BUILD]    exit code 0: no trial had help, and each ran on this
+                                  build, so each may be counted
 
 A FOLDER has, for each trial NAME (a word, "-" and a number, without gaps):
   plan.jsonl               {"trial","promise","at_ns"}: written and synced BEFORE the trial begins
@@ -23,10 +24,11 @@ TRIAL. What ran:
   format "whole 1"; trial; seed; shape "1 server"|"2 servers"|"fake"|"unknown"; asked "commit"|"abort"
   planned: the kind that the seed chose. kind: what REALLY happened, "none" when the moment
   never came. So counting `kind` never counts a kill that did not take place.
-  aim: a STEP, a window (kill.py explains them), or null for a moment by chance
+  aim: a STEP, a window (kill.py explains them), "called" (while a copy calls c, which sleeps), or null for a moment by chance
   target: the program or server that was hit
   ripple: whether the change had to find machine c by itself. false: the caller named a, b and
   c, and Ripple was off. null in the control
+  build: that of the cluster when the trial began, or null
   reset: systemd's count of the worker's restarts was set back before the trial. restarts: that
   count when the trial began. systemd waits longer the higher it is. null when nobody looked
   asleep: c was hibernated before the change, and the copies called it. null in a cut off trial
@@ -103,9 +105,9 @@ TRIAL = {
     "format": lambda value: value == FORMAT, "trial": lambda value: text(value) and bool(NAME.fullmatch(value)),
     "seed": or_null(number), "shape": lambda value: value in ("1 server", "2 servers", "fake", "unknown"),
     "asked": lambda value: value in ("commit", "abort"), "planned": lambda value: value in KINDS,
-    "kind": lambda value: value in KINDS, "aim": or_null(lambda value: value in (*STEPS, *WINDOWS, "stock: between")), "target": or_null(text),
+    "kind": lambda value: value in KINDS, "aim": or_null(lambda value: value in (*STEPS, *WINDOWS, "called", "stock: between")), "target": or_null(text),
     "ripple": or_null(lambda value: type(value) is bool),
-    "reset": or_null(lambda value: type(value) is bool), "restarts": or_null(lambda value: number(value) and value >= 0),
+    "build": or_null(text), "reset": or_null(lambda value: type(value) is bool), "restarts": or_null(lambda value: number(value) and value >= 0),
     "asleep": or_null(lambda value: type(value) is bool), "because": or_null(lambda value: text(value) and not PRIVATE.search(value)),
     "helped": or_null(lambda value: type(value) is list and all(map(text, value))),
     "promise": lambda value: value in PROMISES, "hit_ns": or_null(moment), "step_at_hit": or_null(lambda value: value in ("before", *STEPS)),
@@ -216,10 +218,15 @@ def problems(folder):
     return found
 
 
-def not_counted(folder):
+def not_counted(folder, build=None):
     """Why the trials of a folder prove nothing, whatever the judge says of them."""
-    return [f"{row.get('trial')}: " + (", ".join(row["helped"]) if row.get("helped") else "nobody looked if it was helped")
-            for row in read(Path(folder) / "trials.jsonl") if row.get("helped") != []]
+    found = []
+    for row in read(Path(folder) / "trials.jsonl"):
+        if row.get("helped") != []:
+            found.append(f"{row.get('trial')}: " + (", ".join(row["helped"] or ()) or "nobody looked if it was helped"))
+        if build and row.get("build") != build:
+            found.append(f"{row.get('trial')}: it ran on build {row.get('build')}, and not on {build}")
+    return found
 
 
 def append(path, row):
@@ -243,7 +250,7 @@ def begin(folder, name, promise):
 def empty(name, why, promise="memory"):
     """The line of a trial of which nothing is known. The judge must call it unknown."""
     return {"format": FORMAT, "trial": name, "seed": None, "shape": "unknown", "asked": "commit", "planned": "none",
-            "kind": "none", "aim": None, "ripple": None, "reset": None, "restarts": None, "asleep": None, "because": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
+            "kind": "none", "aim": None, "ripple": None, "build": None, "reset": None, "restarts": None, "asleep": None, "because": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
             "said_done_ns": None, "caller_exit": None, "calls": [], "state": "unknown", "members": None, "same_change": None,
             "left_over": None, "why": why, "verdict": None}
 
@@ -260,13 +267,13 @@ def close(folder):
 
 
 def main(words):
-    if len(words) != 2 or words[0] not in ("check", "close", "counts"):
+    if words[:1] not in (["check"], ["close"], ["counts"]) or len(words) not in ((2, 3) if words[0] == "counts" else (2,)):
         sys.exit(__doc__[__doc__.index("usage:"):].split("\n\n")[0])
     if words[0] == "close":
         print(f"lines added for trials that were cut off: {close(words[1]) or 'none'}")
         return 0
     if words[0] == "counts":
-        found = not_counted(words[1])
+        found = not_counted(*words[1:])
         print("\n".join(f"NOT COUNTED {one}" for one in found) or "no trial had help: each may be counted")
         return 1 if found else 0
     found = problems(words[1])
