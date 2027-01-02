@@ -12,52 +12,9 @@ Each rule of the design is a field of `Rules`. Turn one off and the search must 
 broken promise, or the rule is not needed. The promises and the search are in
 change_search.py.
 """
-from dataclasses import dataclass
 from typing import NamedTuple
 
-
-@dataclass(frozen=True)
-class Rules:
-    """What the design asks for. All on is the design."""
-
-    one_decision: bool = True  # one log entry decides for all members
-    let_go: bool = True  # safe means saved AND the old program is gone
-    membership: bool = True  # commit names the members that the caller saw
-    contacts_first: bool = True  # a copy's save says which strangers it called
-    locked: bool = True  # no customer request wakes a held member
-    hold_named: bool = True  # a report names the hold that it is about
-    ticket: bool = True  # a winner asks the log before its first instruction
-    token: bool = True  # the ticket names one paused program, not only a server
-    turn: bool = True  # the ticket names the placement that it is for
-    change_named: bool = True  # the ticket names its change
-    token_kept: bool = True  # a restarted worker knows the token of a program it finds
-    whole_save: bool = True  # half a save that lost its server is a lost memory, not a hold
-    takeover: bool = True  # a silent server without a ticket is replaced
-    takeover_after_abort: bool = True  # also when the change was cancelled
-    takeover_opening: bool = True  # only for a member that the log released
-    takeover_before_ticket: bool = True  # never after the ticket
-    abort_waits: bool = True  # a hold under way is finished before its machine goes on
-    limit: bool = True  # the leader cancels when the caller is gone
-    end_without_copies: bool = True  # a copy on a dead server does not keep the change open
-    lost_copy: bool = True  # a copy that lost its memory cancels the change
-    fresh_start: bool = True  # a started server reads the log of now before it acts
-    in_force: bool = True  # a confirmation is about the kernel maps, not about the log read
-    all_confirm: bool = True  # done waits for every server
-
-
-@dataclass(frozen=True)
-class World:
-    """What can happen, and how often."""
-
-    home: tuple  # the server of each machine
-    begun: int  # bits of the machines named at the start
-    stranger: int | None = None  # a machine that a copy may call
-    losses: int = 1  # power losses of a server
-    restarts: int = 1  # restarts of a worker program
-    suspicions: int = 1  # takeovers from a server that lives
-    failures: int = 0  # holds that the worker calls off
-    routes: bool = False  # follow the routes in the kernel, for the word "done"
-    window: str = ""  # lose a server only in window "A" or "B", and then no memory may be lost
+from checker.change_rules import Rules, World
 
 
 class Member(NamedTuple):
@@ -96,12 +53,13 @@ class State(NamedTuple):
     ran_on: int  # bits of machines that ran after their save
     hurt: int  # bits of winners whose server lost power after they asked
     wrong: str
-    left: tuple  # losses, restarts, suspicions, failures
+    left: tuple  # losses, restarts, suspicions, failures, refusals
 
 
 STOPPED = "stopped"  # a server whose worker program was stopped by the test
 NO_VMS = ("-", "-", None)
 RUNS = ("r", "c")
+TRIES = 2  # a worker that gives up does so after this many failed tries
 
 
 def put(items, at, item):
@@ -134,7 +92,7 @@ def start(world, rules):
         sent.add(("open", 0, world.home[0], (world.home[0], "earlier"), 1))
     count = len(machines)
     return State(log, servers, frozenset(sent), 0, (0,) * count, 0, 0, "",
-                 (world.losses, world.restarts, world.suspicions, world.failures))
+                 (world.losses, world.restarts, world.suspicions, world.failures, world.refusals))
 
 
 def sight(log, server, world):
@@ -231,8 +189,9 @@ def leader(state, rules, world):
     if log.phase == "committed" and all(log.machines[at].by for at in members(log)):
         yield "end", log._replace(phase="endC")
     if log.phase == "aborted":
-        gone = "-GX" if rules.end_without_copies else "-G"
-        if all(log.machines[at].new in gone for at in members(log)):
+        if all(log.machines[at].new in "-G" or rules.end_without_copies
+               and log.machines[at].new == "X" and state.servers[world.home[at]].up is not True
+               for at in members(log)):
             yield "end", log._replace(phase="endA")
 
 
@@ -372,6 +331,11 @@ class Hand:
             wrong = self.state.wrong or ("memory of a copy was lost" if vm == "cold" else "")
             yield (f"copy {at} is paused and saved", self.next(
                 at, (old, "h", winner), [("copy saved", at, strange)], wrong=wrong))
+        failed = vm.count("!")  # one mark for each clean-up that failed
+        if member.new == "X" and vm != "gone" and self.state.left[4]:
+            yield f"the clean-up of copy {at} fails", self.refused(at, (old, "!" * (failed + 1), winner))
+        if failed >= TRIES and not self.rules.clean_again:
+            return
         if vm in ("h", "gone", "lost") and member.new == "K" or vm != "gone" and member.new == "X":
             yield f"copy {at} is let go", self.next(at, (old, "gone", winner), [("copy gone", at)])
 
@@ -383,6 +347,14 @@ class Hand:
             if vm and vm[0] == "p":
                 yield f"server {self.at} gives up its paused {at}", self.next(at, (old, copy, None))
             return
+        failed = vm[1] if vm and vm[0] == "f" and vm[2] == member.turn else 0
+        if vm and vm[0] == "f":
+            vm = None
+        if vm is None and self.state.left[4]:
+            yield (f"the start of {at} on server {self.at} fails",
+                   self.refused(at, (old, copy, ("f", failed + 1, member.turn))))
+        if failed >= TRIES and not self.rules.start_again:
+            return  # "left as it is until what is wanted of it changes": only a new turn does
         # A name that this server never gives twice: a new one needs a new placement or a restart.
         name = (self.at, member.turn, *self.state.left[:2]) if self.rules.token else (self.at,)
         if vm is None and member.by in (None, name):
@@ -400,6 +372,10 @@ class Hand:
         if vm and vm[0] == "p" and member.by == vm[1]:
             yield self.resumed(at, (old, copy, ("r", vm[1], member.turn)), member)
 
+    def refused(self, at, vms):
+        """A try that failed with nothing started, and that no message tells of."""
+        return self.next(at, vms, left=put(self.state.left, 4, self.state.left[4] - 1))
+
     def resumed(self, at, vms, member):
         ran = put(self.state.ran, at, self.state.ran[at] + 1)
         return (f"server {self.at} resumes {at} from its save",
@@ -413,7 +389,7 @@ def power_loss(state, at):
         by = state.log.machines[which].by
         if by and by[0] == at or any(each[:3] == ("open", which, at) for each in state.sent):
             hurt |= 1 << which
-    vms = tuple(("-", "lost" if copy in ("r", "h", "cold") else copy, None)
+    vms = tuple(("-", "lost" if copy in ("r", "h", "cold") or "!" in copy else copy, None)
                 for _, copy, _ in server.vms)
     dead = server._replace(up=False, vms=vms, force=-1)
     left = put(state.left, 0, state.left[0] - 1)

@@ -2,7 +2,7 @@
 import unittest
 from dataclasses import fields
 
-from checker.change_model import Rules, World
+from checker.change_rules import Rules, World
 from checker.change_search import NEEDED, WORLDS, search, without
 
 

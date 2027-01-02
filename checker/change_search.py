@@ -7,7 +7,8 @@ import time
 from collections import deque
 from dataclasses import dataclass, replace
 
-from checker.change_model import RUNS, Rules, World, dead, members, start, steps
+from checker.change_model import RUNS, dead, members, start, steps
+from checker.change_rules import Rules, World
 
 
 @dataclass(frozen=True)
@@ -125,6 +126,7 @@ WORLDS = {
     "two machines, a server lost": World((0, 1), 3, losses=1, restarts=0, suspicions=0),
     "one machine calls another": World((0, 1), 1, 1, losses=1, restarts=0, suspicions=0),
     "three machines on two servers": World((0, 1, 0), 7, losses=0, restarts=0, suspicions=0),
+    "two machines, tries that fail": World((0, 1), 3, losses=0, restarts=0, suspicions=0, refusals=3),
     "window A": World((0, 1), 3, window="A", suspicions=0),
     "window B": World((0, 1), 3, window="B"),
 }
@@ -153,6 +155,8 @@ NEEDED = {
     "abort_waits": ("one machine, all faults", TWO_LIVES),
     "limit": ("one machine, all faults", NO_END),
     "end_without_copies": ("window A", NO_END),
+    "start_again": ("two machines, tries that fail", NO_END),
+    "clean_again": ("two machines, tries that fail", NO_END),
     "lost_copy": ("window A", "memory of a copy was lost"),
     "fresh_start": ("one machine, all faults", TWO_LIVES),
     "in_force": ("one machine, its routes", "done was said before it was in force everywhere"),
