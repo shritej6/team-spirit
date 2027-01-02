@@ -3,8 +3,6 @@ name: move
 # demo/move/README.md has the results. The two servers are virtual, inside one runner.
 # The parts come from the build-*.yml files. Limit: 60 minutes for each of four runners.
 on:
-  push:
-    branches: [live-move]
   pull_request:
     paths: [demo/move/**, .github/workflows/move.yml]
   workflow_dispatch:
@@ -34,6 +32,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         part: [moved, stayed, faults, device]
     steps:
