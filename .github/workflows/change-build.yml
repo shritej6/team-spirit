@@ -3,7 +3,7 @@ name: change build
 # `change-programs`, with a note of what they were built from. Limit: 60 minutes.
 on:
   push:
-    branches: [change/s3-build, change/joined]
+    branches: [change/s3-build, change/next, change/joined]
 permissions:
   contents: read
 concurrency:
@@ -96,7 +96,7 @@ jobs:
         shell: bash
         env: { RAISE_AFTER: "0", DEAD_AFTER: "10" }
       - name: One whole change, and one that is given up
-        if: github.ref == 'refs/heads/change/joined'
+        if: github.ref != 'refs/heads/change/s3-build'
         run: scripts/smoke-change.sh
       - name: Teleportation in every world
         run: scripts/test-split.sh built/qpu.ko

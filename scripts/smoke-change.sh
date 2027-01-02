@@ -8,9 +8,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh
-NAME=smoke-change-$$ MACHINES=() NET=
+NAME=smoke-change-$$ MACHINES=() NET="" CHANGE=""
 at_end() {
   local code=$? machine
+  # A machine of an open change cannot be removed. One that is over says no, and that is fine.
+  [ -z "$CHANGE" ] || vx change abort "$CHANGE" >/dev/null 2>&1 || true
   for machine in "${MACHINES[@]}"; do
     vx machine stop "$machine" --wait >/dev/null 2>&1 || true
     vx machine remove "$machine" --disks all >/dev/null || echo "left over: $machine" >&2
@@ -52,6 +54,14 @@ change() { # begins a change of both, and writes the new side in each copy
   CHANGE=$(vx change begin "${MACHINES[@]}" --json | jq -er .id)
   for machine in "${MACHINES[@]}"; do vx change exec "$CHANGE" "$machine" -- sh -c "echo $1 >/side"; done
 }
+held() { # while a change is open, nobody else may stop or remove a machine of it
+  local word said
+  for word in stop remove; do
+    if said=$(vx machine "$word" "${MACHINES[0]}" 2>&1); then fail "$word of a machine in an open change was taken"; fi
+    grep -qF "part of a change of several machines" <<<"$said" || fail "$word was refused for another reason than the change: $said"
+  done
+  echo "stop and remove are refused while the change is open"
+}
 ends() { # the exit code that it must have, command...
   local want=$1 code=0; shift
   "$@" || code=$?
@@ -69,6 +79,7 @@ sleep 1
 BEFORE=$(lives) WHO=$(known)
 echo "$WHO"
 change new
+held
 ends 0 vx change commit "$CHANGE" --json
 both /side new
 kept commit

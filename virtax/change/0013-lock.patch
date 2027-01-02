@@ -1,0 +1,975 @@
+diff --git a/cluster/src/apply/change/lock.rs b/cluster/src/apply/change/lock.rs
+index ba583f2..c82b3ae 100644
+--- a/cluster/src/apply/change/lock.rs
++++ b/cluster/src/apply/change/lock.rs
+@@ -1,12 +1,279 @@
+ //! What may not be done to a machine while a change of several machines has
+ //! it.
++//!
++//! A held machine is at rest in the pool, and the decision swaps what it
++//! rests on. Anything that ran it, altered it or took its disks in between
++//! would be undone by the swap without a word, or would make it run twice. So
++//! every such change is refused until the whole change is over, for the
++//! machine and for its copy. What workers report, health, drains and what
++//! only describes a thing go on. The steps of the change itself call the
++//! functions they need and do not pass here again.
+ 
+-use super::super::{Change, Refusal};
+-use crate::state::State;
++use super::super::{Change, Refusal, machine_of, point_of, proto, using};
++use crate::state::{Changes, Gateways, Hosts, Ports, State};
++use virtax_machine::proto as model;
+ 
+ /// Refuses `change` when it would touch a machine, a disk or a point that a
+-/// change of several machines has. No such change can begin yet, so there is
+-/// nothing to refuse.
+-pub(in crate::apply) fn check(_state: &State, _change: &Change) -> Result<(), Refusal> {
+-    Ok(())
++/// change of several machines has.
++///
++/// There is no arm for all the rest: a new kind of change does not compile
++/// until somebody has said here whether a held machine bears it.
++pub(in crate::apply) fn check(state: &State, change: &Change) -> Result<(), Refusal> {
++    if state.table::<Changes>().is_empty() {
++        return Ok(());
++    }
++    match change {
++        Change::RemoveMachine(change) => machine(state, &change.machine),
++        Change::StartMachine(change) => machine(state, &change.machine),
++        Change::StopMachine(change) => machine(state, &change.machine),
++        Change::PauseMachine(change) => machine(state, &change.machine),
++        Change::ResumeMachine(change) => machine(state, &change.machine),
++        Change::HibernateMachine(change) => machine(state, &change.machine),
++        Change::WakeMachine(change) => machine(state, &change.machine),
++        // The ingress node that asks holds its connection until the machine
++        // runs again: it sees in its own view that a change has the machine.
++        Change::WakeForHost(change) => machine(state, &change.machine),
++        Change::CaptureMachine(change) => machine(state, &change.machine),
++        Change::MoveMachine(change) => machine(state, &change.machine),
++        Change::Switch(change) => machine(state, &change.machine),
++        Change::BringBack(change) => machine(state, &change.machine),
++        Change::ResizeMachine(change) => machine(state, &change.machine),
++        Change::PlugDevice(change) => {
++            machine(state, &change.machine)?;
++            plugged(state, change.device.as_ref())
++        }
++        Change::UnplugDevice(change) => machine(state, &change.machine),
++        Change::SetEgress(change) => machine(state, &change.machine),
++        Change::SetNames(change) => machine(state, &change.machine),
++        Change::SetEnvironment(change) => machine(state, &change.machine),
++        Change::SetServices(change) => machine(state, &change.machine),
++
++        Change::CopyDisk(change) => disk(state, &change.disk),
++        Change::GrowDisk(change) => disk(state, &change.disk),
++        Change::RemoveDisk(change) => disk(state, &change.disk),
++        Change::RemovePoint(change) => point(state, &change.point),
++        Change::Pin(change) => match &change.thing {
++            Some(proto::pin::Thing::Disk(pinned)) => disk(state, pinned),
++            Some(proto::pin::Thing::Point(pinned)) => point(state, pinned),
++            None => Ok(()),
++        },
++        Change::CreateMachine(change) => {
++            started_from(state, change.start.as_ref())?;
++            change
++                .devices
++                .iter()
++                .try_for_each(|device| plugged(state, Some(device)))
++        }
++
++        Change::AllocatePort(change) => target(state, change.to.as_ref()),
++        Change::PointPort(change) => {
++            port(state, &change.port)?;
++            target(state, change.to.as_ref())
++        }
++        Change::ReleasePort(change) => port(state, &change.port),
++        Change::CreateGateway(change) => named(state, change.to.as_ref()),
++        Change::PointGateway(change) => {
++            gateway(state, &change.gateway)?;
++            named(state, change.to.as_ref())
++        }
++        Change::RemoveGateway(change) => gateway(state, &change.gateway),
++        Change::CreateHost(change) => served(state, change.to.as_ref()),
++        Change::PointHost(change) => {
++            host(state, &change.host)?;
++            served(state, change.to.as_ref())
++        }
++        Change::RemoveHost(change) => host(state, &change.host),
++
++        // The steps of a change look at its state themselves.
++        Change::BeginChange(_)
++        | Change::JoinChange(_)
++        | Change::CopyChange(_)
++        | Change::CommitChange(_)
++        | Change::AbortChange(_)
++        | Change::OpenMember(_)
++        | Change::TakeOver(_)
++        | Change::EndChange(_)
++        // What workers say, and the cluster's own bookkeeping.
++        | Change::Reported(_)
++        | Change::ReportedMany(_)
++        | Change::Join(_)
++        | Change::Drain(_)
++        | Change::Undrain(_)
++        | Change::Exclude(_)
++        | Change::Include(_)
++        | Change::Leave(_)
++        | Change::Health(_)
++        | Change::LeaderElected(_)
++        | Change::NodeHeld(_)
++        | Change::Capacity(_)
++        | Change::HoldAddresses(_)
++        | Change::Built(_)
++        | Change::RaiseRules(_)
++        | Change::Identify(_)
++        | Change::SetLicense(_)
++        | Change::EndpointSaid(_)
++        | Change::HasSaid(_)
++        | Change::PinnedSaid(_)
++        // What makes new things, or only describes or allows.
++        | Change::CreateNetwork(_)
++        | Change::UpdateNetwork(_)
++        | Change::RemoveNetwork(_)
++        | Change::CreateDisk(_)
++        | Change::DiskFromImage(_)
++        | Change::DiskFromUrl(_)
++        | Change::UpdateDisk(_)
++        | Change::UpdateMachine(_)
++        | Change::UpdatePoint(_)
++        | Change::UpdatePort(_)
++        | Change::AllowPort(_)
++        | Change::UpdateGateway(_)
++        | Change::AllowGateway(_)
++        | Change::AuthorizeSshKey(_)
++        | Change::RevokeSshKey(_)
++        | Change::UpdateHost(_)
++        | Change::CertifyHost(_)
++        | Change::AllowHost(_)
++        | Change::ProxyHost(_)
++        | Change::HostResolved(_)
++        // Secrets, keys, people, names and certificates.
++        | Change::CreateCredential(_)
++        | Change::UpdateCredential(_)
++        | Change::RemoveCredential(_)
++        | Change::CreateStore(_)
++        | Change::UpdateStore(_)
++        | Change::RemoveStore(_)
++        | Change::SetSecret(_)
++        | Change::SetAllSecrets(_)
++        | Change::RemoveSecret(_)
++        | Change::CreateKey(_)
++        | Change::UpdateKey(_)
++        | Change::RevokeKey(_)
++        | Change::StartSession(_)
++        | Change::SignOut(_)
++        | Change::BeginSignIn(_)
++        | Change::TakeSignIn(_)
++        | Change::Pair(_)
++        | Change::ApprovePairing(_)
++        | Change::TakePairing(_)
++        | Change::CreateZone(_)
++        | Change::UpdateZone(_)
++        | Change::SetRecord(_)
++        | Change::UnsetRecord(_)
++        | Change::RemoveZone(_)
++        | Change::ZoneDelegated(_)
++        | Change::SetOwnNames(_)
++        | Change::GivenCertificate(_)
++        | Change::IssueCertificate(_)
++        | Change::UpdateCertificate(_)
++        | Change::RenewCertificate(_)
++        | Change::RemoveCertificate(_)
++        | Change::CertificateOrdered(_)
++        | Change::CertificateIssued(_)
++        | Change::CertificateFailed(_)
++        | Change::JudgeCertificates(_)
++        | Change::AcmeAccount(_)
++        | Change::Prove(_)
++        | Change::Proved(_) => Ok(()),
++    }
++}
++
++fn held(machine: &str, change: &str) -> Refusal {
++    proto::MachineInChange {
++        machine: String::from(machine),
++        change: String::from(change),
++    }
++    .into()
++}
++
++/// Refused while a change has `id`, as the machine itself or as its copy.
++fn machine(state: &State, id: &str) -> Result<(), Refusal> {
++    match machine_of(state, id).and_then(|known| known.change.as_ref()) {
++        Some(change) => Err(held(id, change)),
++        None => Ok(()),
++    }
++}
++
++fn named(state: &State, id: Option<&String>) -> Result<(), Refusal> {
++    id.map_or(Ok(()), |id| machine(state, id))
++}
++
++fn target(state: &State, to: Option<&proto::Target>) -> Result<(), Refusal> {
++    named(state, to.map(|to| &to.machine))
++}
++
++fn served(state: &State, to: Option<&proto::HostTarget>) -> Result<(), Refusal> {
++    named(state, to.map(|to| &to.machine))
++}
++
++/// The points that copies were made from, each with its machine and change.
++fn points(state: &State) -> impl Iterator<Item = (&str, &str, &str)> {
++    let over = |change: &&proto::WholeChange| !change.ended;
++    let changes = state.table::<Changes>().in_order().filter(over);
++    changes.flat_map(|change| {
++        change.members.iter().filter_map(|member| {
++            let point = member.point.as_deref()?;
++            Some((point, member.machine.as_str(), change.id.as_str()))
++        })
++    })
+ }
++
++fn point(state: &State, id: &str) -> Result<(), Refusal> {
++    match points(state).find(|(point, _, _)| *point == id) {
++        Some((_, machine, change)) => Err(held(machine, change)),
++        None => Ok(()),
++    }
++}
++
++/// Refused for a disk of a held machine or of its copy, and for the frozen
++/// disks of the point between them.
++fn disk(state: &State, id: &str) -> Result<(), Refusal> {
++    if let Some(user) = using(state, id) {
++        machine(state, &user)?;
++    }
++    let frozen = points(state).find(|(point, _, _)| {
++        point_of(state, point).is_ok_and(|point| point.disks.iter().any(|disk| disk.disk == id))
++    });
++    match frozen {
++        Some((_, machine, change)) => Err(held(machine, change)),
++        None => Ok(()),
++    }
++}
++
++fn plugged(state: &State, device: Option<&proto::NewDevice>) -> Result<(), Refusal> {
++    match device.and_then(|device| device.kind.as_ref()) {
++        Some(proto::new_device::Kind::Block(block)) => disk(state, &block.disk),
++        Some(proto::new_device::Kind::Net(_)) | None => Ok(()),
++    }
++}
++
++fn started_from(state: &State, start: Option<&model::Start>) -> Result<(), Refusal> {
++    match start.and_then(|start| start.from.as_ref()) {
++        Some(model::start::From::Point(from)) => {
++            point(state, &from.point)?;
++            disk(state, &from.disk)
++        }
++        Some(model::start::From::Efi(from)) => disk(state, &from.disk),
++        Some(model::start::From::Oci(from)) => disk(state, &from.disk),
++        None => Ok(()),
++    }
++}
++
++fn port(state: &State, id: &str) -> Result<(), Refusal> {
++    let known = state.table::<Ports>().get(&String::from(id));
++    target(state, known.and_then(|port| port.to.as_ref()))
++}
++
++fn gateway(state: &State, id: &str) -> Result<(), Refusal> {
++    let known = state.table::<Gateways>().get(&String::from(id));
++    let to = known.and_then(|kept| kept.gateway.as_ref());
++    named(state, to.and_then(|gateway| gateway.to.as_ref()))
++}
++
++fn host(state: &State, id: &str) -> Result<(), Refusal> {
++    let known = state.table::<Hosts>().get(&String::from(id));
++    served(state, known.and_then(|host| host.to.as_ref()))
++}
++
++#[cfg(test)]
++#[path = "lock_tests.rs"]
++mod lock_tests;
+diff --git a/cluster/src/apply/change/lock_tests.rs b/cluster/src/apply/change/lock_tests.rs
+new file mode 100644
+index 0000000..145d5e1
+--- /dev/null
++++ b/cluster/src/apply/change/lock_tests.rs
+@@ -0,0 +1,500 @@
++//! The lock: a table of every kind of change, held against the list of kinds
++//! in the proto itself, so that a kind nobody judged is found here too.
++
++use super::super::super::{Change, model, proto};
++use super::super::rig::{ID, Rig, abort, commit, copy_of, end};
++use super::check;
++use crate::state::{Changes, Gateways, Hosts, Ports};
++use prost::Message;
++use proto::ChangeState;
++use std::collections::{BTreeMap, BTreeSet};
++
++/// A change of one kind that touches the machine it is given.
++type Touching = fn(&str) -> Change;
++
++/// The kinds a held machine does not bear.
++const REFUSED: &[(&str, Touching)] = &[
++    ("remove_machine", |id| {
++        Change::RemoveMachine(proto::RemoveMachine { machine: id.into() })
++    }),
++    ("start_machine", |id| {
++        Change::StartMachine(proto::StartMachine {
++            machine: id.into(),
++            ..Default::default()
++        })
++    }),
++    ("stop_machine", |id| {
++        Change::StopMachine(proto::StopMachine {
++            machine: id.into(),
++            ..Default::default()
++        })
++    }),
++    ("pause_machine", |id| {
++        Change::PauseMachine(proto::PauseMachine { machine: id.into() })
++    }),
++    ("resume_machine", |id| {
++        Change::ResumeMachine(proto::ResumeMachine { machine: id.into() })
++    }),
++    ("hibernate_machine", |id| {
++        Change::HibernateMachine(proto::HibernateMachine { machine: id.into() })
++    }),
++    ("wake_machine", |id| {
++        Change::WakeMachine(proto::WakeMachine {
++            machine: id.into(),
++            ..Default::default()
++        })
++    }),
++    ("wake_for_host", |id| {
++        Change::WakeForHost(proto::WakeForHost {
++            host: "h1".into(),
++            machine: id.into(),
++        })
++    }),
++    ("capture_machine", |id| {
++        Change::CaptureMachine(proto::CaptureMachine {
++            machine: id.into(),
++            point: "p9".into(),
++            ..Default::default()
++        })
++    }),
++    ("move_machine", |id| {
++        Change::MoveMachine(proto::MoveMachine {
++            machine: id.into(),
++            to: "w2".into(),
++            ..Default::default()
++        })
++    }),
++    ("switch", |id| {
++        Change::Switch(proto::Switch {
++            machine: id.into(),
++            ..Default::default()
++        })
++    }),
++    ("bring_back", |id| {
++        Change::BringBack(proto::BringBack {
++            machine: id.into(),
++            ..Default::default()
++        })
++    }),
++    ("resize_machine", |id| {
++        Change::ResizeMachine(proto::ResizeMachine {
++            machine: id.into(),
++            cpus: Some(2),
++            memory: None,
++        })
++    }),
++    ("plug_device", |id| {
++        Change::PlugDevice(proto::PlugDevice {
++            machine: id.into(),
++            device: None,
++        })
++    }),
++    ("unplug_device", |id| {
++        Change::UnplugDevice(proto::UnplugDevice {
++            machine: id.into(),
++            name: "eth0".into(),
++        })
++    }),
++    ("set_egress", |id| {
++        Change::SetEgress(proto::SetEgress {
++            machine: id.into(),
++            ..Default::default()
++        })
++    }),
++    ("set_names", |id| {
++        Change::SetNames(proto::SetNames {
++            machine: id.into(),
++            ..Default::default()
++        })
++    }),
++    ("set_environment", |id| {
++        Change::SetEnvironment(proto::SetEnvironment {
++            machine: id.into(),
++            ..Default::default()
++        })
++    }),
++    ("set_services", |id| {
++        Change::SetServices(proto::SetServices {
++            machine: id.into(),
++            ..Default::default()
++        })
++    }),
++    ("copy_disk", |id| {
++        Change::CopyDisk(proto::CopyDisk {
++            disk: disk_of(id),
++            ..Default::default()
++        })
++    }),
++    ("grow_disk", |id| {
++        Change::GrowDisk(proto::GrowDisk {
++            disk: disk_of(id),
++            size: 1 << 31,
++        })
++    }),
++    ("remove_disk", |id| {
++        Change::RemoveDisk(proto::RemoveDisk { disk: disk_of(id) })
++    }),
++    ("remove_point", |_| {
++        Change::RemovePoint(proto::RemovePoint {
++            point: "m1-point".into(),
++        })
++    }),
++    ("pin", |id| {
++        Change::Pin(proto::Pin {
++            thing: Some(proto::pin::Thing::Disk(disk_of(id))),
++            ..Default::default()
++        })
++    }),
++    ("create_machine", |_| {
++        Change::CreateMachine(proto::CreateMachine {
++            start: Some(model::Start {
++                from: Some(model::start::From::Point(model::FromPoint {
++                    point: "m1-point".into(),
++                    ..Default::default()
++                })),
++            }),
++            ..Default::default()
++        })
++    }),
++    ("allocate_port", |id| {
++        Change::AllocatePort(proto::AllocatePort {
++            to: Some(target(id)),
++            ..Default::default()
++        })
++    }),
++    ("point_port", |id| {
++        Change::PointPort(proto::PointPort {
++            port: "new".into(),
++            to: Some(target(id)),
++        })
++    }),
++    ("release_port", |id| {
++        Change::ReleasePort(proto::ReleasePort { port: way(id) })
++    }),
++    ("create_gateway", |id| {
++        Change::CreateGateway(proto::CreateGateway {
++            to: Some(id.into()),
++            ..Default::default()
++        })
++    }),
++    ("point_gateway", |id| {
++        Change::PointGateway(proto::PointGateway {
++            gateway: "new".into(),
++            to: Some(id.into()),
++        })
++    }),
++    ("remove_gateway", |id| {
++        Change::RemoveGateway(proto::RemoveGateway { gateway: way(id) })
++    }),
++    ("create_host", |id| {
++        Change::CreateHost(proto::CreateHost {
++            to: Some(served(id)),
++            ..Default::default()
++        })
++    }),
++    ("point_host", |id| {
++        Change::PointHost(proto::PointHost {
++            host: "new".into(),
++            to: Some(served(id)),
++        })
++    }),
++    ("remove_host", |id| {
++        Change::RemoveHost(proto::RemoveHost { host: way(id) })
++    }),
++];
++
++/// The kinds that go on while a machine is held.
++const GOES_ON: &str = "
++    begin_change join_change copy_change commit_change abort_change open_member take_over end_change
++    reported reported_many join drain undrain exclude include leave health leader_elected node_held
++    capacity hold_addresses built raise_rules identify set_license endpoint_said has_said pinned_said
++    create_network update_network remove_network create_disk disk_from_image disk_from_url update_disk
++    update_machine update_point update_port allow_port update_gateway allow_gateway authorize_ssh_key
++    revoke_ssh_key update_host certify_host allow_host proxy_host host_resolved
++    create_credential update_credential remove_credential create_store update_store remove_store
++    set_secret set_all_secrets remove_secret create_key update_key revoke_key start_session sign_out
++    begin_sign_in take_sign_in pair approve_pairing take_pairing create_zone update_zone set_record
++    unset_record remove_zone zone_delegated set_own_names given_certificate issue_certificate
++    update_certificate renew_certificate remove_certificate certificate_ordered certificate_issued
++    certificate_failed judge_certificates acme_account prove proved";
++
++fn disk_of(machine: &str) -> String {
++    match machine.strip_suffix("-copy") {
++        Some(original) => format!("{original}-copy-disk"),
++        None => format!("{machine}-disk"),
++    }
++}
++
++/// The port, the gateway and the host that point at `machine`.
++fn way(machine: &str) -> String {
++    format!("{machine}-way")
++}
++
++fn target(machine: &str) -> proto::Target {
++    proto::Target {
++        machine: machine.into(),
++        ..Default::default()
++    }
++}
++
++fn served(machine: &str) -> proto::HostTarget {
++    proto::HostTarget {
++        machine: machine.into(),
++        port: 80,
++    }
++}
++
++/// An open change of m1, beside m2 that no change has. Each of them, and the
++/// copy of m1, has a port, a gateway and a host.
++fn rig() -> Rig {
++    let mut rig = Rig::open_of(&["m1", "m2"], &["m1"]);
++    for machine in ["m1", "m2", &copy_of("m1")] {
++        let Ok(_) = rig.state.put::<Ports>(proto::PublicPort {
++            id: way(machine),
++            to: Some(target(machine)),
++            ..Default::default()
++        });
++        rig.state
++            .put::<Hosts>(proto::Host {
++                id: way(machine),
++                to: Some(served(machine)),
++                hostname: way(machine),
++                ..Default::default()
++            })
++            .expect("no other host has the name");
++        let Ok(_) = rig.state.put::<Gateways>(proto::KeptGateway {
++            gateway: Some(proto::Gateway {
++                id: way(machine),
++                to: Some(machine.into()),
++                ..Default::default()
++            }),
++            ..Default::default()
++        });
++    }
++    rig
++}
++
++/// Every kind of change the proto has, with its number.
++fn kinds() -> BTreeMap<String, u32> {
++    let proto = include_str!("../../../proto/virtax/cluster/cluster.proto");
++    let (_, change) = proto
++        .split_once("\nmessage Change {")
++        .expect("the proto has the change");
++    let (_, one_of) = change
++        .split_once("oneof change {")
++        .expect("the change is one of many");
++    let (one_of, _) = one_of.split_once("\n  }").expect("the oneof ends");
++    one_of
++        .lines()
++        .map(str::trim)
++        .filter(|line| !line.is_empty() && !line.starts_with("//"))
++        .map(|line| {
++            let words: Vec<&str> = line.trim_end_matches(';').split_whitespace().collect();
++            let [_, name, "=", number] = words[..] else {
++                panic!("not a field: {line}")
++            };
++            (
++                String::from(name),
++                number.parse().expect("the field has a number"),
++            )
++        })
++        .collect()
++}
++
++/// The change of the kind with this number that says nothing at all.
++fn blank(number: u32) -> Change {
++    let mut bytes = Vec::new();
++    prost::encoding::encode_key(
++        number,
++        prost::encoding::WireType::LengthDelimited,
++        &mut bytes,
++    );
++    prost::encoding::encode_varint(0, &mut bytes);
++    let change = proto::Change::decode(&bytes[..]).expect("a message without fields");
++    change.change.expect("the number is of a kind")
++}
++
++fn refusal(rig: &Rig, change: &Change) -> Option<String> {
++    check(&rig.state, change)
++        .err()
++        .map(|refusal| refusal.detail_type)
++}
++
++const HELD: Option<&str> = Some("virtax.cluster.MachineInChange");
++
++#[test]
++fn every_kind_of_change_is_judged_once() {
++    let refused = REFUSED.iter().map(|(name, _)| *name);
++    let judged: Vec<&str> = refused.chain(GOES_ON.split_whitespace()).collect();
++    let once: BTreeSet<&str> = judged.iter().copied().collect();
++    assert_eq!(once.len(), judged.len(), "a kind is judged twice");
++    let kinds = kinds();
++    assert!(kinds.len() > 100, "the proto was not read: {kinds:?}");
++    assert_eq!(once, kinds.keys().map(String::as_str).collect());
++}
++
++#[test]
++fn what_would_touch_a_held_machine_or_its_copy_is_refused() {
++    let rig = rig();
++    for (name, touching) in REFUSED {
++        for machine in ["m1", &copy_of("m1")] {
++            assert_eq!(
++                refusal(&rig, &touching(machine)).as_deref(),
++                HELD,
++                "{name} of {machine}"
++            );
++        }
++    }
++}
++
++#[test]
++fn the_entry_says_which_change_has_the_machine_and_leaves_nothing_behind() {
++    let mut rig = rig();
++    let change = Change::MoveMachine(proto::MoveMachine {
++        machine: "m1".into(),
++        to: "w2".into(),
++        ..Default::default()
++    });
++    let refusal = check(&rig.state, &change).expect_err("the machine is held");
++    let held: proto::MachineInChange = refusal.decode().expect("the refusal says what has it");
++    assert_eq!((held.machine.as_str(), held.change.as_str()), ("m1", ID));
++    assert_eq!(rig.refused(change), "MachineInChange");
++}
++
++/// Of [`REFUSED`], what names the point, or a way in that only [`rig`] makes.
++const THERE_LATER: &str = "remove_point create_machine release_port remove_gateway remove_host";
++
++/// From the begin to the decision, and a refused entry leaves nothing behind.
++#[test]
++fn a_member_is_locked_from_the_begin_to_the_decision() {
++    let mut holding = Rig::new(&["m1", "m2"]);
++    holding.begin(&["m1"]);
++    let mut closing = rig();
++    closing.done(commit(1));
++    for (mut rig, state) in [
++        (holding, ChangeState::Holding),
++        (rig(), ChangeState::Open),
++        (closing, ChangeState::Closing),
++    ] {
++        assert_eq!(rig.change().state(), state);
++        let point = state != ChangeState::Holding;
++        for (name, touching) in REFUSED {
++            let of_the_rig = THERE_LATER.contains(name);
++            if point || !of_the_rig {
++                let refused = rig.refused(touching("m1"));
++                assert_eq!(refused, "MachineInChange", "{name} while {state:?}");
++            }
++        }
++    }
++}
++
++#[test]
++fn a_machine_that_no_change_has_is_not_locked() {
++    let rig = rig();
++    for (name, touching) in REFUSED {
++        if matches!(*name, "remove_point" | "create_machine") {
++            continue; // these name the point of the change, whatever the machine
++        }
++        assert_eq!(refusal(&rig, &touching("m2")), None, "{name}");
++    }
++}
++
++#[test]
++fn what_goes_on_is_not_refused_while_a_machine_is_held() {
++    let (rig, kinds) = (rig(), kinds());
++    for name in GOES_ON.split_whitespace() {
++        assert_eq!(refusal(&rig, &blank(kinds[name])), None, "{name}");
++    }
++    let labelled = Change::UpdateMachine(proto::UpdateMachine {
++        machine: "m1".into(),
++        ..Default::default()
++    });
++    assert_eq!(refusal(&rig, &labelled), None);
++}
++
++#[test]
++fn ways_in_are_not_turned_away_from_a_held_machine_or_toward_it() {
++    let rig = rig();
++    let (away, toward) = (way("m1"), way("m2"));
++    let changes = [
++        Change::PointPort(proto::PointPort {
++            port: away.clone(),
++            to: Some(target("m2")),
++        }),
++        Change::PointPort(proto::PointPort {
++            port: toward.clone(),
++            to: Some(target("m1")),
++        }),
++        Change::PointHost(proto::PointHost {
++            host: away.clone(),
++            to: None,
++        }),
++        Change::PointHost(proto::PointHost {
++            host: toward.clone(),
++            to: Some(served("m1")),
++        }),
++        Change::PointGateway(proto::PointGateway {
++            gateway: away,
++            to: None,
++        }),
++        Change::PointGateway(proto::PointGateway {
++            gateway: toward,
++            to: Some("m1".into()),
++        }),
++    ];
++    for change in changes {
++        assert_eq!(refusal(&rig, &change).as_deref(), HELD, "{change:?}");
++    }
++}
++
++#[test]
++fn a_disk_of_a_held_machine_or_of_its_point_goes_to_no_other_machine() {
++    let rig = rig();
++    for disk in ["m1-disk", "m1-copy-disk", "m1-frozen"] {
++        let block = proto::NewDevice {
++            kind: Some(proto::new_device::Kind::Block(model::BlockDevice {
++                disk: disk.into(),
++                ..Default::default()
++            })),
++        };
++        let plugged = Change::PlugDevice(proto::PlugDevice {
++            machine: "m2".into(),
++            device: Some(block.clone()),
++        });
++        let made = Change::CreateMachine(proto::CreateMachine {
++            devices: vec![block],
++            ..Default::default()
++        });
++        let removed = Change::RemoveDisk(proto::RemoveDisk { disk: disk.into() });
++        for change in [plugged, made, removed] {
++            assert_eq!(
++                refusal(&rig, &change).as_deref(),
++                HELD,
++                "{disk}: {change:?}"
++            );
++        }
++    }
++}
++
++#[test]
++fn the_lock_is_gone_once_the_change_is_over() {
++    let mut rig = rig();
++    rig.done(abort());
++    let stop = Change::StopMachine(proto::StopMachine {
++        machine: "m1".into(),
++        ..Default::default()
++    });
++    assert_eq!(
++        refusal(&rig, &stop).as_deref(),
++        HELD,
++        "given up is not over"
++    );
++    rig.runs_again("m1");
++    rig.stopped(&copy_of("m1"));
++    rig.done(end());
++    assert!(
++        !rig.state.table::<Changes>().is_empty(),
++        "the row stays for a late caller"
++    );
++    assert_eq!(refusal(&rig, &stop), None);
++}
+diff --git a/ingress/bin/src/cluster.rs b/ingress/bin/src/cluster.rs
+index 6295660..d2808d3 100644
+--- a/ingress/bin/src/cluster.rs
++++ b/ingress/bin/src/cluster.rs
+@@ -528,6 +528,7 @@ pub(crate) fn machine(placed: &proto::Placed) -> Machine {
+             virtax_machine::proto::Phase::Hibernated => Phase::Hibernated,
+         }),
+         waiting: placed.waiting.clone(),
++        changing: placed.change.is_some(),
+         nets: nets
+             .iter()
+             .map(|net| Net {
+diff --git a/ingress/bin/src/proxy/wake.rs b/ingress/bin/src/proxy/wake.rs
+index f217130..3707948 100644
+--- a/ingress/bin/src/proxy/wake.rs
++++ b/ingress/bin/src/proxy/wake.rs
+@@ -10,10 +10,11 @@ use tokio::time::Instant;
+ use virtax_machine::{MachineId, Phase};
+ 
+ use super::machine::{self, Unreachable};
+-use crate::state::{Host, HostId, HostTarget, Learned, View};
++use crate::state::{Host, HostId, HostTarget, Learned, Machine, View};
+ 
+ /// How long, at most, the connections for a host whose machine the cluster
+-/// wakes are held, however long the wake goes on.
++/// wakes, or a change of several machines holds, are held, however long that
++/// goes on.
+ pub const WAKING: Duration = Duration::from_secs(120);
+ 
+ /// How long a wake the cluster took is waited for to show in this node's
+@@ -101,8 +102,13 @@ impl Wakes {
+     /// cluster wakes it, [`WAKING`] at most, and answered at once when the
+     /// wake is over without the machine running; at most [`MOST_HELD`] are
+     /// held for one host. Anything else is answered as this node's view has
+-    /// it now.
++    /// it now. A machine that a change of several machines holds is waited
++    /// for first, whether or not its host wakes, and the cluster is asked
++    /// nothing: the change itself has the machine run again.
+     pub async fn reach(&self, learned: &Learned, host: &Host) -> Result<SocketAddr, Unreachable> {
++        if let Some(to) = &host.to {
++            self.changed(learned, to, &host.id).await;
++        }
+         let first = machine::reach(&learned.borrow(), host.to.as_ref());
+         let to = match (&first, &host.to) {
+             (
+@@ -147,6 +153,27 @@ impl Wakes {
+         }
+     }
+ 
++    /// Waits while a change holds `to`'s machine, [`WAKING`] at most, and not
++    /// at all when as many connections as are held for a host are held.
++    async fn changed(&self, learned: &Learned, to: &HostTarget, host: &HostId) {
++        let held = |view: &View| view.machine(&to.machine).is_some_and(Machine::held);
++        if !held(&learned.borrow()) {
++            return;
++        }
++        let machine = &to.machine;
++        let Some(_held) = self.hold(host) else {
++            tracing::info!(%machine, %host, most = MOST_HELD, "as many connections as are held for a host are held already: this one does not wait for the change");
++            return;
++        };
++        let mut learned = learned.clone();
++        let started = Instant::now();
++        let over = learned.wait_for(|view| !held(view));
++        let over = tokio::time::timeout(WAKING, over)
++            .await
++            .is_ok_and(|seen| seen.is_ok());
++        tracing::info!(%machine, %host, over, waited_ms = started.elapsed().as_millis(), "a connection waited for the change that holds its machine");
++    }
++
+     fn hold(&self, host: &HostId) -> Option<Held> {
+         let mut held = self
+             .held
+diff --git a/ingress/bin/src/proxy/wake/tests.rs b/ingress/bin/src/proxy/wake/tests.rs
+index b014e1e..ebdac9f 100644
+--- a/ingress/bin/src/proxy/wake/tests.rs
++++ b/ingress/bin/src/proxy/wake/tests.rs
+@@ -46,6 +46,7 @@ fn said(phase: Phase, wanted: Option<Phase>, waiting: Option<&str>) -> Arc<View>
+             phase,
+             wanted,
+             waiting: waiting.map(str::to_owned),
++            changing: false,
+             nets: Vec::new(),
+         }],
+         ..Default::default()
+@@ -405,3 +406,62 @@ async fn a_wake_its_worker_gave_up_has_its_held_connections_answered_then() {
+     assert_eq!(cluster.asked.lock().unwrap().len(), 2, "the next asks anew");
+     next.abort();
+ }
++
++/// The machine as the cluster has it while a change of several machines has it.
++fn changing(phase: Phase, wants: Phase) -> Arc<View> {
++    let mut view = View::clone(&wanted(phase, Some(wants)));
++    view.machines[0].changing = true;
++    Arc::new(view)
++}
++
++/// A connection for a machine that a change holds waits, through each step of
++/// the hold, and goes on once the machine runs again, still in its change:
++/// for a host that wakes and for one that does not, and nobody is asked to
++/// wake the machine.
++#[tokio::test(start_paused = true)]
++async fn a_connection_waits_for_the_change_that_holds_its_machine() {
++    for wakes_it in [true, false] {
++        let (wakes, cluster) = wakes();
++        let (tell, learned) = watch::channel(changing(Phase::Running, Phase::Hibernated));
++        let waits = tokio::spawn(async move { wakes.reach(&learned, &host(wakes_it)).await });
++        for step in [
++            changing(Phase::Hibernated, Phase::Hibernated),
++            changing(Phase::Hibernated, Phase::Running),
++        ] {
++            tokio::time::sleep(Duration::from_secs(20)).await;
++            assert!(!waits.is_finished(), "held, host wakes: {wakes_it}");
++            tell.send_replace(step);
++        }
++        tokio::time::sleep(Duration::from_secs(20)).await;
++        assert!(!waits.is_finished(), "held until it runs");
++        tell.send_replace(changing(Phase::Running, Phase::Running));
++        assert_eq!(waits.await.unwrap().unwrap(), SocketAddr::new(AT, 80));
++        assert!(cluster.asked.lock().unwrap().is_empty());
++    }
++}
++
++/// A change that does not end holds no connection past WAKING, and no more
++/// than MOST_HELD of them for one host.
++#[tokio::test(start_paused = true)]
++async fn the_wait_for_a_change_has_an_end_and_a_most() {
++    let (wakes, _) = wakes();
++    let (_tell, learned) = watch::channel(changing(Phase::Hibernated, Phase::Hibernated));
++    let started = Instant::now();
++    let held: Vec<_> = (0..MOST_HELD)
++        .map(|_| {
++            let (wakes, learned) = (wakes.clone(), learned.clone());
++            tokio::spawn(async move { wakes.reach(&learned, &host(false)).await })
++        })
++        .collect();
++    tokio::time::sleep(Duration::from_secs(1)).await;
++    let one_more = wakes.reach(&learned, &host(false)).await;
++    assert!(not_running(&one_more));
++    assert!(
++        started.elapsed() < Duration::from_secs(2),
++        "answered at once"
++    );
++    for one in held {
++        assert!(not_running(&one.await.unwrap()));
++    }
++    assert!(started.elapsed() >= WAKING && started.elapsed() < WAKING + Duration::from_secs(2));
++}
+diff --git a/ingress/bin/src/state.rs b/ingress/bin/src/state.rs
+index 42c85b3..8cc0614 100644
+--- a/ingress/bin/src/state.rs
++++ b/ingress/bin/src/state.rs
+@@ -240,6 +240,10 @@ pub struct Machine {
+     /// them, why a wake failed and is tried again.
+     #[serde(default)]
+     pub waiting: Option<String>,
++    /// Whether a change of several machines has it: it is held, or about to
++    /// be, and runs again whatever the change comes to.
++    #[serde(default)]
++    pub changing: bool,
+     #[serde(default)]
+     pub nets: Vec<Net>,
+ }
+@@ -299,6 +303,15 @@ impl Machine {
+     pub fn landing(&self) -> bool {
+         self.phase == Phase::Stopped && self.wanted == Some(Phase::Running)
+     }
++
++    /// Whether what arrives for the machine waits for the change that has
++    /// it. From the moment it is no longer wanted running, though it still
++    /// runs: what is sent to it then is not answered before the change is
++    /// over.
++    pub fn held(&self) -> bool {
++        let runs = self.phase == Phase::Running && self.wanted == Some(Phase::Running);
++        self.changing && !runs
++    }
+ }
+ 
+ fn machine_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<MachineId, D::Error> {

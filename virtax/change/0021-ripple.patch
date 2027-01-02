@@ -1157,19 +1157,20 @@ index 0000000..772e315
 +    });
 +}
 diff --git a/worker/network/src/wanted.rs b/worker/network/src/wanted.rs
-index 60b1439..81c3955 100644
+index 60b1439..195a88f 100644
 --- a/worker/network/src/wanted.rs
 +++ b/worker/network/src/wanted.rs
-@@ -1,5 +1,8 @@
+@@ -1,5 +1,9 @@
  use std::net::Ipv4Addr;
  
++use aya::maps::MapError;
 +use virtax_network_maps::{self as maps, Address, names};
 +
 +use crate::network::table;
  use crate::{Error, Network};
  
  /// An address of a private scope that a machine here sent a first packet to
-@@ -13,13 +16,55 @@ pub struct Wanted {
+@@ -13,13 +17,57 @@ pub struct Wanted {
  }
  
  impl Network {
@@ -1214,7 +1215,9 @@ index 60b1439..81c3955 100644
 +                address: wanted.address.octets(),
 +            };
 +            match noted.remove(&at) {
-+                Ok(()) | Err(aya::maps::MapError::KeyNotFound) => {}
++                Ok(()) | Err(MapError::KeyNotFound) => {}
++                Err(MapError::SyscallError(call))
++                    if call.io_error.kind() == std::io::ErrorKind::NotFound => {}
 +                Err(source) => return Err(failed(source)),
 +            }
 +        }
@@ -1222,7 +1225,7 @@ index 60b1439..81c3955 100644
 +    }
 +}
 +
-+fn failed(source: aya::maps::MapError) -> Error {
++fn failed(source: MapError) -> Error {
 +    Error::Map {
 +        name: names::WANTED,
 +        source,
