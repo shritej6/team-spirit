@@ -1,0 +1,1664 @@
+V4: the command `vx change`, and the service and the leader's loop behind it.
+
+On Virtax v0.1.29, after virtax/patches/*.patch and the patches in this folder with lower
+numbers. It compiles after 0022-enforced, whose change_confirm::silent says who is waited for.
+What it needs of the log (S1), agreed by both:
+1. control/api/proto/virtax/control/change.proto belongs to this patch. Its
+   ChangeSeen has the agreed JSON fields, because vx prints the message as it is.
+2. `why` is never empty in a change that was given up, and empty in one that
+   was committed.
+3. `opened` is set only when the ticket is won, `held` only when the save of the
+   original is whole and its worker let go. `open` comes only when `held` is set
+   for all members.
+
+diff --git a/cli/src/change.rs b/cli/src/change.rs
+index 79c949c..a23f709 100644
+--- a/cli/src/change.rs
++++ b/cli/src/change.rs
+@@ -1,8 +1,30 @@
++use std::future::Future;
++use std::time::Duration;
++
+ use clap::{Args, Subcommand};
++use tokio::time::{Instant, sleep, timeout_at};
++use virtax_client::api::change::{
++    AbortRequest, BeginRequest, ChangeSeen, CommitRequest, GetRequest, MemberState, State,
++};
+ 
+ use crate::Ran;
+-use crate::cx::Cx;
+-use crate::failure::Failure;
++use crate::cluster::{INTERRUPTED, interruptible};
++use crate::cx::{Control, Cx};
++use crate::failure::{Class, Failure};
++use crate::inside::{EXEC_FAILED, Exec};
++use crate::json;
++use crate::out::{Item, Out, Status, View};
++
++/// What `commit` and `status` end with beside 0, which is said only of a
++/// change that is done everywhere. Every other code of vx says nothing of
++/// how the change ended.
++const CANCELLED: u8 = 1;
++const NOT_KNOWN: u8 = 2;
++/// How long a call waits for the servers, and how often it asks.
++const WAITS: Duration = Duration::from_secs(30);
++/// The most seconds that a change may be open.
++const LIMIT: u32 = 600;
++const PAUSE: Duration = Duration::from_millis(250);
+ 
+ #[derive(Args)]
+ pub struct Begin {
+@@ -15,54 +37,331 @@ pub struct Begin {
+         help = "your own name of the change: the same name answers the same change"
+     )]
+     key: Option<String>,
++    #[arg(
++        long,
++        default_value = "30",
++        value_name = "SECONDS",
++        value_parser = clap::value_parser!(u32).range(1..=i64::from(LIMIT)),
++        help = "cancel the change when it is not decided by then"
++    )]
++    limit: u32,
++    #[arg(
++        long,
++        default_value = "8",
++        value_name = "N",
++        value_parser = clap::value_parser!(u32).range(1..=8),
++        help = "the most machines in it, those that join included"
++    )]
++    most: u32,
+ }
+ 
+ #[derive(Args)]
+-pub struct Exec {
++pub struct Named {
+     #[arg(help = "the change")]
+     change: String,
+-    #[arg(help = "the machine whose copy runs the command")]
+-    machine: String,
+-    #[arg(last = true, required = true, help = "the command and its arguments")]
+-    command: Vec<String>,
+ }
+ 
+ #[derive(Args)]
+-pub struct Named {
++pub struct Inside {
+     #[arg(help = "the change")]
+     change: String,
++    #[command(flatten)]
++    exec: Exec,
+ }
+ 
+ #[derive(Subcommand)]
+ pub enum Change {
+     #[command(about = "Hold the machines and make a copy of each, to be changed")]
+     Begin(Begin),
+-    #[command(about = "Run a command in the copy of a machine")]
+-    Exec(Exec),
+-    #[command(about = "Make the change true for all of its machines")]
++    #[command(
++        about = "Run a command in the copy of a machine; ends with the command's own code, or 125 when it was not run: check it, because commit does not know that a command failed"
++    )]
++    Exec(Inside),
++    #[command(
++        about = "Make the change true for all of its machines; ends with 0 when it is, 1 when it is cancelled, 2 when it is not known yet"
++    )]
+     Commit(Named),
+     #[command(about = "Give the change up: every machine goes on as it was")]
+     Abort(Named),
+-    #[command(about = "Show how the change stands")]
++    #[command(about = "Show how the change stands; ends with the codes of commit")]
+     Status(Named),
+ }
+ 
++/// What a call that waits came to.
++enum Came {
++    /// The last answer, whether or not it is what was waited for.
++    Seen(ChangeSeen),
++    Silence,
++    Interrupted,
++}
++
+ impl Change {
+-    /// Not built: every command fails and asks nothing of the cluster.
+-    pub async fn run(self, _cx: &mut Cx) -> Ran {
+-        let failure = Failure::unavailable("this part of vx is not built");
+-        Err(match self {
+-            Self::Begin(begin) => failure
+-                .detail("machines", begin.machines)
+-                .detail("ripple", begin.ripple)
+-                .detail("key", begin.key),
+-            Self::Exec(exec) => failure
+-                .detail("change", exec.change)
+-                .detail("machine", exec.machine)
+-                .detail("command", exec.command),
+-            Self::Commit(named) | Self::Abort(named) | Self::Status(named) => {
+-                failure.detail("change", named.change)
++    pub async fn run(self, cx: &mut Cx) -> Ran {
++        match self {
++            Self::Begin(command) => command.run(cx).await,
++            Self::Exec(command) => command.run(cx).await,
++            Self::Commit(command) => command.commit(cx).await,
++            Self::Abort(command) => command.abort(cx).await,
++            Self::Status(command) => {
++                let seen = got(cx, command.change).await?;
++                say(cx.out, &seen);
++                Ok(code(&seen))
++            }
++        }
++    }
++}
++
++impl Begin {
++    async fn run(self, cx: &mut Cx) -> Ran {
++        // With a key of its own a change that no answer came for is found
++        // again, and not begun twice.
++        let key = match self.key {
++            Some(key) => key,
++            None => made_key()?,
++        };
++        cx.out.status(Status::Doing, "Copying the machines…");
++        let request = BeginRequest {
++            machines: self.machines,
++            ripple: self.ripple,
++            key,
++            limit_ms: Some(u64::from(self.limit) * 1000),
++            most: Some(self.most),
++        };
++        let begun = |mut control: Control| {
++            let request = request.clone();
++            async move { control.change.begin(request).await }
++        };
++        let copied = |seen: &ChangeSeen| match seen.state() {
++            State::Aborted => seen.ended,
++            _ => ready(seen),
++        };
++        match asked(cx, begun, copied).await? {
++            Came::Seen(seen) => {
++                say(cx.out, &seen);
++                Ok(match seen.state() {
++                    State::Open => 0,
++                    _ => code(&seen),
++                })
++            }
++            Came::Silence => Err(silence().detail("key", request.key)),
++            Came::Interrupted => Ok(INTERRUPTED),
++        }
++    }
++}
++
++impl Named {
++    async fn commit(self, cx: &mut Cx) -> Ran {
++        cx.out.status(Status::Doing, "Changing the machines…");
++        let id = self.change;
++        // It commits the machines that the change has now. When one joins in
++        // between, the log refuses it.
++        let committed = |mut control: Control| {
++            let change = id.clone();
++            async move {
++                let request = GetRequest {
++                    change: change.clone(),
++                };
++                let seen = control.change.get(request).await?;
++                let membership = seen.get_ref().membership.into();
++                match seen.get_ref().state() {
++                    State::Open => {
++                        let request = CommitRequest { change, membership };
++                        control.change.commit(request).await
++                    }
++                    _ => Ok(seen),
++                }
++            }
++        };
++        match asked(cx, committed, |seen| seen.ended).await? {
++            Came::Seen(seen) => {
++                say(cx.out, &seen);
++                Ok(code(&seen))
++            }
++            Came::Silence => {
++                cx.out.problem(&silence().detail("change", id));
++                Ok(NOT_KNOWN)
++            }
++            Came::Interrupted => Ok(INTERRUPTED),
++        }
++    }
++
++    async fn abort(self, cx: &mut Cx) -> Ran {
++        cx.out.status(Status::Doing, "Cancelling the change…");
++        let id = self.change;
++        let aborted = |mut control: Control| {
++            let request = AbortRequest {
++                change: id.clone(),
++                why: String::new(),
++            };
++            async move { control.change.abort(request).await }
++        };
++        match asked(cx, aborted, |seen| seen.ended).await? {
++            Came::Seen(seen) => {
++                say(cx.out, &seen);
++                let cancelled = seen.ended && seen.state() == State::Aborted;
++                Ok(if cancelled { 0 } else { NOT_KNOWN })
++            }
++            Came::Silence => Err(silence().detail("change", id)),
++            Came::Interrupted => Ok(INTERRUPTED),
++        }
++    }
++}
++
++impl Inside {
++    /// The code is the command's own, and 125 when it was not run, as with
++    /// `vx machine exec`.
++    async fn run(self, cx: &mut Cx) -> Ran {
++        let mut exec = self.exec;
++        match copy_of(cx, self.change, &exec.machine).await {
++            Ok(copy) => exec.machine = copy,
++            Err(failure) => {
++                cx.out.problem(&failure);
++                return Ok(EXEC_FAILED);
+             }
++        }
++        exec.run(cx).await
++    }
++}
++
++/// The id of the copy of `machine`, an id or a name, while the change is open.
++async fn copy_of(cx: &mut Cx, id: String, machine: &str) -> Result<String, Failure> {
++    // While a machine joins, the change is not open, and soon is again.
++    let looked = |mut control: Control| {
++        let request = GetRequest { change: id.clone() };
++        async move { control.change.get(request).await }
++    };
++    let Came::Seen(seen) = asked(cx, looked, ready).await? else {
++        return Err(silence().detail("change", id));
++    };
++    if seen.state() != State::Open {
++        return Err(Failure::new(Class::Conflict, "the change is not open")
++            .detail("change", seen.id.as_str())
++            .detail("state", word(seen.state())));
++    }
++    seen.members
++        .into_iter()
++        .find(|member| member.machine == machine || member.name == machine)
++        .map(|member| member.copy)
++        .ok_or_else(|| {
++            Failure::new(Class::Missing, "the change has no such machine")
++                .detail("machine", machine)
+         })
++}
++
++/// Whether every machine has its copy and the copies run, or the change is
++/// past that.
++fn ready(seen: &ChangeSeen) -> bool {
++    match seen.state() {
++        State::Holding => false,
++        State::Open => seen
++            .members
++            .iter()
++            .all(|member| member.state() != MemberState::Holding),
++        State::Closing | State::Committed | State::Aborted | State::Done => true,
+     }
+ }
++
++async fn got(cx: &mut Cx, id: String) -> Result<ChangeSeen, Failure> {
++    let request = GetRequest { change: id };
++    Ok(cx.control().await?.change.get(request).await?.into_inner())
++}
++
++/// Whether a call ended without an answer, so that nothing is known of it.
++fn unanswered(status: &tonic::Status) -> bool {
++    matches!(
++        status.code(),
++        tonic::Code::Unavailable
++            | tonic::Code::Cancelled
++            | tonic::Code::Unknown
++            | tonic::Code::DeadlineExceeded
++    )
++}
++
++/// Asks the same again until an answer is `over`, or the time has passed.
++/// Each of these calls may be made twice: the second finds what the first
++/// began. Only a refusal is an error; a lost answer is not one.
++async fn asked<Answer>(
++    cx: &mut Cx,
++    mut ask: impl FnMut(Control) -> Answer,
++    over: impl Fn(&ChangeSeen) -> bool,
++) -> Result<Came, Failure>
++where
++    Answer: Future<Output = Result<tonic::Response<ChangeSeen>, tonic::Status>>,
++{
++    let control = cx.control().await?.clone();
++    let until = Instant::now() + WAITS;
++    let mut last = None;
++    let waited = interruptible(async {
++        loop {
++            match ask(control.clone()).await {
++                Ok(seen) => {
++                    let seen = last.insert(seen.into_inner());
++                    if over(seen) {
++                        return Ok(());
++                    }
++                }
++                Err(status) if unanswered(&status) => {}
++                Err(status) => return Err(Failure::from(status)),
++            }
++            sleep(PAUSE).await;
++        }
++    });
++    match timeout_at(until, waited).await {
++        Ok(None) => return Ok(Came::Interrupted),
++        Ok(Some(refused)) => refused?,
++        Err(_) => {}
++    }
++    Ok(last.map_or(Came::Silence, Came::Seen))
++}
++
++fn silence() -> Failure {
++    Failure::unavailable("no answer came: ask vx change status how the change stands")
++}
++
++fn made_key() -> Result<String, Failure> {
++    let mut bytes = [0; 16];
++    getrandom::fill(&mut bytes)
++        .map_err(|_| Failure::unavailable("the system gives no random bytes"))?;
++    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
++}
++
++fn code(seen: &ChangeSeen) -> u8 {
++    match seen.state() {
++        State::Done => 0,
++        State::Aborted => CANCELLED,
++        State::Holding | State::Open | State::Closing | State::Committed => NOT_KNOWN,
++    }
++}
++
++fn word(state: State) -> &'static str {
++    match state {
++        State::Holding => "holding",
++        State::Open => "open",
++        State::Closing => "closing",
++        State::Committed => "committed",
++        State::Aborted => "aborted",
++        State::Done => "done",
++    }
++}
++
++fn say(out: Out, seen: &ChangeSeen) {
++    let machines: Vec<String> = seen
++        .members
++        .iter()
++        .map(|member| match &member.on {
++            Some(on) => format!("{} on {on}", member.name),
++            None => format!("{}, held", member.name),
++        })
++        .collect();
++    let fields = vec![
++        ("Change", seen.id.as_str().into()),
++        ("State", word(seen.state()).into()),
++        ("Why", seen.why.clone().into()),
++        ("Waiting for", seen.waiting_for.clone().into()),
++        ("Machines", machines.into()),
++    ];
++    out.answer(
++        json::of(seen, "virtax.control.change.ChangeSeen"),
++        View::Item(Item { fields }),
++    );
++}
+diff --git a/cli/tests/change.rs b/cli/tests/change.rs
+new file mode 100644
+index 0000000..81b50ea
+--- /dev/null
++++ b/cli/tests/change.rs
+@@ -0,0 +1,225 @@
++//! What vx says of a change, and what it ends with: 0 only for a change that
++//! is done, also when answers are lost on the way.
++
++use std::net::{Ipv4Addr, SocketAddr};
++use std::process::Output;
++use std::sync::{Arc, Mutex};
++use std::time::Duration;
++
++use tokio::net::TcpListener;
++use tokio_stream::wrappers::TcpListenerStream;
++use tonic::{Request, Response, Status, async_trait};
++use virtax_control_api::change::change_server::{Change, ChangeServer};
++use virtax_control_api::change::{
++    AbortRequest, BeginRequest, ChangeSeen, CommitRequest, GetRequest, MemberSeen, MemberState,
++    State,
++};
++
++type Answer = Result<State, Status>;
++
++/// Gives its answers one after the other, the last one again and again, and
++/// notes the calls.
++#[derive(Clone)]
++struct Fake {
++    answers: Arc<Mutex<Vec<Answer>>>,
++    calls: Arc<Mutex<Vec<String>>>,
++}
++
++impl Fake {
++    fn answered(&self, call: String) -> Result<Response<ChangeSeen>, Status> {
++        self.calls.lock().expect("calls").push(call);
++        let mut answers = self.answers.lock().expect("answers");
++        let answer = match answers.len() {
++            1 => answers[0].clone(),
++            _ => answers.remove(0),
++        };
++        answer.map(|state| Response::new(seen(state)))
++    }
++}
++
++fn seen(state: State) -> ChangeSeen {
++    ChangeSeen {
++        id: "change_1".to_owned(),
++        state: state.into(),
++        ended: matches!(state, State::Done | State::Aborted),
++        key: "k".to_owned(),
++        membership: 1,
++        waiting_for: match state {
++            State::Committed => vec!["worker-1".to_owned()],
++            _ => Vec::new(),
++        },
++        members: vec![MemberSeen {
++            machine: "machine_1".to_owned(),
++            name: "a".to_owned(),
++            copy: "machine_2".to_owned(),
++            on: Some("worker-0".to_owned()),
++            asked_by: None,
++            state: MemberState::Copied.into(),
++            memory_kept: true,
++        }],
++        ..Default::default()
++    }
++}
++
++#[async_trait]
++impl Change for Fake {
++    async fn begin(&self, request: Request<BeginRequest>) -> Result<Response<ChangeSeen>, Status> {
++        let request = request.into_inner();
++        self.answered(format!(
++            "begin {} {} {}",
++            request.limit_ms(),
++            request.most(),
++            request.key
++        ))
++    }
++
++    async fn get(&self, _: Request<GetRequest>) -> Result<Response<ChangeSeen>, Status> {
++        self.answered("get".to_owned())
++    }
++
++    async fn commit(
++        &self,
++        request: Request<CommitRequest>,
++    ) -> Result<Response<ChangeSeen>, Status> {
++        self.answered(format!("commit {}", request.into_inner().membership))
++    }
++
++    async fn abort(&self, _: Request<AbortRequest>) -> Result<Response<ChangeSeen>, Status> {
++        self.answered("abort".to_owned())
++    }
++}
++
++/// Runs `vx change` with these words against a control node that answers so.
++/// Returns what it ended with, what it said, and the calls it made.
++async fn ran(last: u8, answers: Vec<Answer>, words: &[&str]) -> (Option<i32>, Output, Vec<String>) {
++    let fake = Fake {
++        answers: Arc::new(Mutex::new(answers)),
++        calls: Arc::default(),
++    };
++    let address = Ipv4Addr::new(127, 87, 9, last);
++    let listener = TcpListener::bind(SocketAddr::from((address, 7400)))
++        .await
++        .expect("a loopback address to listen on");
++    tokio::spawn(
++        tonic::transport::Server::builder()
++            .add_service(ChangeServer::new(fake.clone()))
++            .serve_with_incoming(TcpListenerStream::new(listener)),
++    );
++    let home = std::env::temp_dir().join("vx-change");
++    let out = tokio::time::timeout(
++        Duration::from_secs(60),
++        tokio::process::Command::new(env!("CARGO_BIN_EXE_vx"))
++            .arg("change")
++            .args(words)
++            .env("VIRTAX_API", address.to_string())
++            .env("VIRTAX_API_KEY", "secret")
++            .env("HOME", &home)
++            .env("LOCALAPPDATA", &home)
++            .kill_on_drop(true)
++            .output(),
++    )
++    .await
++    .expect("vx ends in time")
++    .expect("vx runs");
++    let calls = fake.calls.lock().expect("calls").clone();
++    (out.status.code(), out, calls)
++}
++
++fn json(out: &Output) -> serde_json::Value {
++    serde_json::from_slice(&out.stdout).expect("JSON on standard output")
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn the_answer_has_the_fields_that_the_fake_command_has() {
++    let (code, out, _) = ran(1, vec![Ok(State::Open)], &["status", "change_1", "--json"]).await;
++    assert_eq!(code, Some(2), "an open change is not a success");
++    assert_eq!(
++        json(&out),
++        serde_json::json!({
++            "id": "change_1", "state": "open", "ended": false, "key": "k", "ripple": false,
++            "membership": 1, "waitingFor": [],
++            "members": [{
++                "machine": "machine_1", "name": "a", "copy": "machine_2", "on": "worker-0",
++                "state": "copied", "memoryKept": true,
++            }],
++        })
++    );
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_commit_ends_with_0_only_when_it_is_done() {
++    let commit = ["commit", "change_1", "--json"];
++    let answers = vec![
++        Ok(State::Holding),
++        Ok(State::Open),
++        Ok(State::Closing),
++        Err(Status::unavailable("the node stops")),
++        Ok(State::Committed),
++        Ok(State::Done),
++    ];
++    let (code, out, calls) = ran(2, answers, &commit).await;
++    assert_eq!((code, calls.len()), (Some(0), 6));
++    assert_eq!(json(&out)["state"], "done");
++    let commits = calls.iter().filter(|call| *call == "commit 1").count();
++    assert_eq!(commits, 1, "only an open change, with its membership");
++
++    let (code, _, _) = ran(3, vec![Ok(State::Aborted)], &commit).await;
++    assert_eq!(code, Some(1));
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_commit_that_still_waits_names_the_silent_server_and_ends_with_2() {
++    let words = ["commit", "change_1", "--json"];
++    let (code, out, _) = ran(4, vec![Ok(State::Committed)], &words).await;
++    assert_eq!(code, Some(2));
++    assert_eq!(json(&out)["waitingFor"], serde_json::json!(["worker-1"]));
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_commit_without_any_answer_is_not_known() {
++    let words = ["commit", "change_1", "--json"];
++    let lost = vec![Err(Status::unknown("the answer was lost"))];
++    let (code, out, _) = ran(5, lost, &words).await;
++    assert_eq!(code, Some(2));
++    assert!(String::from_utf8_lossy(&out.stderr).contains("\"failure\":\"unavailable\""));
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_refusal_keeps_the_code_that_vx_has_for_it() {
++    let late = vec![Err(Status::failed_precondition("the change is decided"))];
++    let (code, _, calls) = ran(6, late, &["abort", "change_1"]).await;
++    assert_eq!((code, calls.len()), (Some(4), 1));
++
++    let (code, _, _) = ran(7, vec![Ok(State::Aborted)], &["abort", "change_1"]).await;
++    assert_eq!(code, Some(0));
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn a_begin_whose_answer_is_lost_asks_again_with_the_same_key() {
++    let answers = vec![
++        Err(Status::unavailable("lost")),
++        Ok(State::Holding),
++        Ok(State::Open),
++    ];
++    let (code, _, calls) = ran(8, answers, &["begin", "a", "b"]).await;
++    assert_eq!((code, calls.len()), (Some(0), 3));
++    assert!(
++        calls[0].len() > "begin 30000 8 ".len(),
++        "it makes a key of its own"
++    );
++    assert!(calls[0].starts_with("begin 30000 8 "), "{calls:?}");
++    assert!(calls.iter().all(|call| *call == calls[0]), "{calls:?}");
++}
++
++#[tokio::test(flavor = "multi_thread")]
++async fn an_exec_runs_nothing_unless_the_change_is_open() {
++    let exec = ["exec", "change_1", "a", "--", "true"];
++    let (code, out, _) = ran(9, vec![Ok(State::Done)], &exec).await;
++    assert_eq!(code, Some(125));
++    assert!(String::from_utf8_lossy(&out.stderr).contains("the change is not open"));
++
++    let other = ["exec", "change_1", "b", "--", "true"];
++    let (code, out, _) = ran(10, vec![Ok(State::Open)], &other).await;
++    assert_eq!(code, Some(125));
++    assert!(String::from_utf8_lossy(&out.stderr).contains("no such machine"));
++}
+diff --git a/control/api/proto/virtax/control/change.proto b/control/api/proto/virtax/control/change.proto
+index cbfefba..1aa6b88 100644
+--- a/control/api/proto/virtax/control/change.proto
++++ b/control/api/proto/virtax/control/change.proto
+@@ -2,14 +2,16 @@ syntax = "proto3";
+ 
+ package virtax.control.change;
+ 
+-import "virtax/cluster/change.proto";
+-
+ // One change of several machines: all of them take the state of their changed
+ // copies, or none does.
+ service Change {
++  // Holds the machines and has them copied. The same key finds the same
++  // change again, so it may be asked again when no answer came.
+   rpc Begin(BeginRequest) returns (ChangeSeen);
+   rpc Get(GetRequest) returns (ChangeSeen);
++  // Decides for the copies. Asked again, it decides nothing again.
+   rpc Commit(CommitRequest) returns (ChangeSeen);
++  // Cancels a change that is not decided. Refused once it is committed.
+   rpc Abort(AbortRequest) returns (ChangeSeen);
+ }
+ 
+@@ -36,16 +38,49 @@ message AbortRequest {
+   string why = 2;
+ }
+ 
+-// A node that has not said that the change is in force on it.
+-message Silent {
+-  string node = 1;
+-  string why = 2;
++enum State {
++  STATE_HOLDING = 0;
++  STATE_OPEN = 1;
++  STATE_CLOSING = 2;
++  STATE_COMMITTED = 3;
++  STATE_ABORTED = 4;
++  // Committed, and in force on every server that matters.
++  STATE_DONE = 5;
++}
++
++enum MemberState {
++  MEMBER_STATE_HOLDING = 0;
++  MEMBER_STATE_COPIED = 1;
++  MEMBER_STATE_SAVED = 2;
++  MEMBER_STATE_OPENED = 3;
+ }
+ 
+ message ChangeSeen {
+-  virtax.cluster.WholeChange change = 1;
+-  // Whether the change is over and in force on every node that matters.
+-  bool done = 2;
+-  // The nodes that keep it from being done.
+-  repeated Silent silent = 3;
++  string id = 1;
++  State state = 2;
++  // Nothing more happens: it is done, or it is aborted and its copies are gone.
++  bool ended = 3;
++  // Why it was aborted.
++  optional string why = 4;
++  string key = 5;
++  bool ripple = 6;
++  // How many machines were ever taken in: a commit names the number it saw.
++  uint32 membership = 7;
++  // The servers it waits for, by name.
++  repeated string waiting_for = 8;
++  repeated MemberSeen members = 9;
++}
++
++message MemberSeen {
++  // The original, which keeps its id, name and address.
++  string machine = 1;
++  string name = 2;
++  string copy = 3;
++  // The worker it is on; none while it is held, since no worker has it then.
++  optional string on = 4;
++  // The machine whose copy reached it, when nobody named it.
++  optional string asked_by = 5;
++  MemberState state = 6;
++  // False when its server was lost before its save was whole.
++  bool memory_kept = 7;
+ }
+diff --git a/control/bin/src/change.rs b/control/bin/src/change.rs
+index 2dd5675..fa88e56 100644
+--- a/control/bin/src/change.rs
++++ b/control/bin/src/change.rs
+@@ -1,8 +1,296 @@
+-//! The service of changes of several machines. Not built: every call is
+-//! answered as one this control node does not have.
++//! The service of changes of several machines: it hands what its caller asks
++//! to the log, and says where a change stands. A call answers at once. Its
++//! caller asks again until the answer is the one it waits for, and may do so
++//! with every call: none of them does a thing twice.
+ 
++use std::collections::BTreeMap;
++use std::sync::{Mutex, PoisonError};
++
++use tonic::{Code, Request, Response, Status};
++use virtax_cluster::apply::change::{MOST_MACHINES, safe};
++use virtax_cluster::change_confirm::{self, Confirmed};
++use virtax_cluster::proto::{
++    AbortChange, BeginChange, ChangeMember, ChangeNotReady, ChangeState, CommitChange, WholeChange,
++    change::Change,
++};
++use virtax_cluster::state::{Changes, Machines, State};
+ use virtax_control_api::change::change_server::Change as Service;
++use virtax_control_api::change::{
++    AbortRequest, BeginRequest, ChangeSeen, CommitRequest, GetRequest, MemberSeen, MemberState,
++    State as Stands,
++};
++use virtax_machine::proto::{NoSuchMachine, Phase, WrongPhase};
++
++use crate::api::{Api, now, random_hex};
++use crate::failure;
++
++/// How long a change may take when its caller does not say, in milliseconds.
++const LIMIT_MS: u64 = 30_000;
++/// Why a change was given up that its caller cancelled, unless the caller says.
++const ASKED: &str = "asked";
++
++/// The position of the log from which each change had all its machines open,
++/// as this node first saw it: where a node says a later one is in force, so
++/// is the change. In memory only, and a later position than the true one is
++/// as good: a node that starts again waits longer, and never says done early.
++static OPENED_AT: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
++
++fn opened_at(state: &State, id: &str, at: u64) -> u64 {
++    let mut known = OPENED_AT.lock().unwrap_or_else(PoisonError::into_inner);
++    known.retain(|kept, _| state.table::<Changes>().get(kept).is_some());
++    *known.entry(id.to_owned()).or_insert(at)
++}
++
++/// What is known beside the state: what each node last said is in force on
++/// it, and the position that this change needs there.
++struct Known<'a> {
++    confirmed: &'a Confirmed,
++    needs: u64,
++}
++
++/// The id of the machine `word` names: an id, or the name of one machine.
++fn machine_id(state: &State, word: &str) -> Result<String, Status> {
++    let machines = state.table::<Machines>();
++    if machines.get(&word.to_owned()).is_some() {
++        return Ok(word.to_owned());
++    }
++    let mut named = machines.in_order().filter(|machine| machine.name == word);
++    match (named.next(), named.next()) {
++        (Some(machine), None) => Ok(machine.id.clone()),
++        (Some(_), Some(_)) => Err(Status::invalid_argument(format!(
++            "more than one machine has the name {word}: give its id"
++        ))),
++        (None, _) => Err(failure::failure(
++            Code::NotFound,
++            "no such machine",
++            "virtax.machine.NoSuchMachine",
++            &NoSuchMachine {
++                machine: word.to_owned(),
++            },
++        )),
++    }
++}
++
++/// Where the change stands for its caller, and whether nothing more happens.
++/// A change that the record calls done is so for its caller only once it is
++/// in force everywhere. One that was given up stays aborted.
++fn stands(change: &WholeChange, in_force: bool) -> (Stands, bool) {
++    match change.state() {
++        ChangeState::Holding => (Stands::Holding, false),
++        ChangeState::Open => (Stands::Open, false),
++        ChangeState::Closing => (Stands::Closing, false),
++        ChangeState::Committed => (Stands::Committed, false),
++        ChangeState::Aborted => (Stands::Aborted, change.ended),
++        ChangeState::Done if in_force => (Stands::Done, true),
++        ChangeState::Done => (Stands::Committed, false),
++    }
++}
++
++/// The nodes that have not said that the change is in force on them. None
++/// when it is not known which must: that is never taken for all of them.
++fn silent(state: &State, change: &WholeChange, known: &Known<'_>) -> Option<Vec<String>> {
++    let nodes = change_confirm::silent(state, &change.id, known.needs, known.confirmed).ok()?;
++    Some(nodes.into_iter().map(|must| must.node).collect())
++}
++
++/// The workers that the machines of a change wait for before it can go on.
++fn holding_up(state: &State, change: &WholeChange) -> Vec<String> {
++    let machines = state.table::<Machines>();
++    let mut workers: Vec<String> = change
++        .members
++        .iter()
++        .filter_map(|member| match change.state() {
++            ChangeState::Holding if member.copy.is_none() => Some(&member.machine),
++            ChangeState::Closing => member
++                .copy
++                .as_ref()
++                .filter(|copy| safe(state, copy).is_err()),
++            ChangeState::Committed | ChangeState::Aborted if member.opened.is_none() => {
++                Some(&member.machine)
++            }
++            _ => None,
++        })
++        .filter_map(|machine| machines.get(machine)?.on.clone())
++        .collect();
++    workers.sort();
++    workers.dedup();
++    workers
++}
++
++fn member_seen(state: &State, change: &WholeChange, member: &ChangeMember) -> MemberSeen {
++    let machine = state.table::<Machines>().get(&member.machine);
++    let saved = |copy: &String| change.state() != ChangeState::Open && safe(state, copy).is_ok();
++    let runs = |copy: &String| {
++        let machines = state.table::<Machines>();
++        machines
++            .get(copy)
++            .is_some_and(|copy| copy.phase() == Phase::Running)
++    };
++    let stands = match &member.copy {
++        _ if member.opened.is_some() => MemberState::Opened,
++        // Nothing can be done in a copy that is only on its way.
++        Some(copy) if change.state() == ChangeState::Open && !runs(copy) => MemberState::Holding,
++        Some(copy) if saved(copy) => MemberState::Saved,
++        Some(_) => MemberState::Copied,
++        None => MemberState::Holding,
++    };
++    MemberSeen {
++        machine: member.machine.clone(),
++        name: machine
++            .map(|machine| machine.name.clone())
++            .unwrap_or_default(),
++        copy: member.copy.clone().unwrap_or_default(),
++        on: machine.and_then(|machine| machine.on.clone()),
++        // The record has the copy that asked, and the caller knows its machine.
++        asked_by: member.asked_by.as_ref().map(|asked| {
++            let of = |one: &&ChangeMember| one.copy.as_ref() == Some(asked);
++            let found = change.members.iter().find(of);
++            found.map_or(asked, |one| &one.machine).clone()
++        }),
++        state: stands.into(),
++        memory_kept: !member.memory_lost,
++    }
++}
++
++fn seen(state: &State, change: &WholeChange, known: &Known<'_>) -> ChangeSeen {
++    let silent = match change.state() {
++        ChangeState::Done => silent(state, change, known),
++        _ => Some(holding_up(state, change)),
++    };
++    let in_force = silent.as_ref().is_some_and(Vec::is_empty);
++    let (stands, ended) = stands(change, in_force);
++    ChangeSeen {
++        id: change.id.clone(),
++        state: stands.into(),
++        ended,
++        why: Some(change.why.clone()).filter(|why| !why.is_empty()),
++        key: change.key.clone(),
++        ripple: change.ripple,
++        membership: u32::try_from(change.membership).unwrap_or(u32::MAX),
++        waiting_for: silent.unwrap_or_default(),
++        members: change
++            .members
++            .iter()
++            .map(|member| member_seen(state, change, member))
++            .collect(),
++    }
++}
++
++/// Whether the log refused an entry only because the change is not that far:
++/// a machine that a copy reached has not joined yet, or a copy is on its way.
++fn not_yet(refused: &Status) -> bool {
++    failure::detail_of::<ChangeNotReady>(refused).is_some()
++        || failure::detail_of::<WrongPhase>(refused).is_some()
++}
++
++impl Api {
++    /// The change `id` as this node's agreed copy of the state has it.
++    fn change(&self, id: &str) -> Result<(WholeChange, ChangeSeen), Status> {
++        let (at, state) = self.cluster.repository().agreed();
++        let change = virtax_cluster::apply::change::change_at(&state, id)
++            .map_err(failure::of_refusal)?
++            .clone();
++        let needs = match change.state() {
++            ChangeState::Done => opened_at(&state, id, at.0),
++            _ => u64::MAX,
++        };
++        let known = Known {
++            confirmed: self.cluster.confirmed(),
++            needs,
++        };
++        let seen = seen(&state, &change, &known);
++        Ok((change, seen))
++    }
++
++    /// Proposes `entry` for the change `id` if it is `due`, and says where the
++    /// change stands then. An entry that is refused because the change went on
++    /// meanwhile, or is not that far yet, is no failure: its caller sees where
++    /// it is, and asks again.
++    async fn stepped(
++        &self,
++        id: &str,
++        due: impl Fn(ChangeState) -> bool,
++        entry: Change,
++    ) -> Result<Response<ChangeSeen>, Status> {
++        self.caught_up().await?;
++        let (before, seen) = self.change(id)?;
++        if !due(before.state()) {
++            return Ok(Response::new(seen));
++        }
++        let proposed = self.propose::<WholeChange>(entry).await;
++        let (after, seen) = self.change(id)?;
++        match proposed {
++            Err(refused) if after.state == before.state && !not_yet(&refused) => Err(refused),
++            _ => Ok(Response::new(seen)),
++        }
++    }
++}
++
++#[tonic::async_trait]
++impl Service for Api {
++    async fn begin(&self, request: Request<BeginRequest>) -> Result<Response<ChangeSeen>, Status> {
++        let request = request.into_inner();
++        crate::given::Given::given(&request)?;
++        self.caught_up().await?;
++        let state = self.state();
++        let machines = request
++            .machines
++            .iter()
++            .map(|word| machine_id(&state, word))
++            .collect::<Result<Vec<_>, _>>()?;
++        drop(state);
++        let begun: WholeChange = self
++            .propose(Change::BeginChange(BeginChange {
++                id: format!("chg_{}", random_hex(10)?),
++                made: Some(now()),
++                machines,
++                ripple: request.ripple,
++                limit_ms: request.limit_ms.unwrap_or(LIMIT_MS),
++                most: request.most.unwrap_or(MOST_MACHINES),
++                key: request.key,
++            }))
++            .await?;
++        Ok(Response::new(self.change(&begun.id)?.1))
++    }
++
++    async fn get(&self, request: Request<GetRequest>) -> Result<Response<ChangeSeen>, Status> {
++        let request = request.into_inner();
++        crate::given::Given::given(&request)?;
++        self.caught_up().await?;
++        Ok(Response::new(self.change(&request.change)?.1))
++    }
++
++    async fn commit(
++        &self,
++        request: Request<CommitRequest>,
++    ) -> Result<Response<ChangeSeen>, Status> {
++        let request = request.into_inner();
++        crate::given::Given::given(&request)?;
++        let id = request.change;
++        let entry = Change::CommitChange(CommitChange {
++            id: id.clone(),
++            membership: request.membership,
++        });
++        self.stepped(&id, |state| state == ChangeState::Open, entry)
++            .await
++    }
+ 
+-use crate::api::Api;
++    async fn abort(&self, request: Request<AbortRequest>) -> Result<Response<ChangeSeen>, Status> {
++        let request = request.into_inner();
++        crate::given::Given::given(&request)?;
++        let id = request.change;
++        let entry = Change::AbortChange(AbortChange {
++            id: id.clone(),
++            why: Some(request.why)
++                .filter(|why| !why.is_empty())
++                .unwrap_or_else(|| ASKED.to_owned()),
++        });
++        // Also proposed for a change that is committed: the log refuses it.
++        self.stepped(&id, |state| state != ChangeState::Aborted, entry)
++            .await
++    }
++}
+ 
+-impl Service for Api {}
++#[cfg(test)]
++#[path = "change_tests.rs"]
++mod tests;
+diff --git a/control/bin/src/change_loop.rs b/control/bin/src/change_loop.rs
+index a89523e..12e6f70 100644
+--- a/control/bin/src/change_loop.rs
++++ b/control/bin/src/change_loop.rs
+@@ -1,9 +1,236 @@
+ //! What the leader does for each change of several machines: has the copies
+ //! made, lets in the machines they reach, gives a change up that takes too
+-//! long, and ends one that is decided. Not built: it ends at once.
++//! long, and ends one that is decided. It keeps nothing but when it first saw
++//! each change: it reads the state each time and proposes what is due. So
++//! another leader goes on where this one stopped, and the log refuses what
++//! two of them propose at once.
++
++use std::collections::BTreeMap;
++use std::time::{Duration, Instant};
+ 
+ use tokio_util::sync::CancellationToken;
++use tonic::Status;
++use virtax_cluster::apply::change as rules;
++use virtax_cluster::proto::{
++    AbortChange, CapturedDisk, ChangeAsked, ChangeState, CopyChange, CopyOfDisk, EndChange, Health,
++    JoinChange, Placed, WholeChange, change::Change, learner,
++};
++use virtax_cluster::state::{Changes, MachineAddress, Machines, Members, State};
++use virtax_machine::proto::{Phase, device};
++
++use crate::api::{Api, Kind, new_id, now};
++
++const EVERY: Duration = Duration::from_millis(250);
++
++/// When this node first saw each change. Its clock alone measures how long a
++/// change takes, and apply reads none: after another node leads, a change may
++/// take longer than its limit, and never ends the wrong way.
++type FirstSeen = BTreeMap<String, Instant>;
++
++/// What the state says of a machine or of a change, which the tests replace.
++struct Facts {
++    safe: fn(&State, &str) -> bool,
++    opened_all: fn(&State, &str) -> bool,
++}
++
++const FACTS: Facts = Facts {
++    safe: |state, machine| rules::safe(state, machine).is_ok(),
++    opened_all: rules::opened_all,
++};
++
++fn decided(change: &WholeChange) -> bool {
++    !matches!(
++        change.state(),
++        ChangeState::Holding | ChangeState::Open | ChangeState::Closing
++    )
++}
++
++fn aborted(change: &WholeChange, why: String) -> Change {
++    Change::AbortChange(AbortChange {
++        id: change.id.clone(),
++        why,
++    })
++}
++
++fn kinds(machine: &Placed) -> impl Iterator<Item = &device::Kind> {
++    machine
++        .shape
++        .iter()
++        .flat_map(|shape| &shape.devices)
++        .filter_map(|device| device.kind.as_ref())
++}
++
++/// The copy of `machine`, with new ids for all that is made.
++fn copied(change: &WholeChange, machine: &Placed) -> Result<Change, Status> {
++    let blocks: Vec<&str> = kinds(machine)
++        .filter_map(|kind| match kind {
++            device::Kind::Block(block) => Some(block.name.as_str()),
++            device::Kind::Net(_) => None,
++        })
++        .collect();
++    let captured = blocks.iter().map(|name| {
++        Ok(CapturedDisk {
++            name: (*name).to_owned(),
++            disk: new_id(Kind::Disk)?,
++            live: new_id(Kind::Layer)?,
++        })
++    });
++    let disks = blocks.iter().map(|name| {
++        Ok(CopyOfDisk {
++            name: (*name).to_owned(),
++            disk: new_id(Kind::Disk)?,
++            live: new_id(Kind::Layer)?,
++        })
++    });
++    Ok(Change::CopyChange(CopyChange {
++        id: change.id.clone(),
++        machine: machine.id.clone(),
++        copy: new_id(Kind::Machine)?,
++        point: new_id(Kind::Point)?,
++        captured: captured.collect::<Result<_, Status>>()?,
++        disks: disks.collect::<Result<_, Status>>()?,
++        made: Some(now()),
++    }))
++}
++
++/// The machine outside of the change that the copy `asked.from` meant: the
++/// one that has the address in a scope of that copy's original.
++fn meant<'s>(state: &'s State, change: &WholeChange, asked: &ChangeAsked) -> Option<&'s Placed> {
++    let machines = state.table::<Machines>();
++    let of = |member: &&virtax_cluster::proto::ChangeMember| {
++        member.copy.as_deref() == Some(asked.from.as_str())
++    };
++    let original = machines.get(&change.members.iter().find(of)?.machine)?;
++    let found = kinds(original)
++        .filter_map(|kind| match kind {
++            device::Kind::Net(net) => Some(net.scope),
++            device::Kind::Block(_) => None,
++        })
++        .find_map(|scope| {
++            let address = (scope, asked.address.clone());
++            machines
++                .by_in_order::<MachineAddress>(address.clone()..=address)
++                .next()
++        })?;
++    let member = change.members.iter().any(|one| one.machine == found.id);
++    (!member).then_some(found)
++}
++
++/// What is due for one change that is not decided: copies of what is safe,
++/// and, while it is open, each machine that a copy reached: one that cannot
++/// join yet does not hold up the others. A machine that may not join ends the
++/// change in the log itself, when the note arrives.
++fn undecided(state: &State, change: &WholeChange, facts: &Facts) -> Result<Vec<Change>, Status> {
++    let room = change.ripple && change.members.len() < change.most as usize;
++    let open = change.state() == ChangeState::Open && room;
++    let joins = change.asked.iter().filter(|_| open).filter_map(|asked| {
++        Some(Change::JoinChange(JoinChange {
++            id: change.id.clone(),
++            machine: meant(state, change, asked)?.id.clone(),
++            asked_by: asked.from.clone(),
++            address: asked.address.clone(),
++        }))
++    });
++    let machines = state.table::<Machines>();
++    let copies = change
++        .members
++        .iter()
++        .filter(|member| member.copy.is_none() && (facts.safe)(state, &member.machine))
++        .filter_map(|member| machines.get(&member.machine))
++        .map(|machine| copied(change, machine));
++    joins.map(Ok).chain(copies).collect()
++}
++
++/// Whether nothing is left to do for the machines of a decided change. One
++/// that was given up does not wait for a machine on a lost worker.
++fn over(state: &State, change: &WholeChange, facts: &Facts) -> bool {
++    if (facts.opened_all)(state, &change.id) {
++        return true;
++    }
++    let machines = state.table::<Machines>();
++    change.state() == ChangeState::Aborted
++        && change.members.iter().all(|member| {
++            machines.get(&member.machine).is_some_and(|machine| {
++                let runs = machine.opening.is_none()
++                    && machine.phase == machine.wanted
++                    && machine.wanted() != Phase::Hibernated;
++                runs || machine.on.as_ref().is_some_and(|on| lost(state, on))
++            })
++        })
++}
++
++fn lost(state: &State, worker: &str) -> bool {
++    state.table::<Members>().in_order().any(|member| {
++        let kind = member.node.as_ref().and_then(|node| node.kind.as_ref());
++        matches!(kind, Some(learner::Kind::Worker(one)) if one.name == worker)
++            && member.health() == Health::Dead
++    })
++}
++
++/// What is due now, for every change, in the order of their ids.
++fn due(
++    state: &State,
++    first: &mut FirstSeen,
++    at: Instant,
++    facts: &Facts,
++) -> Result<Vec<Change>, Status> {
++    first.retain(|id, _| state.table::<Changes>().get(id).is_some());
++    let mut due = Vec::new();
++    for change in state.table::<Changes>().in_order() {
++        let since = *first.entry(change.id.clone()).or_insert(at);
++        if change.ended || change.state() == ChangeState::Done {
++            continue;
++        }
++        if decided(change) {
++            if over(state, change, facts) {
++                due.push(Change::EndChange(EndChange {
++                    id: change.id.clone(),
++                }));
++            }
++        } else if at.duration_since(since) > Duration::from_millis(change.limit_ms) {
++            due.push(aborted(change, "the time limit has passed".to_owned()));
++        } else {
++            due.extend(undecided(state, change, facts)?);
++        }
++    }
++    Ok(due)
++}
+ 
+-use crate::api::Api;
++pub async fn run(api: Api, stop: CancellationToken) {
++    let mut first = FirstSeen::new();
++    loop {
++        tokio::select! {
++            () = stop.cancelled() => return,
++            () = tokio::time::sleep(EVERY) => {}
++        }
++        if !api.cluster.is_leader() {
++            first.clear();
++            continue;
++        }
++        let proposals = match due(&api.state(), &mut first, Instant::now(), &FACTS) {
++            Ok(proposals) => proposals,
++            Err(status) => {
++                tracing::warn!(%status, "what a change of several machines needs is not known");
++                continue;
++            }
++        };
++        for entry in proposals {
++            let asked = match &entry {
++                Change::AbortChange(abort) => format!("abort: {}", abort.why),
++                Change::CopyChange(copy) => format!("copy {}", copy.machine),
++                Change::JoinChange(join) => format!("join {}", join.machine),
++                _ => "end".to_owned(),
++            };
++            // A refusal is not a fault: the change went on since the state
++            // was read, or is not that far yet. It is looked at again.
++            match api.propose::<WholeChange>(entry).await {
++                Ok(change) => tracing::info!(change = change.id, asked, "a change goes on"),
++                Err(status) => tracing::debug!(%status, asked, "a change does not go on yet"),
++            }
++        }
++    }
++}
+ 
+-pub async fn run(_api: Api, _stop: CancellationToken) {}
++#[cfg(test)]
++#[path = "change_loop_tests.rs"]
++mod tests;
+diff --git a/control/bin/src/change_loop_tests.rs b/control/bin/src/change_loop_tests.rs
+new file mode 100644
+index 0000000..c3a57fc
+--- /dev/null
++++ b/control/bin/src/change_loop_tests.rs
+@@ -0,0 +1,230 @@
++use virtax_cluster::proto::{self, ChangeMember};
++use virtax_machine::proto::{BlockDevice, Device, NetDevice, Shape};
++
++use super::*;
++
++const SAFE: Facts = Facts {
++    safe: |_, _| true,
++    opened_all: |_, _| true,
++};
++const NOTHING: Facts = Facts {
++    safe: |_, _| false,
++    opened_all: |_, _| false,
++};
++
++fn machine(id: &str, address: &str) -> Placed {
++    let kinds = [
++        device::Kind::Block(BlockDevice {
++            name: "boot".to_owned(),
++            ..Default::default()
++        }),
++        device::Kind::Net(NetDevice {
++            address: Some(address.to_owned()),
++            ..Default::default()
++        }),
++    ];
++    // Held: it is wanted to run, and does not.
++    Placed {
++        phase: Phase::Hibernated.into(),
++        wanted: Phase::Running.into(),
++        id: id.to_owned(),
++        name: id.to_owned(),
++        shape: Some(Shape {
++            devices: kinds
++                .into_iter()
++                .map(|kind| Device { kind: Some(kind) })
++                .collect(),
++            ..Default::default()
++        }),
++        ..Default::default()
++    }
++}
++
++/// A change of `a`, which has its copy, in a cluster with `b` beside it.
++fn change(state: ChangeState) -> WholeChange {
++    WholeChange {
++        id: "chg_1".to_owned(),
++        state: state.into(),
++        members: vec![ChangeMember {
++            machine: "a".to_owned(),
++            copy: Some("a2".to_owned()),
++            ..Default::default()
++        }],
++        ripple: true,
++        limit_ms: 1000,
++        most: 2,
++        ..Default::default()
++    }
++}
++
++fn cluster(change: WholeChange) -> State {
++    let mut state = crate::machines_held::with(
++        proto::State::default(),
++        vec![
++            machine("a", "10.0.0.2"),
++            machine("b", "10.0.0.3"),
++            machine("c", "10.0.0.4"),
++        ],
++    );
++    let Ok(_) = state.put::<Changes>(change);
++    state
++}
++
++fn due_now(change: WholeChange, facts: &Facts) -> Vec<Change> {
++    due(
++        &cluster(change),
++        &mut FirstSeen::new(),
++        Instant::now(),
++        facts,
++    )
++    .expect("random bytes")
++}
++
++/// `change` once its copy has sent a packet to `address`.
++fn asking(mut change: WholeChange, address: &str) -> WholeChange {
++    change.asked = vec![ChangeAsked {
++        scope: 0x00F0_0000,
++        address: address.to_owned(),
++        from: "a2".to_owned(),
++    }];
++    change
++}
++
++fn why(due: &[Change]) -> &str {
++    match due {
++        [Change::AbortChange(abort)] => &abort.why,
++        other => panic!("one abort, and not {other:?}"),
++    }
++}
++
++#[test]
++fn a_machine_is_copied_once_its_save_is_whole() {
++    let mut holding = change(ChangeState::Holding);
++    holding.members[0].copy = None;
++    assert!(due_now(holding.clone(), &NOTHING).is_empty());
++    let due = due_now(holding, &SAFE);
++    let [Change::CopyChange(copy)] = due.as_slice() else {
++        panic!("one copy, and not {due:?}");
++    };
++    assert_eq!((copy.id.as_str(), copy.machine.as_str()), ("chg_1", "a"));
++    assert_eq!((copy.captured.len(), copy.disks.len()), (1, 1));
++    assert_ne!(copy.captured[0].disk, copy.disks[0].disk);
++}
++
++#[test]
++fn a_copied_machine_is_not_copied_again() {
++    assert!(due_now(change(ChangeState::Open), &SAFE).is_empty());
++}
++
++#[test]
++fn a_machine_that_a_copy_reaches_joins() {
++    let due = due_now(asking(change(ChangeState::Open), "10.0.0.3"), &SAFE);
++    let [Change::JoinChange(join)] = due.as_slice() else {
++        panic!("one join, and not {due:?}");
++    };
++    assert_eq!((join.machine.as_str(), join.asked_by.as_str()), ("b", "a2"));
++}
++
++/// Which of them can join, the log alone says: one that is refused now must not
++/// keep the next from being asked for.
++#[test]
++fn each_machine_that_a_copy_reaches_is_asked_for() {
++    let mut two = asking(change(ChangeState::Open), "10.0.0.3");
++    let also = asking(change(ChangeState::Open), "10.0.0.4").asked;
++    two.asked.extend(also);
++    let due = due_now(two, &SAFE);
++    let [Change::JoinChange(one), Change::JoinChange(other)] = due.as_slice() else {
++        panic!("two joins, and not {due:?}");
++    };
++    assert_eq!((one.machine.as_str(), other.machine.as_str()), ("b", "c"));
++}
++
++#[test]
++fn an_address_of_a_member_or_of_nobody_brings_nobody_in() {
++    for address in ["10.0.0.2", "10.9.9.9"] {
++        let due = due_now(asking(change(ChangeState::Open), address), &SAFE);
++        assert!(due.is_empty(), "{address}: {due:?}");
++    }
++}
++
++#[test]
++fn a_machine_that_may_not_join_is_not_let_in() {
++    let mut alone = asking(change(ChangeState::Open), "10.0.0.3");
++    alone.ripple = false;
++    let mut full = asking(change(ChangeState::Open), "10.0.0.3");
++    full.most = 1;
++    let holding = asking(change(ChangeState::Holding), "10.0.0.3");
++    for change in [alone, full, holding] {
++        assert!(due_now(change, &SAFE).is_empty());
++    }
++}
++
++#[test]
++fn a_change_is_given_up_when_its_time_is_over_and_not_once_it_is_decided() {
++    let after = |state: ChangeState| {
++        let mut first = FirstSeen::new();
++        let state = cluster(change(state));
++        let began = Instant::now();
++        assert!(due(&state, &mut first, began, &NOTHING).unwrap().is_empty());
++        let in_time = began + Duration::from_millis(1000);
++        assert!(
++            due(&state, &mut first, in_time, &NOTHING)
++                .unwrap()
++                .is_empty()
++        );
++        let late = began + Duration::from_millis(1001);
++        due(&state, &mut first, late, &NOTHING).unwrap()
++    };
++    for state in [
++        ChangeState::Holding,
++        ChangeState::Open,
++        ChangeState::Closing,
++    ] {
++        assert_eq!(why(&after(state)), "the time limit has passed");
++    }
++    for state in [
++        ChangeState::Committed,
++        ChangeState::Aborted,
++        ChangeState::Done,
++    ] {
++        assert!(after(state).is_empty());
++    }
++}
++
++#[test]
++fn a_decided_change_ends_once_all_its_machines_run() {
++    for state in [ChangeState::Committed, ChangeState::Aborted] {
++        assert!(due_now(change(state), &NOTHING).is_empty());
++        let due = due_now(change(state), &SAFE);
++        assert!(matches!(due.as_slice(), [Change::EndChange(_)]), "{due:?}");
++    }
++    assert!(due_now(change(ChangeState::Done), &SAFE).is_empty());
++}
++
++#[test]
++fn only_a_change_that_was_given_up_ends_without_a_machine_on_a_lost_worker() {
++    let ended = |stands: ChangeState, health: Health| {
++        let mut state = cluster(change(stands));
++        crate::machines_held::change_each(&mut state, |machine| {
++            machine.on = Some("w1".to_owned());
++            machine.set_wanted(Phase::Hibernated);
++        });
++        let worker = proto::Worker {
++            name: "w1".to_owned(),
++            ..Default::default()
++        };
++        let mut member = proto::Member {
++            node: Some(proto::Learner {
++                kind: Some(learner::Kind::Worker(worker)),
++            }),
++            ..Default::default()
++        };
++        member.set_health(health);
++        let Ok(_) = state.put::<Members>(member);
++        let due = due(&state, &mut FirstSeen::new(), Instant::now(), &NOTHING);
++        !due.expect("random bytes").is_empty()
++    };
++    assert!(ended(ChangeState::Aborted, Health::Dead));
++    assert!(!ended(ChangeState::Aborted, Health::Alive));
++    assert!(!ended(ChangeState::Committed, Health::Dead));
++}
+diff --git a/control/bin/src/change_tests.rs b/control/bin/src/change_tests.rs
+new file mode 100644
+index 0000000..548c6a2
+--- /dev/null
++++ b/control/bin/src/change_tests.rs
+@@ -0,0 +1,154 @@
++use virtax_cluster::proto::{self, Placed};
++
++use super::*;
++
++fn change(state: ChangeState, why: &str) -> WholeChange {
++    WholeChange {
++        id: "chg_1".to_owned(),
++        state: state.into(),
++        why: why.to_owned(),
++        ended: state == ChangeState::Done,
++        members: vec![
++            ChangeMember {
++                machine: "mch_a".to_owned(),
++                copy: Some("mch_a2".to_owned()),
++                ..Default::default()
++            },
++            ChangeMember {
++                machine: "mch_b".to_owned(),
++                memory_lost: state == ChangeState::Aborted,
++                ..Default::default()
++            },
++        ],
++        ..Default::default()
++    }
++}
++
++fn cluster() -> State {
++    let machine = |id: &str, name: &str, on: &str| Placed {
++        id: id.to_owned(),
++        name: name.to_owned(),
++        on: Some(on.to_owned()),
++        ..Default::default()
++    };
++    crate::machines_held::with(
++        proto::State::default(),
++        vec![
++            machine("mch_a", "a", "worker-0"),
++            machine("mch_b", "b", "worker-1"),
++            machine("mch_c", "twin", "worker-0"),
++            machine("mch_d", "twin", "worker-0"),
++        ],
++    )
++}
++
++fn shown(change: &WholeChange) -> ChangeSeen {
++    let known = Known {
++        confirmed: &Confirmed::default(),
++        needs: 1,
++    };
++    seen(&cluster(), change, &known)
++}
++
++#[test]
++fn a_change_is_done_only_when_it_is_in_force_everywhere() {
++    let over = change(ChangeState::Done, "");
++    assert_eq!(stands(&over, false), (Stands::Committed, false));
++    assert_eq!(stands(&over, true), (Stands::Done, true));
++    let committed = change(ChangeState::Committed, "");
++    assert_eq!(stands(&committed, true), (Stands::Committed, false));
++}
++
++#[test]
++fn a_cancelled_change_is_never_done() {
++    let aborted = change(ChangeState::Aborted, "asked");
++    assert_eq!(stands(&aborted, true), (Stands::Aborted, false));
++    let mut over = aborted;
++    over.ended = true;
++    assert_eq!(stands(&over, true), (Stands::Aborted, true));
++    let seen = shown(&over);
++    assert_eq!((seen.why.as_deref(), seen.ended), (Some("asked"), true));
++}
++
++/// While nobody can tell which nodes must confirm, no change is done: here the
++/// record has no such change.
++#[test]
++fn what_is_not_known_is_not_done() {
++    let seen = shown(&change(ChangeState::Done, ""));
++    assert_eq!((seen.state(), seen.ended), (Stands::Committed, false));
++}
++
++#[test]
++fn the_worker_that_holds_a_change_up_is_named() {
++    let seen = shown(&change(ChangeState::Holding, ""));
++    assert_eq!(seen.waiting_for, ["worker-1"], "a has its copy");
++    let seen = shown(&change(ChangeState::Committed, ""));
++    assert_eq!(seen.waiting_for, ["worker-0", "worker-1"]);
++    let seen = shown(&change(ChangeState::Open, ""));
++    assert!(seen.waiting_for.is_empty(), "it waits for its caller");
++}
++
++#[test]
++fn a_copy_that_does_not_run_yet_is_not_ready() {
++    let mut state = cluster();
++    let known = Known {
++        confirmed: &Confirmed::default(),
++        needs: 1,
++    };
++    let of_a =
++        |state: &State| seen(state, &change(ChangeState::Open, ""), &known).members[0].state();
++    assert_eq!(of_a(&state), MemberState::Holding);
++    let Ok(_) = state.put::<Machines>(Placed {
++        id: "mch_a2".to_owned(),
++        phase: Phase::Running.into(),
++        ..Default::default()
++    });
++    assert_eq!(of_a(&state), MemberState::Copied);
++}
++
++#[test]
++fn a_machine_was_asked_by_the_machine_whose_copy_reached_it() {
++    let mut joined = change(ChangeState::Holding, "");
++    joined.members[1].asked_by = Some("mch_a2".to_owned());
++    let seen = shown(&joined);
++    let asked: Vec<Option<&str>> = seen
++        .members
++        .iter()
++        .map(|one| one.asked_by.as_deref())
++        .collect();
++    assert_eq!(asked, [None, Some("mch_a")]);
++}
++
++#[test]
++fn lost_memory_is_told() {
++    let seen = shown(&change(ChangeState::Aborted, "asked"));
++    let kept: Vec<bool> = seen.members.iter().map(|one| one.memory_kept).collect();
++    assert_eq!(kept, [true, false]);
++}
++
++#[test]
++fn only_a_refusal_as_not_ready_is_asked_again() {
++    let refused = |refusal: virtax_cluster::apply::Refusal| not_yet(&failure::of_refusal(refusal));
++    assert!(refused(ChangeNotReady::default().into()));
++    assert!(refused(WrongPhase::default().into()));
++    assert!(!refused(proto::MembershipMoved::default().into()));
++    assert!(!not_yet(&Status::unavailable("no leader")));
++}
++
++#[test]
++fn a_machine_is_found_by_its_id_or_by_a_name_that_only_it_has() {
++    let state = cluster();
++    assert_eq!(machine_id(&state, "mch_a").unwrap(), "mch_a");
++    assert_eq!(machine_id(&state, "b").unwrap(), "mch_b");
++    let code = |word| machine_id(&state, word).unwrap_err().code();
++    assert_eq!(code("twin"), Code::InvalidArgument);
++    assert_eq!(code("nobody"), Code::NotFound);
++}
++
++#[test]
++fn a_change_needs_the_position_at_which_it_was_first_seen_open() {
++    let mut state = cluster();
++    let Ok(_) = state.put::<Changes>(change(ChangeState::Done, ""));
++    assert_eq!(opened_at(&state, "chg_1", 7), 7);
++    assert_eq!(opened_at(&state, "chg_1", 9), 7);
++}

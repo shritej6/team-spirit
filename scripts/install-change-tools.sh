@@ -47,11 +47,22 @@ install_rust() {
   done
 }
 
+# One of Virtax's own tests asks this server for certificates.
+install_pebble() {
+  local version sum; version=$(pinned pebble_version); sum=$(pinned pebble_sha256)
+  ! "$INTO/bin/pebble" -version 2>/dev/null | grep -qF "$version" || return 0
+  fetch "https://github.com/letsencrypt/pebble/releases/download/v$version/pebble-linux-amd64.tar.gz" "$INTO/pebble.tar.gz" "$sum"
+  tar -xzf "$INTO/pebble.tar.gz" -C "$INTO"
+  install -m 755 "$INTO/pebble-linux-amd64/linux/amd64/pebble" "$INTO/bin/pebble"
+  rm "$INTO/pebble.tar.gz"
+}
+
 ZIG=$("$HERE/install-build-tools.sh" "$INTO" | tail -1)
 ln -sf "$ZIG/zig" "$INTO/bin/zig"
 install_go
 ln -sf "$INTO/go/bin/go" "$INTO/bin/go"
 install_linker
+install_pebble
 install_rust
 # Virtax builds its Go part with downloads turned off, so the modules are fetched here.
 # go.sum in the checkout holds their checksums.

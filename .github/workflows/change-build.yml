@@ -3,7 +3,7 @@ name: change build
 # `change-programs`, with a note of what they were built from. Limit: 60 minutes.
 on:
   push:
-    branches: [change/s3-build, change/joined]
+    branches: [change/s3-build, change/next, change/joined]
 permissions:
   contents: read
 concurrency:
@@ -49,7 +49,9 @@ jobs:
       - if: github.ref == 'refs/heads/change/s3-build'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: trial-programs, path: programs-17, if-no-files-found: error }
-      - if: steps.kept.outputs.cache-hit != 'true'
+      # One cache for each branch, as GitHub keeps 10 GB for the whole repository. Cargo builds
+      # what changed since then.
+      - if: steps.kept.outputs.cache-matched-key == ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -93,6 +95,12 @@ jobs:
         run: time scripts/ci-cluster.sh programs
         shell: bash
         env: { RAISE_AFTER: "0", DEAD_AFTER: "10" }
+      - name: One whole change, and one that is given up
+        if: github.ref != 'refs/heads/change/s3-build'
+        run: scripts/smoke-change.sh
+      - name: A machine that nobody named joins, by Venkata's test
+        if: github.ref != 'refs/heads/change/s3-build'
+        run: . scripts/images.sh; python3 -B demo/change/ripple.py joins "$PYTHON_SLIM" 5
       - name: Teleportation in every world
         run: scripts/test-split.sh built/qpu.ko
       - name: One stock worker left in place is refused
@@ -116,6 +124,20 @@ jobs:
           time demo/change/servers.sh up
         shell: bash
       - run: scripts/install-programs-servers.sh programs ubuntu@192.168.77.20 ubuntu@192.168.77.21
+      - name: One whole change across the two servers
+        if: github.ref != 'refs/heads/change/s3-build'
+        run: scripts/smoke-change.sh worker-0 worker-1
+      - name: A change that calls a sleeping machine must be cancelled
+        if: github.ref != 'refs/heads/change/s3-build'
+        run: |
+          git fetch -q --depth 1 origin "$TRIALS"
+          git checkout -q FETCH_HEAD -- demo/change scripts/test-change.sh
+          python3 demo/change/tests/borrowed.py checker/whole.py demo/change/book.py demo/change/client.py
+          scripts/test-change.sh two out/asleep --prefix asleep --seed 3301 --trials 3 --kinds none --asleep
+        env: { TRIALS: 62711712ea423bb332e0a6cf7fd19201577c134b } # change/s5-kills
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && github.ref != 'refs/heads/change/s3-build'
+        with: { name: asleep, path: out/asleep, if-no-files-found: ignore }
       - name: Logs when it fails
         if: failure()
         run: scripts/virtax-log.sh journal

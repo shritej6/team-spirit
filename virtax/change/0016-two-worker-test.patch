@@ -1,0 +1,647 @@
+diff --git a/worker/bin/src/work/tests.rs b/worker/bin/src/work/tests.rs
+index b316978..1404181 100644
+--- a/worker/bin/src/work/tests.rs
++++ b/worker/bin/src/work/tests.rs
+@@ -1213,6 +1213,9 @@ struct States {
+     restored: Mutex<Vec<(String, Vec<u8>)>>,
+     ran: Mutex<BTreeSet<String>>,
+     saves_left: Mutex<BTreeMap<String, usize>>,
++    /// The copy whose state a machine may take, by the machine: a change of
++    /// several machines gives it that.
++    becomes: Mutex<BTreeMap<String, String>>,
+ }
+ 
+ const STATE_BYTES: usize = 32 << 10;
+@@ -1265,7 +1268,9 @@ impl States {
+                 .unwrap()
+                 .values()
+                 .any(|saved| saved.iter().any(|one| one == state));
+-        if last.as_deref() != Some(state) && !started_from_a_point {
++        let copy = self.becomes.lock().unwrap().get(machine).cloned();
++        let of_its_copy = copy.and_then(|copy| self.last(&copy)).as_deref() == Some(state);
++        if last.as_deref() != Some(state) && !started_from_a_point && !of_its_copy {
+             return Err(Status::failed_precondition(format!(
+                 "the state cannot be read: it is not a state a vmm saved ({} bytes for {machine})",
+                 state.len()
+@@ -1278,6 +1283,14 @@ impl States {
+         Ok(())
+     }
+ 
++    /// Lets a vmm take the state of `copy` for `machine`.
++    fn becomes(&self, machine: &str, copy: &str) {
++        self.becomes
++            .lock()
++            .unwrap()
++            .insert(machine.to_owned(), copy.to_owned());
++    }
++
+     fn last(&self, machine: &str) -> Option<Vec<u8>> {
+         self.saved
+             .lock()
+diff --git a/worker/bin/src/work/tests/hibernation.rs b/worker/bin/src/work/tests/hibernation.rs
+index b6b8972..6004fbd 100644
+--- a/worker/bin/src/work/tests/hibernation.rs
++++ b/worker/bin/src/work/tests/hibernation.rs
+@@ -144,8 +144,32 @@ pub(super) struct Memories {
+     pub(super) available: Arc<Mutex<Option<u64>>>,
+ }
+ 
++/// The saves of a worker's memory are held until this is let go.
++pub(super) struct SavesHeld(Arc<AtomicBool>);
++
++impl Drop for SavesHeld {
++    fn drop(&mut self) {
++        self.0.store(false, Ordering::SeqCst);
++    }
++}
++
+ impl Memories {
+-    fn wrong(&self) -> Vec<String> {
++    /// Holds every save of memory until what it returns is let go.
++    pub(super) fn hold_saves(&self) -> SavesHeld {
++        self.holding_saves.store(true, Ordering::SeqCst);
++        SavesHeld(Arc::clone(&self.holding_saves))
++    }
++
++    /// The host lost its power: no memory is left here, whole or not.
++    pub(super) fn lose_power(&self) {
++        let mut kept = self.kept.lock().unwrap();
++        kept.regions.clear();
++        kept.here.clear();
++        kept.bringing.clear();
++        kept.mapped.clear();
++    }
++
++    pub(super) fn wrong(&self) -> Vec<String> {
+         self.kept.lock().unwrap().wrong.clone()
+     }
+ 
+@@ -159,6 +183,12 @@ impl Memories {
+ }
+ 
+ impl Memory for Memories {
++    fn knows(&self, layer: &MemoryLayerName) -> anyhow::Result<bool> {
++        let kept = self.kept.lock().unwrap();
++        let under = |(_, own, _): &(Vec<MemoryLayerName>, MemoryLayerName, u64)| own == layer;
++        Ok(kept.here.contains_key(layer) || kept.regions.values().any(under))
++    }
++
+     fn put_away_held(&self) -> Option<crate::memory::PutAwayHeld> {
+         *self.put_away_held.lock().unwrap()
+     }
+diff --git a/worker/bin/src/work/tests/two_workers.rs b/worker/bin/src/work/tests/two_workers.rs
+index 27e523a..9c448a3 100644
+--- a/worker/bin/src/work/tests/two_workers.rs
++++ b/worker/bin/src/work/tests/two_workers.rs
+@@ -20,6 +20,7 @@ use crate::real::{Fitted, Real};
+ 
+ mod changed;
+ mod guest;
++mod lost;
+ mod record;
+ use guest::Guest;
+ use record::Journal;
+@@ -1915,7 +1916,7 @@ mod slowed {
+     /// from: armed, the next pass waits until the bench lets it go, or
+     /// [`PATIENCE`] has passed.
+     #[derive(Default)]
+-    pub(super) struct Hold(Mutex<Option<Held>>);
++    pub(super) struct Hold(Mutex<Option<Held>>, std::sync::atomic::AtomicBool);
+ 
+     /// One armed hold: whether a pass reached it, and its release.
+     #[derive(Clone, Default)]
+@@ -1979,6 +1980,11 @@ mod slowed {
+             held
+         }
+ 
++        /// While `mute`, the worker's asks for a ticket do not arrive.
++        pub(super) fn mute(&self, mute: bool) {
++            self.1.store(mute, std::sync::atomic::Ordering::SeqCst);
++        }
++
+         /// Holds this pass if the hold is armed, and disarms it.
+         async fn pass(&self) -> bool {
+             let Some(held) = self.0.lock().unwrap().take() else {
+@@ -2139,11 +2145,11 @@ mod slowed {
+             self.0.decide_placing(change, machine)
+         }
+ 
+-        fn open_member(
+-            &self,
+-            ask: &crate::state::AskTicket,
+-        ) -> impl Future<Output = anyhow::Result<()>> + Send {
+-            self.0.open_member(ask)
++        async fn open_member(&self, ask: &crate::state::AskTicket) -> anyhow::Result<()> {
++            if self.2.1.load(std::sync::atomic::Ordering::SeqCst) {
++                anyhow::bail!("the bench lets no ask for a ticket arrive");
++            }
++            self.0.open_member(ask).await
+         }
+ 
+         async fn switch(&self, switch: Switch, by: std::time::Instant) -> Result<u64, Unswitched> {
+diff --git a/worker/bin/src/work/tests/two_workers/lost.rs b/worker/bin/src/work/tests/two_workers/lost.rs
+new file mode 100644
+index 0000000..947f72e
+--- /dev/null
++++ b/worker/bin/src/work/tests/two_workers/lost.rs
+@@ -0,0 +1,500 @@
++//! One of two workers dies at each step of a change of two machines.
++//!
++//! Both run their real program over one pool and one record. The bench makes
++//! the copies and takes a machine from a silent worker, as the control node
++//! does. A dead worker loses its program, its vmms, its memory and its storage
++//! server, which ends in order: writes that a loss of power takes with it are
++//! tried on two servers, not here.
++
++use cluster::change::Change;
++
++use super::*;
++
++const ID: &str = "chg-two";
++const A: &str = "mch-a";
++const B: &str = "mch-b";
++const WRITES: u64 = 500;
++
++fn copy_of(machine: &str) -> String {
++    format!("{machine}-copy")
++}
++
++/// The phase each vmm of a worker has `machine` in.
++fn held(processes: &FakeProcesses, machine: &str) -> Vec<i32> {
++    let running = processes.running.lock().unwrap();
++    let held = running.values().filter_map(|(_, vmm)| {
++        let vmm = vmm.0.lock().unwrap();
++        let (held, phase) = vmm.holding.as_ref()?;
++        (held.id == machine).then_some(*phase)
++    });
++    held.collect()
++}
++
++/// Looks all along whether a machine runs in two vmms at one time.
++struct TwoLives {
++    seen: Arc<Mutex<Vec<String>>>,
++    end: Arc<std::sync::atomic::AtomicBool>,
++}
++
++impl TwoLives {
++    fn watch(bench: &Bench) -> Self {
++        let sides = [0, 1].map(|side| Arc::clone(&bench.sides[side].processes));
++        let (seen, end) = (Arc::default(), Arc::default());
++        let (found, stop): (Arc<Mutex<Vec<String>>>, Arc<std::sync::atomic::AtomicBool>) =
++            (Arc::clone(&seen), Arc::clone(&end));
++        std::thread::spawn(move || {
++            let runs = i32::from(machine::Phase::Running);
++            while !stop.load(std::sync::atomic::Ordering::SeqCst) {
++                for id in [A, B] {
++                    let lives = sides.iter().flat_map(|side| held(side, id));
++                    if lives.filter(|phase| *phase == runs).count() > 1 {
++                        found.lock().unwrap().push(String::from(id));
++                    }
++                }
++                std::thread::sleep(Duration::from_millis(1));
++            }
++        });
++        Self { seen, end }
++    }
++
++    fn none(self) {
++        self.end.store(true, std::sync::atomic::Ordering::SeqCst);
++        let seen = self.seen.lock().unwrap();
++        assert!(seen.is_empty(), "two lives of {:?}", seen.first());
++    }
++}
++
++/// Two machines in a change, one on each worker, and what was known of them
++/// before it.
++struct Trial {
++    bench: Bench,
++    lives: TwoLives,
++    written: [Writing; 2],
++}
++
++impl Trial {
++    async fn up(place: u8) -> Self {
++        let bench = Bench::up(place, None).await;
++        for side in &bench.sides {
++            bench.health(&side.name, cluster::Found::Alive).await;
++        }
++        bench.machine(A, "worker-0").await;
++        bench.machine(B, "worker-1").await;
++        let serves = bench.serves();
++        let written = [A, B].map(|id| Writing::start(id, &format!("dsk-{id}"), &serves));
++        for one in &written {
++            bench.ok("the first writes", one.until_written(WRITES).await);
++            one.pause(true);
++        }
++        let lives = TwoLives::watch(&bench);
++        Self {
++            bench,
++            lives,
++            written,
++        }
++    }
++
++    async fn begin(&self) {
++        self.bench
++            .propose(Change::BeginChange(cluster::BeginChange {
++                id: ID.into(),
++                made: None,
++                machines: vec![A.into(), B.into()],
++                ripple: false,
++                limit_ms: 60_000,
++                most: 8,
++                key: String::new(),
++            }))
++            .await;
++    }
++
++    async fn copies(&self) {
++        for machine in [A, B] {
++            self.bench.until_safe(machine).await;
++            self.bench.propose(copy(machine)).await;
++        }
++        self.bench.until_change(cluster::ChangeState::Open).await;
++        for machine in [A, B] {
++            let copy = copy_of(machine);
++            // The record must know it too: a commit asks for running copies.
++            let runs = || {
++                let placed = self.bench.placed(&copy);
++                self.bench.runs(&copy).len() == 1
++                    && placed.is_some_and(|copy| copy.phase() == model::Phase::Running)
++            };
++            self.bench.reach("the copy runs", runs).await;
++        }
++    }
++
++    async fn abort(&self) {
++        self.bench
++            .propose(Change::AbortChange(cluster::AbortChange {
++                id: ID.into(),
++                why: "a server is lost".into(),
++            }))
++            .await;
++    }
++
++    /// Commits, and has the decision place both machines on worker-1.
++    async fn commit_to_worker_1(&self) {
++        let change = self.bench.change().expect("the change is there");
++        self.bench.places("worker-0", false).await;
++        for machine in [A, B] {
++            self.bench.states().becomes(machine, &copy_of(machine));
++        }
++        self.bench
++            .propose(Change::CommitChange(cluster::CommitChange {
++                id: ID.into(),
++                membership: change.membership,
++            }))
++            .await;
++        self.bench
++            .until_change(cluster::ChangeState::Committed)
++            .await;
++        self.bench.places("worker-0", true).await;
++        for machine in [A, B] {
++            let on = self.bench.placed(machine).and_then(|placed| placed.on);
++            assert_eq!(on.as_deref(), Some("worker-1"), "{machine}");
++        }
++    }
++
++    /// Waits until both machines run on `worker` from the last state that
++    /// `side` saved of them, taken once, with their disks as written.
++    async fn whole_on(&self, worker: &str, side: impl Fn(&str) -> String) {
++        for (machine, written) in [A, B].into_iter().zip(&self.written) {
++            self.bench
++                .until_on(machine, worker, model::Phase::Running)
++                .await;
++            let taken = self.bench.states().restored_of(machine);
++            assert_eq!(
++                taken.last(),
++                self.bench.states().last(&side(machine)).as_ref(),
++                "{machine} runs with the memory of the decided side"
++            );
++            self.bench.ok(machine, written.read_back().await);
++        }
++    }
++
++    /// Ends the change, and looks at what must hold after every trial.
++    async fn end(self) {
++        self.finish(|written| {
++            written.end();
++        })
++        .await;
++    }
++
++    /// The same where the disks were served by a worker that died: no answer
++    /// comes to the guests that wrote them.
++    async fn end_with_its_disks_lost(self) {
++        self.finish(Writing::end_with_its_disk_lost).await;
++    }
++
++    async fn finish(self, end: fn(Writing)) {
++        self.bench
++            .reach("the change can be ended", || {
++                self.bench.change().is_some_and(|change| {
++                    change.ended || change.state() != cluster::ChangeState::Closing
++                })
++            })
++            .await;
++        self.bench.until_ended().await;
++        for side in &self.bench.sides {
++            assert_eq!(side.memories.wrong(), Vec::<String>::new(), "{}", side.name);
++        }
++        self.lives.none();
++        // The guests end before the storage servers that they talk to.
++        self.written.into_iter().for_each(end);
++        self.bench.down().await;
++    }
++}
++
++fn copy(machine: &str) -> Change {
++    let boot = || String::from("boot");
++    Change::CopyChange(cluster::CopyChange {
++        id: ID.into(),
++        machine: machine.into(),
++        copy: copy_of(machine),
++        point: format!("pnt-{machine}"),
++        captured: vec![cluster::CapturedDisk {
++            name: boot(),
++            disk: format!("frz-{machine}"),
++            live: format!("dsk-{machine}-live-2"),
++        }],
++        disks: vec![cluster::CopyOfDisk {
++            name: boot(),
++            disk: format!("dsk-{machine}-copy"),
++            live: format!("dsk-{machine}-copy-live"),
++        }],
++        made: None,
++    })
++}
++
++impl Bench {
++    fn states(&self) -> &Arc<States> {
++        self.sides[0].processes.states.as_ref().expect("it has one")
++    }
++
++    fn change(&self) -> Option<cluster::WholeChange> {
++        self.agreed()
++            .table::<virtax_cluster::state::Changes>()
++            .get(&String::from(ID))
++            .cloned()
++    }
++
++    /// The sides on which a vmm lets `machine` run.
++    fn runs(&self, machine: &str) -> Vec<usize> {
++        let runs = i32::from(machine::Phase::Running);
++        let on = |side: &usize| held(&self.sides[*side].processes, machine).contains(&runs);
++        (0..2).filter(on).collect()
++    }
++
++    async fn reach(&self, what: &str, done: impl Fn() -> bool) {
++        let reached = tokio::time::timeout(PATIENCE, async {
++            while !done() {
++                tokio::time::sleep(Duration::from_millis(5)).await;
++            }
++        })
++        .await;
++        if reached.is_err() {
++            let safe = [A, B].map(|id| virtax_cluster::apply::change::safe(&self.agreed(), id));
++            let placed = [A, B].map(|id| self.placed(id));
++            let change = self.change();
++            self.fail(&format!(
++                "not in time: {what}; {change:?}; safe: {safe:?}; placed: {placed:?}"
++            ));
++        }
++    }
++
++    async fn until_change(&self, state: cluster::ChangeState) {
++        self.reach(&format!("the change is {state:?}"), || {
++            self.change().is_some_and(|change| change.state() == state)
++        })
++        .await;
++    }
++
++    async fn until_safe(&self, machine: &str) {
++        self.reach(&format!("{machine} is safe"), || {
++            virtax_cluster::apply::change::safe(&self.agreed(), machine).is_ok()
++        })
++        .await;
++    }
++
++    async fn until_ended(&self) {
++        let ended = tokio::time::timeout(PATIENCE, async {
++            let end = || Change::EndChange(cluster::EndChange { id: ID.into() });
++            while let Err(why) = self.try_propose(end()).await {
++                tracing::info!(why, "the change is not ended yet");
++                tokio::time::sleep(Duration::from_millis(50)).await;
++            }
++        })
++        .await;
++        if ended.is_err() {
++            self.fail(&format!("the change does not end: {:?}", self.change()));
++        }
++    }
++
++    async fn health(&self, worker: &str, found: cluster::Found) {
++        self.propose(Change::Health(cluster::FoundHealth {
++            node: worker.into(),
++            found: found as i32,
++        }))
++        .await;
++    }
++
++    /// Whether `worker` takes machines from now on.
++    async fn places(&self, worker: &str, takes: bool) {
++        let node = String::from(worker);
++        self.propose(match takes {
++            true => Change::Include(cluster::IncludeNode { node }),
++            false => Change::Exclude(cluster::ExcludeNode { node }),
++        })
++        .await;
++    }
++
++    /// Worker `side` is gone: its program, its vmms and its storage server.
++    async fn dies(&mut self, side: usize) {
++        if let Some(running) = self.sides[side].worker.take() {
++            running.stop.cancel();
++            let _ = running.working.await;
++            running.runtime.shutdown_background();
++        }
++        let vmms = std::mem::take(&mut *self.sides[side].processes.running.lock().unwrap());
++        for (stop, _) in vmms.into_values() {
++            stop.cancel();
++        }
++        if let Some(serving) = self.sides[side].storage.take() {
++            serving.stop.cancel();
++            let _ = serving.served.await;
++        }
++        self.sides[side].memories.lose_power();
++        let name = self.sides[side].name.clone();
++        self.health(&name, cluster::Found::Dead).await;
++    }
++
++    async fn comes_back(&mut self, side: usize) {
++        let side = &mut self.sides[side];
++        side.storage = Some(serve_storage(&side.directory, &side.memories, &self.stop));
++        side.start_worker(&self.common, &self.stop);
++        let name = side.name.clone();
++        self.health(&name, cluster::Found::Alive).await;
++    }
++
++    /// What the control node does for a machine that waits for its ticket on a
++    /// silent worker.
++    async fn take_over(&self, machine: &str) -> Result<(), String> {
++        let disk = format!("dsk-{machine}");
++        self.try_propose(Change::TakeOver(cluster::TakeOver {
++            id: ID.into(),
++            machine: machine.into(),
++            from: "worker-1".into(),
++            lives: vec![cluster::LiveName {
++                live: format!("{disk}-taken"),
++                disk,
++            }],
++            why: "nothing was heard of it".into(),
++        }))
++        .await
++        .map(drop)
++    }
++}
++
++/// Worker-1 dies while the memory of its machine is being saved. The change is
++/// given up: the other machine goes on with its memory. The machine of the
++/// lost worker is an ordinary lost machine, and starts from its disks there.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_worker_lost_in_the_hold_gives_the_change_up_and_only_its_machine_starts_cold() {
++    let mut trial = Trial::up(0).await;
++    let saves = trial.bench.sides[1].memories.hold_saves();
++    trial.begin().await;
++    trial.bench.until_safe(A).await;
++    assert!(
++        virtax_cluster::apply::change::safe(&trial.bench.agreed(), B).is_err(),
++        "a machine whose memory is not whole in the pool is not safe"
++    );
++    trial.bench.dies(1).await;
++    drop(saves);
++    trial.abort().await;
++    trial
++        .bench
++        .until_on(A, "worker-0", model::Phase::Running)
++        .await;
++    assert_eq!(
++        trial.bench.states().restored_of(A).last(),
++        trial.bench.states().last(A).as_ref()
++    );
++    assert_eq!(trial.bench.runs(B), Vec::<usize>::new());
++    trial.bench.comes_back(1).await;
++    trial
++        .bench
++        .reach("the lost machine runs again", || {
++            trial.bench.runs(B).len() == 1
++        })
++        .await;
++    assert_eq!(trial.bench.states().restored_of(B).len(), 0);
++    trial.end().await;
++}
++
++/// Worker-1 dies after both machines are saved and their copies run. Nothing
++/// is decided yet, so both machines go on as they were, on worker-0.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_worker_lost_before_the_decision_costs_no_machine_its_memory() {
++    let mut trial = Trial::up(2).await;
++    trial.begin().await;
++    trial.copies().await;
++    trial.bench.dies(1).await;
++    trial.abort().await;
++    trial
++        .whole_on("worker-0", |machine| machine.to_owned())
++        .await;
++    trial.end().await;
++}
++
++/// Worker-1 has both machines paused after the decision, and dies before its
++/// ask for a ticket arrives. Both run on worker-0 as their copies were.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_worker_lost_between_the_decision_and_its_ticket_is_replaced_with_the_decided_side() {
++    let mut trial = Trial::up(4).await;
++    trial.decided_and_paused().await;
++    trial.bench.dies(1).await;
++    for machine in [A, B] {
++        let taken = trial.bench.take_over(machine).await;
++        trial.bench.ok(machine, taken);
++    }
++    trial.whole_on("worker-0", copy_of).await;
++    trial.end().await;
++}
++
++/// Worker-1 is only slow: its asks arrive after its machines were taken from
++/// it. It must give its paused vmms up and let none of them run.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_slow_worker_whose_machines_were_taken_never_lets_them_run() {
++    let trial = Trial::up(6).await;
++    trial.decided_and_paused().await;
++    for machine in [A, B] {
++        let taken = trial.bench.take_over(machine).await;
++        trial.bench.ok(machine, taken);
++    }
++    trial.bench.holds.of("worker-1").mute(false);
++    trial.whole_on("worker-0", copy_of).await;
++    let gone = || {
++        let left = |id| held(&trial.bench.sides[1].processes, id).len();
++        left(A) + left(B) == 0
++    };
++    trial.bench.reach("the slow worker gives up", gone).await;
++    trial.end().await;
++}
++
++/// Worker-1 dies after it let both machines run. They are ordinary lost
++/// machines: nobody may take them, and their saved state is used up, so they
++/// start from their disks once their worker is back.
++#[tokio::test(flavor = "multi_thread")]
++async fn a_worker_lost_after_its_ticket_takes_its_machines_with_it_until_it_is_back() {
++    let mut trial = Trial::up(8).await;
++    trial.begin().await;
++    trial.copies().await;
++    trial.commit_to_worker_1().await;
++    for machine in [A, B] {
++        trial
++            .bench
++            .reach("it was let run", || trial.bench.runs(machine) == [1])
++            .await;
++    }
++    let taken = [A, B].map(|id| trial.bench.states().restored_of(id).len());
++    trial.bench.dies(1).await;
++    for machine in [A, B] {
++        let refused = trial.bench.take_over(machine).await;
++        assert!(refused.is_err(), "{machine} ran: nobody may take it");
++    }
++    trial.bench.comes_back(1).await;
++    for machine in [A, B] {
++        let again = || trial.bench.runs(machine).len() == 1;
++        trial.bench.reach("it runs again", again).await;
++    }
++    let after = [A, B].map(|id| trial.bench.states().restored_of(id).len());
++    assert_eq!(after, taken, "a saved state is taken once");
++    trial.end_with_its_disks_lost().await;
++}
++
++impl Trial {
++    /// Decided, with both machines paused on worker-1, whose asks for their
++    /// tickets do not arrive.
++    async fn decided_and_paused(&self) {
++        self.begin().await;
++        self.copies().await;
++        self.bench.holds.of("worker-1").mute(true);
++        self.commit_to_worker_1().await;
++        let paused = [i32::from(machine::Phase::Paused)];
++        for machine in [A, B] {
++            let there = || held(&self.bench.sides[1].processes, machine) == paused;
++            self.bench.reach("it is taken paused", there).await;
++        }
++        tokio::time::sleep(Duration::from_secs(1)).await;
++        for machine in [A, B] {
++            assert_eq!(
++                self.bench.runs(machine),
++                Vec::<usize>::new(),
++                "{machine} runs without a ticket"
++            );
++        }
++    }
++}

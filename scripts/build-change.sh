@@ -6,6 +6,7 @@
 # Needs the tools of install-change-tools.sh on PATH. The checkout is reset: keep no work of
 # your own in it. Writes build.json beside the programs: what was built, and from what.
 # PATCHES names other folders of patches, separated by spaces. They go on in this order.
+# OUR_COMMIT names our commit where this folder is a copy without Git.
 # Not the release build of Virtax: no optimisation across crates, so that it ends in minutes.
 # Do not compare its speed with Virtax's own programs.
 set -euo pipefail
@@ -31,5 +32,5 @@ MESSAGES=$(mktemp); trap 'rm -f "$MESSAGES"' EXIT
 build "$MESSAGES"
 python3 "$ROOT/scripts/keep-times.py" save "$CHECKOUT"
 for program in "${PROGRAMS[@]}"; do install -m 0755 "target/release/$program" "$OUT/$program"; done
-COMMIT=$(git -C "$ROOT" rev-parse HEAD)
+COMMIT=${OUR_COMMIT:-$(git -C "$ROOT" rev-parse HEAD)}
 python3 "$ROOT/scripts/build-note.py" "$OUT" "$MESSAGES" "$PINNED" "$COMMIT" "${FILES[@]}"
