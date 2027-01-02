@@ -13,7 +13,7 @@
 | **3,000** | [uninterrupted upgrades](results/README.md#1000-live-upgrades) succeeded |
 | **33 of 95** | [scenarios failed](results/README.md#the-upgrade-killed-at-each-of-its-steps) when we interrupted our original upgrade |
 | **0 of 53** | [scenarios failed](results/README.md#the-upgrade-killed-at-each-of-its-steps) after the correction |
-| **1,000** | [futures](results/README.md#two-servers-and-one-that-loses-its-power) ran across two servers in 32 seconds |
+| **1,000** | [futures](results/README.md#two-servers-and-one-that-loses-its-power) of a small test program ran across two servers in 32 seconds |
 
 </div>
 
@@ -21,9 +21,9 @@
 - **Why Virtax.** It saves a whole running machine and starts copies from that exact moment.
 - **What we engineered.** A device inside Virtax's machine monitor, its Linux driver, and an engine that gives every copy a different future.
 - **What we found.** A flaw in our own upgrade to post-quantum encryption, which 3,000 successful runs had not shown.
-- **Check it yourself.** `./run verify` calculates every recorded total again, in about a minute.
+- **Check it yourself.** `./run verify` checks eight recorded runs again, with both nginx results, in about a minute.
 
-The machines, the server and the encryption are real. The quantum device `/dev/qpu0` is simulated.
+The machines, the server and the encryption are real. The quantum device `/dev/qpu0` is simulated: it gives each copy a different answer, here the step at which the upgrade is stopped.
 
 Team Spirit's entry for the [Virtax Holiday Hackathon 2026](https://virtax.dev/hackathon/).
 
@@ -70,11 +70,11 @@ Virtax already saves running machines, starts copies from memory and places them
 | We built | What it makes possible |
 |---|---|
 | **A device in the machine monitor**, Rust | A running machine can ask a question that has more than one answer. [Patch 1](virtax/patches/0001-give-machines-a-quantum-device.patch), [recorded test](docs/VALIDATION.md#a-machine-copied-with-its-question-open) |
-| **Save and restore with the request still open** | The machine is saved in the middle of its question, and every copy asks it again. [Patch 1](virtax/patches/0001-give-machines-a-quantum-device.patch), [recorded test](docs/VALIDATION.md#a-machine-copied-with-its-question-open) |
-| **A Linux driver**, C | Programs use `/dev/qpu0` like any other file. [Source](driver/qpu.c), [automatic build](.github/workflows/build-driver.yml) |
+| **Save and restore with the request still open** | The machine is saved in the middle of its question, and every copy asks it again. We use the hooks that Virtax offers to devices. [Patch 1](virtax/patches/0001-give-machines-a-quantum-device.patch), [recorded test](docs/VALIDATION.md#a-machine-copied-with-its-question-open) |
+| **A Linux driver**, C | Programs use `/dev/qpu0` like any other file. [Source](driver/qpu.c), [recorded test](docs/VALIDATION.md#a-machine-that-is-copied-while-it-runs) |
 | **The futures engine**, Python | Each copy gets another answer and goes its own way. Killed at random, the engine loses no future. [Source](engine/README.md), [kill test](docs/VALIDATION.md#the-engine-killed-at-random) |
-| **Faster copies**, Rust | 19 to 34% less time in our two large workloads, on six runners with three types of processor. [Patch 2](virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch), [benchmark](results/README.md#why-were-copies-slow-and-what-did-we-change) |
-| **One run across two servers** | 1,000 futures in 32 seconds. When one server was lost, every verdict stayed the same. [Setup](scripts/install-two-servers.sh), [power cuts](results/README.md#two-servers-and-one-that-loses-its-power) |
+| **Faster copies**, Rust | 19 to 34% less time than copies without it, in our two large workloads, on six runners with three types of processor. [Patch 2](virtax/patches/0002-give-a-copy-the-pages-it-will-write.patch), [benchmark](results/README.md#why-were-copies-slow-and-what-did-we-change) |
+| **One run across two servers** | 1,000 futures of a small test program in 32 seconds. When one server lost its power, the run took 62.5 seconds, and every verdict stayed the same. [Setup](scripts/install-two-servers.sh), [power cuts](results/README.md#two-servers-and-one-that-loses-its-power) |
 | **An independent checker and a release gate**, Python | A second program calculates the result again. Missing evidence never counts as a pass. [Checker](checker/README.md), [gate](release/README.md), [packages](results/evidence/README.md) |
 
 We also built the [shield](shield/README.md), which gives a running nginx a post-quantum key exchange without a restart.
@@ -128,7 +128,7 @@ try:
 
 **The flaw was in our own upgrade implementation.**
 
-Three thousand upgrades had succeeded, and none of them had been interrupted. The original upgrade called into nginx step by step. If it was stopped between two of those calls, nginx could crash. An upgrade that always runs to its end never shows this.
+Three thousand upgrades on plain Linux had succeeded, and none of them had been interrupted. The original upgrade made nginx run our calls one by one, and put nginx back at the end. If it was stopped before that, nginx crashed. An upgrade that always runs to its end never shows this.
 
 So we stopped it at every step, each time in its own copy of one running machine.
 
@@ -144,9 +144,9 @@ So we stopped it at every step, each time in its own copy of one running machine
 
 **33 failures: 11 lost the main process, and 22 lost connections.** They come from one design mistake, not from 33 separate bugs.
 
-**The correction.** nginx now loads our code by itself after one short entry, so the upgrade can be stopped at any point. This also takes fewer steps: 52 in place of 94. With one uninterrupted control, that makes 53 scenarios in place of 95. **None of them failed.**
+**The correction.** nginx now loads our code by itself after one short entry, so the upgrade can be stopped at each of its steps. This also takes fewer steps: 52 in place of 94. With one uninterrupted control, that makes 53 scenarios in place of 95. **None of them failed.**
 
-**The check.** All 148 scenarios were run again three times on plain Linux, without Virtax. Every verdict was the same. [Details](results/README.md#the-upgrade-killed-at-each-of-its-steps)
+**The check.** All 148 scenarios were run again three times on plain Linux, without Virtax. Every verdict was the same. In 2,400 extra tries of step 30 alone, 25 passed, probably because our check was too quick. [Details](results/README.md#the-upgrade-killed-at-each-of-its-steps)
 
 > 33 of 95 counts the steps that we tested. It is not the chance of a failure in real use: these steps last only milliseconds.
 
@@ -189,25 +189,27 @@ A running server also lives in its memory, processes, loaded libraries and open 
 
 <a href="docs/images/readme/same-disk-4k.webp"><img src="docs/images/readme/same-disk.webp" alt="Same disk, different realities. A freshly restarted server passes 53 of 53 scenarios. A copy of the running server, which still holds the older library in memory, refuses the upgrade in all 27." width="100%"></a>
 
-*Same disk. Different realities. A second state, in our first test: the fresh server passed, and the copies refused the upgrade. The cause was a limit of our own tool, which we then removed.*
+*Same disk. Different realities. In our first test, after an update of the library libc on the disk, the fresh server passed and the copies refused the upgrade. The cause was a limit of our own tool, which we then removed.*
 
 In the other states, both ways agreed. [All 13 states](docs/LIVE.md)
 
-**Where plain restarts are enough.** They also find all 33 failures, and for a small server they are often faster. Copies win when a server takes long to prepare:
+**Where plain restarts are enough.** They also find all 33 failures, and for a small server they are often faster. Copies can win when there are many futures and a server takes long to prepare:
 
 | nginx, 53 futures | Copies | Plain restarts |
 |---|---|---|
 | 20 open connections | 22.9 s | **15.3 s** |
 | 400 open connections | **29.5 s** | 37.8 s |
 
-[Measurement and limits](docs/BUSY.md)
+Most of this preparation is work of our own test customers, and faster ones would help the restarts. [Measurement and limits](docs/BUSY.md)
 
 ### Safety by Design
 
-- **Isolated.** A rehearsal copy has its own network with no way out, so it never meets a real customer.
-- **Judged by another program.** The checker is written apart from the engine.
-- **Unknown means no.** One failed or unknown scenario stops the change.
-- **Checked again.** If the live server changed after it was copied, nothing is applied. About 0.2 seconds remain between this last look and the change.
+Two programs rehearse a change. [`rehearse.py`](shield/rehearse.py) tries a plan on one copy of the live server. [Our live test](docs/LIVE.md) also stops the upgrade at every step.
+
+- **Isolated.** The copies have no way out to the real network, so they never meet a real customer.
+- **Counted again by another program.** In the live test, the checker calculates the result again. It shares no code with the engine.
+- **Unknown means no.** In the live test, one failed or unknown scenario stops the change.
+- **Checked again.** If the live server changed after it was copied, nothing is applied. In `rehearse.py`, about 0.2 seconds remain between this last look and the change.
 - **Reversible.** New connections are tested after the change. If a test fails, the shield switches back.
 
 This is a hackathon prototype for one kind of nginx, not a product for production. [Known limits](docs/STATUS.md#known-limits)
@@ -233,11 +235,11 @@ git clone https://github.com/shritej6/team-spirit && cd team-spirit
 ./run verify
 ```
 
-After about a minute, the last line must say `All agree. Complete: all 8 recorded runs were checked.` This calculates the totals again from the [raw records](results/README.md), compares the files with their published checksums, and runs 450 payment futures again. **It does not repeat the nginx upgrade or start any Virtax machine.**
+After about a minute, the last line must say `All agree. Complete: all 8 recorded runs were checked.` This calculates the totals of these runs again from their [raw records](results/app), compares the files with their published checksums, and runs 450 payment futures again. **It does not repeat the nginx upgrade or start any Virtax machine.**
 
 ### Level 3. Repeat, on your own server
 
-You need an x86-64 Linux server with KVM and 16 GB of memory. `./run doctor` says what is missing. Then [build and install our version of Virtax](engine/README.md#try-it), and run [the killed upgrade](scripts/test-upgrade.sh). Expected: 33 of 95 before the correction, and 0 of 53 after it. [This workflow](.github/workflows/split.yml) does all of it on GitHub, and [here is a recorded run](https://github.com/shritej6/team-spirit/actions/runs/53070070526).
+You need an x86-64 Linux server with KVM and 16 GB of memory. `./run doctor` says what is missing. Then [build and install our version of Virtax](engine/README.md#try-it), build the shield and its older version [as in this workflow](.github/workflows/build-shield.yml), and run [the killed upgrade](scripts/test-upgrade.sh). Expected: 33 of 95 before the correction, and 0 of 53 after it. [GitHub runs this test too](.github/workflows/split.yml), and [here is a recorded run](https://github.com/shritej6/team-spirit/actions/runs/53070070526).
 
 <details>
 <summary><b>More experiments on the same engine</b></summary>
