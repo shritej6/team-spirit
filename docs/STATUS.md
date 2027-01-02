@@ -25,7 +25,7 @@ What works, where was it checked, and what are the known limits? The engine, the
 |---|---|
 | Mission Control | Not yet tried by a person who has not seen the project. Frames for each second are not measured |
 | A finished copy that goes back to its open question | Not finished, and nothing else uses it. 300 futures passed. A run of 1,000 met its time limit |
-| A helper machine of the live test that stopped by itself | Seen twice, cause unknown. The test then gives no result for that state |
+| A helper machine of the live test that stopped by itself | Seen three times, cause unknown. The test then gives no result for that state, and fails |
 | The rehearsal | About 0.2 s remain between the last look at the live server and the upgrade |
 | Recorded runs of the page | They do not note which code they tested, so their release decision is REVIEW. They hold no times, so they give no curve of when the range closed |
 | A tree of 820 saved points with a pool of 24 GiB | Does not end. With 48 GiB it does ([POINTS.md](POINTS.md)) |
