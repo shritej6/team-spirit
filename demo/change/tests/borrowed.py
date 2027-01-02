@@ -13,10 +13,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-FAKE, JUDGE, CUSTOMERS = "be8e229b1db8d2f57723cb6e44f75845fdddec4a", "dd3b2468601d41d6abf0b2c7a6c9388bc981a2b7", \
+FAKE, JUDGE, CUSTOMERS = "075a18acacc8fdf23ce0ecf270dc610edbcc8ed1", "dd3b2468601d41d6abf0b2c7a6c9388bc981a2b7", \
     "20c008395ab0311615929c6fecf67a46e1b74b15"
 ONE, TWO = "8240c6d736831ffff41bd978a333f001c3f4c46b", "dd247e51db14e425e4f099feb077393c3a482ab5"
-PARTS = {  # from claude/project-thread-zlubjk, change/v6, change/v5, change/s4-proof and change/v7
+PARTS = {  # from change/v4, change/v6, change/v5, change/s4-proof and change/v7
     "demo/change/fake_vx.py": FAKE, "checker/whole.py": JUDGE,
     "demo/change/book.py": CUSTOMERS, "demo/change/client.py": CUSTOMERS, "demo/hold/cluster.sh": ONE,
     "demo/change/servers.sh": TWO, "demo/change/lose.sh": TWO,
