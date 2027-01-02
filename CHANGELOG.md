@@ -13,6 +13,7 @@ First version, made for the Virtax Holiday Hackathon 2026.
 - **Evidence packages and a release check** that answers PASS, BLOCK or REVIEW.
 - **Mission Control.** It shows runs in the browser, live or recorded.
 - **Faster copies.** A second patch loads the memory that a copy will write.
+- **Live move at every step.** A test moves the running machine to another server before each of the 52 steps of the upgrade.
 - **Examples:** a payment, a Valkey cluster, NVIDIA cudaq-qec, recorded data of Google's chip, records of a quantum computer of IBM, and Ubuntu's package update.
 
 ### Fixed

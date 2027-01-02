@@ -12,6 +12,7 @@ A **future** is one way that a program can go on. In most folders the program as
 | [live](live) | Does a copy of the live server say something else than a fresh start? | [LIVE.md](../docs/LIVE.md), `scripts/test-live.sh` |
 | [instant](instant) | Does a copy hold an upgrade that is saved in the middle of a step? What if the repair is killed too? | [INSTANT.md](../docs/INSTANT.md), `scripts/test-instant.sh` |
 | [power](power) | What does a kill leave, and what does a power cut at the same instant leave? | [POWER.md](../docs/POWER.md), `scripts/test-power.sh` |
+| [move](move) | Can the running machine move to another server at each step of the upgrade? | [Results](move/README.md), `demo/move/test.sh` |
 | [packages](packages) | The same for Ubuntu's own package update | [PACKAGES.md](../docs/PACKAGES.md), `scripts/test-packages.sh` |
 
 ## What copies cost
