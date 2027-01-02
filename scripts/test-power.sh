@@ -4,7 +4,7 @@
 # line for each machine. demo/power/summary.py judges all of them together.
 # usage: test-power.sh DIRECTORY HOW[:PART/OF]... (now, before, cut, config, page, part, undo, clean)
 # sleep-HOW hibernates the machine at each step instead, and lets the change end:
-# demo/power/slept.py judges that.
+# demo/power/slept.py judges that. cut, config, page and part have a planted fault.
 # Needs the shield in shield/build and its older parts in shield/build-before.
 # PARALLEL is the number of steps at one time, 6 unless given.
 set -euo pipefail

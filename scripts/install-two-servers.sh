@@ -3,6 +3,7 @@
 # with our monitor on both. This host also serves the disk that both share.
 # usage: install-two-servers.sh SECOND_ADDRESS PATH_TO_SPDK PATH_TO_VMM
 # Needs SSH with a key, and sudo without a password, to both hosts.
+# Each of them is a worker, which runs machines. This one also has the control node.
 set -euo pipefail
 [ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 SECOND=$1
@@ -16,6 +17,7 @@ find_route "$SECOND"
 POOL_SIZE=${POOL_SIZE:-256G}
 NAME=nqn.2026-12.team-spirit:worker
 
+# One worker for cluster.toml. The host_id is the text team-spirit with the number, in hex.
 worker() { # number, address
   cat <<T
 [[worker]]
@@ -36,6 +38,7 @@ link_key() { # makes this host's key if it has none, and prints the public half
   sudo test -s /etc/ts-link/key || wg genkey | sudo install -m 600 /dev/stdin /etc/ts-link/key
   sudo cat /etc/ts-link/key | wg pubkey
 }
+# Runs the script that it reads on the other host. `declare -f` sends our functions along.
 on_second() { ssh -o BatchMode=yes "$USER@$SECOND" bash -s; }
 
 for host in "$FIRST" "$SECOND"; do

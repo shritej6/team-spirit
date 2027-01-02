@@ -1,14 +1,18 @@
 <!doctype html>
+<!-- The page of Mission Control. It holds the empty parts, and app.js fills them. app/__main__.py
+     serves it, and app/export.py writes it with the recorded runs into one file. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The app puts a secret here. A request that changes something must carry it. -->
 <meta name="key" content="{{key}}">
 <title>Mission Control</title>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
+<!-- What is shown, and the forms to start or choose a run. The first form is only for a live app. -->
 <header>
   <div id="mission"><p id="mode"></p><h1 id="title">Mission Control</h1><p id="about"></p></div>
   <form id="start" hidden>
@@ -23,11 +27,13 @@
     <button id="versions" type="button" hidden>Before and after</button>
   </div>
 </header>
+<!-- An error, the sentence about the run, and the one about "Before and after". -->
 <p id="said" role="alert"></p>
 <p id="story"></p>
 <p id="verdict"></p>
 <main>
   <div id="left">
+  <!-- Of the next two only one is in sight: the run, or the two versions side by side. -->
   <section id="picture" aria-label="The futures">
     <canvas id="canvas" tabindex="0" role="application" aria-label="Every future. Arrow keys go from one to the next, failed ones first."></canvas>
     <div id="sides"></div>
@@ -40,6 +46,7 @@
     <div id="halves"></div>
     <ul id="signs"></ul>
   </section>
+  <!-- Inside a failed machine: its own shell, or the recorded answers of one that is gone. -->
   <section id="terminal" aria-labelledby="where" hidden>
     <div id="bar"><div><h2 id="where"></h2><p id="truth"></p></div>
       <button id="leave" type="button">Close</button></div>
@@ -49,6 +56,7 @@
       <input id="typed" name="command" maxlength="2000" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="A command to run in this machine"></form>
   </section>
   </div>
+  <!-- The column on the right: the numbers, the release decision and the chosen future. -->
   <aside>
     <section id="change" aria-live="polite"></section>
     <section id="rate">
@@ -73,6 +81,7 @@
     </div>
   </aside>
 </main>
+<!-- The full report of the chosen failed future. -->
 <dialog id="report" aria-labelledby="about-report">
   <div id="top"><h2 id="about-report"></h2><button id="shut" type="button">Close</button></div>
   <div id="whole" tabindex="0"></div>

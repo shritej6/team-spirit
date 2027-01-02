@@ -5,7 +5,8 @@
 # worker process, and the shield as it was before this test found its fault.
 # Leaves NAME.json, NAME.worlds and NAME.steps in DIRECTORY.
 # usage: test-upgrade.sh PATH_TO_QPU_KO DIRECTORY [PARALLEL]
-# Needs the shield in shield/build and its older parts in shield/build-before.
+# Needs the shield in shield/build and its older parts in shield/build-before, and a
+# cluster on x86-64 with our monitor.
 set -euo pipefail
 [ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."

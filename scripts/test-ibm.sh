@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Needs a cluster on x86-64 with our monitor. DATA is a folder such as results/ibm-simulated.
 # Every different outcome of IBM measurement records, each read and judged in
 # its own copy of a machine. Only this classical program is copied, never the
 # quantum computer. A second program (ibm/reference.py) must find the same

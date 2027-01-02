@@ -1,3 +1,5 @@
+"""Tests of compare.py with made-up lines of measurements.
+Run: python3 -m unittest discover -s demo/copy-speed/tests"""
 import json
 import sys
 import tempfile
@@ -9,6 +11,7 @@ import compare  # noqa: E402
 
 
 def whole(way, run, seconds, peak=0, at_once=4):
+    """One measurement as record.py writes it. `peak` is the most memory used, in bytes."""
     level = {"before": 0, "peak": peak, "after": 0, "later": 0}
     return {"kind": "whole", "way": way, "how": "now", "at_once": at_once, "run": run, "futures": 1,
             "seconds": seconds, "processor_seconds": seconds, "verdicts": {"unknown": 0},

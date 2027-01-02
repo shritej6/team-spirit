@@ -1,5 +1,5 @@
 """The Virtax side: machines with a program of ours, one saved point, and copies
-that reach nothing. All that is made here is removed at the end."""
+that reach nothing. All that is made here is removed at the end. Runs on the host."""
 import json
 import os
 import shlex
@@ -23,6 +23,7 @@ class Failed(Exception):
 
 
 def made(kind, verb, *words):
+    """Makes a thing with `vx`, and returns its id."""
     # The mark comes first: after "--" it would be a word of the machine's command.
     return json.loads(vx(kind, verb, "--json", *words))["id"]
 
@@ -48,12 +49,14 @@ class Guest(Machine):
     """A machine with demo/live in it."""
 
     def must(self, *words):
+        """Runs a command in the machine and returns what it prints. Raises Failed if it fails."""
         done = self.run(*words)
         if done.returncode:
             raise Failed(f"{' '.join(words)[:80]}: {(done.stderr or done.stdout).strip()[-400:]}")
         return done.stdout
 
     def ask(self, what):
+        """What guest.py answers to `look` or `door`."""
         return json.loads(self.must("python3", "-B", GUEST, what))
 
     def read(self, name):
@@ -65,7 +68,8 @@ class Guest(Machine):
         self.must("sh", "-ec", f'printf %s "$1" >{path}.part; mv {path}.part {path}', "sh", text)
 
     def wait_for(self, name):
-        """The file, once it is there. None when the program has ended without it."""
+        """The note, once it is there. None when the program has ended without it. Raises Failed
+        after PATIENCE seconds."""
         until = time.monotonic() + PATIENCE
         while time.monotonic() < until:
             there = self.run("sh", "-c", f"cd {RUN} && ls").stdout.split()
@@ -81,11 +85,15 @@ class Guest(Machine):
 
 
 class Lab:
+    """All that one experiment makes. `_undo` has the command that removes each thing, and
+    they run in the reverse order."""
+
     def __init__(self):
         self.name = f"{os.environ.get('AGENT', 'claude')}-live-{os.getpid()}"
         self._undo = []
 
     def _later(self, *words):
+        """Notes how to remove a thing. Returns its id, the last word."""
         self._undo.append(words)
         return words[-1]
 
@@ -109,13 +117,15 @@ class Lab:
         return self._machine(self._disk(source), "--cpus", "1", "--memory", "512M", *nets, "--", *command)
 
     def save(self, machine):
-        """Its memory and disk at one instant: this is when it stands still."""
+        """Saves the memory and disk of the machine at one instant. The machine stands still
+        only for this."""
         point = self._later("point", "remove", made("machine", "capture", machine.name, "--name", self.name))
         vx("point", "wait", point)
         return point
 
     @staticmethod
     def disk_of(point):
+        """The boot disk that was saved with this point."""
         (boot,) = [one["disk"] for one in json.loads(vx("point", "get", point, "--json"))["disks"]
                    if one["name"] == "boot"]
         return boot
@@ -138,12 +148,14 @@ class Lab:
                 for one in told if one.get("phase") != "running"]
 
     def remove(self, machine):
+        """Removes one machine now."""
         for words in [one for one in reversed(self._undo) if one[-1] == machine.name]:
             vx(*words)
             self._undo.remove(words)
 
     def close(self):
-        """What the engine removed before is gone: that is no error."""
+        """Removes all that is left. A machine that the engine removed before is gone: that is no
+        error. What cannot be removed is named, and does not stop the rest."""
         there = {machine["id"] for machine in json.loads(vx("machine", "list", "--json"))["machines"]}
         for words in reversed(self._undo):
             if words[0] == "machine" and words[-1] not in there:
@@ -156,7 +168,8 @@ class Lab:
 
 
 def explore(machine, folder, name, shares):
-    """The engine copies `machine` once more for each answer to its one question."""
+    """The engine copies `machine` once more for each answer to its one question. Returns what
+    the independent checker said. Raises Failed if the engine ended without that."""
     models = folder / f"{name}.models"
     models.write_text(json.dumps({"kill": {"one_of": shares}}))
     done = subprocess.run([str(REPO / "scripts/explore.sh"), machine.name, str(folder), name,

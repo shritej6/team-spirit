@@ -1,7 +1,8 @@
-# Does a copy have exactly the memory of the machine that it was copied from, and
-# does it see what another copy writes? Fills 64 MB, is copied, and looks at every
-# page in each copy. Then half of the pages are written with the copy's own
-# number, and every page is looked at again while other copies do the same.
+# Does a copy have exactly the memory of the machine that it was copied from? Does
+# it see what another copy writes? This program runs in the machine. It fills 64 MB
+# and asks /dev/qpu0 for its number: there the machine is copied. Each copy looks at
+# every page. Then it writes its own number into half of the pages, and looks at all
+# of them again while other copies do the same.
 # shellcheck shell=sh
 exec python3 -B - >&2 <<'PYTHON'
 import mmap

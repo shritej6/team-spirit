@@ -12,7 +12,7 @@ that is not finished, files of two versions are on the disk until the repair, an
 the two usual commands are not enough, so that the update must be run again.
 """
 GOOD, AGAIN = "good", "good, connected again"
-MEMORY, DISK = ("kill", "end"), ("power", "restart")
+MEMORY, DISK = ("kill", "end"), ("power", "restart")     # the fates with memory, and without
 REAL = ("apt", "unsafe", "module", "module-unsafe")
 
 
@@ -22,12 +22,14 @@ def served(counts):
 
 
 def not_started(start, when):
+    """What is wrong with an nginx that should run, in words. `when` says at which moment."""
     if not start["runs"]:
         return [f"nginx does not start {when}: {(start['said'] or 'it says nothing').strip()[-200:]}"]
     return [f"a new customer {when}: {what}" for what in served(start["new"]) or ([] if start["new"] else ["no answer"])]
 
 
 def open_or_damaged(there, when):
+    """What dpkg still reports as open, and files that are damaged or of neither version."""
     audit, found = there["audit"], []
     if audit["code"] != 0 or audit["said"]:
         found.append(f"dpkg --audit {when}: {audit['said'][-200:] or audit['code']}")
@@ -39,6 +41,7 @@ def open_or_damaged(there, when):
 
 
 def customers(facts):
+    """What customers lost while the machine ran on. Only a machine with memory has them."""
     seen = facts["customers"]
     wrong = [f"a customer from before: {what}" for what in served(seen["old"])]
     if not seen["old"]:
@@ -47,7 +50,7 @@ def customers(facts):
 
 
 def last_time(facts, newest):
-    """The update that is run again must end, and leave everything new."""
+    """What is wrong after the update ran once more (rule 4)."""
     again = facts["again"]
     wrong = [] if again["command"]["code"] == 0 else [f"the update cannot be run again: {again['command']['said'][-200:]}"]
     if again["versions"] != newest:
@@ -56,7 +59,8 @@ def last_time(facts, newest):
 
 
 def wrong(fate, how, facts, boot_before, newest):
-    """What is lost, in words. Empty when nothing is."""
+    """What is lost, in words. Empty when nothing is. Raises ValueError, so that there is no
+    verdict, when the machine is not the one that this fate needs."""
     if (fate in MEMORY) != (facts.get("boot_now", facts["boot"]) == boot_before):
         raise ValueError("memory was kept or lost against the plan: no verdict")
     if fate in DISK and facts["memory_notes"]:
@@ -99,5 +103,5 @@ def notes(facts, before, newest):
 
 
 def healthy_but_not(fate, facts):
-    """Customers see nothing, and the next start of nginx would fail."""
+    """Whether customers see nothing, and the next start of nginx would fail."""
     return fate == "kill" and not customers(facts) and bool(not_started(facts["start"], ""))

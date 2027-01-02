@@ -2,6 +2,8 @@ name: recovery
 # What one real server can show of a lost one, and that nothing of ours is left
 # however a run ends. Futures that move to a second server need two of them:
 # scripts/test-lost-server.sh, and engine/tests/test_lost.py for a simulated one.
+# Runs by hand, and for a pull request that changes the engine, a patch or its files.
+# Limit: 40 minutes for each of two runners.
 on:
   pull_request:
     paths: [virtax/patches/*, engine/**, scripts/test-recovery.sh, .github/workflows/recovery.yml]

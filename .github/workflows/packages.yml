@@ -1,7 +1,8 @@
 name: packages
 # Ubuntu's own update of libc, OpenSSL and nginx on a running web server, held at many
-# steps: apt is killed, the power goes, or the update goes on. The monitor is made as
-# in split.yml, and shares its cache.
+# steps: apt is killed, the power goes, or the update goes on. docs/PACKAGES.md has the results.
+# Four runners share the steps, and the job `together` judges them all.
+# Runs by hand, and for a pull request that changes its files. Limit: 55 minutes for each runner.
 on:
   pull_request:
     paths: [virtax/patches/*, demo/packages/**, scripts/test-packages.sh, .github/workflows/packages.yml]

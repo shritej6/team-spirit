@@ -16,10 +16,12 @@ from qpu import Qpu
 
 
 def happens(device, what):
+    """Asks the device whether this fault happens now."""
     return bool(device.draw(what))
 
 
 def open_database(path):
+    """FULL: a payment is on the disk before the service goes on."""
     database = sqlite3.connect(path)
     database.execute("PRAGMA synchronous = FULL")
     database.execute("CREATE TABLE IF NOT EXISTS payments (receipt TEXT, cents INTEGER)")
@@ -36,6 +38,7 @@ def take_money(database, order, how):
 
 
 def serve(port, path, how):
+    """Serves one customer after the other, until the service is killed."""
     device, database = Qpu(), open_database(path)
     with socket.create_server(("127.0.0.1", port)) as shop:
         while True:

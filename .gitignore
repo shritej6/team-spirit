@@ -1,4 +1,4 @@
-# Cluster keys, API keys and per-machine files: never commit
+# Keys and the files of one computer: never commit them. scripts/check.sh looks for most of them too
 .local-cluster/
 .virtax-state/
 .env

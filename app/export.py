@@ -1,7 +1,7 @@
 """usage: python3 -m app.export FILE.html [--open]
 
-Writes the app and every recorded run into one file that a browser opens from
-disk: nothing to install, no server, and no request to any other place."""
+Writes the page and every recorded run into one HTML file. A browser opens it from disk,
+without a server, and it loads nothing from any other place. `./run demo` uses this."""
 
 from __future__ import annotations
 
@@ -19,12 +19,15 @@ from .programs import PROGRAMS
 from .runs import RECORDED, NotAllowed, Runs
 
 STATIC = Path(__file__).resolve().parent / "static"
+# The modules that app.js imports.
 PARTS = ("closing.js", "compare.js", "draw.js", "report.js", "terminal.js")
 
 
 def reports(runs: Runs, name: str) -> dict[str, object]:
-    """Of every failed upgrade, and of the one that the page shows first for the other missions: all would make the page slow."""
+    """The reports that the page can open, by path. For an upgrade that is every failed future. For
+    another mission it is the one that the page chooses first: all would make the file too large."""
     shown = runs.show(name)
+    # The same order as likeliestFailure() in static/app.js.
     failed = sorted((world for world in shown.get("worlds", []) if world["state"] == "failed"), key=lambda world: (bool(world.get("again", {}).get("passed")), "seen" not in world, -world["chance"]))
     found = {}
     for world in failed if shown["about"]["steps"] else failed[:1]:
@@ -34,7 +37,7 @@ def reports(runs: Runs, name: str) -> dict[str, object]:
 
 
 def answers(runs: Runs) -> dict[str, object]:
-    """What the app would answer, by path. Runs are in the order of the missions."""
+    """What the app would answer to each request, by path. Runs are in the order of PROGRAMS."""
     order = list(PROGRAMS)
     names = sorted(runs.names(), key=lambda run: order.index(runs.show(run["name"])["about"]["program"]))
     return {"/api/runs": {"runs": names, "active": None, "can_start": False, "second": None, "programs": {}},
@@ -45,11 +48,14 @@ def answers(runs: Runs) -> dict[str, object]:
 
 
 def script(name: str) -> str:
-    """Its imports by name alone: a part inside a page has no address to start from."""
+    """A script whose imports have no "/" before the name. The import map of the page finds
+    them by that name, because a module inside a page has no address of its own."""
     return (STATIC / name).read_text().replace('from "/', 'from "')
 
 
 def page(runs: Runs) -> str:
+    """The whole file as text. ValueError when index.html lacks a line that is replaced here."""
+    # No time in the gzip header, so the same runs give the same file.
     packed = base64.b64encode(gzip.compress(json.dumps(answers(runs)).encode(), mtime=0)).decode()
     parts = {name: "data:text/javascript;base64," + base64.b64encode(script(name).encode()).decode()
              for name in PARTS}

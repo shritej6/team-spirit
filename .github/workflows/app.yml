@@ -1,4 +1,7 @@
 name: app
+# Proves that the app, which shows recorded runs, works without Virtax: its tests, those of
+# some demos, `./run doctor` and `./run verify`. Keeps the page as the artifact mission-control.
+# Runs for every pull request and every push to main. Limit: 5 minutes.
 on:
   push:
     branches: [main]

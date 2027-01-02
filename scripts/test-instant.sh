@@ -12,6 +12,7 @@
 # reporter: the host's crash reporter, for plain: its own, none, or a slow one.
 # rival: CRIU is asked to save nginx at each step, for NAME.rival.
 # Needs the shield in shield/build and its older parts in shield/build-before.
+# CRIU is a program of Linux that saves running processes, without a virtual machine.
 set -euo pipefail
 [ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
@@ -42,6 +43,7 @@ vx() { # start-machine.sh gives every machine one processor. This gives it CPUS
   command vx "${words[@]}"
 }
 
+# Keeps the disk's id and the steps in DIRECTORY, so that the next call need not make them.
 explore() { # the words of demo/instant/program.sh, as one
   local machine how
   . scripts/env.sh
@@ -87,6 +89,7 @@ reporter() { # own|none|slow: what Linux does with the memory of a process that 
     printf '#!/bin/sh\nsleep 2\ncat >/dev/null\n' >"$OUT/slow-reporter"; chmod 755 "$OUT/slow-reporter"
     sudo install -m 755 "$OUT/slow-reporter" /usr/local/bin/slow-reporter
     echo '|/usr/local/bin/slow-reporter' | sudo tee "$file" ;;
+  *) echo "there is no reporter $1: say own, none or slow" >&2; exit 2 ;;
   esac
 }
 

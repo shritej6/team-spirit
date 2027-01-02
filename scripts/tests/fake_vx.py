@@ -1,11 +1,18 @@
-"""Stands in for `vx` in the tests of the scripts: machines, disks and networks are lines in
-a file, and nothing runs in a machine. In the folder FAKE_VX:
+"""Stands for `vx`, the command of Virtax, in the tests of the shell scripts.
 
-fail   "WORDS N": call N of these words is refused, such as "machine exec 2"
-hang   the same, but the thing is made, and then the call never answers
-calls  every call
-device what /dev/qpu0 is in a machine that took the driver, as a path here. Then the
-       words that load the driver are run here, with the tools of the stage.
+These tests ask what a script leaves behind, so this file only keeps a list of the
+machines, disks and networks that were made. Nothing runs in a machine, there are no
+points and no time passes. `exec` succeeds and does nothing, but for the driver (see
+`device`). engine/tests/fake_vx.py is another program, in which machines do run.
+
+Files in the folder FAKE_VX:
+things  the list of what there is, as JSON
+calls   every call, one on a line
+fail    written by a test: "machine exec 2" has the second `vx machine exec` refused
+hang    the same, but the thing is made, and then the call does not answer for 30 s
+hangs   made when such a call begins to hang, so that the test knows the moment
+device  written by a test: the path here that stands for /dev/qpu0 in a machine. Then
+        the words that load the driver are run here, with the tools of stage.py
 """
 import fcntl
 import json
@@ -20,6 +27,7 @@ KINDS = ("machine", "disk", "network")
 
 
 def option(words, name):
+    """Every value that was given for this option."""
     return [words[at + 1] for at, word in enumerate(words) if word == name]
 
 
@@ -38,6 +46,7 @@ def planned(what, words):
 
 
 def make(things, kind, words, **more):
+    """Adds one thing. Ids count up over all kinds: disk-3 is followed by machine-4."""
     labels = dict(one.split("=", 1) for one in option(words, "--label"))
     number = max([int(one["id"].partition("-")[2]) + 1 for one in things], default=0)
     thing = {"id": f"{kind}-{number}", "kind": kind, "name": (option(words, "--name") or [""])[0], "labels": labels, **more}
@@ -46,6 +55,8 @@ def make(things, kind, words, **more):
 
 
 def remove(things, kind, words):
+    """Removes one thing. As Virtax does, it refuses a machine that runs, and a disk or a
+    network that a machine has."""
     found = next((thing for thing in things if thing["id"] == words[2]), None) or refuse(f"no such {kind}: {words[2]}")
     if kind == "machine" and found["phase"] == "running":
         refuse("the machine cannot do this in the phase it is in")
@@ -57,7 +68,8 @@ def remove(things, kind, words):
 
 
 def load_driver(words):
-    """What the machine's shell says to the words that load the driver."""
+    """Runs the words that load the driver, if a test has written `device`. It refuses as `vx`
+    would when they fail, for example when there is no /dev/qpu0 afterwards."""
     device = FOLDER / "device"
     script = next((word for word in words if "insmod" in word), None)
     if script and device.exists():
@@ -68,6 +80,7 @@ def load_driver(words):
 
 
 def act(things, words):
+    """Does one command. Returns what `--json` prints, or nothing."""
     kind, verb = words[:2]
     if kind == "node":
         return {"members": [{"architecture": "x86-64"}]}

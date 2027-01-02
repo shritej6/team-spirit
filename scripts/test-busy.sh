@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A busy nginx: is a copy of it cheaper than a plain restart? docs/BUSY.md has the
-# states, the rules and the results.
+# states, the rules and the results. A future is one end of the upgrade: killed at one
+# of its steps, or not killed.
 # usage: test-busy.sh make DIRECTORY                     the folder and the boot disk, once
 #        test-busy.sh plain|copies DIRECTORY STATE HOW COUNT AT_ONCE   one measurement
 #        test-busy.sh quick|all DIRECTORY                every measurement of one host
@@ -35,11 +36,13 @@ files() { # FOLDER: what both the plain root and the boot disk get in /opt
   cp "$HERE/busy.py" "$HERE/setup.sh" demo/qpu.py "$1/busy/"
 }
 
+# The same files as a folder for plain processes, and as a boot disk for Virtax.
 make() {
   local files box machine disk how
   files=$(mktemp -d); files "$files"
   box=$(docker run -d --privileged -v "$files:/files:ro" "$UBUNTU" sh -ec 'cp -r /files/. /opt; sh /opt/busy/setup.sh')
   [ "$(docker wait "$box")" = 0 ] || { docker logs "$box" >&2; exit 1; }
+  # A container gives us the folder: its files are copied out, and it is removed.
   mkdir "$ROOT"
   docker export "$box" | sudo tar -x -C "$ROOT"
   docker rm "$box" >/dev/null
@@ -100,6 +103,7 @@ both() { # state, how, count, at once...: each way in turn, the first one change
   done
 }
 
+# The full plan of docs/BUSY.md for one host.
 all() {
   local state count
   for state in $BUSY_STATES; do measure plain "$state" now 3 1; done # the preparation by itself
@@ -131,6 +135,7 @@ clean() {
   [ ! -s "$FOLDER/disk" ] || vx disk remove "$(cat "$FOLDER/disk")" >/dev/null
 }
 
+# measure runs each way in a shell of its own, under timeout, so that shell must know them.
 export -f copies plain
 export MODULE=${MODULE:-}
 TURN=0

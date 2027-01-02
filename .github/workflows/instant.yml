@@ -1,15 +1,15 @@
 name: instant
-# The upgrade saved in the middle of a step, and copied from there.
-# The parts are made as in split.yml, and share its caches.
-# A pull request runs [instants] and [reporter]. By hand the words [instants],
-# [many], [sample], [pairs], [survivors] and [reporter] choose what runs. Four machines at once at most: [survivors], [many]
-# and [pairs] have three, and the others one.
+# The upgrade saved in the middle of a step, and copied from there. docs/INSTANT.md has the
+# results. The parts come from the build-*.yml files, which keep them in a cache.
+# A pull request runs [instants] and [reporter]. By hand the words [instants], [many], [sample],
+# [pairs], [survivors] and [reporter] choose what runs. At most four runners work at once:
+# [survivors], [many] and [pairs] use three, and the others one. Limit: 45 to 75 minutes.
 on:
   pull_request:
     paths: [demo/instant/**, demo/upgrade/**, scripts/test-instant.sh, .github/workflows/instant.yml]
   workflow_dispatch:
     inputs:
-      what: { description: "[instants] [many] [sample] [pairs]", default: "[instants]" }
+      what: { description: "[instants] [many] [sample] [pairs] [survivors] [reporter]", default: "[instants]" }
 permissions:
   contents: read
 defaults:
@@ -55,7 +55,7 @@ jobs:
         run: |
           try() { scripts/test-instant.sh out explore "$@"; }
           try slip "walk slip 20 22"
-          ! python3 demo/instant/summary.py walk out/now.steps out/control-now.worlds out/slip.worlds >out/slip.summary
+          if python3 demo/instant/summary.py walk out/now.steps out/control-now.worlds out/slip.worlds >out/slip.summary; then exit 1; fi
           jq -e '.checks.as_saved.ok == false' out/slip.summary
           try twice "pairs twice 1 4"
           python3 demo/instant/summary.py pairs out/twice.worlds | tee out/twice.summary

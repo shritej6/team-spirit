@@ -1,5 +1,6 @@
-"""Where the time of a future's work goes: joins what exits.bt counted with the
-futures of one measurement at a time (one future at once, or they would mix).
+"""Where does the time of a future's work go? Joins what exits.bt counted on the host
+with the futures of one measurement. The measurement must run one future at a time,
+or the counts of several futures mix.
 
 usage: split.py TRACE CLOCK LINES WAY RUN
 CLOCK is what the clock of the trace (monotonic) lacks to the time of day, in
@@ -11,13 +12,14 @@ import sys
 from pathlib import Path
 
 SLICE = 0.01                              # as in exits.bt
-# The numbers that Intel and AMD give to the same reasons.
+# Why a machine was left. Intel and AMD give other numbers to the same reasons.
 REASONS = {"48": "memory", "1024": "memory", "12": "asleep", "120": "asleep",
            "1": "interrupt", "96": "interrupt", "49": "device", "30": "device", "123": "device",
            "32": "timer", "52": "timer", "124": "timer", "10": "cpuid", "114": "cpuid"}
 
 
 def maps(text):
+    """The tables of the trace by name. bpftrace prints each as {"KIND,SLICE": value}."""
     found = {}
     for line in text.splitlines():
         told = json.loads(line)
@@ -46,6 +48,8 @@ def window(line):
 
 
 def of_future(found, line, clock):
+    """The counts and milliseconds of one future, by reason. `clock` is added to the
+    clock of the trace to get the time of day."""
     began, ended = (at - clock for at in window(line))
     exits, spent = (within(found[name], began, ended) for name in ("exits", "exit_ns"))
     parts = {"work ms": 1000 * (ended - began)}
@@ -62,11 +66,14 @@ def of_future(found, line, clock):
 
 
 def middle(each):
+    """The median of each part over all futures. A part that a future lacks counts as 0."""
     names = sorted({name for parts in each for name in parts})
     return {name: round(statistics.median(parts.get(name, 0) for parts in each), 2) for name in names}
 
 
 def main(trace, clock, lines, way, run):
+    """One line for the futures of this way and run. The saved machine, which goes on as
+    a future itself, is left out: it is no copy."""
     found = maps(Path(trace).read_text())
     futures = [line for line in map(json.loads, Path(lines).read_text().splitlines())
                if line["kind"] == "future" and line["way"] == way and line["run"] == run

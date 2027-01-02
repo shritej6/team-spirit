@@ -1,10 +1,10 @@
-# Teleportation between two machines that share nothing but messages and the
-# engine's register. Each may only touch the qubits it holds.
+# Teleportation (simulated) between two machines. They share only messages and the
+# engine's register of qubits. Each may only touch the qubits that it holds.
 # usage: sh program.sh sender|receiver|wrong
 #
-# The sender makes a linked pair, gives one half away, and measures: that splits
-# both machines while the receiver waits for the two bits. The receiver corrects
-# its half and checks it. "wrong" leaves out the second bit's correction.
+# The sender makes a shared pair, gives one half away, and measures. At each
+# measurement both machines are copied, while the receiver waits for the two bits.
+# The receiver corrects its half and checks it. "wrong" leaves out the second bit's correction.
 # shellcheck shell=busybox
 RESET=1 GATE=2 MEASURE=3 VERDICT=5 SEND=6 RECEIVE=7 GIVE=8
 H=0 X=1 Z=3 S=4 T=5 CX=6

@@ -1,3 +1,6 @@
+"""Tests of split.py with a small made-up trace. Its slices of 10 ms have the numbers
+99 to 300, and the work of the future lies in the slices 100 to 119.
+Run: python3 -m unittest discover -s demo/copy-speed/tests"""
 import json
 import sys
 import tempfile

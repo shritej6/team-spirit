@@ -4,7 +4,7 @@
 # machine, and as plain processes, the cheapest way to start again. Both must
 # give the same answer in every case. Prints one JSON line for each start.
 # usage: test-start.sh PATH_TO_QPU_KO DIRECTORY FUTURES PARALLEL START_SECONDS...
-# COPIES_LAST=1 runs the restarts first.
+# COPIES_LAST=1 runs the restarts first. Needs Docker, and a cluster with our monitor.
 set -euo pipefail
 [ $# -ge 5 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
@@ -36,6 +36,7 @@ restarts() { # ROUNDS NAME: as many at once as there are processors
 export -f copies restarts
 export MODULE RESULTS FUTURES PARALLEL
 
+# How long 2,000,000 rounds of work take here. From that, the rounds for each start.
 RATE=$(alone 2000000)
 for START in "$@"; do
   ROUNDS=$(awk -v s="$START" -v r="$RATE" 'BEGIN { printf "%d", s * 2000000 / r }')

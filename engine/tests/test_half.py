@@ -1,4 +1,8 @@
-"""Groups of which one half is there and the other is not, and removals that do not help."""
+"""Groups of which one machine is there and the other is not, and removals that fail.
+
+Half a group takes room and gives no result. The engine must remove it or name it, and
+go on with the other worlds.
+"""
 
 import unittest
 from unittest import mock
@@ -9,8 +13,9 @@ from engine.tests.alone import HALF, Alone, NoVirtax
 
 
 class Frail(NoVirtax):
-    """`there` is what runs. What is `stuck` cannot be removed. A copy of a point in
-    `broken` does not start, and every other copy is stuck if `sticky`."""
+    """A cluster with faults. `there` has the machines that run. Those in `stuck` cannot be
+    removed. A start from a point in `broken` raises the error that stands there. With
+    `sticky`, every copy that starts is stuck."""
 
     def __init__(self, *there: str, stuck: tuple[str, ...] = (), sticky: bool = False,
                  broken: dict[str, ClusterError] | None = None) -> None:
@@ -42,6 +47,8 @@ class Frail(NoVirtax):
 
 class Half(Alone):
     def pair(self, virtax: Frail, **limits: object):
+        """A group of the machines a and b that was split once. They go on as root:0, and
+        root:1 is to start from their points, point-a and point-b."""
         one = self.conductor("a", "b", **limits)
         one.virtax = virtax
         self.assertEqual(one.answer("a", 0, HALF), "0")
@@ -86,11 +93,12 @@ class Half(Alone):
 
 class Removal(unittest.TestCase):
     def test_a_machine_that_is_removed_and_still_listed_ends_in_an_error(self) -> None:
+        """Virtax says that it removed the machine, and lists it all the same."""
         asked = []
 
         def once(_: Cluster, *words: str, **__: object) -> object:
             asked.append(words)
-            self.assertLess(len(asked), 100)  # it asks without a pause
+            self.assertLess(len(asked), 100)  # more would mean no pause between two tries
             return {"list": {"machines": [{"id": "m"}]}, "get": {"shape": {"devices": []}}}.get(words[1])
 
         with mock.patch.object(Cluster, "_once", once), mock.patch.object(cluster, "REMOVING", 1), \

@@ -1,4 +1,6 @@
-"""python3 -m unittest discover -s demo/packages/tests"""
+"""The parts of demo/packages one by one: each rule of judge.py, the choice of steps, the
+commands of the owner, files of neither version, and the names of steps.
+Run: python3 -m unittest discover -s demo/packages/tests"""
 import hashlib
 import json
 import sys
@@ -25,6 +27,7 @@ DOWN = {"runs": False, "new": {}, "said": "no such symbol"}
 
 
 def put(facts, path, value):
+    """The facts with one value changed. `path` is its place, such as "found.versions"."""
     facts = json.loads(json.dumps(facts))  # no part is shared
     *way, last = path.split(".")
     inner = facts
@@ -36,6 +39,7 @@ def put(facts, path, value):
 
 class Judge(unittest.TestCase):
     def says(self, fate, facts, how="apt"):
+        """What judge.py finds wrong. "a" is the boot id from before the save."""
         return judge.wrong(fate, how, facts, "a", NEW)
 
     def test_nothing_is_lost(self):
@@ -139,6 +143,7 @@ class Commands(unittest.TestCase):
     """All that the owner types, with a machine that is not there."""
 
     def typed(self, how, states):
+        """The commands that the owner types when `states` is what dpkg reports, one after the other."""
         typed, states = [], iter(states)
         with mock.patch.multiple(owner, run=lambda *words: typed.append(words) or {"command": "", "code": 0, "said": ""},
                                  packages=lambda: next(states), start_again=lambda: START):

@@ -1,5 +1,10 @@
-"""Each gate does what its textbook says. The reference here is written in another way
-than the engine: a state is {the bits of all qubits: its amplitude}."""
+"""Each gate of the simulated register does what its textbook says.
+
+The tests compare `engine.register` with a second simulation in this file, written in
+another way, so that the two do not share one mistake. Here a state is a dictionary: the
+bits of all qubits, and the amplitude of that row. An amplitude is a complex number,
+and the square of its size is the chance of the row.
+"""
 
 import math
 import random
@@ -8,10 +13,12 @@ import unittest
 from engine.register import ONE, SINGLE, Register
 
 EIGHTH = complex(math.sqrt(0.5), math.sqrt(0.5))  # a turn of 45 degrees
+# What a gate multiplies the amplitude by where its qubit is 1. Where it is 0, nothing changes.
 TURNS = {"Z": -1, "S": 1j, "T": EIGHTH}
 
 
 def moved(bits: tuple, qubit: int) -> tuple:
+    """The row with this one bit flipped."""
     return (*bits[:qubit], 1 - bits[qubit], *bits[qubit + 1:])
 
 
@@ -34,6 +41,7 @@ def after(name: str, qubits: list[int], state: dict) -> dict:
 
 
 def chance(qubit: int, state: dict) -> float:
+    """The chance that the qubit is measured as 1."""
     return sum(abs(size) ** 2 for bits, size in state.items() if bits[qubit])
 
 

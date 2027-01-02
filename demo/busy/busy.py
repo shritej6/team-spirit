@@ -43,13 +43,14 @@ def spread(total, count):
 
 
 def tls():
+    """One set of TLS settings for all customers. It checks no certificate."""
     context = ssl.create_default_context()
     context.check_hostname, context.verify_mode = False, ssl.CERT_NONE  # our own loopback
     return context
 
 
 class Customer(mission.Client):
-    """As demo/upgrade has them, but all share one context: reading the list of
+    """A customer as in demo/upgrade, but all share one context: reading the list of
     authorities again for each would be work of the customer and not of nginx."""
     context = tls()
 
@@ -76,10 +77,12 @@ class Busy(mission.Customers):
         self._on_every_worker(idle)
 
     def _page(self, client):
+        """Asks for the page once. Ends with an error if it is another one."""
         if client.fetch() != self.page:
             raise SystemExit("nginx gave a wrong page before the upgrade")
 
     def _come_and_go(self):
+        """A customer who gets one page and leaves. The first ones keep their TLS session."""
         client = Customer(self.address)
         with client.socket:
             self._page(client)
@@ -87,6 +90,7 @@ class Busy(mission.Customers):
                 self.sessions.append(client.socket.session)
 
     def _stay(self):
+        """A customer who gets PAGES pages and stays connected."""
         client = Customer(self.address)
         for _ in range(PAGES):
             self._page(client)
@@ -123,7 +127,8 @@ def processor(pids):
 
 
 def prepare(state):
-    """nginx in this state: its customers, its main process, and what that took."""
+    """Starts nginx and brings it into this state by traffic. Returns its customers, its main
+    process, and the seconds that each part took."""
     resource.setrlimit(resource.RLIMIT_NOFILE, (FILES, FILES))
     began = time.monotonic()
     master = timed.start_nginx()
@@ -136,6 +141,7 @@ def prepare(state):
 
 
 def finish(customers, master, ready, how, count, index):
+    """Runs future `index` of `count` on the prepared nginx. Returns (passed, note, times)."""
     known = json.loads((HERE.parent / "upgrade" / f"steps-{how}").read_text())
     number = spread(len(known) + 1, count)[index]
     passed, note, times = timed.one(customers, master, known, number, how)
@@ -144,6 +150,8 @@ def finish(customers, master, ready, how, count, index):
 
 
 def main(what, state, how, count, index=None):
+    """Prepares the state, then asks for the index or takes the given one. The question comes
+    last, so that a copy has the whole preparation in it."""
     ready = prepare(state)
     if what == "given":
         passed, note, times = finish(*ready, how, int(count), int(index))

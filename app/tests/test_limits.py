@@ -1,4 +1,5 @@
-"""What a failed machine or an app that was ended may not do to this server."""
+"""Limits on the output of a failed machine, runs that outlive the app, and very long numbers:
+python3 -m unittest discover -t . -s app/tests"""
 
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from engine.records import SCHEMA
 
 
 class Output(unittest.TestCase):
-    """The program in a failed machine wrote what is read here, and may have written anything."""
+    """What a command in a failed machine writes, which can be anything and can have no end."""
 
     def vx(self, program: str) -> None:
         """Puts a `vx` in the path that runs `program` in place of a machine's command."""
@@ -56,7 +57,7 @@ class Output(unittest.TestCase):
 
 
 class Restart(unittest.TestCase):
-    """The app is ended while a run goes on, and begun again."""
+    """The app ends while a run goes on, and starts again."""
 
     def setUp(self) -> None:
         made = tempfile.TemporaryDirectory()
@@ -70,10 +71,12 @@ class Restart(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def app(self) -> Runs:
+        """The app that starts after the first one ended."""
         return Runs(self.root / "runs", self.root / "qpu.ko")
 
     def start(self, ending: str) -> tuple[subprocess.Popen, str]:
-        """A run that another process starts, as the app before did. That process has ended."""
+        """A run that another process starts and leaves, as an earlier app does. It waits for the file
+        `go_on`, and then does `ending`."""
         script = self.root / "scripts/run-program.sh"
         script.write_text(f'#!/bin/sh\nwhile [ ! -e "{self.go_on}" ]; do sleep 0.05; done\n{ending}\n')
         script.chmod(0o755)
@@ -94,6 +97,7 @@ class Restart(unittest.TestCase):
             time.sleep(0.02)
 
     def until_noted(self, name: str) -> dict:
+        """The about.json of a run, once the app has noted its end."""
         until = time.monotonic() + 30
         while "failed_to_run" not in self.about(name):
             self.assertLess(time.monotonic(), until, "its end was never noted")
@@ -142,7 +146,7 @@ class LongNumbers(unittest.TestCase):
                     db.execute("INSERT INTO worlds (name, answer, p, weight, chance, state) VALUES (?,?,?,?,?,?)",
                                (f"root:{answer}", answer, f"{one}/{rare}", f"{one}/{rare}", one / rare, state))
                 db.commit()
-            # By itself, as the page does it: the engine, which this test uses, lifts the limit too.
+            # In a process of its own, because this test imports the engine, which takes the limit on digits away.
             shown = json.loads(subprocess.run(
                 [sys.executable, "-c", "import json, pathlib, sys; from app import record;"
                  "print(json.dumps(record.read(pathlib.Path(sys.argv[1]), {})))", path],

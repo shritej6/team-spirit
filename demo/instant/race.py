@@ -2,7 +2,7 @@
 real software. Two threads start together. One sleeps, the other counts for
 about as long, and the one that ends first wins. It is run before the machine is
 saved, or after. The test of many copies from one instant must tell which.
-usage: race.py before|after
+Runs in the machine. usage: race.py before|after
 """
 import json
 import statistics
@@ -17,6 +17,7 @@ SLEEP = 0.002
 
 
 def count(turns):
+    """Counts, and does nothing else: the work of the second thread."""
     for _ in range(turns):
         pass
 
@@ -50,11 +51,14 @@ def fair_turns():
 
 
 def race(turns):
+    """Whether the sleeper ended first."""
     slept, counted = ending_times(turns)
     return slept < counted
 
 
 def main(when):
+    """Runs the race before or after the save, and tells the device who won. `place` is a
+    machine of its own, and `copy` is one of many from the same instant."""
     from instant import Device, own_randomness
     device = Device()
     place = device.draw("place")

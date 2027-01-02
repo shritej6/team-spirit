@@ -1,6 +1,8 @@
 name: measures
 # A copy of a running machine, or a new start, for each future of the killed
 # nginx upgrade: what each costs on one and the same runner.
+# Runs by hand, and for a push to quality/benchmarks that changes its files.
+# Limit: 75 minutes for each of three runners.
 on:
   push:
     branches: [quality/benchmarks]
@@ -76,6 +78,7 @@ jobs:
           [ -n "$HOWS" ] || exit 0
           scripts/test-nginx-start.sh disk out
           scripts/test-nginx-start.sh idle out
+          # Three ways from place RUN - 1 on, so that each way is the first one once.
           ways=(plain copies fresh plain copies)
           for way in "${ways[@]:$(((RUN - 1) % 3)):3}"; do
             settings=${way^^}

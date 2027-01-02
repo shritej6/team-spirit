@@ -3,6 +3,7 @@
 # makes the engine's socket there, and passes on what comes to it over SSH.
 # usage: relay-engine.sh ADDRESS | relay-engine.sh --stop ADDRESS
 # The engine may start, stop and start again: a question that finds none waits.
+# Needs SSH with a key to that server. --stop ends it and removes the socket there.
 set -euo pipefail
 [ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 STOP=

@@ -1,4 +1,6 @@
 # Runs once, in the machine that makes the boot disk: the only one with a network.
+# Installs nginx with a test certificate. nginx hands /bits/ to the receiver, and
+# tells it by which key exchange the request came.
 # shellcheck shell=sh
 set -e
 export DEBIAN_FRONTEND=noninteractive

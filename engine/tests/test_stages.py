@@ -1,4 +1,9 @@
-"""An engine killed at each stage of its work ends as an undisturbed one does."""
+"""An engine that is killed at any stage of its work loses nothing.
+
+Each test kills the engine at one stage, starts the real one on what is left, and
+compares the end with an undisturbed run: the same totals, the same state of each world,
+and an empty cluster. killed.py does the kill, and explains the words below.
+"""
 
 import signal
 import unittest
@@ -6,6 +11,8 @@ import unittest
 from engine.tests.test_explore import SILENT_IF_ONCE, Run
 
 NOTHING = {"machine": [], "point": [], "disk": []}
+# The stages, by what the engine does then. Each is just before or just after a write to the
+# ledger or a call to Virtax. Each number was chosen so that the run does reach the stage.
 SAVE = ("Ledger.freeze before 1", "Ledger.freeze after 1", "Cluster.capture before 2",
         "Cluster.capture after 1", "Cluster.capture after 2")
 SPLIT = ("Ledger.split before 1", "Ledger.split after 1", "Ledger.split after 2")
@@ -24,6 +31,7 @@ TALK = ("Ledger.send after 1", "Ledger.send before 2", "Ledger.receive before 2"
 
 class Stages(unittest.TestCase):
     def ended(self, run: Run, *more: str) -> tuple:
+        """Runs to the end with the real engine. Returns all that must be the same."""
         result = run.finish(*more)
         self.assertEqual(run.left(), NOTHING)
         states = {name: world["state"] for name, world in run.worlds().items()}
@@ -35,6 +43,7 @@ class Stages(unittest.TestCase):
         return run
 
     def killed(self, programs: tuple[str, ...], stage: str, *more: str) -> tuple:
+        """A run that is killed at `stage` and then goes on, and how it ended."""
         run = self.begin(*programs)
         run.module = "engine.tests.killed"
         run.environment["KILL_AT"] = stage

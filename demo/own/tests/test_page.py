@@ -1,4 +1,7 @@
-"""The steps of docs/OWN_PROGRAM.md, done as they stand there."""
+"""Does the example of docs/OWN_PROGRAM.md work as the page says? The test takes the
+files out of the text of the page, runs them, and compares the results.
+Run: python3 -m unittest discover -s demo/own/tests
+usage: test_page.py write FOLDER   only writes the files into FOLDER"""
 
 import json
 import re

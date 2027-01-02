@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# V3 on real Virtax: a live nginx machine, real copies of its memory, one good
-# plan (by Claude, if recorded) and three bad ones. Then calls of vx that fail or
+# The rehearsal of the shield on real Virtax. It tries an upgrade plan on a copy of a
+# live nginx machine, and changes the live one only when the copy did well. There is one
+# good plan (by Claude, if recorded) and three bad ones. Then calls of vx that fail or
 # never answer after they made something, and a server that changes meanwhile.
 # Also runs the live-upgrade tests inside a machine.
 # Needs an x86-64 cluster that can fork (never the Mac, see AGENTS.md), vx, jq,
@@ -24,6 +25,7 @@ cleanup() {
 }
 trap cleanup EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
+# state is old before the upgrade and new after it, as the shield itself says.
 guest() { vx machine exec "$M" --no-terminal -- "$@"; }
 status() { guest python3 /opt/shield/shield.py status --pid "$(guest cat /run/nginx.pid)"; }
 state() { status | jq -r .state; }
@@ -73,6 +75,7 @@ still_held() {
 }
 
 plan() { jq "$1" "$TMP/good.json" >"$TMP/plan.json"; }
+# A plan that must be refused for REASON, and must leave the real server old.
 refuse() { # NAME, JQ CHANGE, REASON
   plan "$2"
   if python3 shield/rehearse.py "$TMP/plan.json" --machine "$M" >"$TMP/report.json" 2>>"$TMP/said"; then fail "accepted: $1"; fi

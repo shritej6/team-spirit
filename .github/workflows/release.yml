@@ -1,5 +1,7 @@
 name: release
-# Stops when the shield in this commit was not tested, or failed its test.
+# Stops when the shield in this commit was not tested, or failed its test. It also proves that
+# the gate blocks the older shield, which is known to fail. Each --id names one exact package.
+# Runs for every pull request and every push to main. Limit: 5 minutes.
 on:
   push:
     branches: [main]
@@ -24,4 +26,5 @@ jobs:
           CODE=0
           python3 -m release results/evidence/upgrade-before --policy release/upgrade.json --code "$OLD" \
             --id f6e16c34278d06f54d1ceeef96b872c68ec27431d4f7da95dc6563f9d0a97489 || CODE=$?
+          # 1 means blocked. Any other code, also 0, is a failure of the gate.
           [ "$CODE" = 1 ]

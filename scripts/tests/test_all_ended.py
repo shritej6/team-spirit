@@ -1,4 +1,8 @@
-"""A run in which nothing ended must not pass as one that agrees."""
+"""Tests scripts/all-ended.sh, which fails unless enough worlds of a run have a verdict.
+
+When nothing ended, the failure rate lies between 0 and 1. That agrees with every right
+answer, so a check of the range alone would pass.
+"""
 import json
 import subprocess
 import tempfile
@@ -10,6 +14,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "all-ended.sh"
 
 class AllEnded(unittest.TestCase):
     def ask(self, asked, **worlds):
+        """Runs the script on totals with these counts of worlds, when `asked` must have ended."""
         with tempfile.NamedTemporaryFile("w", suffix=".json") as result:
             result.write(json.dumps({"worlds": worlds}))
             result.flush()

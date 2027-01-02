@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The engine's simulated cluster, with the machines of demo/group in it.
-As a command it stands in for `vx`. `fake.py guest FOLDER MACHINE` is a machine:
-its whole memory is one file, which a save copies.
+"""The engine's simulated cluster, with the machines of demo/group in it. Tests use
+it in place of Virtax. As a command it stands in for `vx`. `fake.py guest FOLDER
+MACHINE` is one machine: a process whose whole memory is one file, which a save copies.
 """
 
 import json
@@ -16,6 +16,7 @@ sys.path[:0] = [str(ROOT), str(HERE.parents[1])]
 
 
 def boot(machine):
+    """Starts a simulated machine, and returns its process number."""
     from engine.tests import fake_vx
     return subprocess.Popen(
         [sys.executable, HERE, "guest", fake_vx.FOLDER, machine], start_new_session=True,
@@ -23,6 +24,8 @@ def boot(machine):
 
 
 def guest(folder, machine):
+    """Runs a Member from its file. It writes the file anew after each answer, so a copy
+    of the file goes on from the last answer."""
     from engine.tests.guest import ask
     from group import Member
     memory = Path(folder) / f"{machine}.json"

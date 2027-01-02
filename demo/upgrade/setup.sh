@@ -1,5 +1,6 @@
 # Runs once, in the machine that makes the boot disk: the only one with a
-# network. Installs nginx, and takes down the steps of each kind of upgrade.
+# network. Installs nginx with a test certificate, and lists the steps of each kind
+# of upgrade by running it once.
 # shellcheck shell=sh
 set -e
 export DEBIAN_FRONTEND=noninteractive

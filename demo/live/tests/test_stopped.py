@@ -25,6 +25,7 @@ class Stopped(unittest.TestCase):
         self.lab._later("network", "remove", "net_1")
 
     def kept(self, vx):
+        """What why_stopped keeps, and what it prints, when `vx` answers in this way."""
         said = io.StringIO()
         with mock.patch.object(lab, "vx", vx), contextlib.redirect_stderr(said):
             return live.why_stopped(self.lab), said.getvalue()

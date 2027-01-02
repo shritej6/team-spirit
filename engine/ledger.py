@@ -1,9 +1,13 @@
-"""The record of every world, on disk before anything acts on it.
+"""The ledger: the record of every world, in one SQLite file.
 
 A world is one history of random answers, of a machine or of a group of machines
 that send each other messages. `root` has had none yet; `root:1.0` had 1, then 0.
-A world that asks for a random answer is split: it ends, and a new world begins
-for each answer.
+A world that asks a random question is split: it ends, and a new world begins
+for each answer. The chances of the answers of one split add up to 1.
+
+Each change is on disk before the engine acts on it. An engine that was killed
+can thus go on from this file. Chances are exact fractions, kept as text,
+because a number in SQLite would be rounded.
 """
 
 from __future__ import annotations
@@ -19,17 +23,18 @@ from pathlib import Path
 
 from .records import LATER, ROOT, SCHEMA, Answer, Asked, Shared, Split, Totals, Unusable, World, plain
 
-# How an export calls the states that only the engine tells apart. Neither has a
-# verdict of its own, so both count as unknown.
+# The export has no name of its own for these two states of the engine. `silent` is a
+# world that was given up without a verdict. Neither has a verdict of its own.
 EXPORTED = {"split": "running", "silent": "running"}
 
 
 def read_only(path: Path) -> sqlite3.Connection:
-    """A ledger that is only looked at: nothing is made, moved or added, also
-    when it is from an older engine."""
+    """Opens a ledger to read it alone. The file does not change, also when an older
+    engine made it. Raises `Unusable` when there is no ledger at `path`."""
     if not path.exists():
         raise Unusable(f"there is no ledger {path}")
-    # A ledger at rest has no side files, and a reader may not make them.
+    # SQLite keeps new changes in a side file, `-wal`. Without one, nobody writes to the
+    # ledger. Then `immutable` stops SQLite from making side files only to read.
     at_rest = not path.with_name(path.name + "-wal").exists()
     db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro{'&immutable=1' if at_rest else ''}",
                          uri=True, isolation_level=None)
@@ -42,10 +47,13 @@ def read_only(path: Path) -> sqlite3.Connection:
 
 
 class Ledger:
-    """One engine's ledger. The caller serialises its use."""
+    """One engine's ledger. All threads share one connection, and a transaction holds what
+    any of them writes. So the caller must let only one thread at a time use it."""
 
     def __init__(self, path: Path | str) -> None:
         self._db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+        # With WAL, a report can read while the engine writes. With FULL, a change is on
+        # disk when its transaction ends, so also a loss of power does not take it back.
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=FULL")
         self._db.execute("PRAGMA foreign_keys=ON")
@@ -53,11 +61,12 @@ class Ledger:
         for table, column, kind in LATER:
             if column not in {row[1] for row in self._db.execute(f"PRAGMA table_info({table})")}:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+        # Kept in memory: to add up thousands of fractions at each look would be slow.
         self._sums = {state: self._sum(state) for state in ("failed", "passed")}
 
     @classmethod
     def reading(cls, path: Path) -> Ledger:
-        """One to report from or to export."""
+        """A ledger to report from or to export. It cannot be written."""
         made = cls.__new__(cls)
         made._db = read_only(path)
         made._sums = {state: made._sum(state) for state in ("failed", "passed")}
@@ -72,7 +81,7 @@ class Ledger:
 
     @contextmanager
     def _whole(self) -> Iterator[None]:
-        """All of what is written inside, or none of it."""
+        """A transaction: all that is written inside reaches the disk, or none of it."""
         self._db.execute("BEGIN IMMEDIATE")
         try:
             yield
@@ -82,7 +91,7 @@ class Ledger:
         self._db.execute("COMMIT")
 
     def begin(self, *machines: str) -> bool:
-        """Makes `machines` the first world: false when there is one already."""
+        """Makes `machines` the first world, `root`. False when the ledger has one already."""
         with self._whole():
             if self._db.execute("SELECT 1 FROM worlds").fetchone():
                 return False
@@ -100,16 +109,17 @@ class Ledger:
         return found
 
     def of_machine(self, machine: str) -> World | None:
-        """The world `machine` is in, or was in last; it is then none of its `machines`."""
+        """The world that `machine` is in, or was in last. In the second case, the
+        `machines` of that world do not name it."""
         return next(self._worlds(
             "name = (SELECT world FROM machines WHERE machine = ?)", machine), None)
 
     def machines(self) -> set[str]:
-        """Every machine that ever ran a world, the one the run began with too."""
+        """Every machine that ever ran a world, with those that the run began with."""
         return {machine for (machine,) in self._db.execute("SELECT machine FROM machines")}
 
     def ended(self) -> set[str]:
-        """The machines whose world has ended: they are to be removed."""
+        """The machines whose world has ended. They must be removed."""
         rows = self._db.execute(
             "SELECT machines.machine, worlds.machines FROM machines"
             " JOIN worlds ON worlds.name = machines.world"
@@ -120,17 +130,18 @@ class Ledger:
         return list(self._worlds("state = 'running'"))
 
     def likeliest(self, begun: bool, newest: bool = False) -> World | None:
-        """The next world to run; with `begun`, only one that is to be repeated.
-        One that was lost goes first: under a limit, no other takes its place.
-        With `newest` the last one planned goes first instead: a tree that is
-        finished from its end keeps far fewer points, and every chance stays."""
+        """The next world to run. With `begun`, only one that must repeat its verdict.
+        A world whose try was lost goes first, so that no other takes its place
+        under a limit. Then the likeliest, which makes the unknown part small soon.
+        With `newest`, the world planned last goes before the likeliest. The engine
+        then ends one branch before the next, and keeps far fewer points."""
         which = "state = 'planned' AND runs > 0" if begun else "state = 'planned'"
         order = ("ORDER BY tries > 0 DESC, rowid DESC LIMIT 1" if newest else
                  "ORDER BY tries > 0 DESC, chance DESC, name LIMIT 1")
         return next(self._worlds(f"{which} {order}"), None)
 
     def begun(self) -> int:
-        """How many worlds have run, or run now, that were not split."""
+        """How many worlds have run or run now, without those that were split."""
         return self._db.execute(
             "SELECT count(*) FROM worlds WHERE state NOT IN ('planned', 'split')"
             " OR (state = 'planned' AND runs > 0)"
@@ -153,14 +164,17 @@ class Ledger:
         return Answer(*row) if row else None
 
     def settled(self, parent: str) -> bool:
-        """Whether no child of a split world is to start from its point again."""
+        """Whether no child of a split world will start from its points again: all
+        answers are listed, and no child waits or runs."""
         return self.split_of(parent).whole and not self._db.execute(
             "SELECT 1 FROM worlds WHERE parent = ? AND state IN ('planned', 'running') LIMIT 1",
             (parent,),
         ).fetchone()
 
     def split(self, world: World, split: Split, children: Iterable[tuple[str, Fraction]]) -> None:
-        """Ends `world` in its children; its machines go on as the first of them."""
+        """Ends `world` and adds `children`. Its machines go on as the first child.
+        This is one transaction. After a crash, either the question is still open
+        and the machine asks again, or the answer is there to be read."""
         children = list(children)
         shared = self._shared(world)
         with self._whole():
@@ -177,7 +191,7 @@ class Ledger:
             self._run(child(world.name, children[0][0]), world.machines, split, children[0][0])
 
     def more(self, world: World, children: Iterable[tuple[str, Fraction]], whole: bool) -> None:
-        """Lists further children of a split world; `whole` when these are its last."""
+        """Adds more children to a split world. `whole` says that these are the last."""
         children = list(children)
         with self._whole():
             self._add(world, children)
@@ -187,6 +201,8 @@ class Ledger:
             )
 
     def _add(self, parent: World, children: list[tuple[str, Fraction]]) -> None:
+        """Plans the children. `weight` is the exact chance of the whole history, and
+        `chance` the same, rounded: SQLite sorts by it, and no result uses it."""
         for answer, p in children:
             weight = parent.weight * p
             self._db.execute(
@@ -213,26 +229,29 @@ class Ledger:
         return found
 
     def waiting(self, parent: str) -> int:
-        """How many of `parent`'s listed children have not begun."""
+        """How many listed children of `parent` wait to be started."""
         return self._db.execute(
             "SELECT count(*) FROM worlds WHERE parent = ? AND state = 'planned'", (parent,)
         ).fetchone()[0]
 
     def over(self) -> bool:
-        """Whether no world is left to run, however high the limits. With nothing
-        unknown there is none, also if nobody asked yet for a next one in vain."""
+        """Whether no world is left to run, also without limits. When F and P add up
+        to 1, none is left, even if a split is not yet marked as `whole`."""
         return sum(self._sums.values()) == 1 or not self._db.execute(
             "SELECT 1 FROM worlds WHERE state IN ('planned', 'running')"
             " UNION ALL SELECT 1 FROM splits WHERE NOT whole LIMIT 1"
         ).fetchone()
 
     def starting(self, world: World) -> None:
+        """Counts the try before Virtax is asked. After a crash in between, the next
+        try then knows that it must look for a machine that was already made."""
         self._db.execute(
             "UPDATE worlds SET state = 'running', tries = tries + 1 WHERE name = ?", (world.name,)
         )
 
     def started(self, world: World, machines: tuple[str, ...], split: Split) -> None:
-        """The copies `machines` run as `world`, with what theirs shared when saved."""
+        """Writes that the copies `machines` run as `world`. They get the messages,
+        register steps and last answers that the saved machines had."""
         (shared,) = self._db.execute(
             "SELECT shared FROM splits WHERE world = ?", (split.world,)).fetchone()
         with self._whole():
@@ -240,6 +259,8 @@ class Ledger:
             self._run(world.name, machines, split, world.answer)
 
     def _run(self, name: str, machines: tuple[str, ...], split: Split, value: str) -> None:
+        """Has `machines` run the world `name`. The machine that asked finds `value`
+        as the answer to its open question, under its own id."""
         self._db.execute("UPDATE worlds SET state = 'running', machines = ? WHERE name = ?",
                          (json.dumps(machines), name))
         self._db.executemany("INSERT OR REPLACE INTO machines VALUES (?, ?)",
@@ -265,6 +286,8 @@ class Ledger:
         self._db.execute("INSERT INTO messages (machine, text) VALUES (?, ?)", (machine, text))
 
     def _shared(self, world: World) -> Shared:
+        """What every copy of this group must begin with. One last answer for each
+        machine is enough: a device has one question open at a time."""
         last = [self._db.execute("SELECT seq, value, question FROM answers WHERE machine = ?"
                                  " ORDER BY seq DESC LIMIT 1", (machine,)).fetchone()
                 for machine in world.machines]
@@ -275,8 +298,9 @@ class Ledger:
                       self.steps(world.machines[0]))
 
     def _give(self, machines: tuple[str, ...], shared: Shared) -> None:
-        """A machine saved before it heard its last answer asks for it again,
-        now under its copy's name."""
+        """Gives the copies what the saved machines shared. A machine can be saved
+        after its last answer was written but before it heard it. Its copy then
+        asks again under its own id, and must find that answer."""
         for machine, answer, messages in zip(machines, shared.answers, shared.messages,
                                              strict=True):
             if answer:
@@ -287,29 +311,33 @@ class Ledger:
             self._step(machines[0], step)
 
     def steps(self, first: str) -> list[list]:
-        """What was done to the register of the group whose first machine this is."""
+        """The steps done on the register of the group whose first machine is `first`."""
         rows = self._db.execute("SELECT step FROM steps WHERE machine = ? ORDER BY n", (first,))
         return [json.loads(step) for (step,) in rows]
 
     def step(self, world: World, step: list, asked: Asked, value: str) -> None:
+        """Writes a step and its answer together. So a question that is asked again
+        gets the answer, and the step is not done twice."""
         with self._whole():
             self._step(world.machines[0], step)
             self._answered(asked, value)
 
     def waiting_messages(self, world: World) -> tuple[int, int]:
-        """How many messages wait in its group, and how many bytes they have."""
+        """How many messages wait in the group, and how many bytes they have together."""
         return self._db.execute(
             "SELECT count(*), coalesce(sum(length(CAST(text AS BLOB))), 0) FROM messages"
             " WHERE machine IN (SELECT value FROM json_each(?))", (json.dumps(world.machines),)
         ).fetchone()
 
     def send(self, to: str, text: str, asked: Asked) -> None:
+        """Queues a message. It is written with the answer, so it is sent only once."""
         with self._whole():
             self._send(to, text)
             self._answered(asked, "")
 
     def receive(self, asked: Asked) -> str | None:
-        """The next message for who asks, which is then its answer; none if there is none."""
+        """Takes the next message for the machine that asks, and writes it as the answer.
+        `None` when no message waits."""
         with self._whole():
             found = self._db.execute("SELECT n, text FROM messages WHERE machine = ?"
                                      " ORDER BY n LIMIT 1", (asked.machine,)).fetchone()
@@ -320,18 +348,20 @@ class Ledger:
         return found[1]
 
     def freeze(self, world: World, machine: str) -> None:
+        """Writes that `world` is being saved for a question of `machine`. It is on
+        disk so that the next engine also answers no other machine of the group."""
         self._db.execute("INSERT OR IGNORE INTO freezes VALUES (?, ?)", (world.name, machine))
 
     def frozen_by(self, world: World) -> str | None:
-        """The machine for whose question `world` is being saved."""
+        """The machine whose question `world` is being saved for, or `None`."""
         found = self._db.execute(
             "SELECT machine FROM freezes WHERE world = ?", (world.name,)).fetchone()
         return found[0] if found else None
 
     def verdict(self, world: World, asked: Asked, passed: bool, note: str, runs: int) -> None:
-        """Records a verdict. It counts once `runs` runs have given the same;
-        until then the world is planned again. The first world has no point to
-        run from again, so its one verdict counts."""
+        """Records a verdict. It counts once `runs` runs have given the same one. Until
+        then the world is planned again. A different one makes the world unstable, so
+        it stays unknown. `root` has no point to start from again: its one verdict counts."""
         result = "passed" if passed else "failed"
         if world.seen not in (None, result):
             state, note = "unstable", f"{world.seen} before, now {result}: {note}"
@@ -350,16 +380,18 @@ class Ledger:
             self._sums[state] += world.weight
 
     def unstable(self, world: World, note: str) -> None:
+        """Ends a world that had a verdict before and did not repeat it."""
         self._db.execute(
             "UPDATE worlds SET state = 'unstable', note = ?, machines = '[]' WHERE name = ?",
             (note, world.name),
         )
 
     def again(self, world: World, note: str, most: int) -> None:
-        """A world that ended with no verdict is planned once more, or given up."""
+        """Plans a world that ended with no verdict once more. After `most` tries that
+        count it is given up, as `silent`. So is `root`, which has no point."""
         first = world.parent is None
         state = "silent" if first or world.tries - world.excused >= most else "planned"
-        with self._whole():  # a world left frozen would never be answered again
+        with self._whole():  # a world left frozen could not be answered by its next machines
             self._db.execute(
                 "UPDATE worlds SET state = ?, note = ?, machines = '[]' WHERE name = ?",
                 (state, note, world.name),
@@ -367,7 +399,7 @@ class Ledger:
             self._db.execute("DELETE FROM freezes WHERE world = ?", (world.name,))
 
     def close_open(self, note: str) -> None:
-        """Every world that has no verdict stays unknown: what it would start from is gone."""
+        """Gives up every world that waits or runs, because its points are removed."""
         with self._whole():
             self._db.execute("UPDATE worlds SET state = 'silent', note = ?, machines = '[]'"
                              " WHERE state IN ('planned', 'running')", (note,))
@@ -375,8 +407,8 @@ class Ledger:
             self._db.execute("DELETE FROM freezes")
 
     def postpone(self, world: World, note: str) -> None:
-        """A world that could not start through no fault of its own is planned
-        once more, and that try does not count."""
+        """Plans a world once more when the fault was not its own, such as no room.
+        `excused` counts these tries, and they do not use up its tries."""
         self._db.execute(
             "UPDATE worlds SET state = 'planned', note = ?, excused = excused + 1, machines = '[]'"
             " WHERE name = ?",
@@ -386,13 +418,13 @@ class Ledger:
         self._db.execute("INSERT INTO explorations (began) VALUES (?)", (time.time(),))
 
     def stopped(self, reason: str, why: str) -> None:
-        """Says why the exploration that began last has stopped."""
+        """Writes why the last exploration stopped."""
         self._db.execute(
             "UPDATE explorations SET ended = ?, reason = ?, why = ?"
             " WHERE n = (SELECT max(n) FROM explorations)", (time.time(), reason, why))
 
     def last_stop(self) -> dict[str, str | None] | None:
-        """Why the last exploration stopped; none for a ledger that did not keep it."""
+        """Why the last exploration stopped. `None` when an older engine did not keep it."""
         if not self._db.execute("SELECT 1 FROM sqlite_master WHERE name = 'explorations'").fetchone():
             return None
         row = self._db.execute(
@@ -413,4 +445,5 @@ class Ledger:
 
 
 def child(parent: str, answer: str) -> str:
+    """The name of a child: `root` and 1 give `root:1`, and `root:1` and 0 give `root:1.0`."""
     return f"{parent}{'.' if ':' in parent else ':'}{answer}"

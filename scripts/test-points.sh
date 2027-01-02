@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # How many saved points can one Virtax keep at the same time, and what ends first?
+# A point is the saved memory and disk of a running machine.
 # usage: test-points.sh DIRECTORY PATH_TO_QPU_KO SHAPE
 # SHAPE one: a small machine is saved again and again, until a save does not end
 # in PATIENCE seconds (58) or MOST points (600) are kept. When Virtax will not
@@ -73,6 +74,7 @@ sample() { # what the host and the pool use now
       open_files: $open, virtax_files: $files, block_devices: $devices, processes: $processes}' >>"$OUT/$SHAPE.host"
 }
 
+# Runs in the background and samples by itself, until at_end stops it.
 watch_host() {
   local last=-1 said=0 now
   while sleep 0.5; do

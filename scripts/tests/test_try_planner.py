@@ -1,4 +1,9 @@
-"""The recorder of real planner answers, without a key and without Claude."""
+"""Tests scripts/try-planner.py, which asks Claude for plans for the shield and records them.
+
+No test needs a key or asks Claude. A function stands for the planner and answers with a
+plan that the fixed rules made, sometimes with a planted fault. The script must report
+each fault, and must never save or print the key. The keys here are not real.
+"""
 import contextlib
 import importlib.util
 import io
@@ -9,6 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+# The name of the script has a hyphen, so `import` cannot load it.
 SPEC = importlib.util.spec_from_file_location(
     "try_planner", Path(__file__).resolve().parents[1] / "try-planner.py")
 tool = importlib.util.module_from_spec(SPEC)
@@ -17,16 +23,18 @@ KEYS = ("sk-ant-api-planted", "sk-ant-usr-planted")
 
 
 class AuthenticationError(Exception):
-    """Has the name of the Claude library's error."""
+    """Has the name of an error of the Claude library. The script knows it by that name."""
 
 
 def answer(change=lambda plan: plan):
+    """A planner that gives the plan of the fixed rules after `change`, and names a model."""
     return lambda facts: (json.dumps(change(
         tool.planner.by_rules(facts["openssl"], facts["accepted"]))), "a-model")
 
 
 class TryPlanner(unittest.TestCase):
     def run_quietly(self, ask):
+        """Asks once for each case, and hides what the script prints."""
         with contextlib.redirect_stdout(io.StringIO()):
             return tool.run(1, ask)
 

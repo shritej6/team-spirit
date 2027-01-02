@@ -1,4 +1,7 @@
 name: fork smoke test
+# Proves that a copy of a running machine carries on from its memory, on Virtax as it is
+# released, with no patch of ours.
+# Runs by hand, for every pull request and every push to main. Limit: 20 minutes.
 on:
   push:
     branches: [main]

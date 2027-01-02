@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Stands in for `vx`: notes when each save and start began and ended, and can
-make trouble between the machines of a group.
+"""Stands in for `vx`, Virtax's command. Notes when each save and start of a machine
+began and ended, and can plant faults: late saves, and calls that fail. Every other
+call goes to the real command unchanged.
 
 GROUP_VX     the real command, `vx` unless given
 GROUP_CALLS  the file that gets a line of JSON for each save and start
@@ -19,7 +20,8 @@ import time
 
 
 def number_of(word):
-    """How many calls of this kind there were before this one."""
+    """How many calls of this kind there were before this one. Each call adds one
+    byte to a file, under a lock: calls run at the same time."""
     with open(f"{os.environ['GROUP_CALLS']}.{word}", "a+") as calls:
         fcntl.flock(calls, fcntl.LOCK_EX)
         calls.write(".")
@@ -36,6 +38,7 @@ def planted(word, number):
 
 
 def main():
+    """Makes the call, notes it, and ends with its output and exit code."""
     words = [os.environ.get("GROUP_VX", "vx"), *sys.argv[1:]]
     word = words[2] if words[1] == "machine" and words[2] in ("capture", "create") else None
     if word is None:

@@ -1,4 +1,5 @@
-"""The app against a small ledger made here: python3 -m unittest discover -t . -s app/tests"""
+"""The app and its server, the exported file, the kept runs and the release decisions, mostly on a
+small ledger made here: python3 -m unittest discover -t . -s app/tests"""
 
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ from app.runs import RECORDED, NotAllowed, Runs
 from app.verify import change_one, totals
 from evidence.pack import code_ids
 
+# One question with three answers: one passed, one failed, and one gave no verdict.
 WORLDS = [("root", None, "", "1", 1.0, "1", "split", ""),
           ("root:0", "root", "0", "3/4", 0.75, "3/4", "passed", "fine"),
           ("root:1", "root", "1", "1/8", 0.125, "1/8", "failed", "wrong"),
@@ -40,6 +42,8 @@ WORLDS = [("root", None, "", "1", 1.0, "1", "split", ""),
 
 
 def make_run(folder: Path, name: str = "one") -> Path:
+    """A recorded run with the ledger of WORLDS, as an older engine wrote it. root:1 began on server
+    a and ended on server b."""
     run = folder / name
     run.mkdir(parents=True)
     with closing(sqlite3.connect(run / "run.db")) as db, db:
@@ -111,7 +115,7 @@ class Keeping(Case):
         self.assertTrue(shown["checked"])
         self.assertEqual((shown["about"]["worlds"], shown["about"]["began"]), (3, 1000))
         self.assertTrue(shown["about"]["question"].endswith("correction? Of one recording."))
-        # In the other mode of SQLite (2 here) whoever reads it would write files beside it.
+        # Bytes 18 and 19 of an SQLite file are its mode. 2 is WAL, in which a reader makes files beside it.
         self.assertEqual((kept / "run.db").read_bytes()[18:20], b"\1\1")
 
     def test_a_run_that_the_checker_refused_is_not_kept(self) -> None:
@@ -240,6 +244,7 @@ class Verifying(Case):
 
 
 class Served(Case):
+    """The app on a free port of this computer, and a way to ask it."""
     def setUp(self) -> None:
         super().setUp()
         self.app = App(0, Runs(self.folder, None))
@@ -300,6 +305,7 @@ class Serving(Served):
         self.assertEqual(self.ask("/api/runs", Host="evil.example")[0], 403)
         self.assertEqual(self.ask("/api/runs", b"{}")[0], 403)
         self.assertEqual(self.ask("/api/runs", b"{}", X_Key="guess")[0], 403)
+        self.assertEqual(self.ask("/api/runs", b"{}", X_Key="gu\xe9ss")[0], 403)
 
     def test_a_refused_request_gets_the_refusal_and_nothing_after_it(self) -> None:
         for first in ("GET / HTTP/1.0", "GET /api/runs HTTP/1.0", f"POST /api/cut HTTP/1.0\r\nX-Key: {self.app.key}"):
@@ -323,6 +329,7 @@ class Serving(Served):
         self.assertIn("--driver", said)
 
 
+# Plays `vx`: it lists one server and two kept machines, and runs a machine's command here.
 VX = """#!/bin/sh
 case "$1 $2" in
 "node list") echo '{"members": [{"kind": "worker", "name": "b", "at": "10.0.0.2", "health": "dead"}]}' ;;
@@ -377,10 +384,11 @@ class Inside(Served):
 
 
 class Released(unittest.TestCase):
-    """The page must not keep a decision that is no longer true, nor borrow one without saying so."""
+    """The page may not keep a release decision that is no longer true, and it must say when a
+    decision is of another run."""
 
     def copied(self, program: str, tested: dict | None) -> Path:
-        """A recorded run as if it was made here, of a build that said this about itself."""
+        """A recorded run as if the app made it, with a build that noted `tested` as its code."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         source = next(RECORDED.glob(f"{program}-0*"))
@@ -391,6 +399,7 @@ class Released(unittest.TestCase):
         return run
 
     def code(self, commit: str) -> dict:
+        """The code of a commit by Git's ids. Skips the test when this copy of the repository lacks it."""
         if subprocess.run(["git", "cat-file", "-e", commit], cwd=ROOT, capture_output=True).returncode:
             self.skipTest(f"commit {commit} is not in this copy of the repository")
         return {"commit": commit, "code": code_ids(commit, json.loads((ROOT / "release/upgrade.json").read_text())["code"])}

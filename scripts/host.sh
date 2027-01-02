@@ -1,7 +1,9 @@
 # Source this file: what a Linux host needs before Virtax is installed on it.
+# For install-single-node.sh, install-two-servers.sh and rejoin-server.sh.
 # shellcheck shell=bash
 BASE=https://storage.googleapis.com/virtax-releases
 
+# Stops when there is no KVM or when sudo wants a password. Then installs packages.
 check_host() {
   [ -e /dev/kvm ] || { echo "no /dev/kvm on this host" >&2; return 1; }
   sudo -n true
@@ -35,6 +37,7 @@ fetch_installer() { # release, file of checksums: into this folder, and vx for a
 # shellcheck disable=SC2034 # for the scripts that source this
 CONTROL=192.168.77.1 PEER=192.168.77.2
 link_up() { # address on the link, that host's key, that host, its address on the link
+  # An older link of that name goes first, so a second call works too.
   sudo ip link del ts-link 2>/dev/null || true
   sudo ip link add ts-link type wireguard
   sudo wg set ts-link listen-port 51820 private-key /etc/ts-link/key \

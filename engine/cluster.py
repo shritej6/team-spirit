@@ -1,8 +1,8 @@
 """What the engine asks of Virtax, through its `vx` command.
 
-Every machine is named after the world it is for, and every point after its
-world and the machine it is of. An engine that stopped halfway finds by that
-name what it had already asked for.
+The engine gives each machine a name that comes from its world, and each point a name
+that comes from its world and its machine. An engine can be killed after Virtax made a
+thing and before the ledger knows it. The next engine then finds the thing by its name.
 """
 
 from __future__ import annotations
@@ -18,26 +18,28 @@ from typing import Any
 
 from .health import is_short, room, stopped_for_good
 
-PATIENCE = 60
-STOPPING = 10  # a server that was lost never says that its machine stopped
-CLEARING = 15
-REMOVING = 150  # Virtax lets a lost server's machines be removed once it is given up
-TRIES = 3
-SAVING = 120  # most seconds for one save, with its wait for room in the pool
-LOOK = 10  # seconds after which a save that is still waited for is asked about again
-KEPT = "kept-"  # the names of machines and disks that no run removes
-HELD = "has not let the disk go"  # Virtax, of a disk on a server it cannot reach
-USED = "a machine has the disk as a block"  # Virtax, of the disk of a machine that is still there
-LOST = "never becomes ready"  # Virtax, of a point that failed: it can only be removed
+# Times are in seconds.
+PATIENCE = 60  # for one call of vx
+STOPPING = 10  # for a machine to stop. A lost server never says that its machine stopped
+CLEARING = 15  # for points and disks that are still held when a run is cleared
+REMOVING = 150  # so long because Virtax first has to give a lost server up
+TRIES = 3  # for a call that is safe to repeat
+SAVING = 120  # for one save, with its wait for room in the pool
+LOOK = 10  # for one question to Virtax about a save or the pool. A save is then asked about again
+KEPT = "kept-"  # begins the names of machines and disks that no run removes
+# Words in the errors of Virtax that the engine acts on.
+HELD = "has not let the disk go"  # a disk on a server that Virtax cannot reach
+USED = "a machine has the disk as a block"  # the disk of a machine that is still there
+LOST = "never becomes ready"  # a point that failed. It can only be removed
 log = logging.getLogger("engine")
 
 
 class ClusterError(Exception):
-    """Virtax did not do what was asked, however often it was asked."""
+    """Virtax did not do what was asked, also after the tries that are safe."""
 
 
 class Slow(ClusterError):
-    """Virtax has not answered in time. What was asked for may still come."""
+    """Virtax has not answered in time. It may still do what was asked."""
 
 
 class Late(ClusterError):
@@ -49,7 +51,7 @@ class Late(ClusterError):
 
 
 class Missing(ClusterError):
-    """There is no such thing."""
+    """Virtax knows no such machine, point or disk."""
 
 
 class NoRoom(ClusterError):
@@ -57,6 +59,9 @@ class NoRoom(ClusterError):
 
 
 class Cluster:
+    """A Virtax cluster, as one run uses it. `run` is part of every name that it gives, so
+    that several runs can share the cluster. It does what `virtax.Virtax` lists."""
+
     def __init__(self, run: str, vx: str = "vx", saving: float = SAVING) -> None:
         self._prefix = f"qf-{run}-"
         self._vx = vx
@@ -65,9 +70,12 @@ class Cluster:
         self._boots: dict[str, str] = {}  # each point's frozen boot disk
 
     def _name(self, world: str) -> str:
+        """A short name of fixed length: the name of a world can be very long."""
         return self._prefix + hashlib.sha256(world.encode()).hexdigest()[:20]
 
     def _once(self, *words: str, patience: float = PATIENCE) -> Any:
+        """Calls `vx` once and returns its JSON. What makes a thing goes through here and is
+        not repeated: when only the answer was lost, a second call would make two things."""
         try:
             done = subprocess.run([self._vx, *words, "--json"], capture_output=True, text=True,
                                   timeout=patience, check=False)
@@ -80,7 +88,7 @@ class Cluster:
         return json.loads(done.stdout) if done.stdout.strip() else None
 
     def _ask(self, *words: str) -> Any:
-        """For what is safe to ask twice."""
+        """Calls `vx` up to `TRIES` times, for what is safe to ask twice."""
         for tried in range(1, TRIES + 1):
             try:
                 return self._once(*words)
@@ -91,8 +99,8 @@ class Cluster:
         raise AssertionError("unreachable")
 
     def _drop(self, kind: str, thing: str) -> None:
-        """Removes a point or a disk. One that is gone is no error: the answer to the
-        try before may have been lost."""
+        """Removes a point or a disk. It is no error when it is gone: an earlier try can have
+        removed it, with only the answer lost."""
         with contextlib.suppress(Missing):
             self._ask(kind, "remove", thing)
 
@@ -103,9 +111,9 @@ class Cluster:
         return [thing for thing in self._all(kind) if thing.get("name") == name]
 
     def capture(self, machine: str, world: str) -> str:
-        """The point of `machine` for `world`, taken now unless it was before.
-        A world that starts over has a new machine, which the point of the one
-        before does not hold; that one fails if its machine went too early."""
+        """Saves `machine` for `world`, and returns the point when it is complete. A point that
+        was asked for before is found by its name. The machine is part of that name: a
+        world that starts again has a new machine, and an old point would hold the old one."""
         name = self._name(f"{world}@{machine}")
         found = self._named("point", name)
         point = found[0]["id"] if found else self._once(
@@ -119,8 +127,8 @@ class Cluster:
         return point
 
     def _wait_for(self, point: str, machine: str) -> None:
-        """Until `point` is kept. With no room in the pool Virtax waits for some,
-        without an end and without an error, so the end is set here."""
+        """Waits until `point` is complete. With no room in the pool, Virtax waits without an
+        end and without an error. So this raises `Late` after the time for a save."""
         until, tried = time.monotonic() + self._saving, 0
         while True:
             try:
@@ -139,7 +147,7 @@ class Cluster:
                 time.sleep(0.2 * 2**tried)
 
     def _pool(self) -> tuple[bool, str]:
-        """Whether the pool is full, and how full in words."""
+        """Whether the pool is full, and how full in words. Without an answer: not full."""
         try:
             said = self._once("cluster", "pool", patience=LOOK)
             points = len(self.points())
@@ -148,7 +156,7 @@ class Cluster:
         return room(said, points)
 
     def short(self) -> bool:
-        """Whether room in the pool is so short that points must go soon."""
+        """Whether the pool has so little room that points must go soon."""
         try:
             return is_short(self._once("cluster", "pool", patience=LOOK))
         except ClusterError as error:
@@ -156,7 +164,7 @@ class Cluster:
             return False
 
     def _waits(self, machine: str) -> str:
-        """What Virtax says that `machine` waits for, if it says so."""
+        """What `machine` waits for, in the words of Virtax. Empty when it does not say."""
         try:
             waiting = self._once("machine", "get", machine, patience=LOOK).get("waiting")
         except ClusterError as error:
@@ -165,8 +173,9 @@ class Cluster:
         return f"; the machine waits: {waiting}" if waiting else ""
 
     def fork(self, point: str, world: str, again: bool) -> str:
-        """The machine of `world`, started from `point`. `again` says that this
-        was tried before, so that what came of it is looked for first."""
+        """Starts a machine for `world` from `point`, with a copy of the saved boot disk.
+        `again` says that an earlier try was made. Its machine or disk is then used, if it
+        is there. A machine that has stopped for good is removed first."""
         name = self._name(world)
         found = self._named("machine", name) if again else []
         if found and not stopped_for_good(found[0]):
@@ -193,22 +202,23 @@ class Cluster:
         return boot
 
     def machines(self) -> set[str]:
-        """Those of any run that still are there, but for the ones kept for a person."""
+        """The machines of all runs that are there, without those kept for a person."""
         return {machine["id"] for machine in self._all("machine")
                 if not (machine.get("name") or "").startswith(KEPT)}
 
     def stopped(self) -> dict[str, str]:
-        """The machines of any run that will never run again, and why."""
+        """The machines of all runs that will never run again, and why."""
         return {machine["id"]: why for machine in self._all("machine")
                 if (why := stopped_for_good(machine))}
 
     def points(self) -> set[str]:
-        """Those of any run."""
+        """The points of all runs."""
         return {point["id"] for point in self._all("point")}
 
     def remove(self, machine: str) -> None:
-        """Ends `machine` and its disks; one already gone is no error, nor is
-        one that something else removes at the same time."""
+        """Removes `machine` and its disks, and returns when Virtax lists it no more. It is no
+        error when the machine is gone already, or goes by another hand at the same time.
+        The disks are read first: nobody can ask for them once the machine is gone."""
         until, why, disks = time.monotonic() + REMOVING, "", None
         while machine in self.machines():
             disks = self._disks(machine) if disks is None else disks
@@ -225,8 +235,8 @@ class Cluster:
                 self._once("machine", "remove", machine, "--disks", "all")
                 why, disks = "Virtax said that it was removed", []
             except ClusterError as error:
-                # A busy server has answered the wait while the machine still
-                # ran, and refuses to remove it until it has stopped.
+                # A busy server can answer the wait while the machine still runs. It then
+                # refuses to remove the machine until that has stopped.
                 why = str(error)
         for disk in disks or ():
             self._drop_disk(disk)
@@ -240,8 +250,8 @@ class Cluster:
                 if device["kind"] == "block"]
 
     def _drop_disk(self, disk: str) -> None:
-        """Virtax removes a machine before its disks, and may refuse a disk then.
-        One that is still held is tried again, and named, when the run is cleared."""
+        """Removes a disk whose machine is gone. Virtax can still refuse this. A disk that is
+        held stays for now: `clear` tries again, and names it if it still stays."""
         try:
             self._drop("disk", disk)
         except ClusterError as error:
@@ -251,7 +261,8 @@ class Cluster:
             self._held.add(disk)
 
     def keep(self, machine: str) -> None:
-        """Leaves `machine` to run on. By its new name it is no longer this run's."""
+        """Leaves `machine` running for a person. Its new name takes it out of this run. The
+        disks get theirs first: after a stop halfway, the machine still belongs to the run."""
         found, disks = self._ask("machine", "get", machine), self._disks(machine)
         name = KEPT + found["name"].removeprefix(self._prefix)
         for disk in disks:
@@ -259,15 +270,16 @@ class Cluster:
         self._ask("machine", "update", machine, "--name", name)
 
     def forget(self, point: str) -> None:
+        """Removes `point`, if it is still there."""
         self._boots.pop(point, None)
         if any(found["id"] == point for found in self._all("point")):
             self._drop("point", point)
 
     def clear(self, known: Collection[str] = ()) -> None:
-        """Removes whatever of this run is left: what has its name, and the
-        machines `known` to its ledger, unless one is kept for a person. What a
-        lost server still holds stays, and is named: no result depends on it.
-        A machine that stays still runs: that is an error, after all else is gone."""
+        """Removes all that is left of this run: what has its name, and the machines `known`
+        to its ledger. Machines kept for a person stay. So do points and disks that a lost
+        server holds: the log names them, and no result depends on them. Raises an error
+        when a machine stays, but only after all else was tried."""
         stay = []
         for machine in self._all("machine"):
             name = machine.get("name") or ""
@@ -288,7 +300,7 @@ class Cluster:
             raise ClusterError(f"not removed: {', '.join(stay)}")
 
     def _clear_kind(self, kind: str) -> list[str]:
-        """Removes this run's points or disks; those a server still holds are returned."""
+        """Removes the points or disks of this run. Returns those that are still held."""
         held = []
         for thing in self._all(kind):
             if not (thing.get("name") or "").startswith(self._prefix) and thing["id"] not in self._held:

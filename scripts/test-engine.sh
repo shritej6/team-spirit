@@ -8,6 +8,7 @@ PART=${1:-1} OF=${2:-1}
 cd "$(dirname "$0")/.."
 LOGS=$(mktemp -d)
 trap 'rm -rf "$LOGS"' EXIT
+# Lists every test by its name, and takes each OF-th one from number PART on.
 python3 - "$PART" "$OF" >"$LOGS/names" <<'P'
 import sys
 import unittest

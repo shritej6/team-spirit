@@ -1,4 +1,7 @@
 name: checker
+# Proves that the checker finds every fault that its tests plant in records. The checker is the
+# separate program that recalculates the results of the engine.
+# Runs for every pull request and every push to main. Limit: 5 minutes.
 on:
   push:
     branches: [main]

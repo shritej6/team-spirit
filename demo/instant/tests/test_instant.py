@@ -1,4 +1,6 @@
-"""python3 -m unittest discover -s demo/instant/tests"""
+"""The small parts of demo/instant: the engine's tables, when a process counts as ended,
+the words of plain.py, and what two looks at a machine have in common.
+Run: python3 -m unittest discover -s demo/instant/tests"""
 
 import sys
 import unittest

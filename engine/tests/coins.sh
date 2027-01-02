@@ -1,9 +1,12 @@
-# Five even measurements in the shell of a machine that has /dev/qpu0, failing
-# when all give 1: 32 worlds, and a failure rate of exactly 1/32.
+# A small program under test, for the shell of a machine that has /dev/qpu0. It
+# measures five qubits with even chances, and fails when all give 1. So it makes
+# 32 worlds, and its failure rate is exactly 1/32.
 # shellcheck shell=busybox
 RESET=1 GATE=2 MEASURE=3 VERDICT=5 H=0
 exec 3<>/dev/qpu0 || exit 1
 
+# A request is five little-endian 32-bit numbers: what, n1, n2, n3 and the length of a
+# text, here 0. `word` writes one number, which must be below 256.
 word() { printf '\\%03o\\000\\000\\000' "$1"; }
 ask() { # what n1 n2
   # shellcheck disable=SC2059 # the format is the request

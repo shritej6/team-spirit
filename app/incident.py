@@ -1,11 +1,11 @@
 """usage: python3 -m app.incident RUN [FUTURE] [--text]
 
-A report of one failed future, made by fixed rules from what was recorded. RUN is
-the folder of a run, or the name of a recorded one. Without FUTURE it is the
-likeliest failed one. Prints JSON, or short plain text with --text. Exit code 0: a
-report was made. 2: there is no such failed future, or its record cannot be read.
+Makes the report of one failed future, by fixed rules, from what was recorded. RUN is
+the folder of a run, or the name of a recorded one. Without FUTURE it is the likeliest
+failed one. Prints JSON, or short plain text with --text. Exit code 0: a report was
+made. 2: there is no such failed future, or its record cannot be read.
 
-Every statement says what kind it is, and where it comes from:
+Every statement has a source and one of these kinds:
   observed          it is in a record of the run, or in the program's own text
   calculated        it follows from the records and from what the program does
   suspected         it fits the records, and nothing here proves it
@@ -31,8 +31,8 @@ from .programs import PROGRAMS, VERSIONS, Program
 OBSERVED, CALCULATED, SUSPECTED, CONFIRMED = "observed", "calculated", "suspected", "confirmed cause"
 MISSION, SHOP = "demo/upgrade/mission.py", "demo/pay/shop.py and demo/pay/pay.py"
 UPGRADE_FIX, PAY_FIX = "merged fix 6dc16e2 (#21)", "merged fix 00c5eea (#26)"
-TRIES, CUSTOMERS = 3, 3  # those of demo/pay
-# By the program's folder: its work, what should happen, and where that is written.
+TRIES, CUSTOMERS = 3, 3  # as in demo/pay
+# By the folder of the program: its work, what should happen, and the file that says so.
 WORK = {
     "upgrade": ("A running nginx, with customers connected, is switched to quantum-safe encryption. The upgrade is killed on the way.",
                 "Every open connection still answers, 8 new customers get the page, and a second upgrade finishes the work with nobody cut off.",
@@ -58,7 +58,7 @@ def say(kind: str, text: str, source: str) -> dict:
 
 @dataclass(frozen=True)
 class Case:
-    """One failed future, with all that is recorded around it."""
+    """One failed future, and the records that the report is made from."""
 
     run: Path
     about: dict
@@ -66,8 +66,8 @@ class Case:
     entries: dict[str, dict]
     entry: dict
     steps: list[str]
-    looked: dict[str, str] | None  # what its machine answered when it was asked
-    other: dict  # the same future in the fixed version
+    looked: dict[str, str] | None  # what its machine answered after the run, by question
+    other: dict  # the same future in the fixed version, from _in_fixed
 
     @property
     def path(self) -> list[dict]:
@@ -83,8 +83,6 @@ def _path(entries: dict[str, dict], entry: dict) -> list[dict]:
     return path[::-1]
 
 
-# The same future in the fixed version
-
 def _fixed_run(run: Path, program: str | None) -> Path | None:
     """The newest finished run of the last version of the same program."""
     family = next((family for family in VERSIONS if program in family[:-1]), None)
@@ -97,6 +95,7 @@ def _fixed_run(run: Path, program: str | None) -> Path | None:
 
 
 def _in_fixed(run: Path, program: str | None, future: str) -> dict[str, object]:
+    """What became of this future in the fixed version. `match` is its kind in app.compare, or None."""
     other = _fixed_run(run, program)
     nothing = {"match": None, "run": other and other.name, "future": None, "failed_in_all": None}
     if other is None:
@@ -115,13 +114,12 @@ def _in_fixed(run: Path, program: str | None, future: str) -> dict[str, object]:
                       "said": say(CALCULATED if after is None else OBSERVED, text, f"app.compare of {run.name} and {other.name}")}
 
 
-# The nearest future that passed
-
 def _errors(answer: str) -> set[str]:
     return set() if answer == "none" else set(answer.split(","))
 
 
 def _nearest(case: Case) -> dict[str, object]:
+    """The passed future that is most like this one, and the first difference between the two."""
     passed = [entry for entry in case.entries.values() if entry.get("verdict") == "passed" and entry["parent"]]
     if not passed:
         return {"future": None, "said": [say(OBSERVED, "No future of this run passed.", "run.db")]}
@@ -163,9 +161,8 @@ def _by_answers(case: Case, passed: list[dict]) -> tuple[dict, str, str]:
                         f" the answer was {mine['answer']} here and {other['answer']} there.")
 
 
-# What each kind of program tells
 def _plain(case: Case) -> dict[str, object]:
-    """What can be said of any future that ends with a verdict."""
+    """What can be said of any failed future. The functions in TELLS replace parts of it."""
     note = case.entry["note"]
     return {
         "observed": [say(OBSERVED, f"The program gave the verdict \"failed\"{': ' + note if note else ', without a note'}.", "run.db")],
@@ -188,11 +185,12 @@ def _held(steps: list[str], number: int) -> str | None:
 
 
 def _upgrade(case: Case) -> dict[str, object]:
+    """The upgrade that was killed. Its note says before which step, and what was wrong after that."""
     number, steps, note = int(case.entry["answer"]), case.steps, case.entry["note"]
     start = f"killed before step {number}, {(steps[number - 1:] or ['not listed'])[0]}: " if number else "not killed: "
     if not note.startswith(start):
         raise NoReport(f"the note does not fit the list of steps: {note}")
-    problem, _, counted = note.removeprefix(start).partition(" (old connections: ")  # older runs did not count
+    problem, _, counted = note.removeprefix(start).partition(" (old connections: ")  # notes of older runs have no counts
     gone = re.search(r'the upgrade cannot be run again: .*"no process (\d+)"', problem)
     return {"observed": [say(OBSERVED, f"The mission noted: {problem}.", "run.db"), *_served(problem),
                          *([say(OBSERVED, f"Counted: old connections: {counted.removesuffix(')')}.", "run.db")] if counted else [])],
@@ -212,7 +210,7 @@ def _last(number: int, steps: list[str]) -> dict:
 
 
 def _served(problem: str) -> list[dict]:
-    """What the order of the mission's checks tells about those it did not note."""
+    """The checks that must have passed, worked out from the fixed order in which the mission checks."""
     if problem.startswith(("the upgrade cannot", "still not", "a quantum-safe", "after a second")):
         return [say(CALCULATED, "After the kill, every old connection still answered and all 8 new customers got the page:"
                     " the mission runs the upgrade again only when nobody is cut off.", MISSION)]
@@ -236,6 +234,7 @@ def _second_upgrade(problem: str) -> list[dict]:
 
 
 def _why_upgrade(case: Case, number: int, gone: bool) -> list[dict]:
+    """The cause is confirmed only when this step passes or is gone after the fix, and no future fails there."""
     held, match = _held(case.steps, number), case.other["match"]
     if not held:
         return []
@@ -289,7 +288,7 @@ class Try:
 
 
 def _tries(path: list[dict]) -> list[Try]:
-    """What happened at each try, from the answers, in the order in which the shop asks."""
+    """What happened at each try. The shop asks in a fixed order, and a fault ends the try."""
     left = [(one["question"].get("model"), one["answer"]) for one in path]
     found, order, number = [], 1, 1
     while order <= CUSTOMERS:
@@ -308,6 +307,7 @@ def _tries(path: list[dict]) -> list[Try]:
 
 
 def _pay(case: Case) -> dict[str, object]:
+    """The payment. Its answers say what went wrong at each try, and the note names the order."""
     tries, note = _tries(case.path), case.entry["note"]
     order = int(re.match(r"order (\d+) ", note)[1])
     mine = [one for one in tries if one.order == order]
@@ -325,6 +325,7 @@ def _pay(case: Case) -> dict[str, object]:
 
 
 def _first_wrong(mine: list[Try], note: str) -> dict:
+    """The first try after which something is not true. NoReport when the answers do not explain the note."""
     taken, order = [one for one in mine if one.taken], mine[0].order
     paid = re.match(rf"order {order} was paid (\d+) times", note)
     if not taken or paid and int(paid[1]) != len(taken):
@@ -354,7 +355,7 @@ def _why_pay(case: Case, note: str) -> list[dict]:
 
 
 def _played(answers: list[str], command: str) -> str:
-    """Gives a program the answers of this future, one line for each question."""
+    """A shell command that gives a program the answers of this future, one line for each question."""
     lines = (json.dumps({"errors": [] if answer == "none" else [int(one) for one in answer.split(",")]}) for answer in answers)
     return f"printf '%s\\n' {' '.join(map(shlex.quote, lines))} | {command}"
 
@@ -407,8 +408,6 @@ def _whole_mission(case: Case) -> dict[str, object]:
 TELLS = {"upgrade": _upgrade, "pay": _pay, "vote": _vote, "nvidia": _nvidia, "chip": _chip, "teleport": lambda case: {"repeat": _whole_mission(case)}}
 
 
-# The report
-
 def _inside(case: Case) -> list[dict]:
     if case.looked is None:
         return [say(OBSERVED, "Nobody looked into this machine, so what was left in it is not recorded.", "inside.json")]
@@ -426,6 +425,7 @@ def _runs(case: Case) -> list[dict]:
 
 
 def _case(run: Path, future: str | None) -> Case:
+    """Reads the run, and chooses the likeliest failed future when none is named."""
     found = trace(run)
     entries = {entry["id"]: entry for entry in found["entries"]}
     failed = [entry for entry in entries.values() if entry.get("verdict") == "failed"]
@@ -441,7 +441,7 @@ def _case(run: Path, future: str | None) -> Case:
 
 
 def report(run: Path, future: str | None = None) -> dict[str, object]:
-    """All that the records tell about one failed future."""
+    """All that the records tell about one failed future. NoReport when there is none, or it does not fit."""
     case = _case(run, future)
     work, expected, source = WORK.get(case.program.folder, (case.about.get("question", ""), "The program gives the verdict \"passed\".", "about.json"))
     tells = TELLS.get(case.program.folder) if case.path else None  # without a question, only the verdict is known

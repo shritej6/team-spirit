@@ -11,6 +11,7 @@
 # many times as plain processes, for DIRECTORY/again.jsonl. HOW is now, before
 # or cut, as in test-upgrade.sh. Appends its lines to DIRECTORY/lines.jsonl.
 # MODULE is the path of qpu.ko, for copies. RUN names this host in the lines.
+# root needs Docker. It comes before disk, which compares its steps with those of root.
 set -euo pipefail
 [ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
@@ -105,6 +106,7 @@ plain | copies | fresh)
   WORK=$FOLDER/$WAY-$HOW-$AT_ONCE${TAG:+-$TAG}
   mkdir -p "$WORK/space"; cp "$HERE/timed-vx.sh" "$WORK/vx"
   export HERE ROOT FOLDER WORK HOW AT_ONCE FUTURES MODULE
+  # measure runs the way in a shell of its own, which must know these functions.
   export -f copies plain fresh
   measure ;;
 *) echo "no way called $WAY" >&2; exit 2 ;;

@@ -19,7 +19,8 @@ UPGRADE = HERE.parent / "upgrade"
 
 
 def _upgrade_mission():
-    """demo/upgrade/mission.py: it has the same name as this file."""
+    """demo/upgrade/mission.py. It has the same name as this file, so a plain import
+    would find this one."""
     sys.path.insert(0, str(UPGRADE))
     spec = importlib.util.spec_from_file_location("upgrade_mission", UPGRADE / "mission.py")
     module = importlib.util.module_from_spec(spec)
@@ -42,6 +43,7 @@ def control(customers):
 
 
 def run(one, customers, master, steps):
+    """Does what this future is for. (passed, note)"""
     version, number = one["version"], one["kill_at"]
     if version == "none":
         return control(customers)
@@ -59,6 +61,7 @@ def left(alive, found, first):
 
 
 def main(pid_file, before, now, which):
+    """Prepares the machine, asks the one question, and gives the verdict of this future."""
     from qpu import Qpu                   # only in a machine with the device
     steps = {"before": json.loads(Path(before).read_text()), "now": json.loads(Path(now).read_text())}
     planned = futures.futures(steps["before"], steps["now"], which)

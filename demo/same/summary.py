@@ -54,6 +54,7 @@ def read(folder, run):
 
 def saves(ledger):
     """How often the engine saved a machine, and what it was called, as hashes."""
+    # Without a file -wal nobody writes to the ledger, so it can be read as it stands.
     at_rest = not Path(f"{ledger}-wal").exists()
     db = sqlite3.connect(f"{ledger.resolve().as_uri()}?mode=ro{'&immutable=1' if at_rest else ''}", uri=True)
     try:
@@ -66,6 +67,7 @@ def saves(ledger):
 
 
 def same(values):
+    """Whether all values are equal."""
     return len({json.dumps(value, sort_keys=True) for value in values}) == 1
 
 
@@ -134,6 +136,8 @@ def checker(folder, run):
 
 
 def summarize(folder, name, parallel, link=None):
+    """The whole result. Without a verdict in every future, most checks are not done, and
+    the result is not `ok`. What it proves is then left out."""
     run, fresh, saved = read(folder, name), read(folder, "fresh"), saves(folder / f"{name}.db")
     agreed = {one: checker(folder, one) for one in (name, "fresh")}
     silent = [one["future"] for one in run + fresh if one["facts"] is None or one["state"] not in ("passed", "failed")]

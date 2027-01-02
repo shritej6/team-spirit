@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Asks real Claude for upgrade plans, 6 questions in all. Works on a Mac.
-# Asks for the API key at a hidden prompt and never saves it.
+# Asks for the API key at a hidden prompt and never saves it. Arguments go to
+# try-planner.py. The library goes into a temporary folder that is removed at the end.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

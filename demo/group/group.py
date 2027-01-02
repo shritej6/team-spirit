@@ -1,9 +1,11 @@
-"""Machines that send each other numbered messages and log them, so that what a
-copy of the group lost, doubled, reordered or made impossible can be counted.
+"""The program of each machine in a group of three. The machines send each other
+numbered messages and log them. So we can count what a copy of the group lost,
+doubled, reordered or made impossible. docs/GROUPS.md has the results.
 
-`left` and `right` always have a few messages under way in both directions: each
-message that arrives has one sent back. `coin` has the whole group copied in the
-middle of that, some times, and then stops them. `left` compares the logs.
+`left` and `right` always have a few messages under way in both directions: for
+each message that arrives, one is sent back. `coin` asks the quantum device
+(simulated) some questions, and at each one the whole group is copied. Then `coin`
+stops the others, and `left` compares the logs of both.
 
 Each message has a number and the time at which it was made, in microseconds. A
 copy that makes message 7 again makes it at another time. So a message that was
@@ -24,7 +26,7 @@ LEFT, RIGHT, COIN = range(3)
 WINDOW = 4                                # messages under way in each direction
 PACE = 0.01                               # seconds from a message to its reply
 CUTS = 3
-PIECE = 3900                              # a request holds 4,096 bytes
+PIECE = 3900                              # letters: a request holds 4,096 bytes
 KINDS = ("lost", "doubled", "reordered", "impossible")
 
 
@@ -39,6 +41,7 @@ def count(sent, got):
 
 
 def pack(value):
+    """`value` as short text. A note and a message hold only text."""
     return base64.b64encode(zlib.compress(json.dumps(value, separators=(",", ":")).encode(), 9)).decode()
 
 
@@ -47,7 +50,8 @@ def unpack(text):
 
 
 def judge(left, right):
-    """(passed, note): the counts of both directions, then both logs."""
+    """(passed, note): the counts of both directions, then both logs. Logs that are
+    too long for one request are left out, and the counts stay."""
     ways = {"left to right": count(left["sent"], right["got"]),
             "right to left": count(right["sent"], left["got"])}
     note = json.dumps({"sent": len(left["sent"]) + len(right["sent"]), **{
@@ -82,6 +86,7 @@ class Member:
         return self.state["question"]
 
     def hear(self, answer):
+        """Takes the answer to `question`, and makes the next one."""
         if self.question["kind"] == "receive":
             self._received(*answer.split(" ", 1))
         self._next()
@@ -100,6 +105,8 @@ class Member:
         self._do({**self._tell(1 - self.me, "message {} {}".format(*sent[-1])), "wait": PACE})
 
     def _received(self, word, rest=""):
+        """Does what a message asks for. After "stop" or "end" a machine makes no new
+        messages. "end" is the last thing that the other sends before its log."""
         state = self.state
         if word == "message":
             state["got"].append([int(number) for number in rest.split()])
@@ -116,6 +123,7 @@ class Member:
             self._report()
 
     def _report(self):
+        """Sends the logs of `right` to `left`, in as many pieces as they need."""
         text = pack({"sent": self.state["sent"], "got": self.state["got"]})
         pieces = [text[at:at + PIECE] for at in range(0, len(text), PIECE)]
         self._do(*[self._tell(LEFT, f"log {len(pieces)} {piece}") for piece in pieces])
@@ -148,7 +156,8 @@ def ask(device, question):
 
 
 def main(role):
-    from qpu import Qpu
+    """Runs one machine: asks each question of the device, until there is none."""
+    from qpu import Qpu  # only in a machine with the device
     device, member = Qpu(), Member(role)
     while member.question:
         time.sleep(member.question.get("wait", 0))

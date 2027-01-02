@@ -1,6 +1,7 @@
-"""The nginx futures by copies before and after our second patch of the monitor,
-and by plain restarts: reads the lines of scripts/test-nginx-start.sh, of several
-hosts, and prints medians and ranges, and the same for each host by itself.
+"""Compares three ways to run the nginx futures: copies before our second patch of
+the machine monitor, copies after it, and plain restarts. Reads the lines that
+scripts/test-nginx-start.sh made on several hosts. Prints medians and ranges for
+all hosts together, and the seconds of each host by itself.
 
 usage: compare.py FILE...   RUN in the lines is HOST, or HOST-before, HOST-after
 """
@@ -55,6 +56,7 @@ def gains(wholes):
 
 
 def main(*paths):
+    """The whole comparison, ready for JSON. `verdicts_compared` counts futures, not hosts."""
     lines = [line for path in paths for line in summary.read(path)]
     wholes, futures = ([named(line) for line in lines if line["kind"] == kind] for kind in ("whole", "future"))
     rows = summary.settings(wholes, futures)

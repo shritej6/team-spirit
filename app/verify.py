@@ -1,16 +1,15 @@
 """usage: python3 -m app.verify [--only MISSION]...
 
-Checks the recorded runs on this computer, without Virtax. The independent
-checker, which shares no code with the engine, calculates every total again. Each
-file must be the one that was published, and each upgrade must have ended as when
-the checker ran it again on plain Linux. Then the payment futures are repeated: the
-real shop runs here, and each must end as it did in its Virtax machine. Last, one
-result is changed on purpose, and the checker must object.
+Checks the recorded runs on this computer, without Virtax, in four steps:
+1. The independent checker, which shares no code with the engine, calculates every total again.
+2. Each file must be the one that was published. Each future of the upgrade must have ended
+   as in most of its runs on plain Linux, and each vote as its flipped copies say.
+3. The real shop runs here for each payment future, and must end as in the Virtax machine.
+4. One result is changed on purpose, and the checker must object to it.
 
-Exit code 0: every run of the list below is there and agrees, or with --only,
-those that were asked for, and then the last line says "Partial". 1: something
-disagreed. 2: something is missing, invalid or not supported, or could not run.
-When both happen it is 1."""
+Exit code 0: every run in WANTED is there and agrees. With --only it is those that were
+asked for, and the last line says "Partial". 1: something disagreed. 2: something is
+missing, invalid or not supported, or could not run. When both happen it is 1."""
 
 from __future__ import annotations
 
@@ -33,7 +32,7 @@ from .cluster import ROOT
 from .programs import PROGRAMS
 from .record import ENDED, read
 
-# The runs that must be there, and how many futures of each must have ended.
+# The runs that must be there, and how many futures of each must have a verdict.
 # A new recorded run needs a line here, and `python3 -m app.published`.
 WANTED = {"upgrade-before": 95, "upgrade-now": 53, "vote": 1000, "nvidia": 1000, "chip": 284,
           "pay-before": 150, "pay-usual": 150, "pay-now": 150}
@@ -65,6 +64,7 @@ class Disagreed(Problem):
 
 
 def run(*words: object, more_path: str = "") -> subprocess.CompletedProcess[str]:
+    """Runs Python here with these words. `more_path` is a folder of modules for the program."""
     return subprocess.run([sys.executable, "-B", *map(str, words)], cwd=ROOT, text=True, capture_output=True,
                           env={**os.environ, "PYTHONPATH": more_path} if more_path else None)
 
@@ -74,7 +74,8 @@ def last_line(text: str) -> str:
 
 
 def ended(recorded: Path, work: Path) -> int:
-    """How many futures of a ledger have a verdict. Reads a copy, whole or not at all."""
+    """How many futures of a run have a verdict. Also leaves a copy of its ledger in `work`, so
+    that nothing here changes the recorded one. Invalid when the ledger is damaged."""
     if not (recorded / "run.db").is_file():
         raise Invalid("it has no run.db")
     ledger = shutil.copy(recorded / "run.db", work / f"{recorded.name}.db")
@@ -90,7 +91,7 @@ def ended(recorded: Path, work: Path) -> int:
 
 
 def must_be_whole(recorded: Path, program: str, work: Path) -> None:
-    """Refuses a run that is damaged, stopped early, or belongs to another mission."""
+    """Raises Invalid for a run that is damaged, stopped early, or belongs to another mission."""
     try:
         about = json.loads((recorded / "about.json").read_text())
         mission, stopped = about["program"], about["failed_to_run"] is not False
@@ -115,7 +116,7 @@ def must_be_whole(recorded: Path, program: str, work: Path) -> None:
 
 
 def export(recorded: Path, work: Path) -> Path:
-    """The records of a run, as the engine writes them for the checker."""
+    """The file with the records of a run, as the engine writes them for the checker."""
     done = run("-m", "engine", "export", "--ledger", work / f"{recorded.name}.db")
     if done.returncode:
         raise Problem(f"the engine cannot export it: {last_line(done.stderr)}")
@@ -125,7 +126,8 @@ def export(recorded: Path, work: Path) -> Path:
 
 
 def totals(records: Path, recorded: Path) -> str | None:
-    """What the checker objects to in the totals that the page shows, if anything."""
+    """What is wrong in the totals that the page shows, or None. Problem when the checker itself
+    could not run."""
     done = run("-m", "checker", records)
     if done.returncode == 1 and "PROBLEM: " in done.stderr:
         return done.stderr.strip()
@@ -138,7 +140,7 @@ def totals(records: Path, recorded: Path) -> str | None:
 
 
 def check_totals(recorded: Path, program: str, work: Path) -> Path:
-    """Gives the records of a run that is whole and whose totals agree."""
+    """Step 1 for one run. Gives its records for step 3."""
     must_be_whole(recorded, program, work)
     records = export(recorded, work)
     why = totals(records, recorded)
@@ -148,7 +150,8 @@ def check_totals(recorded: Path, program: str, work: Path) -> Path:
 
 
 def check_published(recorded: Path) -> int:
-    """How many futures also ended the same elsewhere. A rewritten run agrees with itself, and not with this."""
+    """Step 2 for one run: how many of its futures were held against runs on plain Linux. A run
+    that was rewritten can agree with itself, and not with this."""
     wrong = published.changed(recorded) + published.otherwise(recorded.name, read(recorded / "run.db", {})["worlds"])
     if wrong:
         raise Disagreed("; ".join(wrong[:3]) + (f", and {len(wrong) - 3} more" if len(wrong) > 3 else ""))
@@ -156,17 +159,20 @@ def check_published(recorded: Path) -> int:
 
 
 def check_beside() -> None:
+    """The files outside the runs must be the published ones too."""
     wrong = published.beside_changed()
     if wrong:
         raise Disagreed(f"not the one that was published: {', '.join(wrong)}")
 
 
 def verdicts(records: Path) -> int:
+    """How many of these records have a verdict."""
     return sum(json.loads(line)["state"] in ENDED for line in records.read_text().splitlines())
 
 
 def run_again(records: Path, how: str, work: Path) -> dict[str, object]:
-    """Runs the shop again for each future, and gives the checker's answer, good or bad."""
+    """The checker runs the shop again for each future. Gives its answer, good or bad. Problem
+    when it gave none."""
     made = run(MODELS, "model")
     if made.returncode:
         raise Problem(f"the chances cannot be made: {last_line(made.stderr)}")
@@ -184,12 +190,12 @@ def run_again(records: Path, how: str, work: Path) -> dict[str, object]:
 
 
 def objections(answer: dict[str, object]) -> str:
-    """The first of them. Each says which future, when it is about one."""
+    """The first five problems that the checker named, each with its future."""
     return "\n".join(f"{one['world'] or 'all'}: {one['text']}" for one in answer["problems"][:5])
 
 
 def repeat(records: Path, how: str, work: Path) -> int:
-    """How many futures of the shop ended as recorded, which must be all."""
+    """Step 3 for one run: how many futures of the shop ended as recorded. That must be all."""
     answer, wanted = run_again(records, how, work), verdicts(records)
     if not answer["ok"]:
         raise (Disagreed if answer["disagreed"] else Problem)(objections(answer))
@@ -211,8 +217,8 @@ def change_one(records: Path, work: Path) -> Path:
 
 
 def control(records: Path, work: Path) -> str:
-    """The checker must object to a changed result, or it proves nothing. Only this
-    counts: the changed future ended otherwise than recorded, and all others agree."""
+    """Step 4. A checker that never objects proves nothing. So it must say that the changed
+    future ended otherwise than recorded, and that all others agree."""
     changed = change_one(records, work)
     pairs = zip(records.read_text().splitlines(), changed.read_text().splitlines())
     [name] = [json.loads(new)["world"] for old, new in pairs if old != new]
@@ -231,12 +237,13 @@ class Report:
         self.bad: Counter[str] = Counter()
 
     def check(self, name: str, action: Callable[[], object], said: Callable[[object], str] | None = None) -> object:
-        """What `action` gives, or None when it did not end well."""
+        """Gives what `action` gives, or None when it did not end well. `said` makes the text for
+        the line that is printed."""
         try:
             given = action()
         except Problem as problem:
             self.say(problem, name)
-        except Exception as error:  # whatever it is, nothing was shown to agree
+        except Exception as error:  # an error that nobody expected is no agreement
             self.say(Problem(f"{type(error).__name__}: {error}"), name)
         else:
             print(f"ok     {said(given) if said else name}", flush=True)
@@ -275,6 +282,7 @@ def sort_out(folder: Path, chosen: list[str], report: Report) -> list[tuple[str,
 
 
 def main(folder: Path = ROOT / "results/app", only: list[str] | None = None) -> int:
+    """Runs the four steps, and gives the exit code."""
     chosen = [program for program in WANTED if not only or program in only]
     report, payments, whole = Report(), [], []
     with tempfile.TemporaryDirectory() as temporary:

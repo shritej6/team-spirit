@@ -10,9 +10,11 @@
 # Ctrl-C and by a kill, and `clear` must leave nothing. A machine and a disk of
 # somebody else stand beside all of it, and must stay.
 # It is one server: it cannot show futures that move to another one.
+# loss runs the four kinds above, cleanup the two ends and a planted left-over disk.
 # usage: test-recovery.sh PATH_TO_QPU_KO DIRECTORY loss|cleanup
 set -euo pipefail
 [ $# -ge 3 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
+case $3 in loss | cleanup) ;; *) echo "there is no part $3: say loss or cleanup" >&2; exit 2 ;; esac
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 . scripts/images.sh

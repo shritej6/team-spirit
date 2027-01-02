@@ -1,12 +1,12 @@
 name: copy speed
 # Why the same work is slower in a machine that was just copied, and what our
-# second patch of the monitor changes about it.
+# second patch of the monitor changes about it. Runs only by hand.
 on:
   workflow_dispatch:
     inputs:
       what: { description: "[tests] of the monitor, [parts] of the patch, or [compare] before and after", default: "[compare]" }
-# The tests of the monitor run unless it is a comparison; the message of a push can
-# name the others. Each choice is at most four jobs at once.
+# The tests of the monitor run unless it is a comparison. Each choice is at most four jobs at
+# once. The conditions below also read the message of a push, but no push starts this now.
 permissions:
   contents: read
 jobs:

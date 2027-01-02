@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Builds the local arm64 cluster on a Mac (M3 or newer) in a Lima VM.
+# Needs Lima, and virtax-install in the folder .local-cluster, which Git ignores.
 #   scripts/local-cluster.sh create    make the VM and install Virtax
 #   scripts/local-cluster.sh destroy   delete the VM and the cluster's keys
 # Never start a machine from a point here: it crashes the VM, and again at each boot.
@@ -7,6 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 VM=virtax-dev; VERSION=0.1.29; L="$PWD/.local-cluster"
 
+# The installer calls plain `ssh` and `scp`. These stand first in PATH and use our settings.
 write_ssh_files() { # address
   mkdir -p "$L/bin"; rm -f "$L/known_hosts"
   cat > "$L/ssh_config" <<C

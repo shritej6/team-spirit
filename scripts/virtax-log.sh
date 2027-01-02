@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # What Virtax's services said, for a job that failed: all that is no routine, and
 # the last lines of everything. The routine of storage, network and doors is most
-# of the log. In the last 100 lines of it, the end of a machine was not to be found.
+# of the log. The last 100 lines alone did not show why a machine ended.
+# journal reads the log of this host. FILE is a log that was saved before.
 # usage: virtax-log.sh journal|FILE
 set -euo pipefail
 [ $# -ge 1 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }

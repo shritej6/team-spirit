@@ -1,8 +1,10 @@
-// How the range of the failure rate closes while results arrive.
+// The range of the chance of failure: how it becomes narrower with each result, its graph, and
+// the words for it. Nothing here asks the app.
 const SVG = "http://www.w3.org/2000/svg";
 const ENDED = new Set(["passed", "failed"]);
 
-/** [lowest, highest] possible rate after each result, in the order the copies began. */
+/** The [lowest, highest] possible rate after each result, in the order in which the copies began. The
+ *  lowest is the chance of all that failed. The highest is 1 less the chance of all that passed. */
 export function closing(worlds) {
   let failed = 0, passed = 0;
   const steps = [[0, 1]];
@@ -15,27 +17,29 @@ export function closing(worlds) {
 
 const plain = (value) => value.toLocaleString("en", { maximumFractionDigits: 14 });
 
-/** One number in percent. */
+/** One number in percent, with three digits. */
 export const percent = (value) => `${plain(Number((value * 100).toPrecision(3)))}%`;
 
-/** What the independent checker said. A run that just ended has no answer yet, and that is not a bad answer. */
+/** What the independent checker said. A run that just ended has no answer yet, which is not a bad answer. */
 export function checkerSays({ active, checked, about }) {
   if (active) return "after the run";
   if (checked) return "agrees";
   return about.failed_to_run === undefined ? "no answer yet" : "did not agree or run";
 }
 
-/** Both ends of a range in percent. They are rounded away from each other, so
- *  that the range on the screen always holds the true one. */
+/** Both ends of a range in percent. The low end is rounded down and the high end up, so that the range
+ *  on the screen always holds the true one. */
 export function ends(low, high) {
   const round = (value, way) => {
     if (value <= 0) return "0%";
+    // Two digits of the width of the range, or of the value when that is smaller.
     const step = 10 ** (Math.floor(Math.log10(Math.min(value, high - low || value) * 100)) - 1);
     return `${plain(Number((way(value * 100 / step) * step).toPrecision(12)))}%`;
   };
   return [round(low, Math.floor), round(high, Math.ceil)];
 }
 
+/** One SVG element. */
 const make = (kind, attributes, text) => {
   const node = document.createElementNS(SVG, kind);
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
@@ -43,6 +47,9 @@ const make = (kind, attributes, text) => {
   return node;
 };
 
+/** Draws both ends of the range after each result. The height is a logarithm, because a rate can be very
+ *  small: 100% is at the top, and all at or below 10 ** floor is at the bottom. `exact` is the rate that
+ *  the theory gives, drawn as a broken line, or 0. */
 export function drawClosing(svg, steps, exact, rem) {
   const width = svg.clientWidth, height = svg.clientHeight - 1.6 * rem, left = 4.75 * rem;
   const [low, high] = steps.at(-1);
@@ -66,7 +73,7 @@ export function drawClosing(svg, steps, exact, rem) {
   svg.replaceChildren(...parts);
 }
 
-/** How many futures failed. While more can come this says "so far", and never "none" of those that have no result. */
+/** How many futures failed. It says "so far" while more can come, and names those without a result. */
 export function failedWords(failed, open, going) {
   const many = `${failed.toLocaleString("en")} future${failed === 1 ? "" : "s"} failed`;
   if (going) return `${failed ? many : "None failed"} so far.`;

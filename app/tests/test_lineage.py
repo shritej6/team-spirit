@@ -1,4 +1,4 @@
-"""Where each execution of a run comes from: python3 -m unittest discover -t . -s app/tests"""
+"""Where each execution of a run comes from, app.lineage: python3 -m unittest discover -t . -s app/tests"""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ POINT = "pnt_0123456789abcdef0123"
 
 
 class Small(unittest.TestCase):
+    """The small ledger of test_app, changed in one place by each test."""
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -108,6 +109,7 @@ class Small(unittest.TestCase):
 class Recorded(unittest.TestCase):
     """Every run in results/app. The numbers are those of their ledgers."""
 
+    # Executions, questions, and futures that never ran.
     COUNTS = {"chip": (284, 1, 0), "nvidia": (1000, 1, 2), "pay-before": (150, 657, 508), "pay-now": (150, 657, 508),
               "pay-usual": (150, 657, 508), "upgrade-before": (95, 1, 0), "upgrade-now": (53, 1, 0), "vote": (1000, 1, 10)}
 

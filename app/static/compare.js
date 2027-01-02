@@ -1,15 +1,17 @@
-// Before and after: the same futures of two versions, each in the same place on
-// both sides, so that what the fix changed is what looks different.
+// The view "Before and after": the same futures of two versions of a program. Each future has the
+// same place on both sides, so only what the fix changed looks different. app/compare.py finds
+// which futures are the same.
 import { colours, mark } from "/draw.js";
 
 const $ = (id) => document.getElementById(id);
 const node = (kind, text, name = "") => Object.assign(document.createElement(kind), { textContent: text, className: name });
 const TURNS = 1600; // ms in which the right side goes from before to after
+/** A number with its noun: "1 step", "2 steps". */
 const some = (number, one, more = `${one}s`) => `${number.toLocaleString("en")} ${number === 1 ? one : more}`;
 const sentence = (text) => text && `${text[0].toUpperCase()}${text.slice(1)}.`;
 const SIGNS = { failed: "Failed", passed: "Passed", planned: "This step no longer exists" };
 
-/** What the counts mean, worst first. */
+/** What the counts mean, one sentence for each kind, the worst first. */
 export function words({ counts, steps, why_gone }) {
   const { fixed = 0, still = 0, gone = 0, left = 0, added = 0, unknown = 0 } = counts, fresh = counts.new ?? 0;
   return [fresh && `${some(fresh, "failure")} ${fresh === 1 ? "is" : "are"} new.`,
@@ -21,18 +23,21 @@ export function words({ counts, steps, why_gone }) {
     added && `${some(added, "step")} ${added === 1 ? "is" : "are"} added, and ${added === 1 ? "passes" : "pass"}.`].filter(Boolean);
 }
 
+/** The sentence above the picture. It says that no failure is new only when every result is known. */
 export function verdict({ before, after, counts }) {
   return `${some(before.failed, "future")} failed before the fix, and ${after.failed ? after.failed.toLocaleString("en") : "none"} after it.`
     + (counts.new || counts.unknown ? "" : " No failure is new.");
 }
 
-/** The side of a square cell, so that `number` of them fill a field. */
+/** The columns and the size of square cells, so that `number` of them fit in a field. */
 export function cells(number, wide, high) {
   let columns = Math.max(1, Math.ceil(Math.sqrt((number * wide) / high)));
   while (Math.ceil(number / columns) * (wide / columns) > high) columns += 1;
   return { columns, size: wide / columns };
 }
 
+/** `get` asks the app for the comparison of a run, by its name. `turned` is how much of the right side
+ *  shows the version after the fix, from 0 to 1. */
 export class Comparison {
   constructor(get) {
     Object.assign(this, { get, found: null, chosen: null, turned: 1 });
@@ -42,6 +47,7 @@ export class Comparison {
     new ResizeObserver(() => requestAnimationFrame(() => this.draw())).observe(this.canvas);
   }
 
+  /** Opens the view for a run, or closes it when it is open. */
   async toggle(name, about) {
     if (this.found) return this.close();
     this.found = await this.get(name);
@@ -64,7 +70,8 @@ export class Comparison {
     $("versions").textContent = "Before and after";
   }
 
-  /** The right side starts as the left one, and becomes what it is now. */
+  /** The right side begins as the left one. After half a second its futures change to the version after
+   *  the fix, one after the other. With "reduce motion" they do so at once. */
   turn() {
     const { found } = this, began = performance.now();
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) { this.turned = 1; return this.draw(); }
@@ -105,6 +112,7 @@ export class Comparison {
     });
   }
 
+  /** The meaning of each mark. The empty ring is there only when a step is missing on one side. */
   legend() {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), scale = devicePixelRatio || 1;
     const gone = this.found.rows.some((row) => !row.before || !row.after);
@@ -117,17 +125,20 @@ export class Comparison {
     }));
   }
 
-  /** What failed first, and of those what is worst now. */
+  /** The futures in the order of the arrow keys: new failures first, then the others that failed, then the
+   *  rest. The likelier one is first among equals. */
   order() {
     const rank = { new: 0, still: 1, unknown: 2, fixed: 3, gone: 4 };
     return [...this.found.rows].sort((a, b) => (rank[a.kind] ?? 5) - (rank[b.kind] ?? 5) || b.chance - a.chance);
   }
 
+  /** The future at a point of the canvas, on either side. Without one, the chosen one stays. */
   at(x, y) {
     const near = this.places().findIndex((place) => [place.x, place.other].some((at) => Math.hypot(at - x, place.y - y) < place.r * 1.6));
     return this.found.rows[near] ?? this.chosen;
   }
 
+  /** Arrow keys go to the next future or the one before. */
   walk(event) {
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
     if (!by) return;
@@ -136,6 +147,7 @@ export class Comparison {
     this.pick(all[(all.indexOf(this.chosen) + by + all.length) % all.length]);
   }
 
+  /** Chooses a future, and writes the text beside the picture. */
   pick(row) {
     this.chosen = row;
     const { before, after, steps } = this.found, list = node("ul", ""), pair = node("div", "", "pair"), ends = node("dl", "");
@@ -148,13 +160,14 @@ export class Comparison {
     this.draw();
   }
 
-  /** What happened in both, in words. */
+  /** What went wrong in this future, the same on both sides, in sentences. */
   story(story, steps) {
     if (steps) return [story === "not killed" ? "The upgrade was not killed." : `The upgrade was killed before this step: ${story}.`];
     const bad = story.split(", ").map((part) => part.split(": ")).filter(([, answer]) => answer !== "none");
     return bad.length ? bad.map(([model]) => `${this.about.events[model] ?? model}.`) : ["Nothing went wrong on the way."];
   }
 
+  /** How the future ended on one side. */
   end(world) {
     if (!world) return "This step no longer exists.";
     const came = this.found.steps ? world.note.replace(/^(not killed|killed[^:]*): /, "") : world.note;

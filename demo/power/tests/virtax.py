@@ -29,6 +29,8 @@ class Refused(Exception):
 
 
 class Virtax:
+    """The whole stand-in: its machines, disks and points, and the clock."""
+
     def __init__(self, *faults):
         self.faults, self.now, self.count, self.refused = set(faults), 1000.0, 0, 0
         self.machines, self.disks, self.points = {}, {}, {}
@@ -48,6 +50,7 @@ class Virtax:
         self.now += seconds
 
     def new(self, kind, things, **thing):
+        """Makes a thing with its own id, and keeps it in `things`."""
         self.count += 1
         made = {"id": f"{kind}-{self.count}", "name": "", **thing}
         things[made["id"]] = made
@@ -59,11 +62,13 @@ class Virtax:
         return self.new("machine", self.machines, disk=disk, phase="running", **self.started())["id"]
 
     def started(self):
+        """The memory of a machine that has just started: a new boot id, and the note `ready`."""
         self.count += 1
         boot = f"start {self.count}"
         return {"kernel": boot, "began": self.now, "notes": {"ready": {"boot": boot}}}
 
     def run(self, words, **_):
+        """Takes the place of subprocess.run for `vx`. Each call takes 0.01 s of the clock."""
         assert words[0] == "vx", words
         self.now += 0.01
         given = words[1:]
@@ -77,6 +82,7 @@ class Virtax:
         return SimpleNamespace(returncode=0, stdout=said if isinstance(said, str) else json.dumps(said), stderr="")
 
     def act(self, kind, verb, names, options, command):
+        """Does what one `vx` command does, and returns what it would print."""
         things = {"machine": self.machines, "disk": self.disks, "point": self.points}[kind]
         if verb == "list":
             return {f"{kind}s": list(things.values())}
@@ -98,6 +104,8 @@ class Virtax:
         return thing
 
     def create(self, disk, **options):
+        """A machine from a point has a copy of its memory. One from a disk alone has only what
+        a new start gives, and no notes."""
         name, point = options["--name"], self.points.get(options.get("--point"))
         own = copy.deepcopy(point["memory"]) if point else self.started() | {"notes": {}}
         if point and "copies start anew" in self.faults:
@@ -107,6 +115,7 @@ class Virtax:
         return self.new("machine", self.machines, name=name, disk=disk, phase="running", **own)
 
     def capture(self, machine, name):
+        """Saves the memory of the machine, and a new disk, as one point."""
         memory = copy.deepcopy({part: machine[part] for part in ("kernel", "began", "notes")})
         if "held" in memory["notes"]:
             self.ages.append(self.uptime(machine) - memory["notes"]["held"])
@@ -114,6 +123,7 @@ class Virtax:
         return self.new("point", self.points, name=name, memory=memory, disks=[{"name": "boot", "disk": disk}])
 
     def remove(self, kind, things, thing):
+        """Removes a thing and its disks, unless a fault keeps the point."""
         if kind == "point" and ("points stay" in self.faults or "points stay at first" in self.faults and self.refused < 3):
             self.refused += 1
             raise Refused("the point is busy")
@@ -122,6 +132,7 @@ class Virtax:
             self.disks.pop(disk, None)
 
     def turn(self, machine, verb):
+        """Stops, hibernates or wakes a machine. Notes how long it was hibernated."""
         if verb == "hibernate":
             machine["since"] = self.now
         if verb == "wake":
@@ -132,6 +143,7 @@ class Virtax:
         return self.now - machine["began"]
 
     def inside(self, machine, command):
+        """Answers a command in the machine: after.py, a question for a note, or a new note."""
         if machine["phase"] != "running":
             raise Refused(f"the machine is {machine['phase']}")
         if "/opt/power/after.py" in command:
@@ -159,6 +171,7 @@ class Virtax:
                                "facts": {"boot": notes["ready"]["boot"], "boot_now": machine["kernel"]}}
 
     def after(self, machine):
+        """The facts that after.py would print."""
         runs = "nginx does not start" not in self.faults
         return {"boot": machine["kernel"], "memory_notes": sorted(machine["notes"]), "nginx_runs": runs,
                 "nginx_said": "" if runs else "no events", "page": "good", "key_exchange": ["X25519"],

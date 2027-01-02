@@ -1,4 +1,5 @@
-"""A folder without a report must not pass: then nothing was tried."""
+"""A folder without a report must not pass: then nothing was tried.
+Run: python3 -m unittest discover -s demo/live/tests"""
 import contextlib
 import io
 import sys

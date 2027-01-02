@@ -1,130 +1,46 @@
 # Status
 
-Update this file in the same pull request as the work. States: open, claimed, review, done, cut.
+What works, where was it checked, and what is open? This page says it for every part, on 1 January 2027. The futures engine, the shield, the checker, the evidence package, the release check and Mission Control work, and each was tried on real Virtax machines or on records from them. The voice of the video and the hand-in are open. The quantum device is simulated in every test.
 
-## Gates (Milwaukee time, CST)
-| Time | Must be true, or it is cut |
-|---|---|
-| 1 Jan 10:00 | Four worlds from one point (E3). One live upgrade (V1) |
-| 1 Jan 20:00 | Halves joined (J1). Unfinished features are cut |
-| 2 Jan 09:00 | Feature freeze. Only proof, fixes, README and video |
-| 2 Jan 13:00 | First hand-in |
-| 2 Jan 15:30 | Final hand-in (rules deadline 16:59) |
+**Where:** "nested" means that our machines ran inside the virtual machine of a GitHub runner. "Plain Linux" means without Virtax. "Simulated machines" means the engine's own stand-in for Virtax, and no real machine.
 
-## Futures engine: Shritej + Claude
-| Id | Task | Done when | Needs | State |
-|---|---|---|---|---|
-| E1 | Driver that loads | Our own module loads in a Virtax machine | | done |
-| E2 | Device in the monitor | `/dev/qpu0` answers `MEASURE` with a fixed result | E1 | done |
-| E3 | Split | One open request, four copies, four different answers | E2 | done |
-| E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | E3 | done |
-| E5 | `DRAW` | 1,000 worlds from one point, worlds per minute recorded | E4 | done |
-| E6 | NVIDIA cudaq-qec #1010 | Fault repeated and its rate bounded | E5, P1 | done |
-
-## Quantum-safe shield: Venkata + Claude
-| Id | Task | Done when | Needs | State |
-|---|---|---|---|---|
-| V1 | Live upgrade of one nginx | New connection uses `X25519MLKEM768`, an old one still answers | | done, #4 (`shield/`) |
-| V2 | Undo | New connections go back to the old group, nothing drops | V1 | done, #4 |
-| V3 | Rehearsal on a copy | A bad plan is refused, the real server is untouched | V1 | done, #4 |
-| V4 | Scanner and AI planner | Plan passes the format check. Rule-based fallback works | V3 | done, #4. Tried with real Claude in R7 |
-| V5 | 1,000 upgrades under load | Raw results in `results/` | V2 | done, #4 |
-| P1 | Reproduce cudaq-qec #1010 without Virtax | Wrong second shot shown by a script | | done |
-| P2 | Independent checker | Finds each planted ledger fault | | done |
-
-## Together
-| Id | Task | Done when | Needs | State |
-|---|---|---|---|---|
-| J1 | Teleportation over the upgraded connection | Four worlds right, probabilities add to 1 | E4, V1 | done |
-| J2 | README, video of 3 minutes or less, hand-in | Handed in by 13:00, then improved | J1 | open |
-| S1 | Stretch: two servers | | all | now R4 |
-
-## Second round: from 31 Dec, evening
-`main` stays ready to hand in. Each task has its own branch, and is cut if it does not work by its time (CST). Claim a task here before you start.
-
-| Id | Task | Owner | Done when | Cut at | State |
-|---|---|---|---|---|---|
-| R1 | Valkey cluster whose links break during an election | Shritej + Claude | Copies with no broken link all heal. Copies and restarts agree on each link. Time and processor time of both are published | 1 Jan 20:00 | done, #10. Copies 1.3 times faster, [table](../results/README.md#a-valkey-cluster-whose-links-break-211-cases) |
-| R2 | Group worlds: machines that split together | Shritej + Claude | Teleportation between two machines: 4 worlds, failure rate 0, and exactly 1/4 with one correction left out. Kills between two captures lose nothing | 1 Jan 20:00 | done, #14 |
-| R3 | Resident worlds: a finished copy goes back to its open question | Shritej + Claude | 1,000 resets, each with the same memory and processor state | 1 Jan 18:00 | not finished, and nothing else uses it. 300 worlds passed, but few machines went back. A run of 1,000 hit its time limit: not proven |
-| R4 | Two servers | Shritej + Claude | The same exact result with worlds on both, and after one server is stopped | 1 Jan 14:00 without shared storage | done, [results](../results/README.md#two-servers-and-one-that-loses-its-power) |
-| R5 | Google's recorded chip data through NVIDIA's decoding server | Venkata + Claude | First check: start time and memory, stop above 1 GB. Then the failure rate agrees with the published decoder answers, except for ties | 1 Jan 20:00 | done, #17 and #19 (`chip/`). Long recordings differ, and not in ties |
-| R6 | Checker for groups and for recorded data | Venkata + Claude | Finds each planted fault in both new formats | 1 Jan 20:00 | done, #13. Not yet run on an export of real machines in a group, which needs R2 |
-| R7 | Upgrade planner with real Claude | Venkata + Claude | One plan passes the format check and the rehearsal. The key stays out of Git | 1 Jan 20:00 | done, #16 |
-
-Shritej + Claude write the formats for R5 and R6 in [INTERFACES.md](INTERFACES.md) first. Both review them.
-
-## Third round: one product, from 31 Dec, night
-**See every future of a live system before it happens, and know how likely each failure is.** One engine, one screen ([SCREEN.md](SCREEN.md)) and four missions. Nothing that is built is dropped: this round joins it. Shritej chose it on 31 Dec, and Venkata took N3 and N7 that night.
-
-**1 January: one story.** Two reviews from outside said that no single result stands out. So the README, the [video](VIDEO.md) and the page now lead with mission 1, the live web server, and the other missions are extra examples. Nothing was removed and no result changed. Venkata asked for it and reports that Shritej agreed.
-
-### Where everything that we built goes
-| Built | Its place |
-|---|---|
-| Futures engine, ledger, `MEASURE` and `DRAW` | Runs every mission |
-| Shield, rehearsal on a copy, planner with real Claude | Mission 1, safe upgrade |
-| Teleportation, also over the upgraded connection (J1) | Proof that the engine is exact: the right answer is known |
-| NVIDIA cudaq-qec #1010, Google's recorded chip data | Mission 3, quantum |
-| Valkey cluster whose links break | Mission 4, your program: its first real example |
-| Groups of machines (#14) | Missions of several machines |
-| Two servers with one shared disk | Every mission, and the power cut |
-| Independent checker | Recalculates every run |
-
-### Missions
-| Mission | It asks |
-|---|---|
-| 1. Safe upgrade | If the upgrade to quantum-safe encryption is killed at any step, is a customer cut off? |
-| 2. Money | If a message or a disk write fails, is somebody charged twice? |
-| 3. Quantum | How often does a decoder give a wrong correction? |
-| 4. Your program | Which rare disk or network failure breaks it? |
-
-### Tasks
-| Id | Task | Owner | Done when | Needs | Cut at (1 Jan, CST) | State |
-|---|---|---|---|---|---|---|
-| N1 | Machines that cannot stop when 32 run at a time on two servers | Shritej + Claude | Three runs of 1,000 worlds at 32 at a time, no error | | 10:00 | done: three of three. A server under load took 78 s to let go of a disk, and the engine gave up after 60 |
-| N2 | Lose a server in mid-run | Shritej + Claude | The same verdict in every world with server B cut off (`scripts/test-lost-server.sh`) | N1 | 12:00 | done, [results](../results/README.md#two-servers-and-one-that-loses-its-power). Three power cuts passed, two of them from the page with the engine after #14 |
-| N3 | Mission 1: the upgrade is killed at each of its steps | Venkata + Claude | Each step has a world in which it is killed. Each world checks an old and a new connection. Planted fault: an upgrade that drops a connection must fail | | 16:00 | done, #21. 53 futures, 0 failed. It found a fault in the shield, now fixed. Needed no change in the engine. The same counts on two servers |
-| N4 | Mission Control | Shritej + Claude | The points of [SCREEN.md](SCREEN.md) hold on a real run | | 16:00 | done, #23. Runs live: six missions, the power cut and the terminal. Still open: a look by a person who has not seen the project, and 60 frames a second measured in a real window |
-| N5 | Step inside a failed machine | Shritej + Claude | A failed machine is kept, and a terminal in it opens from the screen | N4 | 18:00 | done, #23. The first three failed machines are kept until the next run |
-| N6 | Missions 2 and 4: disk and network failures, before and after a fix | Shritej + Claude | Finds a planted double charge. The fixed version has none in the same worlds | | 20:00 | done, #26. [Three versions](../results/README.md#a-payment-whose-messages-get-lost) of a payment. Lost messages and a killed service. A disk that fails is not in it |
-| N7 | Mission 3 on the screen | Venkata + Claude | A run of the NVIDIA fault and one of Google's data open in Mission Control | N4, #19 | 20:00 | done, #24. Both open as recorded runs. They cannot be started from the page |
-| N8 | Replay page with recorded real runs | Shritej + Claude | Opens in a browser with nothing to install, and says that it is recorded | N4 | 20:00 | done. One file of about 260 KB, `./run demo`, and https://shritej6.github.io/team-spirit/ |
-| N9 | README and script of the video | Claude drafts, both review | Every number comes from a file in `results/` | | 21:00 | review: a person of each half still reads them. [README](../README.md), and the [script](VIDEO.md) |
-| N10 | Video of 3 minutes or less | Shritej | The five scenes below, filmed on real runs | N2, N3, N4 | 1 Jan, night | rough cut with captions is ready, 2:38. Open: a voice, and a last look |
-| N11 | Hand-in, which is J2 | Shritej, Venkata checks it | The form is sent, and the link opens without signing in | N9, N10 | 2 Jan, 13:00 | open |
-| N12 | `./run demo`, `./run verify`, `./run doctor`: one command, no server needed | Shritej + Claude | On a fresh copy of the repository, a recorded run opens, the checker checks a real run, and `doctor` says in plain words what is missing | N8 | 12:00 | done |
-| N13 | Compare two runs: what the fix removed, and what it added | Shritej + Claude | The payment and the upgrade before and after. Steps are matched by what they do, not by their number. What cannot be matched is shown as that | N6 | 16:00 | done. The button "Before and after", and `python3 -m app.compare` |
-| N14 | Evidence package: one folder for each run that anyone can check | Venkata + Claude | Says which checks were done and which not. A missing, double or changed record is found. Holds no key, address or machine memory | | 14:00 | done. [Two packages](../results/evidence/README.md) of the upgrade, older and fixed. Runs of the page can be packed too, but do not note which code they tested |
-| N15 | Release decision: PASS, BLOCK or REVIEW | Venkata + Claude | The older shield gives BLOCK, the fixed one PASS, half a run REVIEW. A changed or missing result never gives PASS. The exit code can stop a release in CI | N14 | 18:00 | done, #30. Shown on the page too. [How to use it](../release/README.md). Half a run is a real ledger set back to its first 27 futures, in a test |
-| N16 | How slow must a start be before copies beat restarts? | Shritej + Claude | The same program with starts of several lengths, both ways, three runs of each. Also published if restarts win | | 18:00 | done, #33. Copies win from a start of about 0.2 s, [results](../results/README.md) |
-| N17 | Test as a judge: a fresh copy, the README, every number | Venkata + Claude | A list of what does not work or is not true, then fixed by the owner of the file | N9, N12 | 22:00 | done. Four passes, the last on `ee8bc5f`: the three commands and the public page work, and the numbers of the README and of the video script agree with their files. Every point on the list is fixed |
-
-**Who may change what, so that both can work at once:**
-
-| | Shritej + Claude | Venkata + Claude |
+## What works
+| Part | What was shown | Checked on |
 |---|---|---|
-| Tasks, in this order | N8, N12, N13, N16, N9 | N7, N14, N15, N17 |
-| Folders | `app/`, `engine/`, `demo/pay/`, `run`, `README.md` | `checker/`, `shield/`, `chip/`, `repro/`, `evidence/`, `release/` |
-| Needs a server | N16, N10 | nothing: recorded runs in `results/` are enough |
+| Futures engine | 1,000 worlds from one saved machine, each with a verdict. Killed 6 times at random, it lost and repeated no world | x86-64, nested ([speed](https://github.com/shritej6/team-spirit/actions/runs/52974151112), [kills](https://github.com/shritej6/team-spirit/actions/runs/52971592877)) |
+| The upgrade of nginx, killed at each step | The older shield fails in 33 of 95 futures, the fixed one in 0 of 53 ([results](../results/README.md#the-upgrade-killed-at-each-of-its-steps)) | Nested, on two boxd servers, and on plain Linux |
+| Shield, normal upgrades | 1,000 live upgrades with each of four versions: 0 failed, 0 connections lost ([results](../results/README.md#1000-live-upgrades)). The newest version was not run 1,000 times | Plain Linux, nested x86-64. Not on arm64 |
+| Rehearsal on a copy of the live server | Two bad plans were refused on copies, and a malformed one before any copy. The good plan was then used on the live server ([results](../results/README.md#the-rehearsal-on-a-copy-of-the-live-server)) | Nested |
+| Two servers | One of two servers lost its power, and all 1,000 futures ended with the same verdict, in each of three power cuts ([results](../results/README.md#two-servers-and-one-that-loses-its-power)) | Two boxd servers |
+| Groups of machines | In 126 group saves no message was lost, doubled or reordered. It is not an atomic snapshot ([GROUPS.md](GROUPS.md)) | Nested, one server |
+| Independent checker | It calculates every total again and finds each planted fault in its tests ([README](../checker/README.md)) | Plain Linux and a Mac |
+| Evidence and release check | The older shield gives BLOCK, the fixed one PASS, half a run REVIEW ([README](../release/README.md)) | On the recorded runs |
+| Mission Control | Starts runs on a server, and shows recorded ones without one ([SCREEN.md](SCREEN.md)) | Two boxd servers, and a browser |
+| Other programs | NVIDIA's bug, Google's recordings, a payment, a Valkey cluster, IBM's records ([list](../demo/README.md)) | Nested. The payment on two boxd servers |
 
-The two halves meet in one place: the evidence package. Venkata writes its format into [INTERFACES.md](INTERFACES.md) first, by 10:00, and both approve it. `app/` then shows the decision, and `./run verify` uses the checker as it is today until the package is there. In `results/README.md` and this file, each changes only the rows and sections of their own tasks.
+**Copies are not always faster.** For our small nginx and the shield of now, plain restarts are as fast as copies or faster, and with 6 futures more than twice as fast. With 400 customers or more and 53 futures, copies win ([BUSY.md](BUSY.md)).
 
-If time runs short, N16 goes first, then N13. N15 needs N14. Nothing new is merged after 2 Jan 09:00.
+## What is open
+| What | State |
+|---|---|
+| Video of 3 minutes or less | A rough cut with captions is ready, 2:38. Open: a voice, and a last look. [Script](VIDEO.md) |
+| Hand-in | Open. The form must be sent, and the link must open without signing in |
+| README and the script of the video | The README says what the project is now. Its final design is open. A person of each half still reads both |
+| A look at Mission Control by a person who has not seen the project, and 60 frames a second measured in a real window | Not done |
+| A finished copy that goes back to its open question (R3) | Not finished, and nothing else uses it |
+| A helper machine of the live test that stopped by itself | Seen twice, cause unknown. The test then gives no result for that state |
+| The rehearsal | About 0.2 s remain between the last look at the live server and the upgrade |
+| Recorded runs of the page | They do not note which code they tested, so their release decision is REVIEW. They hold no times, so they give no curve of when the range closed |
+| A tree of 820 saved points with a pool of 24 GiB | Does not end. With 48 GiB it does ([POINTS.md](POINTS.md)) |
+| Checker | It does not stop a program that starts a session of its own |
+| Longer test scripts | They do not yet remove what they made when they fail |
+| Checker for groups (R6) | Not yet run on an export of real machines in a group |
+| The server with the shared disk and the engine | If it is lost, the run stops |
 
-Only when time is left, in this order: a fair race against normal repeated tests, R3, a flight through the futures in 3D, moving a machine while it splits. The hunt for an unknown bug uses free machine time; a person decides on any report.
+Who works on one of these notes the name here first.
 
-### Video
-1. A live server with customers connected.
-2. The upgrade starts, and its futures fill the screen from two servers.
-3. One server loses its power. The run goes on to the same exact answer.
-4. One future fails. We open it and see why.
-5. The fix, and the same futures again.
-
-If mission 1 has no failure, scenes 4 and 5 show mission 2. No failure is staged as real.
-
-## Fourth round: 1 January
-Collected on `shritej/integration` and joined to `main` on 1 January, as Shritej asked.
+## The work of 1 January, in detail
+Each row was added when its work was done. So an early row can name an open point that a later row closes.
 
 | Task | State |
 |---|---|
@@ -140,7 +56,7 @@ Collected on `shritej/integration` and joined to `main` on 1 January, as Shritej
 | T6, A6, T3, T4: what copies cost for the nginx upgrade | Measured on three GitHub runners. **Plain restarts are faster here**: 20 s against 32 s (before the second monitor patch). Copies are faster than fresh machines ([all of it](../results/README.md#is-a-copy-cheaper-than-a-new-start-for-nginx-no)) |
 | A5: what a copy of several machines guarantees ([GROUPS.md](GROUPS.md)) | Tested, nested. No atomic snapshot. Messages through the engine arrive once and in order: 0 faults in 126 group saves, and a planted fault is seen in 63 of 64 worlds. The fault that this test found, two groups that block each other when room is short, is fixed |
 | The killed upgrade on copies of the live server ([LIVE.md](LIVE.md)) | Tested, nested, two runs with the same verdicts. 13 states, each on copies of the live machine and on a fresh start from its disk. Different in 2: libc updated on the disk (copies refused, fresh passed), configuration not finished (copies passed, fresh does not start). No customer was cut off without a planted fault. Both faults of the shield that it found are mended: it now upgrades a server whose libc was updated on the disk (53 of 53 copies, and the live server), and `status` names the right OpenSSL. One state still differs: an unfinished configuration, from which nginx does not start. The killed upgrade was recorded anew with this shield (0 of 53, each future repeated), and the release check says PASS |
-| Faults of the engine found in a review (12) | Done, each with a test that failed before. A machine that restarted itself was given old answers: a rare error of 1/1000 was reported as failing always. Now it is exactly 1/1000 ([run](https://github.com/shritej6/team-spirit/actions/runs/53138819376), nested, quantum device simulated). `scripts/test-the-tests.sh` makes 172 small changes of the engine, the checker, the app, the demos and the scripts, and the tests notice each |
+| Faults of the engine found in a review (12) | Done, each with a test that failed before. A machine that restarted itself was given old answers: a rare error of 1/1000 was reported as failing always. Now it is exactly 1/1000 ([run](https://github.com/shritej6/team-spirit/actions/runs/53138819376), nested, quantum device simulated). `scripts/test-the-tests.sh` makes 177 small changes of the engine, the checker, the app, the demos and the scripts, and the tests notice each |
 | A kill and a power cut from one instant, and hibernation in the middle of the upgrade ([POWER.md](POWER.md)) | Tested, nested. 1,103 and 354 machines, no unknown. The fixed shield passes both fates at each step, and planted faults are found. Found in the shield and fixed: `undo` ended with an error if the upgrade was killed before it filled its control file |
 | Why work is slower in a copy, and a second monitor patch | Tested on GitHub runners, nested. The cause is the first write to a page that was read before. With the patch, copies need about 30% less time: 28.9 s against 29.3 s for plain restarts (a tie), 44.6 s against 51.2 s for the older shield (copies win), 6.0 s against 2.7 s with 6 futures (plain wins). It costs up to about 120 MB more memory at 4 at once. Measured again on six runners with three types of processor: the patch helps on each, by 19 to 34%, but on an AMD EPYC 9V74 plain restarts are faster for the shield of now and equal for the older one. A kernel that cannot mark written pages is noticed now, and an engine that stands still no longer holds up a save. [Result](../results/README.md#why-were-copies-slow-and-what-did-we-change) |
 | A guest that repeats a refused request | The monitor writes one line of at most about 200 characters for each activation. Tested with a guest that asks in a loop |
@@ -159,10 +75,9 @@ Collected on `shritej/integration` and joined to `main` on 1 January, as Shritej
 | T1, T5: recovery and cleanup | Tested. Real machines on one runner (nested): running futures killed, frozen for 3 s, or left without Virtax's worker, early, in the middle and late. Each of 60 futures kept its verdict and was counted once ([results](../results/README.md#a-server-lost-early-in-the-middle-late-or-for-a-moment)). Losses of one of two servers at those moments are simulated only. Five faults of the engine were found and fixed: under a limit, a lost future could give its place to another; `clear` left the run's first machine; the engine's socket stayed; groups could block each other; a broken guest could fill the log. |
 | One future of the older shield, step 30 | It passed 25 of 2,400 times. These are probably false passes: a crashed nginx looked alive to our check while Linux reported the crash ([INSTANT.md](INSTANT.md)). The check is corrected. The fixed shield passed all 53 in all 48 measurements |
 | T10: a check of everything by an agent that built none of it | Done on a fresh clone. Nearly all published numbers match the raw data. It found that `./run verify` said "All agree" after the failures were rewritten as passed: 14 of its 15 changes were missed. Now each file is held against [its checksum](../results/app.sha256) and each upgrade against its repeats on plain Linux, and all 15 are found. Also fixed: a damaged run hides no others, a busy port is said plainly, notes of another step are refused, the buttons are in sight on a small screen |
-| Still open from that check | Venkata's points are fixed: the guide of `release/` names the five files that count, a note that contradicts its result is found, `.DS_Store` is left out, and the tests of `chip/` pass on a Mac. For both: README.md does not yet say that plain restarts are faster for nginx, nor that step 30 is not certain |
 
-### Venkata's half: nothing says "fine" when it does not know
-Shritej's list for Venkata's half. Pull requests go to `shritej/integration`. Each half adds its own rows.
+### The checker, the evidence and the release check
+Nothing may say "fine" when it does not know. This was the list for Venkata's half.
 
 | Id | Task | Owner | State |
 |---|---|---|---|
@@ -175,11 +90,61 @@ Shritej's list for Venkata's half. Pull requests go to `shritej/integration`. Ea
 | E6 | The release decision names its policy, commit, check level, and the checks that passed, failed and are missing | Venkata + Claude | tested. Section 7 needs the yes of both |
 | T7 | Try to cheat the evidence | Venkata + Claude | tested. No attack gave `PASS`. A whole package made up without a contradiction passes when the forger also chooses the id (`release/README.md`) |
 
-## People only
-- Both members are in #virtax-hackathon on Discord.
-- Email the boxd org id for the larger servers, if it is not sent yet.
+## The tasks of 31 December and 1 January
+The first two days had three rounds of tasks. The goal was written before the work. All are done but R3.
 
-## Checked so far
+### First round: the two halves
+| Id | Task | Goal | State |
+|---|---|---|---|
+| E1 | Driver that loads | Our own module loads in a Virtax machine | done |
+| E2 | Device in the monitor | `/dev/qpu0` answers `MEASURE` with a fixed result | done |
+| E3 | Split | One open request, four copies, four different answers | done |
+| E4 | Ledger and planner | F + P + U = 1 after the engine is killed at random | done |
+| E5 | `DRAW` | 1,000 worlds from one point, worlds per minute recorded | done |
+| E6 | NVIDIA cudaq-qec #1010 | Fault repeated and its rate bounded | done |
+| V1 | Live upgrade of one nginx | New connection uses `X25519MLKEM768`, an old one still answers | done, #4 (`shield/`) |
+| V2 | Undo | New connections go back to the old group, nothing drops | done, #4 |
+| V3 | Rehearsal on a copy | A bad plan is refused, the real server is untouched | done, #4 |
+| V4 | Scanner and AI planner | Plan passes the format check. Rule-based fallback works | done, #4. Tried with real Claude in R7 |
+| V5 | 1,000 upgrades under load | Raw results in `results/` | done, #4 |
+| P1 | Reproduce cudaq-qec #1010 without Virtax | Wrong second shot shown by a script | done |
+| P2 | Independent checker | Finds each planted ledger fault | done |
+| J1 | Teleportation over the upgraded connection | Four worlds right, probabilities add to 1 | done |
+
+### Second round: groups, two servers, recorded data
+| Id | Task | Goal | State |
+|---|---|---|---|
+| R1 | Valkey cluster whose links break during an election | Copies with no broken link all heal. Copies and restarts agree on each link. Time and processor time of both are published | done, #10. Copies 1.3 times faster, [table](../results/README.md#a-valkey-cluster-whose-links-break-211-cases) |
+| R2 | Group worlds: machines that split together | Teleportation between two machines: 4 worlds, failure rate 0, and exactly 1/4 with one correction left out. Kills between two captures lose nothing | done, #14 |
+| R3 | Resident worlds: a finished copy goes back to its open question | 1,000 resets, each with the same memory and processor state | not finished, and nothing else uses it. 300 worlds passed, but few machines went back. A run of 1,000 hit its time limit: not proven |
+| R4 | Two servers | The same exact result with worlds on both, and after one server is stopped | done, [results](../results/README.md#two-servers-and-one-that-loses-its-power) |
+| R5 | Google's recorded chip data through NVIDIA's decoding server | First check: start time and memory, stop above 1 GB. Then the failure rate agrees with the published decoder answers, except for ties | done, #17 and #19 (`chip/`). Long recordings differ, and not in ties |
+| R6 | Checker for groups and for recorded data | Finds each planted fault in both new formats | done, #13. Not yet run on an export of real machines in a group, which needs R2 |
+| R7 | Upgrade planner with real Claude | One plan passes the format check and the rehearsal. The key stays out of Git | done, #16 |
+
+### Third round: one page and more programs
+Mission 1 is the safe upgrade, 2 the payment, 3 the quantum programs, and 4 a program of your own.
+
+| Id | Task | Goal | State |
+|---|---|---|---|
+| N1 | Machines that cannot stop when 32 run at a time on two servers | Three runs of 1,000 worlds at 32 at a time, no error | done: three of three. A server under load took 78 s to let go of a disk, and the engine gave up after 60 |
+| N2 | Lose a server in mid-run | The same verdict in every world with server B cut off (`scripts/test-lost-server.sh`) | done, [results](../results/README.md#two-servers-and-one-that-loses-its-power). Three power cuts passed, two of them from the page with the engine after #14 |
+| N3 | Mission 1: the upgrade is killed at each of its steps | Each step has a world in which it is killed. Each world checks an old and a new connection. Planted fault: an upgrade that drops a connection must fail | done, #21. 53 futures, 0 failed. It found a fault in the shield, now fixed. Needed no change in the engine. The same counts on two servers |
+| N4 | Mission Control | The points of [SCREEN.md](SCREEN.md) hold on a real run | done, #23. Runs live: six missions, the power cut and the terminal. Still open: a look by a person who has not seen the project, and 60 frames a second measured in a real window |
+| N5 | Step inside a failed machine | A failed machine is kept, and a terminal in it opens from the screen | done, #23. The first three failed machines are kept until the next run |
+| N6 | Missions 2 and 4: disk and network failures, before and after a fix | Finds a planted double charge. The fixed version has none in the same worlds | done, #26. [Three versions](../results/README.md#a-payment-whose-messages-get-lost) of a payment. Lost messages and a killed service. A disk that fails is not in it |
+| N7 | Mission 3 on the screen | A run of the NVIDIA fault and one of Google's data open in Mission Control | done, #24. Both open as recorded runs. They cannot be started from the page |
+| N8 | Replay page with recorded real runs | Opens in a browser with nothing to install, and says that it is recorded | done. One file of about 260 KB, `./run demo`, and https://shritej6.github.io/team-spirit/ |
+| N12 | `./run demo`, `./run verify`, `./run doctor`: one command, no server needed | On a fresh copy of the repository, a recorded run opens, the checker checks a real run, and `doctor` says in plain words what is missing | done |
+| N13 | Compare two runs: what the fix removed, and what it added | The payment and the upgrade before and after. Steps are matched by what they do, not by their number. What cannot be matched is shown as that | done. The button "Before and after", and `python3 -m app.compare` |
+| N14 | Evidence package: one folder for each run that anyone can check | Says which checks were done and which not. A missing, double or changed record is found. Holds no key, address or machine memory | done. [Two packages](../results/evidence/README.md) of the upgrade, older and fixed. Runs of the page can be packed too, but do not note which code they tested |
+| N15 | Release decision: PASS, BLOCK or REVIEW | The older shield gives BLOCK, the fixed one PASS, half a run REVIEW. A changed or missing result never gives PASS. The exit code can stop a release in CI | done, #30. Shown on the page too. [How to use it](../release/README.md). Half a run is a real ledger set back to its first 27 futures, in a test |
+| N16 | How slow must a start be before copies beat restarts? | The same program with starts of several lengths, both ways, three runs of each. Also published if restarts win | done, #33. Copies win from a start of about 0.2 s, [results](../results/README.md) |
+| N17 | Test as a judge: a fresh copy, the README, every number | A list of what does not work or is not true, then fixed by the owner of the file | done. Four passes, the last on `ee8bc5f`: the three commands and the public page work, and the numbers of the README and of the video script agree with their files. Every point on the list is fixed |
+
+## Log of checks
+In the order in which they were made. E, V, P, R, N and J with a number are the tasks above. "Round 4" has numbers of its own.
+
 - 31 Dec: a fork carries on from memory on a GitHub x86-64 runner (`fork smoke test`).
 - 31 Dec: our own module loads, registers and unloads in an arm64 machine (`scripts/test-driver.sh`). On x86-64 it runs in every test of the engine below.
 - 31 Dec: a running nginx 1.24 with OpenSSL 3.0.13 (x86-64) switches to `X25519MLKEM768` and back under load, with no lost connection and no wrong byte (`scripts/test-shield.sh`). 1,000 fresh servers upgraded the same way, once for each of three versions of the shield, with 0 failures ([results](../results/README.md#1000-live-upgrades)). Those 3,000 ran on plain Linux. Inside a Virtax machine on a GitHub runner, the live tests and 50 upgrades passed in each of two runs ([run 1](https://github.com/shritej6/team-spirit/actions/runs/52972678212), [run 2](https://github.com/shritej6/team-spirit/actions/runs/52972688341)). Not run on arm64.
@@ -188,7 +153,7 @@ Shritej's list for Venkata's half. Pull requests go to `shritej/integration`. Ea
 - 31 Dec: R7. Real Claude was asked for a plan six times, three for each of two nginx settings (`scripts/try-planner.sh`, [raw answers](../results/planner-claude.json)). All six passed the format check, kept every group the server had and added only the new one. They took 3.0 to 7.3 seconds. All six are the same as the plans from the fixed rules, so this shows that the AI path works, not that it plans better. One plan, for Ubuntu's own settings, was then rehearsed on a real Virtax copy and applied to the live machine ([run](https://github.com/shritej6/team-spirit/actions/runs/53055307833)). The plan for the other settings was not rehearsed. Not tried live: a refusal by Claude, or an answer from a fallback model.
 - 31 Dec: E2 and E3 on a GitHub x86-64 runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52970386570)). Teleportation in a real machine, copied with its measurement still open: 4 worlds, failure rate 0. With one correction left out: 6 worlds, failure rate exactly 1/4, as worked out by hand (`scripts/test-split.sh`).
 - 31 Dec: the format that the checker (P2) assumes is right, and [INTERFACES.md](INTERFACES.md) now says so. The checker agrees with six exports of the engine, from simulated machines.
-- 31 Dec: P1. cudaq-qec 0.9.1 gives a wrong second shot after `clear_corrections()`, on an x86-64 CPU without a graphics card. The control is right and 6 tests pass. [How to run it](../repro/cudaq-qec-1010/README.md). Next: E6 runs it inside Virtax.
+- 31 Dec: P1. cudaq-qec 0.9.1 gives a wrong second shot after `clear_corrections()`, on an x86-64 CPU without a graphics card. The control is right and 6 tests pass. [How to run it](../repro/cudaq-qec-1010/README.md).
 - 31 Dec: P2. The checker recalculates F, P and U, and repeats worlds outside Virtax. It finds every planted fault in its tests (`python3 -m unittest discover -t . -s checker/tests`). Every engine run on real machines is recalculated by it too (`scripts/explore.sh`).
 - 31 Dec: E4 on the same kind of runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52971592877)). The engine was killed 6 times at random while it ran real machines, and ended with F = 1/4, P = 3/4, U = 0, no world lost or repeated and nothing left behind (`scripts/test-kills.sh`). Against simulated machines: 36 seeds of 12 kills each.
 - 31 Dec: E6 on a GitHub x86-64 runner ([run](https://github.com/shritej6/team-spirit/actions/runs/52973323146)). cudaq-qec 0.9.1 in a real machine, two shots, 136 possible errors of chance 1/1000 each: after `clear_corrections()` the second shot is decoded wrongly between 0.35% and 1.19% of the time, from 140 worlds in 25.6 seconds. After `reset_decoder()` none of 140 worlds fails. The checker repeated the 4 failed worlds without Virtax and agrees. P1 counted 90 in 20,000 random shots (0.45%), which is inside the range (`scripts/test-nvidia.sh`).

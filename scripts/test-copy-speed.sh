@@ -13,6 +13,7 @@
 # and RUN are as there. Needs bpftrace. Each line of DIRECTORY/split.jsonl is
 # the middle future of one measurement. What is counted makes the work slower, so
 # each is also run without: compare times only among those.
+# The trial monitor reads /run/virtax-warm-trial to know what to switch off or break.
 set -euo pipefail
 [ $# -ge 2 ] || { grep -om1 "usage: .*" "$0" >&2; exit 2; }
 cd "$(dirname "$0")/.."
@@ -47,6 +48,7 @@ sized() { # the copies of test-nginx-start.sh, of a machine with this much memor
   python3 demo/nginx-start/record.py copies now 1 "$RUN" "$work" "$began" "$ended" "$machine" | tee -a "$FOLDER/lines.jsonl" | grep '"kind": "whole"'
 }
 
+# Sets what the trial monitor does, and forgets the lists of pages that older copies left.
 trial() { echo "$1" | sudo tee /run/virtax-warm-trial >/dev/null; sudo rm -rf /run/virtax-warm; }
 
 memory() { # prints how many copies passed, failed and gave no verdict
@@ -74,6 +76,7 @@ compare)
     sleep 5
     for at_once in $settings; do
       for how in ${HOWS:-cut now before}; do
+        # RUN turns the order above, and here names the way in the lines.
         RUN=$run TAG=$way scripts/test-nginx-start.sh "$name" "$FOLDER" "$how" "$at_once"
       done
     done
@@ -86,6 +89,7 @@ memory)
   sound) jq -e '.passed == 12 and .all == 12' <<<"$FOUND" >/dev/null || { echo "FAIL: a copy's memory is not its own" >&2; exit 1; } ;;
   leak) jq -rs 'map(select(.state == "failed") | .note)[0]' "$FOLDER/memory-leak/copies.worlds"
     jq -e '.failed > 0' <<<"$FOUND" >/dev/null || { echo "FAIL: the planted leak between copies was not found" >&2; exit 1; } ;;
+  *) echo "there is no memory test $3: say sound or leak" >&2; exit 2 ;;
   esac ;;
 parts) # off, as before the patch, comes first and last: does the host drift?
   for turn in 1-off 2-on 3-read 4-on 5-off; do

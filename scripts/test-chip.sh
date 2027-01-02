@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Every different shot of one of Google's recordings, each in its own copy of a
-# machine in which NVIDIA's decoding server runs. The failure rate must be
-# exactly the one that follows from Google's published answers. The checker
-# counts the recorded shots again and repeats each world without Virtax.
+# machine in which NVIDIA's decoding server runs. A shot is one measurement of the chip.
+# The failure rate must be exactly the one that follows from Google's published answers.
+# The checker counts the recorded shots again and repeats each world without Virtax.
 # Prints one JSON object. usage: test-chip.sh PATH_TO_QPU_KO RECORDING PARALLEL
 # Needs build-decoder.sh and fetch-chip-data.sh first. KEEP, a folder, gets the
 # run in the form that the app shows.

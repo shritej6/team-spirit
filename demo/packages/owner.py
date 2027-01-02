@@ -1,6 +1,7 @@
 """What the owner of the server does and sees after an update that was stopped:
 look at dpkg's own report, start nginx again, repair with the commands that dpkg
 and apt name, and run the update again. Facts only; judge.py gives the verdict.
+Runs in the machine: guest.py uses it in a copy with memory.
 
 usage: owner.py HOW     in a machine that started from a disk alone. HOW as in guest.py
 """
@@ -22,7 +23,7 @@ KEEP = "Dpkg::Options::=--force-confold"  # the owner's settings of nginx stay
 MODULE = "libnginx-mod-stream"            # a part of nginx that the owner adds while it runs
 UPDATE = ("apt-get", "install", "-y", "--only-upgrade", "--no-download", "-o", KEEP, *NAMES)
 ADD = ("apt-get", "install", "-y", "--no-download", "-o", KEEP, MODULE)
-REINSTALL = ("apt-get", "install", "-y", "--reinstall", "--no-download", "-o", KEEP)
+REINSTALL = ("apt-get", "install", "-y", "--reinstall", "--no-download", "-o", KEEP)  # then names
 CONFIGURE = ("dpkg", "--configure", "-a")
 FIX = ("apt-get", "-f", "install", "-y", "--no-download", "-o", KEEP)
 ADDRESS = ("127.0.0.1", 443)
@@ -30,7 +31,7 @@ SETTING = Path("/etc/dpkg/dpkg.cfg.d/docker-apt-speedup")
 PLACES = ("/usr", "/etc", "/var/lib", "/var/cache")
 KNOWN = Path("/opt/packages/known")       # the sum of each file, in the old and the new packages
 PAPERS = ("usr/share/doc/", "usr/share/man/", "usr/share/lintian/")
-LONG = 180
+LONG = 180                                # seconds for one command
 
 
 def command(how):
@@ -109,11 +110,12 @@ def server():
 
 
 def new_customers():
+    """How often each answer came, for some new customers at the same time."""
     return dict(mission.together(lambda _: mission.ask_new(ADDRESS, after.page_expected()), range(mission.NEW_CUSTOMERS)))
 
 
 def running():
-    """Does nginx run, and what do new customers get? It may just be starting."""
+    """Whether nginx runs, and what new customers get. It may just be starting, so wait a little."""
     until = time.monotonic() + after.WAIT
     while server() is None and time.monotonic() < until:
         time.sleep(0.1)
@@ -128,7 +130,8 @@ def nginx_left():
 
 
 def start_again():
-    """A plain stop and start of nginx, as at the next restart of the server."""
+    """A plain stop and start of nginx, as at the next restart of the server. Raises
+    SystemExit if a process of nginx does not end."""
     for name in ("TERM", "KILL"):
         subprocess.run(["pkill", f"-{name}", "-x", "nginx"], check=False)
         until = time.monotonic() + after.WAIT
@@ -142,6 +145,7 @@ def start_again():
 
 
 def clean(there):
+    """Whether dpkg reports nothing that is open."""
     return there["audit"]["code"] == 0 and not there["audit"]["said"]
 
 
