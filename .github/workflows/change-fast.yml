@@ -1,0 +1,46 @@
+name: change fast
+# The tests that need no virtual machine, of the parts of Virtax that the patches in
+# virtax/change touch. Each branch fills its own cache at its first run. Limit: 45 minutes.
+on:
+  push:
+    branches: ["change/**"]
+    paths: [virtax/change/**, scripts/test-change-fast.sh, scripts/change-patches.sh, .github/workflows/change-fast.yml]
+permissions:
+  contents: read
+concurrency:
+  group: change-fast-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/fetch-virtax.sh ~/virtax
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &kept |
+            ~/tools
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/go/pkg/mod
+            ~/virtax/target
+          key: change-fast-${{ github.run_id }}
+          restore-keys: change-fast-
+      - name: Tools
+        run: time scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+        shell: bash # stops when either side of the pipe fails
+      - name: Tests
+        run: time scripts/test-change-fast.sh ~/virtax
+        shell: bash
+      # Also after a red test: what was built is still good.
+      - id: size
+        if: always()
+        run: |
+          du -sh ~/virtax/target
+          echo "sum=$(sha256sum ~/virtax/target/times.json | cut -c1-16)" >>"$GITHUB_OUTPUT"
+      - if: always() && steps.size.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *kept
+          key: change-fast-${{ steps.size.outputs.sum }}
