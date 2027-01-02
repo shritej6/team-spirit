@@ -1,0 +1,79 @@
+{
+ "run": 53282321877,
+ "job": 165007628794,
+ "link": "https://github.com/shritej6/team-spirit/actions/runs/53282321877",
+ "commit": "2d0170e",
+ "virtax": "0.1.29",
+ "kernel": "7.0.0-1024-azure",
+ "where": "GitHub runner ubuntu-26.04, no cluster and no machine",
+ "limits": {
+  "at_the_connected_machine": {
+   "kept_by_virtax": 127037,
+   "may_be_at_most": 190555
+  },
+  "any_program": 500000
+ },
+ "released": {
+  "step": "Virtax as released",
+  "verifier_instructions": {
+   "at_the_connected_machine": 127037,
+   "at_the_edge": 31182,
+   "at_the_machine": 199925,
+   "back_out": 2411,
+   "from_other_hosts": 62228,
+   "from_the_fabric": 1607,
+   "from_the_ingress": 91,
+   "from_the_names": 324,
+   "from_this_host": 1052,
+   "to_the_ingress": 304
+  },
+  "tests": {
+   "loads": {
+    "passed": 1,
+    "failed": 0
+   },
+   "programs": {
+    "passed": 135,
+    "failed": 0
+   },
+   "network": {
+    "passed": 154,
+    "failed": 0
+   }
+  }
+ },
+ "ours": {
+  "step": "With our change",
+  "verifier_instructions": {
+   "at_the_connected_machine": 147891,
+   "at_the_edge": 31182,
+   "at_the_machine": 199925,
+   "back_out": 2411,
+   "from_other_hosts": 62228,
+   "from_the_fabric": 1607,
+   "from_the_ingress": 91,
+   "from_the_names": 324,
+   "from_this_host": 1052,
+   "to_the_ingress": 304
+  },
+  "tests": {
+   "loads": {
+    "passed": 1,
+    "failed": 0
+   },
+   "programs": {
+    "passed": 139,
+    "failed": 0
+   },
+   "network": {
+    "passed": 155,
+    "failed": 0
+   }
+  }
+ },
+ "planted_fault": {
+  "step": "A planted fault is noticed",
+  "tests_that_must_fail": 2,
+  "failed": 2
+ }
+}
