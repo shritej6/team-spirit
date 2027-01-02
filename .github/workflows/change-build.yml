@@ -1,0 +1,54 @@
+name: change build
+# All five programs of Virtax v0.1.29 that our change touches, with our patches, as the artifact
+# `change-programs`, with a note of what they were built from. Limit: 60 minutes.
+on:
+  push:
+    branches: [change/s3-build, change/joined]
+permissions:
+  contents: read
+concurrency:
+  group: change-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/fetch-virtax.sh ~/virtax
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/tools
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/go/pkg/mod
+            ~/virtax/target
+          key: change-${{ hashFiles('scripts/install-change-tools.sh', 'scripts/install-build-tools.sh', 'scripts/build-change.sh', 'virtax/**') }}
+          restore-keys: change-
+      - name: Tools
+        run: time scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+        shell: bash # stops when either side of the pipe fails
+      - name: Build
+        run: |
+          nproc; free -m; df -h ~
+          (while sleep 2; do free -m | awk '/Mem:/{print $3}'; done >memory.txt) &
+          time scripts/build-change.sh ~/virtax programs
+          kill $!
+          echo "most memory in use: $(sort -n memory.txt | tail -1) MB"
+          du -sh ~/virtax/target ~/tools ~/.cargo/registry ~/go/pkg/mod
+          ls -l programs
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: change-programs, path: programs, if-no-files-found: error }
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/tools
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/go/pkg/mod
+            ~/virtax/target
+          key: ${{ steps.kept.outputs.cache-primary-key }}
