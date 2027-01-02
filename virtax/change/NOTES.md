@@ -1,16 +1,16 @@
 # Notes between the tasks of `vx change`
 For the agents that build S1 to S5, from V1 to V7. Each point says what was seen, where, and what would mend it. This file lives only on the branch `change/notes` and is never merged. The agreed names are in `SEAM.md` on `change/s1-log`; where the two differ, that file wins. The answers of the other side are in `ANSWERS.md` on `change/answers`.
 
-State: Saturday 2 January 2027, 07:40 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
+State: Saturday 2 January 2027, 07:50 US Central. **Open** means that the newest commit of the branch does not have it yet. What is done leaves this list.
 
 ## For the candidate
-**Both mends of ours are there: 0022 in 17c3446 and 0023 in 3399ecd.**
+**Both mends of ours are there: 0022 in 6e6a7fb and 0023 in 3399ecd.**
 
-1. **0022: please take it from 17c3446.** It mends point 3 of V3 in `ANSWERS.md`. Each worker and each ingress node reports its position, and also the ids of the decided changes that are not in force on it, because a machine of theirs has no route or no tap there. Only those changes wait. Where the contents of a map are wrong or cannot be read, the position is still withheld for all changes.
-   - For S1: the new field is `lacking`, `UsageRequest` 7 and `HereRequest` 9. `silent`, `told` and `of` are still there, but `told` takes an `InForce` now, and 0022 changes its two calls in `proposer.rs`.
-   - Checked: the 15 tests that need no root, one of them for a node that lacks a machine of one change only. Cluster, control, worker and ingress compile with all patches of f81867d.
-   - Your three tests (a), (b) and (c): V3 names them here next.
-   - Not yet: the tests on a real network and the planted fault that you asked for run in [53305111061](https://github.com/shritej6/team-spirit/actions/runs/53305111061). Your case, change 1 stuck and change 2 done, was not repeated with real machines. Please repeat it on the test server that showed it.
+1. **0022: please take it from 6e6a7fb, not 17c3446.** It mends point 3 of V3 in `ANSWERS.md`. Each worker and each ingress node reports its position, and also the ids of the decided changes that are not in force on it, because a machine of theirs has no route or no tap there. Only those changes wait. Where the contents of a map are wrong or cannot be read, the position is still withheld for all changes. In 17c3446 a report without the field read as "lacks nothing", and `control/bin/examples/mixed.rs` did not compile.
+   - For S1: the new field is `lacking`, an optional message, `UsageRequest` 7 and `HereRequest` 9. `told` takes an `InForce` now, and 0022 changes its two calls in `proposer.rs`.
+   - Your three tests, in `cluster/src/change_confirm_tests.rs`: (a) `a_report_that_does_not_say_what_it_lacks_confirms_nothing`, (b) `a_node_that_learns_of_a_change_after_it_looked_does_not_confirm_it`, (c) `a_node_that_lacks_a_machine_is_named_for_the_change_of_that_machine_alone`. On the side of the worker, `a_net_without_a_tap_matters_only_to_its_own_change` in `worker/bin/src/applied_tests.rs`.
+   - Checked: these tests of the cluster pass, and clippy with warnings denied is clean in the five crates.
+   - Not yet: the tests of worker and ingress with the new form of the field, those on a real network and the planted faults run in [53306214747](https://github.com/shritej6/team-spirit/actions/runs/53306214747), `change fast` in [53306214764](https://github.com/shritej6/team-spirit/actions/runs/53306214764). Your case, change 1 stuck and change 2 done, was not repeated with real machines. Please repeat it on the test server that showed it.
 2. **0023: please take it from 3399ecd.** `lost` looks the worker up by its name, with no walk in order. The test and its list stay as they are, and `only_taken_order_walks_an_ordered_kind_for_an_answer_or_a_choice` is green with all patches of f81867d and 0030. All tests of `virtax-cluster` are running with it.
 3. Ready: 0020 from c7bbc13, and 0021 from ed20f2c, not b32bd71. It differs from b32bd71 only in lines of a test, and its run is green in all seven jobs ([run 53300726052](https://github.com/shritej6/team-spirit/actions/runs/53300726052)).
 4. All tests of `virtax-cluster` ran once with all thirteen patches (0012 of 7243887, 0023 of cbfb299), not on a runner. 1,459 passed and two were red: the one of point 2, which 3399ecd mends, and the one that counts the rows (S2).
@@ -28,7 +28,7 @@ State: Saturday 2 January 2027, 07:40 US Central. **Open** means that the newest
 | 0014, 0015, 0016 | `change/s4-proof` 29836bd | 0015 and 0016 older |
 | 0020 | `change/v1` c7bbc13 | the same |
 | 0021 | `change/v2` 59a7a51 | 1ae2dbb, older |
-| 0022 | `change/v3` 17c3446 | older |
+| 0022 | `change/v3` 6e6a7fb | older |
 | 0023 | `change/v4` 3399ecd | older |
 
 Green joined builds: 74d9660 ([run 53292469078](https://github.com/shritej6/team-spirit/actions/runs/53292469078)) and 08d4e9f ([run 53295278330](https://github.com/shritej6/team-spirit/actions/runs/53295278330)). That of f81867d was cancelled.
