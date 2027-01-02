@@ -3,6 +3,7 @@
 # Two changes on one server, two machines each. After the first is decided, one machine of it
 # cannot start. The second change must be done all the same. Then the cause goes away, and the
 # first must be done too, by itself, after more failed starts than Virtax usually allows (4).
+# At the end the owner has a way out as well: a forced stop of such a machine, and its removal, end its change.
 # Needs programs built with virtax/planted: there a file in /run keeps one machine from
 # starting. Without that fault in the programs the test fails. usage: test-stuck-member.sh
 set -euo pipefail
@@ -53,6 +54,19 @@ until_true() { # seconds, command...
   until "$@"; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 1; done
 }
 failed_often() { [ "$(starts_failed "$A")" -gt 4 ]; }
+# The way out for the owner when the cause does not go away. A gentle stop is refused.
+forced() {
+  sudo touch "$STOPS/$A"
+  begin "$A" "$B"; commit "${CHANGES[2]}" 2
+  if vx machine stop "$A" >/dev/null 2>&1; then fail "a gentle stop of a machine in an open change was taken"; fi
+  vx machine stop "$A" --force --wait
+  vx machine remove "$A" --disks all
+  MACHINES=("${MACHINES[@]:1}")
+  until_true 60 last_done || fail "the change did not end after the forced stop"
+  if vx machine get "$A" >/dev/null 2>&1; then fail "$A is still there after it was removed"; fi
+  is_new "$B" "${LIVES[1]}"
+}
+last_done() { vx change commit "${CHANGES[2]}" --json >/dev/null 2>&1; }
 first_done() { vx change commit "${CHANGES[0]}" --json >/dev/null 2>&1; }
 
 for one in a b c d; do create "$one"; done
@@ -74,4 +88,6 @@ echo "$A failed $(starts_failed "$A") times. Now the cause goes away"
 sudo rm "$STOPS/$A"
 until_true 90 first_done || fail "change 1 did not end after the cause went away"
 is_new "$A" "${LIVES[0]}"; is_new "$B" "${LIVES[1]}"
+echo "once more, and now the owner forces a stop and removes the machine"
+forced
 echo "PASS: a machine that could not start held up its own change alone, and that one ended too"

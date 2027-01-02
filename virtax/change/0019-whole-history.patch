@@ -1,11 +1,11 @@
 diff --git a/cluster/src/apply/change/lock.rs b/cluster/src/apply/change/lock.rs
-index c82b3ae..01187c8 100644
+index 349489a..d0f0791 100644
 --- a/cluster/src/apply/change/lock.rs
 +++ b/cluster/src/apply/change/lock.rs
-@@ -277,3 +277,7 @@ fn host(state: &State, id: &str) -> Result<(), Refusal> {
+@@ -300,3 +300,7 @@ mod lock_tests;
  #[cfg(test)]
- #[path = "lock_tests.rs"]
- mod lock_tests;
+ #[path = "stop_tests.rs"]
+ mod stop_tests;
 +
 +#[cfg(test)]
 +#[path = "whole_tests.rs"]
@@ -56,10 +56,10 @@ index 145d5e1..88d361a 100644
                  assert_eq!(refused, "MachineInChange", "{name} while {state:?}");
 diff --git a/cluster/src/apply/change/whole_tests.rs b/cluster/src/apply/change/whole_tests.rs
 new file mode 100644
-index 0000000..89edd00
+index 0000000..9e40500
 --- /dev/null
 +++ b/cluster/src/apply/change/whole_tests.rs
-@@ -0,0 +1,296 @@
+@@ -0,0 +1,334 @@
 +//! Whole changes from the begin to the end, over the real entries: the
 +//! workers, the caller, the tickets, the takeovers, and customers that touch
 +//! what is locked, in any order. Three nodes apply each entry. After every one
@@ -72,7 +72,7 @@ index 0000000..89edd00
 +use crate::state::State;
 +use proto::ChangeState;
 +use proto::reported::Reported;
-+use std::collections::{BTreeMap, VecDeque};
++use std::collections::{BTreeMap, BTreeSet, VecDeque};
 +
 +const MACHINES: [&str; 3] = ["m1", "m2", "m3"];
 +
@@ -96,6 +96,7 @@ index 0000000..89edd00
 +    names: u32,
 +    takeovers: usize,
 +    customers: usize,
++    stopped: BTreeSet<&'static str>,
 +    calm: bool,
 +}
 +
@@ -114,6 +115,7 @@ index 0000000..89edd00
 +            names: 0,
 +            takeovers: 0,
 +            customers: 0,
++            stopped: BTreeSet::new(),
 +            calm: false,
 +            rig,
 +        }
@@ -157,6 +159,9 @@ index 0000000..89edd00
 +    fn ticket(&mut self, machine: &'static str) -> Option<Change> {
 +        let placed = machine_of(&self.rig.state, machine)?.clone();
 +        let (opening, on) = (placed.opening.clone()?, placed.on.clone()?);
++        if placed.wanted() == Phase::Stopped && self.under(2) == 0 {
++            return Some(self.word(machine, Phase::Stopped, &on));
++        }
 +        match self.under(6) {
 +            0 if opening.by.is_none() => {
 +                let token = self.name("vmm");
@@ -171,7 +176,8 @@ index 0000000..89edd00
 +            1 | 2 => self.ask(machine),
 +            3 if !self.calm => self.take_over(machine, on, disks_of(&placed)),
 +            // Nobody may say that it runs before it has the ticket.
-+            4 => Some(self.runs_on(machine, &on)).filter(|_| opening.by.is_none()),
++            4 if opening.by.is_none() => Some(self.word(machine, Phase::Running, &on)),
++            4 => None,
 +            _ => {
 +                let vmm = self.vmms.get_mut(machine)?.iter_mut().find(|vmm| {
 +                    opening.by.as_ref() == Some(&vmm.on)
@@ -180,14 +186,14 @@ index 0000000..89edd00
 +                assert_eq!(vmm.turn, opening.tries, "{machine} runs on old layers");
 +                vmm.ran = true;
 +                let on = vmm.on.clone();
-+                Some(self.runs_on(machine, &on))
++                Some(self.word(machine, Phase::Running, &on))
 +            }
 +        }
 +    }
 +
 +    /// The word of the worker `on` itself: the log takes no other's.
-+    fn runs_on(&mut self, machine: &str, on: &str) -> Change {
-+        let mut change = self.rig.report(phase(machine, Phase::Running, on));
++    fn word(&mut self, machine: &str, to: Phase, on: &str) -> Change {
++        let mut change = self.rig.report(phase(machine, to, on));
 +        if let Change::Reported(said) = &mut change {
 +            said.by = String::from(on);
 +        }
@@ -233,6 +239,26 @@ index 0000000..89edd00
 +        }
 +    }
 +
++    /// The owner forces a stop. It is taken only between the decision and the
++    /// ticket, and then the machine is let run by nobody.
++    fn owner(&mut self, machine: &'static str) {
++        let held = machine_of(&self.rig.state, machine).is_some_and(|known| known.change.is_some());
++        let ticket = self.rig.placed(machine).opening.as_ref();
++        let waits = ticket.is_some_and(|opening| opening.by.is_none());
++        let may = waits && self.rig.change().state() == ChangeState::Committed;
++        if held {
++            let stop = Change::StopMachine(proto::StopMachine {
++                machine: String::from(machine),
++                force: true,
++                ..Default::default()
++            });
++            assert_eq!(self.rig.apply(stop).is_ok(), may, "a stop of {machine}");
++        }
++        if held && may {
++            self.stopped.insert(machine);
++        }
++    }
++
 +    fn step(&mut self) {
 +        let machine = MACHINES[self.under(3)];
 +        let change = match self.under(48) {
@@ -255,6 +281,10 @@ index 0000000..89edd00
 +            38 => {
 +                let at = self.under(self.rig.log.len());
 +                self.rig.log[at].change.clone()
++            }
++            39 if self.under(4) == 0 => {
++                self.owner(machine);
++                None
 +            }
 +            _ => self.ticket(machine),
 +        };
@@ -329,7 +359,12 @@ index 0000000..89edd00
 +            let lives = vmms.iter().filter(|vmm| vmm.ran).count();
 +            assert!(lives <= 1, "{machine} runs twice");
 +            let over = self.rig.change().ended;
-+            assert!(!over || lives == 1, "the change ended before {machine} ran");
++            let stopped = self.stopped.contains(machine);
++            assert!(!stopped || lives == 0, "{machine} ran after its stop");
++            assert!(
++                !over || stopped || lives == 1,
++                "the change ended before {machine} ran"
++            );
 +        }
 +    }
 +}
@@ -337,7 +372,7 @@ index 0000000..89edd00
 +#[test]
 +fn in_every_whole_history_all_change_or_none_and_each_machine_is_let_run_once() {
 +    let mut ends: BTreeMap<String, usize> = BTreeMap::new();
-+    let (mut takeovers, mut customers) = (0, 0);
++    let (mut takeovers, mut customers, mut stopped) = (0, 0, 0);
 +    for seed in 1..=60 {
 +        let mut whole = Whole::new(seed);
 +        for _ in 0..1000 {
@@ -349,10 +384,13 @@ index 0000000..89edd00
 +        *ends.entry(end).or_default() += 1;
 +        takeovers += whole.takeovers;
 +        customers += whole.customers;
++        stopped += whole.stopped.len();
 +    }
-+    println!("60 whole histories: {ends:?}, {takeovers} takeovers, {customers} customers refused");
++    println!(
++        "60 whole histories: {ends:?}, {takeovers} takeovers, {customers} customers refused, {stopped} stopped by force"
++    );
 +    for end in ["Done, over: true", "Aborted, over: true"] {
 +        assert!(ends.get(end).is_some_and(|many| *many >= 10), "{ends:?}");
 +    }
-+    assert!(takeovers > 60 && customers > 600, "{takeovers} {customers}");
++    assert!(takeovers > 60 && customers > 600 && stopped > 10);
 +}
