@@ -1023,10 +1023,10 @@ index 2dd5675..fa88e56 100644
 +#[path = "change_tests.rs"]
 +mod tests;
 diff --git a/control/bin/src/change_loop.rs b/control/bin/src/change_loop.rs
-index a89523e..12e6f70 100644
+index a89523e..01de04a 100644
 --- a/control/bin/src/change_loop.rs
 +++ b/control/bin/src/change_loop.rs
-@@ -1,9 +1,236 @@
+@@ -1,9 +1,235 @@
  //! What the leader does for each change of several machines: has the copies
  //! made, lets in the machines they reach, gives a change up that takes too
 -//! long, and ends one that is decided. Not built: it ends at once.
@@ -1043,9 +1043,9 @@ index a89523e..12e6f70 100644
 +use virtax_cluster::apply::change as rules;
 +use virtax_cluster::proto::{
 +    AbortChange, CapturedDisk, ChangeAsked, ChangeState, CopyChange, CopyOfDisk, EndChange, Health,
-+    JoinChange, Placed, WholeChange, change::Change, learner,
++    JoinChange, Placed, WholeChange, change::Change,
 +};
-+use virtax_cluster::state::{Changes, MachineAddress, Machines, Members, State};
++use virtax_cluster::state::{Changes, MachineAddress, Machines, Members, State, is_worker};
 +use virtax_machine::proto::{Phase, device};
 +
 +use crate::api::{Api, Kind, new_id, now};
@@ -1190,11 +1190,10 @@ index a89523e..12e6f70 100644
 +}
 +
 +fn lost(state: &State, worker: &str) -> bool {
-+    state.table::<Members>().in_order().any(|member| {
-+        let kind = member.node.as_ref().and_then(|node| node.kind.as_ref());
-+        matches!(kind, Some(learner::Kind::Worker(one)) if one.name == worker)
-+            && member.health() == Health::Dead
-+    })
++    let members = state.table::<Members>();
++    members
++        .get(&worker.to_owned())
++        .is_some_and(|member| is_worker(member) && member.health() == Health::Dead)
 +}
 +
 +/// What is due now, for every change, in the order of their ids.
@@ -1268,7 +1267,7 @@ index a89523e..12e6f70 100644
 +mod tests;
 diff --git a/control/bin/src/change_loop_tests.rs b/control/bin/src/change_loop_tests.rs
 new file mode 100644
-index 0000000..c3a57fc
+index 0000000..8139db8
 --- /dev/null
 +++ b/control/bin/src/change_loop_tests.rs
 @@ -0,0 +1,230 @@
@@ -1489,7 +1488,7 @@ index 0000000..c3a57fc
 +        };
 +        let mut member = proto::Member {
 +            node: Some(proto::Learner {
-+                kind: Some(learner::Kind::Worker(worker)),
++                kind: Some(proto::learner::Kind::Worker(worker)),
 +            }),
 +            ..Default::default()
 +        };
