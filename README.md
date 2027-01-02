@@ -12,10 +12,10 @@
 
 <table>
 <tr>
-<td align="center" width="25%"><a href="results/README.md#1000-live-upgrades"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-3000-dark.svg"><img src="docs/images/readme/num-3000-light.svg" alt="3,000" width="212"></picture></a><br><b>uninterrupted upgrades</b><br>all passed</td>
-<td align="center" width="25%"><a href="results/README.md#the-upgrade-killed-at-each-of-its-steps"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-33-dark.svg"><img src="docs/images/readme/num-33-light.svg" alt="33 of 95" width="212"></picture></a><br><b>interrupted upgrades</b><br>failed</td>
-<td align="center" width="25%"><a href="results/README.md#the-upgrade-killed-at-each-of-its-steps"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-0-dark.svg"><img src="docs/images/readme/num-0-light.svg" alt="0 of 53" width="212"></picture></a><br><b>after our correction</b><br>failed</td>
-<td align="center" width="25%"><a href="results/README.md#two-servers-and-one-that-loses-its-power"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-1000-dark.svg"><img src="docs/images/readme/num-1000-light.svg" alt="1,000" width="212"></picture></a><br><b>futures, two servers</b><br>32 seconds</td>
+<td align="center" width="25%"><a href="results/README.md#1000-live-upgrades"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-3000-dark.svg"><img src="docs/images/readme/num-3000-light.svg" alt="3,000" width="219"></picture></a><br><sub><b>upgrades passed when nobody stopped them</b></sub></td>
+<td align="center" width="25%"><a href="results/README.md#the-upgrade-killed-at-each-of-its-steps"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-33-dark.svg"><img src="docs/images/readme/num-33-light.svg" alt="33 of 95" width="219"></picture></a><br><sub><b>failed when we interrupted each step</b></sub></td>
+<td align="center" width="25%"><a href="results/README.md#the-upgrade-killed-at-each-of-its-steps"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-0-dark.svg"><img src="docs/images/readme/num-0-light.svg" alt="0 of 53" width="219"></picture></a><br><sub><b>failed after our correction</b></sub></td>
+<td align="center" width="25%"><a href="results/README.md#two-servers-and-one-that-loses-its-power"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-1000-dark.svg"><img src="docs/images/readme/num-1000-light.svg" alt="1,000" width="219"></picture></a><br><sub><b>futures ran in 32 s on two servers</b></sub></td>
 </tr>
 </table>
 
@@ -263,10 +263,10 @@ One design mistake caused all 33. They are not 33 separate bugs.
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-correction-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-correction-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-correction-dark.svg"><img src="docs/images/readme/sub-correction-light.svg" alt="The Correction"></picture>
 
 <table>
-<tr><th width="20%"></th><th width="40%">Original upgrade</th><th width="40%">Corrected upgrade</th></tr>
+<tr><th width="16%"></th><th width="42%">Original</th><th width="42%">Corrected</th></tr>
 <tr><td><b>How it works</b></td><td>Makes nginx run our calls one by one, and puts nginx back at the end. Stopped before that, nginx crashes</td><td>After one short entry, nginx loads our code by itself. It can be stopped at each step</td></tr>
-<tr><td><b>Scenarios</b></td><td>94 steps and 1 uninterrupted control: 95</td><td>52 steps and 1 uninterrupted control: 53</td></tr>
-<tr><td><b>Failed</b></td><td><b>33</b>: 11 lost the main process, 22 lost connections</td><td><b>0</b></td></tr>
+<tr><td><b>Scenarios</b></td><td>94 steps and 1 run without a stop: <b>95</b></td><td>52 steps and 1 run without a stop: <b>53</b></td></tr>
+<tr><td><b>Failed</b></td><td><b>33</b>: 11 lost the main process, 22 cut customers off</td><td><b>0</b></td></tr>
 </table>
 
 **Independently checked.** All 148 scenarios ran again three times on plain Linux, without Virtax, with the same verdicts. In 2,400 extra tries of step 30 alone, 25 passed, probably because our check was too quick. [Details](results/README.md#the-upgrade-killed-at-each-of-its-steps)
@@ -351,8 +351,11 @@ The three circuits gave 26 different outcomes. Each one is read and judged in it
 A running server also lives in its memory, processes, loaded libraries and open connections. We tested 13 states of a live server, each on copies and on a fresh start from the same disk. **In one state, a change of the configuration was not finished:**
 
 <table>
-<tr><th width="50%">Fresh start</th><th width="50%">Copies of the running server</th></tr>
-<tr><td align="center"><b>nginx did not start</b><br>The upgrade could not be tested at all</td><td align="center"><b>53 of 53 scenarios passed</b><br>The live server was then upgraded, with its customers connected</td></tr>
+<tr><th>Fresh start</th><th>Copies of the running server</th></tr>
+<tr>
+<td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/word-fresh-dark.svg"><img src="docs/images/readme/word-fresh-light.svg" alt="Did not start" width="464"></picture><br><sub><b>So the upgrade could not be tested at all</b></sub></td>
+<td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/word-copy-dark.svg"><img src="docs/images/readme/word-copy-light.svg" alt="53 of 53 passed" width="464"></picture><br><sub><b>The live server was then upgraded, with its customers connected</b></sub></td>
+</tr>
 </table>
 
 <p align="center"><sub><code>nginx -t</code> also finds such a configuration, but not whether the upgrade works. <a href="docs/LIVE.md">All 13 states</a>.</sub></p>
@@ -366,12 +369,16 @@ A running server also lives in its memory, processes, loaded libraries and open 
 Plain restarts also find all 33 failures, and for a small server they are often faster. Copies can win when there are many futures and a server takes long to prepare.
 
 <table>
-<tr><th width="40%">nginx, 53 futures</th><th width="30%">Copies</th><th width="30%">Plain restarts</th></tr>
-<tr><td>20 open connections, little to prepare</td><td align="center">22.9 s</td><td align="center"><b>15.3 s</b></td></tr>
-<tr><td>400 open connections, about one second to prepare</td><td align="center"><b>29.5 s</b></td><td align="center">37.8 s</td></tr>
+<tr><th colspan="2">20 open connections</th><th colspan="2">400 open connections</th></tr>
+<tr>
+<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-copies-20-dark.svg"><img src="docs/images/readme/num-copies-20-light.svg" alt="22.9 seconds" width="219"></picture><br><sub><b>copies</b></sub></td>
+<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-restarts-20-dark.svg"><img src="docs/images/readme/num-restarts-20-light.svg" alt="15.3 seconds" width="219"></picture><br><sub><b>restarts</b></sub></td>
+<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-copies-400-dark.svg"><img src="docs/images/readme/num-copies-400-light.svg" alt="29.5 seconds" width="219"></picture><br><sub><b>copies</b></sub></td>
+<td align="center" width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/num-restarts-400-dark.svg"><img src="docs/images/readme/num-restarts-400-light.svg" alt="37.8 seconds" width="219"></picture><br><sub><b>restarts</b></sub></td>
+</tr>
 </table>
 
-<p align="center"><sub>Most of this preparation is work of our own test customers, and faster ones would help the restarts. <a href="docs/BUSY.md">Measurement and limits</a>.</sub></p>
+<p align="center"><sub>Time for 53 futures of nginx, medians of three runners. Gold is the faster way.<br>With 400 connections, the server takes about one second to prepare. Most of this is work of our own test customers, and faster ones would help the restarts. <a href="docs/BUSY.md">Measurement and limits</a>.</sub></p>
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-safety-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-safety-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-safety-dark.svg"><img src="docs/images/readme/sub-safety-light.svg" alt="Safety by Design"></picture>
 
@@ -416,15 +423,15 @@ Every result is open to inspection. The evidence is yours to explore.
 
 <table>
 <tr>
-<td width="24%" valign="top"><b>1. Look<br><sub>Nothing to install</sub></b></td>
+<td width="24%" valign="top"><b>1. Look</b><br><sub>Nothing to install</sub></td>
 <td><a href="https://shritej6.github.io/team-spirit/"><b>Open the demonstration</b></a>, press <b>Replay</b>, click a red dot, then open <b>Before and after</b>.<br><br>These are recorded runs.</td>
 </tr>
 <tr>
-<td width="24%" valign="top"><b>2. Check<br><sub>Git, Python 3.11 or newer, Linux or a Mac. About a minute</sub></b></td>
+<td width="24%" valign="top"><b>2. Check</b><br><sub>Git, Python 3.11 or newer, Linux or a Mac. About a minute</sub></td>
 <td>Run the two lines below. The last line must say:<br><code>All agree. Complete: all 8 recorded runs were checked.</code><br><br>This calculates the totals of these runs again from their <a href="results/app">raw records</a>, compares the files with their published checksums, and runs 450 payment futures again. <b>It does not repeat the nginx upgrade or start any Virtax machine.</b></td>
 </tr>
 <tr>
-<td width="24%" valign="top"><b>3. Repeat<br><sub>x86-64 Linux with KVM and 16 GB of memory</sub></b></td>
+<td width="24%" valign="top"><b>3. Repeat</b><br><sub>x86-64 Linux with KVM and 16 GB of memory</sub></td>
 <td><a href="engine/README.md#try-it">Build and install our version of Virtax</a>, build the shield and its older version <a href=".github/workflows/build-shield.yml">as in this workflow</a>, and run <a href="scripts/test-upgrade.sh">the killed upgrade</a>. <code>./run doctor</code> says what is missing.<br><br>Expected: 33 of 95 failed before the correction, and 0 of 53 after it. <a href=".github/workflows/split.yml">GitHub runs this test too</a>: <a href="https://github.com/shritej6/team-spirit/actions/runs/53070070526">a recorded run</a>.</td>
 </tr>
 </table>
@@ -487,8 +494,14 @@ We copied no code from any of them. We read their descriptions and not all of th
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-viii-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-viii-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-viii-dark.svg"><img src="docs/images/readme/title-viii-light.svg" alt="Chapter VIII. Tomorrow, Rehearsed"></picture>
 
+<div align="center">
+
+<br>
+
 The world cannot go offline to secure its future.
 
 **Built on Virtax. Proven through evidence. By Team Spirit.**
+
+</div>
 
 <p align="center"><sub><a href="https://github.com/shritej6">shritej6</a> and <a href="https://github.com/karriv1508">karriv1508</a><br>Our code is Apache-2.0. The driver and the changes to Virtax have <a href="docs/LICENSING.md">other licences</a>.</sub></p>
