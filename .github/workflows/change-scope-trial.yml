@@ -1,0 +1,36 @@
+name: change scope trial
+# Does a copy in a private scope of Virtax v0.1.29 reach its scope and nothing else? In the
+# kernel, with the programs as released, a card to the outside and a fabric. No cluster, no
+# machine. Runs for this branch alone. Limit: 30 minutes.
+on:
+  push:
+    branches: [claude/project-thread-qzp2rg]
+    paths: [virtax/change/trial/**, .github/workflows/change-scope-trial.yml]
+permissions:
+  contents: read
+jobs:
+  kernel:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/fetch-virtax.sh ~/virtax
+      - name: Tools
+        run: |
+          scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+          sudo apt-get install -y -qq nftables iproute2 >/dev/null
+        shell: bash # stops when either side of the pipe fails
+      - name: The test, in the kernel
+        run: |
+          TESTS=worker/network/src/tests
+          mkdir -p ~/virtax/$TESTS/boundary
+          cp virtax/change/trial/private.rs ~/virtax/$TESTS/boundary/
+          cd ~/virtax
+          sed -i '0,/^use super::\*;$/s//use super::*;\n\nmod private;/' $TESTS/boundary.rs
+          T=$(cargo test --locked -p virtax-network --lib --no-run --message-format=json-render-diagnostics |
+            jq -r 'select(.executable != null) | .executable' | tail -1)
+          uname -r
+          sudo -n "$T" --ignored --test-threads=1 boundary:: | tee said.txt
+          grep -q "private::a_copy_reaches.* ok" said.txt
+          grep -q "private::a_copy_whose.* ok" said.txt
+        shell: bash
