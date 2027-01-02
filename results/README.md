@@ -1,6 +1,17 @@
 # Results
 
-Raw output behind every number we publish. Each file names the run that made it, or the command.
+What did we measure, and where is the proof? This folder has the raw output behind every number that we publish. The table below says what each file shows and which command made it. The sections after it give the results in words, with their limits.
+
+The main result: an upgrade of a running nginx was killed at each of its steps, each in its own copy of one machine. It went wrong in 33 of 95 copies before our fix, and in 0 of 53 after it. Copies save time only when the start is slow or there are many cases: for a small nginx they do not.
+
+Some words: a **future**, or world, is one way that a program can go on, and each runs in its own copy of a machine. "Nested" means that our machines ran inside the virtual machine of a GitHub runner. The quantum device is simulated in every test. Two kinds of recorded data come from real quantum computers: Google's recordings and the files `ibm-physical`.
+
+- The upgrade of nginx: [1,000 upgrades](#1000-live-upgrades), [killed at each step](#the-upgrade-killed-at-each-of-its-steps), [rehearsed on a copy](#the-rehearsal-on-a-copy-of-the-live-server), [kill and power cut](#a-kill-and-a-power-cut-from-one-instant), [live server against fresh start](#does-a-copy-of-the-live-server-say-something-else-than-a-fresh-start-in-2-of-13-states)
+- What copies cost: [when they are worth it](#when-copies-are-worth-it), [a small nginx](#is-a-copy-cheaper-than-a-new-start-for-nginx-no), [why they were slow](#why-were-copies-slow-and-what-did-we-change), [a busy nginx](#a-busy-nginx-copies-win-once-it-takes-half-a-second-to-prepare), [when the method helps](#when-this-method-helps-and-when-not)
+- Other software: [NVIDIA's bug](#nvidia-cudaq-qec-1010-1000-worlds-for-each-row), [a Valkey cluster](#a-valkey-cluster-whose-links-break-211-cases), [a payment](#a-payment-whose-messages-get-lost), [Ubuntu's own update](#ubuntus-own-update-stopped-halfway)
+- Several machines or servers: [groups](#machines-that-are-copied-together), [a power cut](#two-servers-and-one-that-loses-its-power), [other losses](#a-server-lost-early-in-the-middle-late-or-for-a-moment)
+
+## The files
 
 | File | Shows | Made by |
 |---|---|---|
@@ -25,8 +36,8 @@ Raw output behind every number we publish. Each file names the run that made it,
 | [ibm-physical](ibm-physical), [worlds](ibm-physical-virtax), [comparison](ibm-comparison.json) | Three small circuits on IBM's **real** quantum computer `ibm_fez`, each different outcome in a machine of its own | `python3 -m ibm.collect --send`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
 | [ibm-simulated](ibm-simulated), [worlds](ibm-simulated-virtax), [comparison](ibm-comparison.json) | Three small circuits, **simulated**, each different outcome in a machine of its own | `python3 -m ibm.collect --simulate`, `scripts/test-ibm.sh`, `python3 -m ibm.compare` |
 | [group.json](group.json), [each save](group-copies.jsonl), [both logs of each world](group-logs.jsonl.gz), [with a network](group-network.worlds) | Three machines that send each other messages, copied together: what is lost, doubled, reordered or impossible | `scripts/test-group.sh`, `group.yml` |
-| [live-after.json](live-after.json), [every future](live-after.jsonl.gz) | The same 13 states after the shield was mended | `library.yml`, `scripts/test-live.sh` |
 | [live.json](live.json), [every future](live.jsonl.gz), [first run](live-first.json), [its futures](live-first.jsonl.gz), [packages](live-packages.txt) | The killed upgrade on copies of a live server in 13 states, and on a fresh start from the same disk | `scripts/test-live.sh`, `live.yml` |
+| [live-after.json](live-after.json), [every future](live-after.jsonl.gz) | The 13 states of a live server again, after the shield was mended | `library.yml`, `scripts/test-live.sh` |
 | [power.json](power.json), [each machine](power-machines.jsonl.gz), [first run](power-machines-first.jsonl.gz) | Each step of the upgrade saved once, then two fates from that instant: the upgrade is killed, or the machine loses its power | `scripts/test-power.sh`, `power.yml` |
 | [points.json](points.json), [calls and samples](points.jsonl.gz) | How many saved points fit, by the size of the pool, with the engine before and now | `scripts/test-points.sh` |
 | [power-sleep.json](power-sleep.json), [each machine](power-sleep-machines.jsonl.gz), [first run](power-sleep-machines-first.jsonl.gz), [quantum device](power-device.worlds) | The machine hibernated at each step of the upgrade, compared with a plain pause | `scripts/test-power.sh`, `demo/power/device.sh`, `power.yml` |
@@ -60,7 +71,7 @@ nginx runs in one machine with 20 customers connected. The machine is copied onc
 | Shield now | 53 | 0 | 20.6 s |
 | Planted fault: ends one worker process of nginx | 6 | 3, as it must | 3.1 s |
 
-[Run](https://github.com/shritej6/team-spirit/actions/runs/53070070526), on a GitHub runner with 4 CPUs (nested). Every future gave a verdict. In 22 of the 33, customers with an open connection were cut off. In the other 11, nginx's main process had died, so the upgrade could not be run again. The older shield called into nginx step by step, and nginx crashed when the shield was killed in between. Now nginx loads the agent alone, which also takes fewer steps. Without Virtax the same counts came out. So they did on two boxd servers, started from Mission Control: [33 of 95](app/upgrade-before-0101-030518) before, and [0 of 53](app/upgrade-now-0101-020849) now.
+[Run](https://github.com/shritej6/team-spirit/actions/runs/53070070526), on a GitHub runner with 4 CPUs (nested). Every future gave a verdict. In 22 of the 33, customers with an open connection were cut off. In the other 11, nginx's main process had died, so the upgrade could not be run again. The older shield called into nginx step by step, and nginx crashed when the shield was killed in between. Now nginx loads the agent alone, which also takes fewer steps. Without Virtax the same counts came out. They also came out on two boxd servers, started from Mission Control: [33 of 95](app/upgrade-before-0101-030518) before, and [0 of 53](app/upgrade-now-0101-020849) now.
 
 The shield changed on 1 January, so this was [recorded again](https://github.com/shritej6/team-spirit/actions/runs/53143440636): 0 of 53 failed, 33 of 95 with the older shield, and 3 of 6 with the planted fault. [The package](evidence/README.md).
 
@@ -138,8 +149,11 @@ A planted fault, nginx's settings written in place, passed every kill and then s
 
 Hibernated for 1, 10 or 60 seconds at any step, the upgrade finished and nobody in the machine was cut off (159 of 159). With only the upgrade paused for 10 seconds or more, customers were cut off at 14 of 53 steps. The two are not equals: a hibernated machine serves nobody while it sleeps. 1,103 and 354 machines, nested ([run](https://github.com/shritej6/team-spirit/actions/runs/53138431439)), counted again from the raw lines. [Details and limits](../docs/POWER.md).
 
+## Ubuntu's own update, stopped halfway
+Here nothing under test is ours. We held Ubuntu's normal update of libc, OpenSSL and nginx on a running web server at 66 of its 5,498 steps. From each we killed the update, or cut the power. **No instant gave the two different verdicts**, and nginx served and started again each time. At 60 steps, running the update again completed it. At 6 it did not, after a kill and after a power cut alike: the package must be installed again by its name, as dpkg itself says. With dpkg's faster setting from Ubuntu's container image, and with a module added to nginx, there was no difference either. So here the copies of one instant confirmed that the two fates agree, and found no fault. Three of our expectations were wrong, and [the document](../docs/PACKAGES.md) says so.
+
 ## Is a copy cheaper than a new start for nginx? No
-These numbers are from before our second monitor patch. [With it](#why-were-copies-slow-and-what-did-we-change), copies tie or win with many futures, and still lose with few.
+These numbers are from before our second monitor patch. [With it](#why-were-copies-slow-and-what-did-we-change), copies tie or win with many futures on some processors, lose on one, and still lose with few.
 
 **For our nginx upgrade, plain Linux processes started again for each future are faster than copies.** They needed 20 s where copies needed 32 s (53 futures, medians of three runs). They also needed less processor time and no disk. nginx with 20 customers is ready again in about 0.3 s, and that is too little to save.
 
@@ -170,10 +184,6 @@ The ranges are wide because the runners had different processors. On each runner
 **In 153 of 154 futures, yes, in all 48 measurements of each. In one, no.** It is step 30 of the older, faulty shield, killed just after it changed the registers of nginx's main process. It failed in 47 measurements and passed in one, and that one was with plain processes.
 
 So we ran that future 2,400 more times, only as plain processes, half of them before Virtax was on the host ([run](https://github.com/shritej6/team-spirit/actions/runs/53123396069), [lines](measures-again.jsonl.gz)). nginx survived in 25: 12 before Virtax was installed, and 13 after. 24 of the 25 were on one of the three runners, in 800 tries, so the chance depends on the computer. Later tests point to a race between the crash reporter of the computer and our check, and not to chance inside the shield ([why](../docs/INSTANT.md)). We did not catch such a case in the act. So these 25 are probably false passes. With the old check, "33 of 95 failed" held for most runs, and not for every run. The shield of now passed all its 53 futures in all 48 measurements.
-
-
-### Ubuntu's own update, stopped halfway
-Here nothing is ours: we held Ubuntu's normal update of libc, OpenSSL and nginx on a running web server at 66 of its 5,498 steps. From each we killed the update, or cut the power. **No instant gave the two different verdicts**, and nginx served and started again each time. At 60 steps, running the update again completed it. At 6 it did not, after a kill and after a power cut alike: the package must be installed again by its name, as dpkg itself says. With dpkg's faster setting from Ubuntu's container image, and with a module added to nginx, there was no difference either. So here the copies of one instant gave certainty, and no fault. Three of our expectations were wrong, and [the document](../docs/PACKAGES.md) says so.
 
 ### Where the time of a future goes
 Median seconds for the shield of now, two at a time:
@@ -212,7 +222,7 @@ With 4 CPUs, more than 4 at once gains almost nothing and costs memory: 16 copie
 ### What this does not show
 - **It does not say that copies never help.** They won for a program with a longer start and 200 futures, and for the Valkey cluster. It says that they do not help for an nginx that starts in 0.3 s.
 - The "0.2 seconds" of the made-up program is not a general limit. nginx needs more than that, and copies still lose. The likely reasons: fewer futures, and much more work after the copy.
-- An nginx with many more customers takes longer to prepare, and there [copies win](#a-busy-nginx-copies-win-once-it-takes-half-a-second-to-prepare). One with a big cache on disk was not tested: a restart finds those files again.
+- An nginx with many more customers takes longer to prepare, and there [copies win](#a-busy-nginx-copies-win-once-it-takes-half-a-second-to-prepare). We did not test one with a big cache on disk: a restart finds those files again.
 - A part of the 0.3 s is the work of our own customers in this test, and not of nginx. With faster ones, 20 customers took 0.07 s, and plain won by a third.
 - Plain processes share the kernel of the host. If a future can harm the kernel, or if the machine cannot be started again as it was, this rival is not possible. Then the fair rival is a fresh machine, and copies were faster than that with 53 and 95 futures.
 - Everything ran nested, on runners whose neighbours we cannot see. On a server of our own the machines may be faster. Three runs are few.
@@ -318,7 +328,7 @@ It took three tries to pass. In the first, all futures had run, but the record w
 Two servers are not twice as fast. Before the fixes, the best setting of one server gave 1,174 futures a minute and the best of both 1,691, which is 1.4 times as many. With 32 at a time, two of the six runs failed: one on the second server alone, and one on both. After the fixes, three runs of three ended well, with 1,754 to 1,899 a minute.
 
 ## A server lost early, in the middle, late or for a moment
-The power cut above is real, but it came at one moment only. We do not have two servers for the other moments, so two things stand in for them.
+The power cut above is real, but it came at one moment only. For the other moments we had no two servers, so two other tests stand in for them.
 
 **Real machines on one server** (nested, [numbers](recovery.jsonl), `scripts/test-recovery.sh`, [run](https://github.com/shritej6/team-spirit/actions/runs/53132464586)). 60 futures, 4 at a time, each slowed to last over 2 s, and given up after 10 s of silence. Undisturbed: 33.7 s.
 
@@ -359,4 +369,4 @@ The checker calculated the totals again and agrees. It also ran all 450 futures 
 
 **Does not help: errors that are frequent.** With 136 possible errors of chance 1/1000 each, the range is still wide after 1,000 worlds, and about 1,900 random shots do as well.
 
-All quantum answers come from a simulated device.
+Apart from the recorded data of Google and IBM, all quantum answers come from a simulated device.
