@@ -74,9 +74,11 @@ def plan(seed, number, kinds, every=10):
 
 
 class Steps:
-    """The steps of changes, read from programs that print the log as it grows."""
+    """The steps of the change of these machines, read from programs that print the log as it
+    grows. A worker that starts again tells the steps of older changes too, in new lines."""
 
-    def __init__(self, commands):
+    def __init__(self, commands, machines):
+        self.machines = machines
         self.seen, self.news, self.over = [], threading.Condition(), False
         self.programs = [None] * len(commands)
         for number, command in enumerate(commands):
@@ -104,7 +106,7 @@ class Steps:
     def wait_for(self, step, nth, since, stop):
         """Waits for line number nth of this step after `since`. False when `stop` was set first."""
         with self.news:
-            while sum(one[2] == step and one[0] >= since for one in self.seen) < nth:
+            while sum(one[2] == step and one[0] >= since and one[4] in self.machines for one in self.seen) < nth:
                 if stop.is_set():
                     return False
                 self.news.wait(0.05)
@@ -113,19 +115,21 @@ class Steps:
     def took(self, step, since):
         """The machines that have taken this step."""
         with self.news:
-            return {one[4] for one in self.seen if one[2] == step and one[0] >= since}
+            return {one[4] for one in self.seen if one[2] == step and one[0] >= since and one[4] in self.machines}
 
     def last(self, at, since):
         """The last step that was seen by this time, or "before"."""
         with self.news:
-            names = [one[2] for one in self.seen if since <= one[0] <= at and one[2] in record.STEPS]
+            names = [one[2] for one in self.seen if since <= one[0] <= at and one[2] in record.STEPS
+                     and one[4] in self.machines]
         return names[-1] if names else "before"
 
-    def lines(self, since, letters, name):
+    def lines(self, since, letters, name, changes):
         """The text of the steps file. Machine ids become letters, and others become "?",
-        which the validator refuses: a step of an unknown machine must not be overlooked."""
+        which the validator refuses: a strange machine in this change must not be overlooked.
+        `changes` has the id of the change, as its callers heard it."""
         with self.news:
-            rows = [one for one in self.seen if one[0] >= since]
+            rows = [one for one in self.seen if one[0] >= since and (one[3] in changes or one[4] in letters)]
         return "".join(f"{at} change step={step} id={name} member={letters.get(member, '?')}"
                        f"{f' side={side}' if side else ''}\n" for at, _, step, _, member, side in rows)
 

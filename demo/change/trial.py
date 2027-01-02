@@ -124,7 +124,7 @@ class Trial:
         """Does all of it. Returns how long the change took, when nothing was hit."""
         helped = self.place.helped()
         self.machines, doors = self.place.start(self.name, self.plan.target)
-        self.steps = kill.Steps(self.place.logs())
+        self.steps = kill.Steps(self.place.logs(), set(self.machines.values()))
         self.start_client(doors)
         self.gate = kill.Gate(self.work, self.plan)
         began = self.row["began_ns"] = time.monotonic_ns()
@@ -178,7 +178,7 @@ class Trial:
             row["kind"] = self.plan.kind if self.killer.hit_ns else "none"
             self.why += filter(None, [self.killer.error])
         letters = {machine: letter for letter, machine in self.machines.items()}
-        steps = self.steps.lines(row["began_ns"], letters, self.name) if self.steps and row["began_ns"] else ""
+        steps = self.steps.lines(row["began_ns"], letters, self.name, set(ids)) if self.steps and row["began_ns"] else ""
         (self.folder / f"steps-{self.name}.txt").write_text(steps, encoding="utf-8")
         for name in ("answers", "others"):
             source = self.work / f"{name}.jsonl"

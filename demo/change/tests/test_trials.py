@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -163,6 +164,29 @@ class Plans(unittest.TestCase):
         self.assertEqual({plan.aim for plan in plans} & set(record.WINDOWS), set(record.WINDOWS))
 
 
+class OldSteps(unittest.TestCase):
+    """A worker that starts again tells the steps of all changes again, also of those long ended."""
+
+    def setUp(self):
+        said = ["step=decided id=old member=m9 side=old", "step=held id=old member=m8", "step=held id=ours member=m1",
+                "step=copied id=ours member=m7"]
+        self.steps = kill.Steps([["printf", "%s\\n", *(f"1.{n} change {one}" for n, one in enumerate(said))]], {"m1", "m2"})
+        self.addCleanup(self.steps.stop)
+        self.assertTrue(self.steps.wait_for("held", 1, 0, threading.Event()))
+
+    def test_no_kill_is_aimed_at_an_old_step(self):
+        never = threading.Event()
+        threading.Timer(0.3, never.set).start()
+        self.assertFalse(self.steps.wait_for("decided", 1, 0, never))
+        self.assertEqual(self.steps.took("held", 0), {"m1"})
+        self.assertEqual(self.steps.last(time.monotonic_ns(), 0), "held")
+
+    def test_a_strange_machine_in_our_change_is_still_told(self):
+        text = self.steps.lines(0, {"m1": "a", "m2": "b"}, "r1-001", {"ours"})
+        self.assertEqual([line.split(" ", 2)[2] for line in text.splitlines()],
+                         ["step=held id=r1-001 member=a", "step=copied id=r1-001 member=?"])
+
+
 class WindowB(unittest.TestCase):
     """The order in which the lab works decides if a ticket is possible."""
 
@@ -194,7 +218,7 @@ class WindowB(unittest.TestCase):
         plan = kill.Plan(2, "commit", "power", "window B", target=0)
         gate = kill.Gate(Path(folder), plan)
         (Path(folder) / "at-changed").touch()
-        steps = kill.Steps([])
+        steps = kill.Steps([], {"m", "n"})
         steps._add("change step=closed id=x member=m")
         members = [{"machine": machine, "state": "copied"} for machine in "mn"]
         asked = []
