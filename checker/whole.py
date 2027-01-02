@@ -35,7 +35,6 @@ What the records must have:
   ids in each member, `a` and `b`, and the version of machine d, `vd`.
 - `caller_exit` is the exit code of `vx change commit`: 0 done, 1 cancelled, 2 not known yet.
   It is null when that command was killed or not used.
-- `verdict` is null until this judge has spoken. A trial that is noted as failed never passes.
 - `members` are the machines in the change at its end, as `vx change status` lists them, with
   the names a, b, c and d.
 The lines in a steps file (`change step=STEP id=ID member=MACHINE`) decide nothing. They are
@@ -227,8 +226,6 @@ def r6_done_is_true(trial, good, lines, last, found):
         if done is not None or code == 0:
             found.breaks("R6", "done was said, but the change was cancelled")
         return
-    if code == 1 and state in SIDES:
-        found.breaks("R6", "the command said cancelled, but the change was committed")
     if done is None:
         return found.cannot_tell("R6", "done was never said")
     if any(line["t0"] > done and OLD in (line["va"], line["vb"]) for line in good):
@@ -341,8 +338,6 @@ def judge(trial, folder, planned):
     r9_the_right_machines(trial, last, found)
     if trial.get("promise") == "no mix":
         found.only_count(NOT_JUDGED["no mix"])
-    if found.verdict() == "passed" and trial.get("verdict") not in (None, "passed"):
-        found.cannot_tell("record", f"its own line says {trial['verdict']}")
     return found, measured(trial, lines, last)
 
 

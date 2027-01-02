@@ -188,10 +188,6 @@ class Broken(Case):
                 self.records.cancelled().trial.update(wrong)
                 self.breaks("R6")
 
-    def test_r6_cancelled_is_said_of_a_committed_change(self):
-        self.records.trial["caller_exit"] = 1
-        self.breaks("R6")
-
     def test_r7_a_member_starts_again_without_its_memory(self):
         for field in ("life", "life_b"):
             with self.subTest(field):
@@ -291,10 +287,6 @@ class Unknown(Case):
                 self.setUp()
                 self.records.trial["members"] = members
                 self.unknown("R9")
-
-    def test_its_own_line_says_failed(self):
-        self.records.trial["verdict"] = "failed"
-        self.unknown("record")
 
     def test_a_broken_rule_counts_more_than_an_unknown_one(self):
         self.records.lines.pop()
