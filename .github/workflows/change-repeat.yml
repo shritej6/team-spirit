@@ -1,5 +1,5 @@
 name: change repeat
-# One test of Virtax 80 times, on plain Virtax and with our patches up to several numbers.
+# One test of Virtax 180 times on plain Virtax, and 180 times with all our patches.
 on:
   push:
     branches: [change/s3-repeat]
@@ -10,13 +10,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   repeat:
-    name: up to ${{ matrix.number }}
+    name: part ${{ matrix.part }} up to ${{ matrix.number }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        number: ["0000", "0013", "0014", "9999"]
+        number: ["0000", "9999"]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/fetch-virtax.sh ~/virtax
@@ -34,4 +35,4 @@ jobs:
         shell: bash # stops when either side of the pipe fails
       - run: scripts/repeat-test.sh ~/virtax "$NUMBER" changed::a_host_removed_while_its_machine_wakes_never_reaches_the_machine virtax-ingress --test hosts
         shell: bash
-        env: { NUMBER: "${{ matrix.number }}" }
+        env: { NUMBER: "${{ matrix.number }}", NEIGHBOURS: "changed::", ROUNDS: "60", LOOPS: "8" }
