@@ -1,4 +1,8 @@
-"""The form of a package: its manifest, its files, and its id."""
+"""The form of a package: its manifest, its files, and its id.
+
+The id is the SHA-256 of manifest.json. The manifest holds the SHA-256 of every other
+file, so one id covers the whole package.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -39,6 +43,7 @@ class NotSupported(Unsound):
 
 
 def need(condition: object, problem: str) -> None:
+    """Raises Unsound with `problem` unless the condition holds."""
     if not condition:
         raise Unsound(problem)
 
@@ -48,6 +53,7 @@ def sha256(data: bytes) -> str:
 
 
 def parse(data: bytes, name: str) -> object:
+    """Reads JSON in which no name comes twice. Raises Unsound when it cannot be read."""
     try:
         return json.loads(data.decode("utf-8"), object_pairs_hook=no_repeated_keys)
     except (ValueError, RecursionError) as error:
@@ -55,6 +61,7 @@ def parse(data: bytes, name: str) -> object:
 
 
 def read_file(folder: Path, name: str) -> bytes:
+    """Reads one file of a package. Refuses a link, which could lead out of the folder, and a file that is too large."""
     path = folder / name
     need(path.is_file() and not path.is_symlink(), f"{name} is missing, or is not a file")
     need(path.stat().st_size <= MOST_BYTES, f"{name} is larger than {MOST_BYTES} bytes")
@@ -62,7 +69,7 @@ def read_file(folder: Path, name: str) -> bytes:
 
 
 def check_manifest(manifest: object) -> None:
-    """The fields and their kinds, and nothing that is not in the format."""
+    """Checks the fields and their kinds. Refuses whatever is not in the format."""
     need(isinstance(manifest, dict) and isinstance(manifest.get("format"), str), "the manifest names no format")
     fields = FIELDS.get(manifest["format"])
     if fields is None:
@@ -84,7 +91,7 @@ def check_manifest(manifest: object) -> None:
 
 
 def _check_origin(manifest: dict) -> None:
-    """Where it comes from. What the run did not note is null, and never left out."""
+    """Where the run comes from. What the run did not note is null, and never left out."""
     origin = manifest["origin"]
     need(isinstance(origin, dict) and set(origin) == ORIGIN, f"origin needs: {', '.join(sorted(ORIGIN))}")
     need(origin["kind"] in KINDS, f"origin.kind is not one of: {', '.join(KINDS)}")
@@ -102,6 +109,7 @@ def _check_origin(manifest: dict) -> None:
 
 
 def _check_said(manifest: dict) -> None:
+    """What only format 2 says: the limits of the run, and the level that its maker reached."""
     limits = manifest["limits"]
     need(isinstance(limits, list) and limits and all(isinstance(one, str) and one.strip() for one in limits),
          "limits needs at least one sentence")
@@ -110,6 +118,7 @@ def _check_said(manifest: dict) -> None:
 
 
 def _check_named(manifest: dict) -> None:
+    """The three lists of the manifest: the code that was tested, the files, and the checks."""
     code, files, checks = manifest["code"], manifest["files"], manifest["checks"]
     need(code is None or isinstance(code, dict) and code
          and all(isinstance(one, str) and GIT_ID.fullmatch(one) for one in code.values()),
@@ -139,7 +148,7 @@ def read_manifest(folder: Path) -> tuple[dict, str]:
 
 
 def read_files(folder: Path, manifest: dict) -> dict[str, bytes]:
-    """Every file, when each is the one that the manifest names and no other is there."""
+    """Every file by its name. Raises Unsound when one is missing, changed, or not in the manifest."""
     found = {path.name for path in folder.iterdir()
              if path.name != MACS_OWN or path.is_symlink() or not path.is_file()} - {MANIFEST}
     extra = found - set(manifest["files"])
@@ -157,7 +166,7 @@ def write(folder: Path, manifest: dict, files: dict[str, bytes]) -> str:
                                      for name, data in files.items()}}
     check_manifest(manifest)
     data = (json.dumps(manifest, indent=1, ensure_ascii=False) + "\n").encode()
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True)      # fails when it exists, so no package is overwritten
     for name, content in files.items():
         (folder / name).write_bytes(content)
     (folder / MANIFEST).write_bytes(data)

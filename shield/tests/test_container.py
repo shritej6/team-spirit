@@ -17,9 +17,11 @@ from test_library import NAMES  # noqa: E402
 
 UNSEEN = "it does not see the files of the shield, as in a container"
 NO_LIBC = "no libc.so.6 was found: glibc 2.34 or newer is needed"
+# Runs in the container: starts an nginx, says where it is, and ends it after a line of input.
 START = """import sys; sys.path.insert(0, "/repo/shield/tests")
 from bench import Nginx
 server = Nginx(); print(server.pid, server.port, flush=True); input(); server.close()"""
+# Images of other systems, and the words with which the shield refuses a process in each.
 OTHERS = {"debian:12": UNSEEN, "debian:13": UNSEEN, "ubuntu:22.04": UNSEEN, "ubuntu:26.04": UNSEEN,
           "fedora:43": UNSEEN, "debian:11": NO_LIBC, "alpine:3": NO_LIBC}
 
@@ -56,6 +58,7 @@ class OtherSystems(unittest.TestCase):
                     self.one(tool, image, reason)
 
     def one(self, tool, image, reason):
+        """Starts a container of this image, and tries to enter its `sleep`."""
         box = output("docker", "run", "-d", "--rm", "--init", image, "sleep", "600").strip()
         self.addCleanup(output, "docker", "rm", "-f", box)
         init = output("docker", "inspect", "-f", "{{.State.Pid}}", box).strip()
@@ -67,6 +70,7 @@ class OtherSystems(unittest.TestCase):
             self.found_as_readelf_says(tool, pid, image)
 
     def found_as_readelf_says(self, tool, pid, image):
+        """Our reader of libc and the program readelf must give the same addresses."""
         row = re.search(r"^(\w+)-(\w+) .*/libc\.so\.6$", Path(f"/proc/{pid}/maps").read_text(), re.M)
         file = f"/proc/{pid}/map_files/{row[1]}-{row[2]}"
         said = subprocess.run([tool, file, pid, row[1]], input=f"{len(Path(file).read_bytes())}\n",

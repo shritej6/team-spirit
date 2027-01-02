@@ -1,3 +1,5 @@
+"""The program in the machines, the second program, the checker and the comparison, on the same data."""
+
 import contextlib
 import io
 import itertools
@@ -63,6 +65,7 @@ class Replayed(unittest.TestCase):
         prepare.prepare(self.data, self.out)
 
     def checked(self, name: str, records: list[dict]) -> int:
+        """The exit code of the checker for these records of one circuit."""
         folder = self.out / name
         (folder / "worlds").write_text("".join(json.dumps(r) + "\n" for r in records))
         with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):

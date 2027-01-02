@@ -1,5 +1,5 @@
 """The copy of a live machine holds its keys, so nothing of it may stay, whatever goes wrong.
-Runs anywhere, with a cluster that remembers what it made."""
+Runs anywhere, with a cluster that remembers what it made (fake_cluster.py)."""
 import contextlib
 import io
 import json
@@ -15,12 +15,13 @@ import virtax  # noqa: E402
 from fake_cluster import Cluster  # noqa: E402
 from nginx import Refused  # noqa: E402
 
+# The four calls that make something, in their order.
 MAKES = ("machine_capture", "network_create", "disk_copy", "machine_create")
 
 
 class Copies(unittest.TestCase):
     def setUp(self):
-        self.now = 0.0
+        self.now = 0.0                            # a clock of our own, so no test has to wait
         clock = mock.Mock(monotonic=lambda: self.now, sleep=self.sleep)
         for patch in (mock.patch.object(virtax, "time", clock), contextlib.redirect_stderr(io.StringIO())):
             patch.__enter__()

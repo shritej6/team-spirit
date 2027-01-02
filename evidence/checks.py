@@ -1,4 +1,8 @@
-"""Every check of a package. Each gives passed, failed or not done, and says why."""
+"""Every check of a package. Each gives passed, failed or not done, and says why.
+
+`repeated` can also give `varies`. The checks use the independent checker (checker/) for
+all calculations, and no code of the engine.
+"""
 from __future__ import annotations
 
 import json
@@ -33,7 +37,7 @@ class Varies(Exception):
 
 @dataclass
 class Case:
-    """What the checks look at. `worlds` and `result` are there once they passed."""
+    """What the checks look at. `worlds` and `result` are filled by the check `records`."""
 
     manifest: dict
     files: dict[str, bytes]
@@ -43,16 +47,19 @@ class Case:
     result: ledger.Totals | None = None
 
     def lines(self) -> list[str]:
+        """The records, one in each line of text."""
         return self.files[RECORDS].decode("utf-8").removesuffix("\n").split("\n")
 
 
 def records(case: Case) -> str:
+    """Reads the records with the checker, which refuses a double one or one without its parent."""
     worlds = ledger.read(case.lines())
     case.result, case.worlds = ledger.totals(worlds), worlds
     return f"{len(worlds)} records, none double, and every parent is there"
 
 
 def totals(case: Case) -> str:
+    """Compares the engine's totals with those that the checker calculates from the records."""
     _need_records(case)
     claim = [ledger.fraction(case.manifest["totals"][name]) for name in package.TOTALS]
     problems = ledger.claim_problems(case.result, claim)
@@ -61,7 +68,9 @@ def totals(case: Case) -> str:
 
 
 def chances(case: Case) -> str:
-    """The records do not say which model was asked, so this needs one model and one question."""
+    """Compares the chance of each record with the run's model.
+
+    The records do not say which model was asked, so this needs one model and one question."""
     _need_records(case)
     if MODELS not in case.files:
         raise NotDone("the run kept no models")
@@ -79,6 +88,7 @@ def chances(case: Case) -> str:
 
 
 def steps(case: Case) -> str:
+    """For an upgrade that is killed: every step has its future, and each note fits its result."""
     _need_records(case)
     if STEPS not in case.files:
         raise NotDone("not a run that is killed at each step")
@@ -107,7 +117,9 @@ def _all_well(said: str) -> bool:
 
 
 def no_secrets(case: Case) -> str:
-    """Names the place, never the thing that was found. Git ids have a field of their own, so they stay out."""
+    """Looks for keys, addresses and ids in every text. It names the place, never what it found.
+
+    Git's ids look like keys. They have fields of their own, which are left out here."""
     run = {name: value for name, value in case.manifest["run"].items() if name != "link"}
     why = [check["why"] for check in case.manifest["checks"].values()]
     words = [run, sorted(case.manifest["code"] or {}), why, case.manifest.get("limits")]
@@ -133,6 +145,7 @@ def _as_read(line: str) -> str:
 
 
 def _words(value: object) -> str:
+    """All names and values of a JSON value, one on each line."""
     if isinstance(value, dict):
         return "\n".join(f"{key}\n{_words(one)}" for key, one in value.items())
     if isinstance(value, list):
@@ -141,6 +154,7 @@ def _words(value: object) -> str:
 
 
 def repeated(case: Case) -> str:
+    """Lets the checker run every future with a result again, as a separate process."""
     _need_records(case)
     if not case.program:
         raise NotDone(NOT_REPEATED)
@@ -156,7 +170,9 @@ def repeated(case: Case) -> str:
 
 
 def _repeat_found(done: subprocess.CompletedProcess[str], wanted: int) -> str:
-    """What the checker's answer means. Only a clear answer is taken as one."""
+    """What the checker's answer means. Only a clear answer is taken as one.
+
+    A Python that cannot start also ends with code 1, so the words on stderr are read too."""
     try:
         said = json.loads(done.stdout)
         said = said if isinstance(said, dict) else {}
@@ -176,6 +192,7 @@ def _repeat_found(done: subprocess.CompletedProcess[str], wanted: int) -> str:
 
 
 def _need_records(case: Case) -> None:
+    """Stops a check that needs the records when these are not sound."""
     if case.result is None:
         raise NotDone("the records are not sound")
 
@@ -204,6 +221,8 @@ def stated(case: Case) -> dict[str, dict[str, str]]:
 
 @dataclass(frozen=True)
 class Report:
+    """What a check of a package found."""
+
     checks: dict[str, dict[str, str]]
     id: str | None = None
     manifest: dict | None = None
@@ -213,21 +232,25 @@ class Report:
 
     @property
     def sound(self) -> bool:
+        """Whether no check failed. A check that was not done does not count against it."""
         return all(check["state"] != "failed" for check in self.checks.values())
 
     @property
     def level(self) -> str:
-        """What we found, whatever the package says about itself."""
+        """The level that we found, whatever the package says about itself."""
         return level.reached(self.checks) if self.supported else level.NOT_SUPPORTED
 
     @property
     def level_said(self) -> str | None:
+        """The level that the maker wrote. None in format 1."""
         return (self.manifest or {}).get("level")
 
 
 def check(folder: Path, expected: str | None = None, program: list[str] | None = None,
           parallel: int = 1) -> Report:
-    """Does every check again. Nothing that the package says about itself is believed."""
+    """Does every check again. Nothing that the package says about itself is believed.
+
+    `expected` is the id that the package must have. `program` runs every future again."""
     checks = {name: {"state": "not done", "why": "a check before it failed"} for name in ALL}
     manifest, number = None, None
     try:
@@ -249,7 +272,7 @@ def check(folder: Path, expected: str | None = None, program: list[str] | None =
 
 
 def _compare(manifest: dict, checks: dict) -> None:
-    """A manifest that states another result than ours is not sound."""
+    """A manifest that states other results than ours is not sound."""
     said = manifest["checks"]
     wrong = [name for name in STATED if name != "repeated"
              and said.get(name, {}).get("state") != checks[name]["state"]]
@@ -264,7 +287,9 @@ def _compare(manifest: dict, checks: dict) -> None:
 
 
 def _hear_maker(said: dict[str, str], ours: dict[str, str]) -> None:
-    """The maker's good word is only passed on. A difference that the maker saw counts."""
+    """Adds what the maker found when it ran the futures again.
+
+    A difference that the maker saw counts for us. A good result is only passed on in words."""
     if said["state"] == "failed" or said["state"] == VARIES and ours["state"] != "failed":
         ours |= {"state": said["state"], "why": "its maker says: " + said["why"]}
     elif ours["state"] == "not done" and said["why"] != ours["why"]:

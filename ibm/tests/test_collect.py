@@ -1,4 +1,4 @@
-"""The collector. The parts that need IBM's software are skipped without it."""
+"""The collector. The tests that need IBM's software are skipped without it. None contacts IBM."""
 
 import contextlib
 import copy
@@ -58,8 +58,9 @@ class WithoutQiskit(unittest.TestCase):
 
 @unittest.skipUnless(HAS_QISKIT, "needs ibm/requirements.txt")
 class WithQiskit(unittest.TestCase):
-    """IBM's own classes around a connection that we play. The data is made up
-    by the simulator, called ibm_test, and stays in a temporary folder."""
+    """IBM's own classes around a false connection.
+
+    The data comes from the simulator, is called ibm_test, and stays in a temporary folder."""
 
     @classmethod
     def setUpClass(cls) -> None:

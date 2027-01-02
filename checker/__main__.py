@@ -1,4 +1,11 @@
-"""Command line. Exit code 0: agrees. 1: something disagrees. 2: could not check, or not all of it."""
+"""Command line of the checker: python3 -m checker [options] EXPORT [-- PROGRAM ...]
+
+It reads the export of a run, calculates the failure rate again, and compares it with
+what the engine said. With PROGRAM it also runs each world again. A world is one copy
+of the software, named by the random answers that it received.
+
+Exit code 0: agrees. 1: something disagrees. 2: could not check, or not all of it.
+"""
 import argparse
 import json
 import sys
@@ -14,6 +21,8 @@ UNCHECKED = {"input", "model", "stopped", "time", "output"}
 
 @dataclass(frozen=True)
 class Problem:
+    """One thing that is wrong. README.md lists each `kind`."""
+
     kind: str
     text: str
     world: str | None = None  # None: it is about the whole export
@@ -50,7 +59,7 @@ def options():
 
 
 def split_commands(words):
-    """The programs of a group stand between `--`."""
+    """One command for each machine of a group. They stand between `--`."""
     commands = [[]]
     for word in words:
         if word == "--":
@@ -61,7 +70,7 @@ def split_commands(words):
 
 
 def arguments(argv):
-    """The options, and one command for each machine."""
+    """The options, and one command for each machine. Wrong options end the program with code 2."""
     cut = argv.index("--") if "--" in argv else len(argv)
     command, commands = argv[cut + 1:], []
     parser = options()
@@ -80,7 +89,7 @@ def arguments(argv):
 
 
 def records_problems(args, models):
-    """Compare each table with the recorded shots it was made from."""
+    """Compares each table of --records with the recorded shots that it was made from."""
     problems = []
     for given in args.records:
         name, _, path = given.partition("=")
@@ -89,12 +98,15 @@ def records_problems(args, models):
 
 
 def read_lines(path):
+    """The lines of a file, without the line end that closes the last one."""
     with open(path, encoding="utf-8") as file:
         return file.read().removesuffix("\n").split("\n")
 
 
 def repeat_worlds(worlds, commands, models, args):
-    """Return how many worlds ended as recorded, and the problems."""
+    """Runs each world with a verdict again.
+
+    Returns how many ended as recorded, and the problems of the others."""
     setup = run.Setup(commands, models, args.tolerance, args.timeout,
                       args.repeat, args.settle)
     wanted = {"failed"} if args.only_failed else {"failed", "passed"}
@@ -108,6 +120,7 @@ def repeat_worlds(worlds, commands, models, args):
 
 
 def report(result, worlds, repeated):
+    """Prints the result when nothing is wrong. The failure rate is between F and F + U."""
     low, high = result.failed, result.failed + result.unknown
     print(json.dumps({
         "ok": True, "worlds": len(worlds), "repeated": repeated,
@@ -118,7 +131,9 @@ def report(result, worlds, repeated):
 
 
 def refuse(problems, repeated, as_json):
-    """Say what is wrong, without a failure rate. What disagrees counts more than what was not checked."""
+    """Says what is wrong, and gives no failure rate. Returns the exit code.
+
+    A disagreement (1) counts more than something that could not be checked (2)."""
     print("\n".join(map(str, problems)), file=sys.stderr)
     if as_json:
         print(json.dumps({
@@ -130,6 +145,7 @@ def refuse(problems, repeated, as_json):
 
 
 def main(argv=None):
+    """Checks the tables, the records, the totals and the worlds, in this order. Returns the exit code."""
     sys.set_int_max_str_digits(0)  # exact fractions can be long
     args, commands = arguments(sys.argv[1:] if argv is None else argv)
     try:

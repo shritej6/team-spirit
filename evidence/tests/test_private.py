@@ -1,4 +1,4 @@
-"""What must not leave is found. What real runs say is not taken for it."""
+"""Secrets in a package are found. What real runs say is not taken for a secret."""
 import unittest
 
 from evidence.checks import check

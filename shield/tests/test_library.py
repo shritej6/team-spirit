@@ -1,5 +1,9 @@
 """Finding dlopen in a libc that is not ours, with planted damage in the file.
-Needs root and gcc on Linux x86-64: run scripts/test-shield.sh test_library"""
+Needs root and gcc on Linux x86-64: run scripts/test-shield.sh test_library
+
+The process TARGET says where its functions are. native/other_libc.c asks the
+code of the shield the same, with a good or a damaged copy of the libc file. The
+numbers in the tests are places in an ELF file, the format of Linux libraries."""
 import random
 import re
 import struct
@@ -26,11 +30,14 @@ libc = ctypes.CDLL("libc.so.6")
 print(*(hex(ctypes.cast(getattr(libc, name), ctypes.c_void_p).value)[2:] for name in
         ("dlopen", "dlsym", "dlclose")), flush=True)
 time.sleep(600)"""
+# Types of sections (the first three) and of segments in an ELF file.
 DYNSYM, STRTAB, VERSYM, LOAD, NOTE = 11, 3, 0x6FFFFFFF, 1, 4
 
 
 class Elf:
-    """Where the parts of a good libc are, to damage them one at a time."""
+    """Where the parts of a good libc are, to damage them one at a time.
+
+    Each segment and section is (its place in the file, then its fields in their order)."""
 
     def __init__(self, data):
         self.data = data
@@ -40,6 +47,7 @@ class Elf:
                          self._table(40, 58)]
 
     def _table(self, start, each):
+        """Where each entry of a table begins. The head of the file says where, how long and how many."""
         first, (size, count) = struct.unpack_from("<Q", self.data, start)[0], struct.unpack_from("<HH", self.data, each)
         return [first + size * number for number in range(count)]
 
@@ -60,7 +68,7 @@ class Elf:
                 yield at, versions[5] + 2 * number
 
     def symbol(self, name):
-        """The one that new programs get."""
+        """The place of the one that new programs get. Bit 0x80 marks a name for old programs only."""
         return next(at for at, version in self.symbols(name) if not self.data[version + 1] & 0x80)
 
 
@@ -162,6 +170,7 @@ class OtherLibc(unittest.TestCase):
 
     def test_no_room(self):
         code = self.elf.code()
+        # other_libc.c asks for 300 free bytes at the end of the last page. This leaves 299.
         full = struct.pack("<Q", (code[6] + 4095 & ~4095) - 299)
         self.says(NO_ROOM, full={code[0] + 32: full, code[0] + 40: full})
 

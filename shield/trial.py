@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Runs inside the copy: applies a plan, measures, undoes it, and prints facts.
 It never decides. usage: trial.py MASTER_PID GROUP:GROUP:...  (as root)
+
+The facts are one line of JSON, which judge.py reads. An `error` in it means that
+the trial did not reach its end. "trial.py fetch HOST PORT" is for as_new_client() only.
 """
 import hashlib
 import json
@@ -15,7 +18,8 @@ import shield
 from nginx import Refused, Server
 from probe import NEW, NoAnswer, accepted, chosen
 
-HELD = 8
+HELD = 8  # connections that are open before the upgrade and must survive it
+# Settings of OpenSSL for one client: our provider is loaded, and only one group is offered.
 CLIENT_CONFIG = """openssl_conf = main
 [main]
 providers = providers
@@ -45,6 +49,7 @@ class Client:
                                           server_hostname="localhost")
 
     def fetch(self):
+        """One request for the first page: its status and the SHA-256 of its body."""
         self.socket.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
         answer = HTTPResponse(self.socket)
         answer.begin()
@@ -53,6 +58,7 @@ class Client:
 
 
 def still_working(clients, expected):
+    """How many of the open connections still give the expected answer."""
     good = 0
     for client in clients:
         try:
@@ -63,7 +69,9 @@ def still_working(clients, expected):
 
 
 def as_new_client(server, address):
-    """A complete quantum-safe request, in its own process with its own settings."""
+    """The answer to a complete quantum-safe request, or the last line of the error.
+
+    It needs its own process, because OpenSSL reads its settings once, when it starts."""
     config = server.home / "client.cnf"
     config.write_text(CLIENT_CONFIG.format(module=server.home / "oqsprovider.so", group=NEW))
     done = subprocess.run([sys.executable, __file__, "fetch", *map(str, address)], text=True,
@@ -72,11 +80,13 @@ def as_new_client(server, address):
 
 
 def look(server, address):
+    """What a new client gets now, and the process numbers of nginx."""
     return {"chosen": chosen(address), "accepted": accepted(address),
             "processes": server.processes()}
 
 
 def measure(server, groups):
+    """Upgrades and undoes the server of the copy. Returns the facts before, during and after."""
     address = shield.tls_ports(server)[0][0]
     clients = [Client(address) for _ in range(HELD)]
     answer = Client(address).fetch()

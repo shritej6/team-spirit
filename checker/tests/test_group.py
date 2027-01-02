@@ -1,4 +1,7 @@
-"""Groups of machines: one record for the group, whichever machine asked."""
+"""Groups of machines: one record for the group, whichever machine asked.
+
+The programs are those of pair.py. Right records must repeat, and a changed one must not.
+"""
 import contextlib
 import io
 import json

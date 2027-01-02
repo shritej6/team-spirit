@@ -1,4 +1,9 @@
-"""Read a world export and recalculate F, P and U with exact fractions."""
+"""Reads the records of a run and calculates F, P and U again.
+
+F is the total chance of the worlds that failed, P of those that passed, and U of all
+the rest, which is unknown. A world's own chance is the product of the chances along
+its path from the root. All sums use exact fractions, so nothing is rounded.
+"""
 import json
 import re
 from collections import defaultdict
@@ -7,6 +12,7 @@ from fractions import Fraction
 
 FIELDS = {"world", "parent", "answer", "p", "state", "note"}
 STATES = {"planned", "running", "passed", "failed", "unstable"}
+# The limit on digits stops a record that would take very long to calculate with.
 FRACTION = re.compile(r"[0-9]{1,4000}(/[0-9]{1,4000})?")
 NAME_PART = re.compile(r"[^\s.:]+")
 
@@ -21,6 +27,8 @@ class Refused(ValueError):
 
 @dataclass(frozen=True)
 class World:
+    """One record. `p` is the chance of `answer` after `parent`, not the chance of the whole path."""
+
     name: str
     parent: str | None
     answer: str | None
@@ -37,7 +45,7 @@ class Totals:
 
 
 def fraction(text):
-    """Turn '1/2' into a Fraction. Decimals and signs are refused."""
+    """Turns '1/2' into a Fraction. Refuses decimals and signs: they can hide rounding or a negative chance."""
     if not isinstance(text, str) or not FRACTION.fullmatch(text):
         raise ValueError(f"{str(text)[:40]!r} is not an exact fraction in text")
     try:
@@ -47,6 +55,7 @@ def fraction(text):
 
 
 def no_repeated_keys(pairs):
+    """Refuses a JSON object with a name that comes twice. Python would keep only the last value."""
     record = dict(pairs)
     if len(record) != len(pairs):
         raise ValueError("a field appears twice")
@@ -54,6 +63,7 @@ def no_repeated_keys(pairs):
 
 
 def _check_name(record):
+    """Refuses a name that is not its parent's name plus its answer, such as root:0.1 from root:0 and 1."""
     name, parent, answer = record["world"], record["parent"], record["answer"]
     if parent is None and answer is None:
         if not isinstance(name, str) or not NAME_PART.fullmatch(name):
@@ -71,6 +81,7 @@ def _check_name(record):
 
 
 def parse_line(line):
+    """One line of the export as a World. Raises ValueError when it is not in the agreed format."""
     record = json.loads(line, object_pairs_hook=no_repeated_keys)
     if not isinstance(record, dict) or set(record) != FIELDS:
         raise ValueError(f"a record needs exactly these fields: {', '.join(sorted(FIELDS))}")
@@ -106,6 +117,7 @@ def read(lines):
 
 
 def _children(worlds):
+    """The worlds that follow each parent, by the parent's name."""
     children = defaultdict(list)
     for world in worlds.values():
         if world.parent is not None:
@@ -114,12 +126,14 @@ def _children(worlds):
 
 
 def _tree_problems(worlds, children):
+    """Finds what one record alone cannot show: two roots, lost parents, and chances above 1."""
     roots = {name.partition(":")[0] for name in worlds}
     if len(roots) != 1:
         yield f"one export must have one root, found {sorted(roots)}"
     for parent, group in children.items():
         if parent not in worlds and ":" in parent:
             yield f"{parent!r} has children but no record"
+        # The record of the root is optional. A world that was split has no verdict of its own.
         elif parent in worlds and worlds[parent].state != "running":
             yield f"{parent!r} is {worlds[parent].state!r} but was split into other worlds"
         total = sum(world.p for world in group)
@@ -128,7 +142,7 @@ def _tree_problems(worlds, children):
 
 
 def path(worlds, name):
-    """The worlds from the first answer to `name`. The root is left out."""
+    """The worlds from the first answer to `name`, in order. The root has no answer, so it is left out."""
     steps = []
     while name in worlds and worlds[name].parent is not None:
         steps.append(worlds[name])
@@ -137,7 +151,7 @@ def path(worlds, name):
 
 
 def totals(worlds):
-    """Walk the whole tree. Every part is summed by itself, then F + P + U must be 1."""
+    """Walks the whole tree and sums each state by itself. Raises Refused unless F + P + U is 1."""
     children = _children(worlds)
     problems = list(_tree_problems(worlds, children))
     if problems:
@@ -151,6 +165,7 @@ def totals(worlds):
             sums[worlds[name].state] += mass
             continue
         todo += [(child.name, mass * child.p) for child in children[name]]
+        # Answers that have no record are missing from the sum, so they count as unknown.
         sums["unlisted"] += mass * (1 - sum(child.p for child in children[name]))
     unknown = sums["planned"] + sums["running"] + sums["unstable"] + sums["unlisted"]
     if sums["failed"] + sums["passed"] + unknown != 1:
@@ -159,7 +174,7 @@ def totals(worlds):
 
 
 def claim_problems(result, claim):
-    """Compare our totals with the three totals that the engine reported."""
+    """Compares our totals with the three totals that the engine reported. Returns each difference."""
     ours = (result.failed, result.passed, result.unknown)
     return [f"the engine reports {letter} = {theirs}, the records give {mine}"
             for letter, mine, theirs in zip("FPU", ours, claim) if mine != theirs]

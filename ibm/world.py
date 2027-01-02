@@ -6,6 +6,7 @@ FOLDER is one circuit's, from `python3 -m ibm.prepare`. Only this classical
 program is copied, once for each different outcome. The quantum processor is
 not here: it gave the records before. With DEVICE, such as /dev/qpu0, requests
 go there. Without it they go to stdout as JSON, for the independent checker.
+/dev/qpu0 is simulated. It only chooses the number of an outcome.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ class Checker:
 
 
 def main(folder: Path, device) -> None:
+    """Draws one outcome and gives its verdict."""
     circuit = (folder / "circuit.txt").read_text().strip()
     outcomes = (folder / "outcomes.txt").read_text().split()
     for bits in outcomes:

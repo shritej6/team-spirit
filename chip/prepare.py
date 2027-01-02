@@ -12,6 +12,7 @@ from . import dataset
 
 
 def main(args: list[str]) -> int:
+    """Writes the files and prints the rate. Returns 2 for a wrong call, and 1 when the recording cannot be read."""
     if len(args) != 2:
         print(__doc__.splitlines()[0], file=sys.stderr)
         return 2

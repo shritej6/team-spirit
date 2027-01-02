@@ -21,7 +21,10 @@ from fractions import Fraction
 
 
 def ideal(qasm: str) -> dict[int, Fraction]:
-    """The chance of each number that the circuit can give."""
+    """The chance of each number that the circuit can give, without any noise.
+
+    `amplitudes` holds whole numbers. Each H adds one division by the square root of 2, and
+    `halvings` counts them."""
     amplitudes, halvings = {0: 1}, 0
     for gate, targets in re.findall(r"^(\w+) ([^;]*);$", qasm, re.M):
         if gate in ("OPENQASM", "include", "qreg", "creg", "barrier", "measure"):
@@ -46,27 +49,30 @@ def ideal(qasm: str) -> dict[int, Fraction]:
 
 
 def wrong(circuit: str, number: int) -> bool:
+    """Whether an outcome is a failure."""
     if circuit == "repetition":
         lost = 0b111 & ~number  # copies that no longer hold the 1
-        return lost & (lost - 1) != 0  # two or more
+        return lost & (lost - 1) != 0  # this removes one bit, so two or more were lost
     return number not in {"bell": (0, 0b11), "ghz": (0, 0b111)}[circuit]
 
 
 def read(path: str, circuit: str) -> list[int]:
-    """Each shot as a number, in order."""
+    """Each shot of a circuit as a number, in order."""
     with open(path, encoding="utf-8") as file:
         [found] = [c for c in json.load(file)["circuits"] if c["name"] == circuit]
     return [int(text, 2) for text in found["shots_in_order"].split()]
 
 
 def failure_rate(circuit: str, shots: list[int]) -> Fraction:
+    """The part of the shots that are wrong, as an exact fraction."""
     return Fraction(sum(wrong(circuit, number) for number in shots), len(shots))
 
 
 def world_problems(circuit: str, shots: list[int], records: list[dict]) -> list[str]:
-    """Each different outcome must be one world with our verdict and share."""
+    """What is wrong with the worlds. Each different outcome must be one world with our verdict and share."""
     different = list(dict.fromkeys(shots))
     worlds = {r["answer"]: r for r in records if r["answer"] is not None}
+    # One record is the root, which has no answer.
     found = [] if len(worlds) == len(different) == len(records) - 1 else [
         f"{len(records) - 1} worlds for {len(different)} different outcomes"]
     for place, number in enumerate(different):
