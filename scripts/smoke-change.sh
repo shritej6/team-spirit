@@ -32,8 +32,17 @@ both() { # file, what it must hold in each machine
   done
 }
 lives() { local machine; for machine in "${MACHINES[@]}"; do inside "$machine" /life; done; }
-# What others know a machine by: its id, its name, and its nets with their addresses.
-known() { local machine; for machine in "${MACHINES[@]}"; do vx machine get "$machine" --json | jq -cS '{id, name, nets}'; done; }
+# What others know a machine by: its id, its name, and its nets with their addresses, as the
+# cluster says it. Then the address that the machine itself has. Without an address it fails,
+# so that two empty answers are never taken for the same address.
+known() {
+  local machine
+  for machine in "${MACHINES[@]}"; do
+    vx machine get "$machine" --json | jq -ecS '{id, name, nets: [.shape.devices[] | select(.kind == "net")
+      | {name, names, network, address: (.address // error("no address"))}]} | select(.nets != [])'
+    vx machine exec "$machine" -- ip -4 addr show eth0 | grep -o 'inet [0-9.]*'
+  done
+}
 kept() { # after what
   [ "$(lives)" = "$BEFORE" ] || fail "a machine started again in the $1: its memory is lost"
   [ "$(known)" = "$WHO" ] || fail "a machine has another name or address after the $1: $(known)"
