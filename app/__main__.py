@@ -26,6 +26,7 @@ STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/draw.js": ("draw.js", "text/javascript"), "/closing.js": ("closing.js", "text/javascript"),
          "/terminal.js": ("terminal.js", "text/javascript"), "/report.js": ("report.js", "text/javascript"), "/tested.js": ("tested.js", "text/javascript"),
+         "/steps.js": ("steps.js", "text/javascript"), "/story.js": ("story.js", "text/javascript"),
          "/compare.js": ("compare.js", "text/javascript"),
          "/style.css": ("style.css", "text/css")}
 MOST_BYTES = 4096  # of one request's body

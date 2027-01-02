@@ -35,6 +35,18 @@ test("a copy keeps its place, and crosses over when its server is lost", () => {
   assert.equal(new Set(all).size, all.length);
 });
 
+test("a run has the same shape in each window", () => {
+  const worlds = [{ name: "root", parent: null, state: "split", chance: 1 }, ...Array.from({ length: 95 }, (_, at) => (
+    { name: `root:${at}`, parent: "root", state: "passed", chance: 1 / 95, order: at, server: at % 2 ? "b" : "a" }))];
+  const shape = (width, height) => {
+    const size = { width, height, rem: 16, servers: ["a", "b"], most: 95, round: true };
+    const { places } = layout(worlds, size, new Map()), middle = places.get("root"), one = places.get("root:0").x - middle.x;
+    for (const { x, y, r } of places.values()) assert.ok(x - r > 0 && x + r < width && y - r > 0 && y + r < height);
+    return [...places.values()].map(({ x, y }) => [(x - middle.x) / one, (y - middle.y) / one].map((part) => part.toFixed(6) * 1).join(" "));
+  };
+  assert.deepEqual(shape(900, 400), shape(1400, 1000));
+});
+
 test("a run that just ended is not called wrong before the checker has answered", () => {
   const says = (active, failed_to_run) => checkerSays({ active, checked: failed_to_run === false, about: { failed_to_run } });
   assert.deepEqual([says(true), says(false), says(false, false), says(false, true)],

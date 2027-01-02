@@ -30,6 +30,22 @@ When a run ends, the app asks these machines the questions of the mission and re
 
 "Full report" opens the report of a failed future. Each statement in it says how well it is known: in the records, worked out from them, suspected, or confirmed by a fix. `python3 -m app.incident RUN FUTURE` prints the same report. The file of `./run demo` holds the report of every failed upgrade, and of one failed future in each other mission.
 
+## A replay, told step by step
+`static/story.js` decides what a replay shows when. It uses only the records, and never the real speed.
+
+1. The running machine alone, with one sentence about it.
+2. The first 12 copies appear one by one, each at the end of a line from the machine, with what is different in it. Then the tree turns into the field of all copies. A run whose copies split again, as the payments do, begins with the field.
+3. It stops at the first failure, and at the first failure of another kind. It points at that copy, and says why it failed. An upgrade stops once for each group of failures with the same reason, and says how many they are. At the end one sentence counts them all, from the records. Below each part of the row stands how many copies failed in it.
+4. A run with a power cut stops only where the server lost its power.
+5. The result.
+
+While copies appear, also in a live run, the right column lists the latest ones: machine, server, what was different, and the verdict. An upgrade also has a row of its steps in order (`static/steps.js`). Each copy colours the step before which it was killed, so one sees in which part of the work it fails.
+
+A live run has no stops and no such sentences. It cannot wait.
+
+### The film view
+Most people see this page as a clip in a small player, once and without sound. The key F, or `#film` at the end of the address, shows the same run with larger text and only the main facts. It works for recorded and live runs, on a window at least 1,001 px wide. Press F again to choose a run or to start one. When a replay stops, all but the failed copy is dark. A server that lost its power stays dark to the end. The results of its finished copies still count. What is recorded, live or simulated stays in sight.
+
 ## What is this?
 The top line says the idea of the project. Its button opens a window for somebody who sees it for the first time: the idea, which runs to watch and in which order, how it works inside Virtax, what is simulated, and how to check it.
 
@@ -109,7 +125,8 @@ The page is black, calm and exact. It uses no logo, colour or picture of another
 | Type | One sans-serif family with digits of equal width, and a fixed-width one in the terminal. At 3840 x 2160: the chance 96 px, or 144 px when exact, the sentence above the picture 56 px, the title 40 px, text 32 px, nothing below 28 px |
 | Most important thing | The futures take three quarters of the width. Then the chance. Everything else is quieter |
 | Sharpness | The picture is drawn at the real pixels of the display. No scaled images |
-| Motion | A copy moves from its parent to its place in about a second. A replay takes up to 14 seconds. "Before and after" changes one side in about two seconds. No motion of copies with "reduce motion" |
+| Shape | The field of an upgrade is a slightly flat circle. Its shape depends on the run alone, not on the window: in a small window the dots are smaller |
+| Motion | A copy moves from its parent to its place in about a second. A replay takes up to 30 seconds, with its stops. "Before and after" changes one side in about two seconds. No motion of copies with "reduce motion" |
 | Speed | The goal is 60 frames a second with 5,000 futures. It is not yet measured in a real window |
 | Words | Short everyday words. "Future", not "world" |
 

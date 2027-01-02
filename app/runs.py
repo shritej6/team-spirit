@@ -229,7 +229,7 @@ class Runs:
         places = json.loads(_text(run / "places.json") or "{}")
         about = json.loads((run / "about.json").read_text())
         program = PROGRAMS.get(about.get("program", ""), Program("", "", ""))
-        about |= {"because": program.because, "draw": program.draw, "steps": program.steps, "look": program.look,
+        about |= {"because": program.because, "draw": program.draw, "machine": program.machine, "each": program.each, "steps": program.steps, "look": program.look,
                   "means": program.means, "events": program.events, "caution": program.caution}
         shown: dict[str, object] = {
             "name": name, "active": name == self.active(), "now": time.time(), "about": about,
