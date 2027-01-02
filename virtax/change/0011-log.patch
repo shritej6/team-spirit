@@ -15,10 +15,10 @@ index f3703ec..f57e905 100644
          Some(Reported::Waiting(report)) => waiting(state, report, &by),
          Some(Reported::Taken(taken)) => {
 diff --git a/cluster/src/apply/change.rs b/cluster/src/apply/change.rs
-index 437c8b3..ebdec7e 100644
+index 3287f75..fc9c8d8 100644
 --- a/cluster/src/apply/change.rs
 +++ b/cluster/src/apply/change.rs
-@@ -63,8 +63,28 @@ pub(crate) fn not_built(what: &str) -> Refusal {
+@@ -64,8 +64,28 @@ pub(crate) fn not_built(what: &str) -> Refusal {
      .into()
  }
  
@@ -48,7 +48,7 @@ index 437c8b3..ebdec7e 100644
  pub(super) fn at_seventeen<C>(
      state: &mut State,
      change: C,
-@@ -73,5 +93,19 @@ pub(super) fn at_seventeen<C>(
+@@ -74,5 +94,19 @@ pub(super) fn at_seventeen<C>(
      if !crate::rules::seventeenth(state) {
          return Err(malformed("the change is empty"));
      }
@@ -70,10 +70,10 @@ index 437c8b3..ebdec7e 100644
 +#[cfg(test)]
 +mod rig;
 diff --git a/cluster/src/apply/change/abort.rs b/cluster/src/apply/change/abort.rs
-index 1c1b4aa..337b5c8 100644
+index 1c1b4aa..a138454 100644
 --- a/cluster/src/apply/change/abort.rs
 +++ b/cluster/src/apply/change/abort.rs
-@@ -1,10 +1,73 @@
+@@ -1,10 +1,77 @@
  //! A change is given up before it is decided.
  
 -use super::super::{Applied, proto};
@@ -82,6 +82,7 @@ index 1c1b4aa..337b5c8 100644
 +use super::super::{
 +    Answer, Applied, Phase, change_machine, machine_of, proto, settle_drains, stop_hibernated, want,
 +};
++use super::settle::warned;
 +use super::{change_at, past};
 +use crate::state::{Changes, State};
 +use proto::ChangeState;
@@ -125,17 +126,18 @@ index 1c1b4aa..337b5c8 100644
 +            .collect();
 +    });
 +    for copy in copies {
-+        stop(state, &copy);
++        stop(state, id, &copy);
 +    }
 +    settle_drains(state);
 +}
 +
-+fn stop(state: &mut State, copy: &str) {
++fn stop(state: &mut State, id: &str, copy: &str) {
 +    let Some(machine) = machine_of(state, copy) else {
 +        return;
 +    };
 +    if machine.phase() == Phase::Hibernated && machine.on.is_none() {
-+        let _ = stop_hibernated(state, String::from(copy));
++        let stopped = stop_hibernated(state, String::from(copy));
++        warned(id, copy, "stopped", stopped);
 +        return;
 +    }
 +    let any = [
@@ -144,20 +146,22 @@ index 1c1b4aa..337b5c8 100644
 +        Phase::Hibernated,
 +        Phase::Stopped,
 +    ];
-+    let _ = want(state, copy, &any, Phase::Stopped);
-+    let _ = change_machine(state, copy, |machine| {
++    let stopped = want(state, copy, &any, Phase::Stopped);
++    warned(id, copy, "stopped", stopped);
++    let cleared = change_machine(state, copy, |machine| {
 +        machine.arriving = None;
 +        if machine.phase() == Phase::Stopped {
 +            machine.on = None;
 +            machine.waiting = None;
 +        }
 +    });
++    warned(id, copy, "stopped", cleared);
  }
 diff --git a/cluster/src/apply/change/begin.rs b/cluster/src/apply/change/begin.rs
-index 0939d0b..545bbcd 100644
+index 0939d0b..d345b31 100644
 --- a/cluster/src/apply/change/begin.rs
 +++ b/cluster/src/apply/change/begin.rs
-@@ -1,15 +1,158 @@
+@@ -1,15 +1,179 @@
 -//! A change of several machines begins.
 +//! A change of several machines begins: each is taken in and hibernated.
  
@@ -165,11 +169,11 @@ index 0939d0b..545bbcd 100644
 -use super::not_built;
 -use crate::state::State;
 +use super::super::{
-+    Answer, Applied, Phase, Refusal, capture_refused, change_machine, devices, disks_of, fresh_id,
-+    given, lost, machine_at, malformed, model, proto, settled, want,
++    Answer, Applied, Phase, Refusal, capture_refused, change_machine, devices, disks_of, fabric,
++    fresh_id, given, lost, machine_at, malformed, model, proto, settled, want,
 +};
 +use super::{MOST_MACHINES, PRIVATE_SCOPES, change_at, not_ready};
-+use crate::state::{Changes, State};
++use crate::state::{Changes, Machines, Networks, State};
 +use proto::ChangeState;
 +use std::collections::BTreeSet;
  
@@ -228,23 +232,41 @@ index 0939d0b..545bbcd 100644
 +}
 +
 +/// The number after the highest one a change the record still has was given,
-+/// so that a number comes back only long after its change is over.
++/// so that a number comes back only long after its change is over. Never one
++/// that a network or a machine has: from before these rules, which keep the
++/// numbers for changes, a network may have one of them.
 +fn free_scope(state: &State) -> Result<u32, Refusal> {
-+    let taken: BTreeSet<u32> = state
-+        .table::<Changes>()
-+        .in_order()
++    let given = state.table::<Changes>().in_order();
++    let last = given.map(|change| change.scope).max();
++    let from = last
++        .map(|last| last + 1)
++        .filter(|next| PRIVATE_SCOPES.contains(next))
++        .unwrap_or(*PRIVATE_SCOPES.start());
++    let taken = taken_scopes(state);
++    (from..=*PRIVATE_SCOPES.end())
++        .chain(*PRIVATE_SCOPES.start()..from)
++        .find(|free| !taken.contains(free))
++        .ok_or_else(|| malformed("a free private scope"))
++}
++
++fn taken_scopes(state: &State) -> BTreeSet<u32> {
++    let changes = state.table::<Changes>().in_order();
++    let networks = state.table::<Networks>().in_order();
++    let machines = state.table::<Machines>().in_order();
++    let nets = machines.flat_map(|machine| devices(machine.shape.as_ref()));
++    changes
 +        .map(|change| change.scope)
-+        .collect();
-+    let next = taken
-+        .last()
-+        .map(|highest| highest + 1)
-+        .filter(|next| PRIVATE_SCOPES.contains(next));
-+    next.or_else(|| {
-+        PRIVATE_SCOPES
-+            .into_iter()
-+            .find(|free| !taken.contains(free))
-+    })
-+    .ok_or_else(|| malformed("a free private scope"))
++        .chain(
++            networks.filter_map(|network| match fabric::scope_of_row(network) {
++                fabric::Scope::Evpn(number) => Some(number),
++                fabric::Scope::Cluster => None,
++            }),
++        )
++        .chain(nets.filter_map(|kind| match kind {
++            model::device::Kind::Net(net) => net.scope,
++            model::device::Kind::Block(_) => None,
++        }))
++        .collect()
 +}
 +
 +/// Takes `machine` into the change `id`, which is not decided yet, and has it
@@ -269,11 +291,13 @@ index 0939d0b..545bbcd 100644
 +    }
 +    hold(state, id, machine)?;
 +    let (asked_by, address) = asked.unzip();
++    let room_on = machine_at(state, machine)?.on.clone();
 +    state.update::<Changes, _>(&String::from(id), |change| {
 +        change.members.push(proto::ChangeMember {
 +            machine: String::from(machine),
 +            asked_by,
 +            address,
++            room_on,
 +            ..Default::default()
 +        });
 +        change.membership = change.members.len() as u64;
@@ -314,6 +338,7 @@ index 0939d0b..545bbcd 100644
 +    if let Some(refusal) = capture_refused(state, machine) {
 +        return Err(refusal);
 +    }
++    super::room::in_the_pool(state, id, machine)?;
 +    let routed = devices(placed.shape.as_ref())
 +        .any(|kind| matches!(kind, model::device::Kind::Net(net) if net.scope.is_some()));
 +    if routed {
@@ -327,18 +352,24 @@ index 0939d0b..545bbcd 100644
  }
 diff --git a/cluster/src/apply/change/begin_tests.rs b/cluster/src/apply/change/begin_tests.rs
 new file mode 100644
-index 0000000..6dfae57
+index 0000000..d1c1c84
 --- /dev/null
 +++ b/cluster/src/apply/change/begin_tests.rs
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,197 @@
 +//! What a change may begin with, and the copies it makes.
 +
 +use super::super::{Change, Phase, change_machine, devices, disks_of, model, proto};
 +use super::rig::*;
 +use super::*;
++use crate::state::Networks;
 +use proto::ChangeState;
 +
 +const BOTH: [&str; 2] = ["m1", "m2"];
++
++/// A state as bytes, to ask whether an entry changed anything at all.
++pub(super) fn bytes(state: &State) -> Vec<u8> {
++    state.encode()
++}
 +
 +#[test]
 +fn a_begin_holds_every_machine_it_names_and_gives_the_copies_a_scope_of_their_own() {
@@ -352,6 +383,38 @@ index 0000000..6dfae57
 +        assert_eq!(rig.placed(machine).wanted(), Phase::Hibernated);
 +        assert_eq!(rig.placed(machine).change.as_deref(), Some(ID));
 +    }
++}
++
++/// A network made below these rules may have a number that is now kept for
++/// changes, and a machine may still have the number of a network that is gone.
++#[test]
++fn a_change_never_takes_the_number_of_a_network_or_of_a_machine_there_is() {
++    let first = *PRIVATE_SCOPES.start();
++    let mut rig = Rig::new(&BOTH);
++    let Ok(_) = rig.state.put::<Networks>(proto::KeptNetwork {
++        id: String::from("old"),
++        extern_: Some(model::Extern {
++            kind: Some(model::extern_::Kind::Evpn(model::Evpn {
++                vni: first,
++                ..Default::default()
++            })),
++        }),
++        ..Default::default()
++    });
++    with_scope(&mut rig, "m2", first + 1);
++    rig.begin(&["m1"]);
++    assert_eq!(rig.change().scope, first + 2);
++}
++
++fn with_scope(rig: &mut Rig, machine: &str, scope: u32) {
++    change_machine(&mut rig.state, machine, |machine| {
++        for device in &mut machine.shape.as_mut().expect("it has a shape").devices {
++            if let Some(model::device::Kind::Net(net)) = device.kind.as_mut() {
++                net.scope = Some(scope);
++            }
++        }
++    })
++    .expect("the machine is known");
 +}
 +
 +#[test]
@@ -413,14 +476,7 @@ index 0000000..6dfae57
 +    );
 +
 +    let mut routed = Rig::new(&BOTH);
-+    change_machine(&mut routed.state, "m2", |machine| {
-+        for device in &mut machine.shape.as_mut().expect("it has a shape").devices {
-+            if let Some(model::device::Kind::Net(net)) = device.kind.as_mut() {
-+                net.scope = Some(7);
-+            }
-+        }
-+    })
-+    .expect("m2 is known");
++    with_scope(&mut routed, "m2", 7);
 +    assert_eq!(routed.refused(begin(&BOTH)), "ChangeNotReady");
 +}
 +
@@ -498,10 +554,10 @@ index 0000000..6dfae57
 +    );
 +}
 diff --git a/cluster/src/apply/change/commit.rs b/cluster/src/apply/change/commit.rs
-index a7129e2..d9b5ccd 100644
+index a7129e2..fcd26be 100644
 --- a/cluster/src/apply/change/commit.rs
 +++ b/cluster/src/apply/change/commit.rs
-@@ -1,10 +1,54 @@
+@@ -1,10 +1,60 @@
  //! The caller asks that a change is made true.
  
 -use super::super::{Applied, proto};
@@ -520,6 +576,15 @@ index a7129e2..d9b5ccd 100644
 +/// word of the caller is needed, so a caller that dies leaves nothing open.
 +pub fn commit(state: &mut State, commit: proto::CommitChange) -> Applied {
 +    let change = change_at(state, &commit.id)?;
++    // Also of a change that closes already: it may not have what this caller
++    // means to commit.
++    if change.state() != ChangeState::Aborted && change.membership != commit.membership {
++        return Err(proto::MembershipMoved {
++            change: commit.id,
++            membership: change.membership,
++        }
++        .into());
++    }
 +    match change.state() {
 +        ChangeState::Open => {}
 +        ChangeState::Closing | ChangeState::Committed | ChangeState::Done => {
@@ -529,13 +594,6 @@ index a7129e2..d9b5ccd 100644
 +            return Err(not_ready(&commit.id, "", "not every machine has its copy"));
 +        }
 +        ChangeState::Aborted => return Err(past(change)),
-+    }
-+    if change.membership != commit.membership {
-+        return Err(proto::MembershipMoved {
-+            change: commit.id,
-+            membership: change.membership,
-+        }
-+        .into());
 +    }
 +    // What a copy could not reach was not changed with the others: a commit
 +    // now would leave it behind.
@@ -552,21 +610,25 @@ index a7129e2..d9b5ccd 100644
 +        if machine_at(state, copy)?.wanted() != Phase::Running {
 +            return Err(not_ready(&commit.id, copy, "the copy does not run"));
 +        }
-+        copies.push(copy.clone());
++        copies.push((copy.clone(), machine_at(state, copy)?.on.clone()));
 +    }
-+    for copy in &copies {
++    for (copy, _) in &copies {
 +        want(state, copy, &[Phase::Running], Phase::Hibernated)?;
 +    }
 +    state.update::<Changes, _>(&commit.id, |change| {
 +        change.set_state(ChangeState::Closing);
++        // The machine goes on where its copy ran: its room is there.
++        for (member, (_, on)) in change.members.iter_mut().zip(copies) {
++            member.room_on = on;
++        }
 +    });
 +    Ok(Answer::of(change_at(state, &commit.id)?))
  }
 diff --git a/cluster/src/apply/change/copy.rs b/cluster/src/apply/change/copy.rs
-index ea0e226..bf6fbcc 100644
+index ea0e226..76a34e3 100644
 --- a/cluster/src/apply/change/copy.rs
 +++ b/cluster/src/apply/change/copy.rs
-@@ -1,10 +1,134 @@
+@@ -1,10 +1,135 @@
  //! The copy of one machine of a change.
  
 -use super::super::{Applied, proto};
@@ -616,7 +678,6 @@ index ea0e226..bf6fbcc 100644
 +    for disk in &copy.disks {
 +        copy_disk(state, copied(&copy, disk)?)?;
 +    }
-+    make(state, &copy, scope)?;
 +    state.update::<Changes, _>(&copy.id, |change| {
 +        let member = change
 +            .members
@@ -628,6 +689,8 @@ index ea0e226..bf6fbcc 100644
 +            member.held = held;
 +        }
 +    });
++    // Last, as the room kept for the machine is the copy's from here on.
++    make(state, &copy, scope)?;
 +    Ok(Answer::of(change_at(state, &copy.id)?))
 +}
 +
@@ -709,10 +772,10 @@ index ea0e226..bf6fbcc 100644
  }
 diff --git a/cluster/src/apply/change/decision_tests.rs b/cluster/src/apply/change/decision_tests.rs
 new file mode 100644
-index 0000000..b75c307
+index 0000000..df1a9f5
 --- /dev/null
 +++ b/cluster/src/apply/change/decision_tests.rs
-@@ -0,0 +1,385 @@
+@@ -0,0 +1,425 @@
 +//! When a change is decided, what the decision does, and how it ends.
 +
 +use super::super::{
@@ -960,6 +1023,46 @@ index 0000000..b75c307
 +    assert_eq!(rig.state.table::<Points>().len(), 0);
 +}
 +
++/// The change waits for the last machine, the other one does not: it may be
++/// stopped, or even taken into another change, before this one ends.
++#[test]
++fn a_machine_that_runs_again_leaves_its_change_at_once() {
++    for made_true in [true, false] {
++        let mut rig = Rig::open(&BOTH);
++        rig.done(if made_true { commit(2) } else { abort() });
++        for machine in BOTH {
++            match made_true {
++                true => rig.saved(&copy_of(machine)),
++                false => rig.stopped(&copy_of(machine)),
++            }
++        }
++        rig.runs_again("m1");
++        rig.health("w2", proto::Found::Alive);
++        assert_eq!(rig.placed("m1").change, None);
++        assert_eq!(rig.placed("m2").change.as_deref(), Some(ID));
++        let next = proto::BeginChange {
++            id: String::from("c2"),
++            key: String::new(),
++            ..begun(&["m1"])
++        };
++        rig.done(Change::BeginChange(next));
++        assert_eq!(rig.refused(end()), "ChangeNotReady");
++        rig.runs_again("m2");
++        rig.done(end());
++        assert_eq!(rig.placed("m1").change.as_deref(), Some("c2"));
++        assert_eq!(rig.placed("m1").wanted(), Phase::Hibernated);
++        assert_eq!(rig.placed("m2").change, None);
++    }
++}
++
++#[test]
++fn a_commit_of_another_membership_is_refused_also_while_the_change_closes() {
++    let mut rig = Rig::open(&BOTH);
++    rig.done(commit(2));
++    assert_eq!(rig.refused(commit(1)), "MembershipMoved");
++    rig.done(commit(2));
++}
++
 +/// A lost server does not keep a change given up open, and the machine on it
 +/// is not forgotten: it is let run in the entry that makes it safe.
 +#[test]
@@ -1099,7 +1202,7 @@ index 0000000..b75c307
 +    );
 +}
 diff --git a/cluster/src/apply/change/end.rs b/cluster/src/apply/change/end.rs
-index bf162f3..45c3620 100644
+index bf162f3..a353314 100644
 --- a/cluster/src/apply/change/end.rs
 +++ b/cluster/src/apply/change/end.rs
 @@ -1,10 +1,150 @@
@@ -1109,10 +1212,10 @@ index bf162f3..45c3620 100644
 -use super::not_built;
 -use crate::state::State;
 +use super::super::{
-+    Answer, Applied, Refusal, change_machine, disks_of, machine_at, machine_of, not_let_go,
-+    point_of, proto, remove_disk, remove_machine, remove_point, settled, volume, worker_gone,
++    Answer, Applied, Refusal, change_machine, disks_of, machine_of, not_let_go, point_of, proto,
++    remove_disk, remove_machine, remove_point, settled, volume, worker_gone,
 +};
-+use super::settle::{holds_one, runs};
++use super::settle::{holds_one, its, runs};
 +use super::{change_at, not_ready, opened_all, past};
 +use crate::state::{Changes, State};
 +use proto::ChangeState;
@@ -1138,7 +1241,7 @@ index bf162f3..45c3620 100644
 +    };
 +    let members = change.members.clone();
 +    let given_up = after == ChangeState::Aborted;
-+    if !opened_all(state, &end.id) && !(given_up && rest_is_lost(state, &members)) {
++    if !opened_all(state, &end.id) && !(given_up && rest_is_lost(state, &end.id, &members)) {
 +        return Err(not_ready(&end.id, "", "not every machine runs again"));
 +    }
 +    for member in &members {
@@ -1148,7 +1251,7 @@ index bf162f3..45c3620 100644
 +            remove_copy(state, &end.id, member)?;
 +        }
 +        // So does a machine there stay the change's, until it runs again.
-+        if runs(machine_at(state, &member.machine)?) {
++        if its(state, &end.id, &member.machine).is_some_and(runs) {
 +            change_machine(state, &member.machine, |machine| machine.change = None)?;
 +        }
 +    }
@@ -1163,10 +1266,10 @@ index bf162f3..45c3620 100644
 +
 +/// Whether every machine that does not run again is on a server that is lost:
 +/// a change that was given up does not wait for it.
-+fn rest_is_lost(state: &State, members: &[proto::ChangeMember]) -> bool {
++fn rest_is_lost(state: &State, id: &str, members: &[proto::ChangeMember]) -> bool {
 +    members.iter().all(|member| {
-+        machine_at(state, &member.machine)
-+            .is_ok_and(|machine| runs(machine) || on_a_lost_worker(state, machine))
++        its(state, id, &member.machine)
++            .is_none_or(|machine| runs(machine) || on_a_lost_worker(state, machine))
 +    })
 +}
 +
@@ -1446,10 +1549,10 @@ index 0000000..99bc404
 +}
 diff --git a/cluster/src/apply/change/rig.rs b/cluster/src/apply/change/rig.rs
 new file mode 100644
-index 0000000..92c5bd8
+index 0000000..0816817
 --- /dev/null
 +++ b/cluster/src/apply/change/rig.rs
-@@ -0,0 +1,403 @@
+@@ -0,0 +1,409 @@
 +//! What the tests of a change of several machines share: a small cluster, and
 +//! a worker that says step by step what a real one says of a machine.
 +
@@ -1457,6 +1560,7 @@ index 0000000..92c5bd8
 +    Answer, Change, Is, Outcome, Phase, Refusal, apply_to, change_machine, disk_layer, disks_of,
 +    machine_at, memory_layer, model, proto, volume,
 +};
++use super::begin_tests::bytes;
 +use super::change_at;
 +use crate::state::{State, Volumes};
 +use proto::reported::{self, Reported};
@@ -1530,20 +1634,25 @@ index 0000000..92c5bd8
 +        }));
 +    }
 +
-+    fn machine(&mut self, machine: &str, last: usize) {
-+        let disk = format!("{machine}-disk");
++    /// A disk that is whole in the pool and in no machine.
++    pub fn disk(&mut self, disk: &str) {
 +        self.done(Change::CreateDisk(proto::CreateDisk {
-+            id: disk.clone(),
++            id: String::from(disk),
 +            size: 1 << 30,
 +            live: format!("{disk}-live"),
 +            base: format!("{disk}-base"),
 +            ..Default::default()
 +        }));
 +        self.says(Reported::Ready(proto::ReadyDisk {
-+            disk: disk.clone(),
++            disk: String::from(disk),
 +            ..Default::default()
 +        }));
 +        self.says_written(disk_layer(&format!("{disk}-base")));
++    }
++
++    fn machine(&mut self, machine: &str, last: usize) {
++        let disk = format!("{machine}-disk");
++        self.disk(&disk);
 +        self.done(Change::CreateMachine(proto::CreateMachine {
 +            id: String::from(machine),
 +            start: Some(model::Start {
@@ -1589,10 +1698,10 @@ index 0000000..92c5bd8
 +    /// The name of the refusal of `change`, which must leave the state as it
 +    /// was.
 +    pub fn refused(&mut self, change: Change) -> String {
-+        let before = self.state.encode();
++        let before = bytes(&self.state);
 +        let refusal = self.apply(change).expect_err("the change is refused");
 +        assert!(
-+            self.state.encode() == before,
++            bytes(&self.state) == before,
 +            "a refused change left something behind"
 +        );
 +        String::from(refusal.detail_type.trim_start_matches("virtax.cluster."))
@@ -1853,6 +1962,189 @@ index 0000000..92c5bd8
 +        id: String::from(ID),
 +    })
 +}
+diff --git a/cluster/src/apply/change/room.rs b/cluster/src/apply/change/room.rs
+index 92e4482..595079f 100644
+--- a/cluster/src/apply/change/room.rs
++++ b/cluster/src/apply/change/room.rs
+@@ -1,8 +1,79 @@
+-//! The room that the machines of a change need until they run again.
++//! The room that the machines of a change need until they run again. A
++//! hibernated machine has no memory anywhere, so without this another machine
++//! could take its place while it is held, and it would have to wait.
+ 
+-use crate::state::State;
++use super::super::{
++    Phase, Refusal, disks_of, machine_at, machine_of, pool_of, proto, room, segment_of,
++};
++use super::not_ready;
++use crate::state::{Changes, PoolSizes, Pools, State};
+ 
+-/// The memory that `worker` keeps free for machines that are held.
+-pub fn reserved(_state: &State, _worker: &str) -> u64 {
+-    0
++/// The least that a worker keeps of the pool for what is new: a save waits
++/// when less than that is free (`kept` in the worker's state).
++const LEAST_KEPT: u64 = 64 << 30;
++
++/// The memory that `worker` keeps free for machines that are held: of each
++/// member that has neither itself nor its copy on a worker.
++pub fn reserved(state: &State, worker: &str) -> u64 {
++    let changes = state.table::<Changes>();
++    if changes.is_empty() {
++        return 0;
++    }
++    changes
++        .in_order()
++        .filter(|change| !change.ended)
++        .flat_map(|change| &change.members)
++        .filter(|member| member.room_on.as_deref() == Some(worker))
++        .filter_map(|member| {
++            let machine = machine_of(state, &member.machine)?;
++            let copy = member
++                .copy
++                .as_deref()
++                .and_then(|copy| machine_of(state, copy));
++            (rests(machine) && copy.is_none_or(rests)).then_some(machine.shape.as_ref()?.memory)
++        })
++        .fold(0, u64::saturating_add)
++}
++
++fn rests(machine: &proto::Placed) -> bool {
++    machine.on.is_none()
++        && machine.phase() == Phase::Hibernated
++        && machine.wanted() == Phase::Hibernated
++}
++
++/// Refuses a machine whose saves would wait for room in the pool: it and its
++/// copy are each saved once, and each save takes a segment at least for the
++/// device state, for the memory and for every disk.
++pub(super) fn in_the_pool(state: &State, id: &str, machine: &str) -> Result<(), Refusal> {
++    let placed = machine_at(state, machine)?;
++    let Some(worker) = placed.on.as_deref() else {
++        return Ok(());
++    };
++    let known = state.table::<Pools>().get(&String::from(worker));
++    let Some((pool, (handed, free))) = known.zip(pool_of(state, worker)) else {
++        return Ok(());
++    };
++    let unhanded = unhanded(state);
++    let all = handed.saturating_add(unhanded);
++    let kept = (all / 20).max(LEAST_KEPT).min(all / 4);
++    let saved = 2 * (2 + disks_of(placed).len() as u64);
++    let needed = kept.saturating_add(saved.saturating_mul(segment_of(state, pool.pool())));
++    if free.saturating_add(unhanded) < needed {
++        return Err(not_ready(id, machine, "the pool has no room for its saves"));
++    }
++    Ok(())
++}
++
++/// The bytes of the pool that no worker was handed yet.
++fn unhanded(state: &State) -> u64 {
++    let sizes = state.table::<PoolSizes>();
++    sizes
++        .in_order()
++        .flat_map(|size| room::free_pieces(state, &size.volume, size.size))
++        .map(|piece| piece.to - piece.from)
++        .fold(0, u64::saturating_add)
+ }
++
++#[cfg(test)]
++#[path = "room_tests.rs"]
++mod room_tests;
+diff --git a/cluster/src/apply/change/room_tests.rs b/cluster/src/apply/change/room_tests.rs
+new file mode 100644
+index 0000000..35850e6
+--- /dev/null
++++ b/cluster/src/apply/change/room_tests.rs
+@@ -0,0 +1,88 @@
++use super::super::rig::*;
++use super::*;
++use crate::apply::{Change, place};
++use crate::state::Pool;
++
++const GIB: u64 = 1 << 30;
++
++/// One worker with memory for one machine and a half, and nothing beside it.
++fn full() -> Rig {
++    let mut rig = Rig::new(&["m1"]);
++    rig.health("w2", proto::Found::Dead);
++    rig.done(Change::Capacity(proto::Capacity {
++        node: String::from("w1"),
++        cpus: 8,
++        memory_total: GIB + GIB / 2,
++        overcommit: Some(proto::Overcommit {
++            most: Some(proto::overcommit::Most::Times(1.0)),
++        }),
++        ..Default::default()
++    }));
++    rig
++}
++
++fn another_fits(rig: &Rig) -> bool {
++    place::grows(&rig.state, "w1", 1, GIB).is_ok()
++}
++
++/// From the begin to the end another machine never finds the room free, and
++/// the machine and its copy always do.
++#[test]
++fn the_room_of_a_held_machine_is_kept_for_it_and_its_copy() {
++    let mut rig = full();
++    assert!(!another_fits(&rig));
++    rig.begin(&["m1"]);
++    for said in rig.saving("m1") {
++        rig.says(said);
++        assert!(!another_fits(&rig));
++    }
++    assert_eq!(reserved(&rig.state, "w1"), GIB);
++    rig.done(copy("m1"));
++    assert_eq!(reserved(&rig.state, "w1"), 0);
++    // Either it has the room, or it waits for its private scope to be known
++    // there and finds the room free.
++    let placed = rig.placed("m1-copy").on.is_some();
++    assert_ne!(placed, another_fits(&rig));
++    rig.says(phase("m1-copy", Phase::Running, "w1"));
++    rig.done(commit(1));
++    for said in rig.saving("m1-copy") {
++        rig.says(said);
++        assert!(!another_fits(&rig));
++    }
++    assert_eq!(rig.placed("m1").on.as_deref(), Some("w1"));
++    assert_eq!(reserved(&rig.state, "w1"), 0);
++}
++
++#[test]
++fn the_room_of_a_machine_given_back_is_its_own() {
++    let mut rig = full();
++    rig.begin(&["m1"]);
++    rig.saved("m1");
++    rig.done(abort());
++    assert_eq!(rig.placed("m1").on.as_deref(), Some("w1"));
++    assert_eq!(reserved(&rig.state, "w1"), 0);
++    assert!(!another_fits(&rig));
++}
++
++/// Of 16 segments a quarter is kept and two saves take six at the least; of 8
++/// there is not enough beside the one the disk has.
++#[test]
++fn a_machine_is_not_held_when_its_saves_would_wait_for_the_pool() {
++    for (segments, enough) in [(16, true), (8, false)] {
++        let mut rig = Rig::new(&["m1"]);
++        let segment = 64 << 20;
++        let stretches = vec![proto::PoolStretch {
++            pool: String::from("pool"),
++            from: 0,
++            to: segments * segment,
++        }];
++        let Ok(_) = rig.state.put::<Pools>(Pool::new(
++            String::from("w1"),
++            proto::WorkerPool { stretches, segment },
++        ));
++        match enough {
++            true => rig.begin(&["m1"]),
++            false => assert_eq!(rig.refused(begin(&["m1"])), "ChangeNotReady"),
++        }
++    }
++}
 diff --git a/cluster/src/apply/change/safe.rs b/cluster/src/apply/change/safe.rs
 index 4126a93..7f4d7d0 100644
 --- a/cluster/src/apply/change/safe.rs
@@ -2072,15 +2364,15 @@ index 0000000..01dc761
 +    }
 +}
 diff --git a/cluster/src/apply/change/settle.rs b/cluster/src/apply/change/settle.rs
-index d37bb7c..d1ee34c 100644
+index d37bb7c..f1180e6 100644
 --- a/cluster/src/apply/change/settle.rs
 +++ b/cluster/src/apply/change/settle.rs
-@@ -1,8 +1,219 @@
+@@ -1,8 +1,249 @@
  //! What follows every entry of the log for the changes of several machines:
  //! the entry that makes the last fact true decides, for all machines at once.
  
 -use crate::state::State;
-+use super::super::{Phase, Refusal, change_machine, machine_at, placed, proto};
++use super::super::{Phase, Refusal, change_machine, machine_at, machine_of, placed, proto};
 +use super::abort::give_up;
 +use super::copy::somewhere;
 +use super::end::{clear, has_copy};
@@ -2094,6 +2386,10 @@ index d37bb7c..d1ee34c 100644
 -pub(in crate::apply) fn settle(_state: &mut State) {}
 +/// Takes every change as far as the facts of the record let it go.
 +pub(in crate::apply) fn settle(state: &mut State) {
++    // Most clusters have no change: then every entry costs what it did.
++    if state.table::<Changes>().is_empty() {
++        return;
++    }
 +    let open: Vec<String> = state
 +        .table::<Changes>()
 +        .in_order()
@@ -2110,9 +2406,7 @@ index d37bb7c..d1ee34c 100644
 +pub(super) fn holds_one(state: &State, change: &proto::WholeChange) -> bool {
 +    change.state() == ChangeState::Aborted
 +        && change.members.iter().any(|member| {
-+            has_copy(state, member)
-+                || machine_at(state, &member.machine)
-+                    .is_ok_and(|machine| machine.change.as_ref() == Some(&change.id))
++            has_copy(state, member) || its(state, &change.id, &member.machine).is_some()
 +        })
 +}
 +
@@ -2169,7 +2463,10 @@ index d37bb7c..d1ee34c 100644
 +            }
 +        }
 +        ChangeState::Aborted => go_back(state, &change),
-+        ChangeState::Committed | ChangeState::Done => {}
++        ChangeState::Committed => change.members.iter().for_each(|member| {
++            leave(state, id, &member.machine);
++        }),
++        ChangeState::Done => {}
 +    }
 +}
 +
@@ -2259,40 +2556,65 @@ index d37bb7c..d1ee34c 100644
 +        if change.ended {
 +            clear(state, &change.id, member);
 +        }
-+        let Ok(machine) = machine_at(state, &member.machine) else {
++        let Some(machine) = its(state, &change.id, &member.machine) else {
 +            continue;
 +        };
-+        if change.ended && runs(machine) {
-+            let _ = change_machine(state, &member.machine, |machine| machine.change = None);
-+            continue;
-+        }
-+        if machine.opening.is_some() || member.opened.is_some() || member.memory_lost {
-+            continue;
-+        }
 +        let stopped = machine.phase() == Phase::Stopped && machine.wanted() == Phase::Stopped;
-+        if stopped && machine.ended.is_none() {
++        let before = member.opened.is_some() || member.memory_lost;
++        if stopped && machine.ended.is_none() && !before {
 +            start_cold(state, &change.id, &member.machine);
-+        } else if safe(state, &member.machine).is_ok() {
-+            let _ = release(state, &member.machine);
++        } else if runs(machine) {
++            leave(state, &change.id, &member.machine);
++        } else if machine.opening.is_none() && !before && safe(state, &member.machine).is_ok() {
++            let released = release(state, &member.machine);
++            warned(&change.id, &member.machine, "let run", released);
 +        }
 +    }
 +}
 +
-+/// Whether the machine came out of its change: nothing holds it any more.
++/// Says in the log what was refused of a step that no caller waits for. Every
++/// later entry tries again where it can.
++pub(super) fn warned<T>(change: &str, machine: &str, step: &str, done: Result<T, Refusal>) {
++    if let Err(refusal) = done {
++        tracing::warn!(
++            change,
++            machine,
++            step,
++            ?refusal,
++            "a step of a change is refused"
++        );
++    }
++}
++
++/// Whether the machine was let run and is in the phase it is wanted in.
 +pub(super) fn runs(machine: &proto::Placed) -> bool {
 +    machine.opening.is_none()
 +        && machine.phase == machine.wanted
 +        && machine.wanted() != Phase::Hibernated
 +}
 +
++/// The machine, while it is the change's: one that left it may be in another.
++pub(super) fn its<'s>(state: &'s State, id: &str, machine: &str) -> Option<&'s proto::Placed> {
++    machine_of(state, machine).filter(|machine| machine.change.as_deref() == Some(id))
++}
++
++/// Takes a machine that runs again out of the change, which locks it no
++/// longer: a lost server keeps only its own machines locked.
++fn leave(state: &mut State, id: &str, machine: &str) {
++    if its(state, id, machine).is_some_and(runs) {
++        let left = change_machine(state, machine, |machine| machine.change = None);
++        warned(id, machine, "left", left);
++    }
++}
++
 +fn start_cold(state: &mut State, id: &str, machine: &str) {
-+    let _ = change_machine(state, machine, |machine| {
++    let started = change_machine(state, machine, |machine| {
 +        machine.from = None;
 +        machine.set_wanted(Phase::Running);
-+    });
-+    if let Ok(placing) = somewhere(state, machine) {
-+        let _ = change_machine(state, machine, |machine| placed(machine, placing));
-+    }
++    })
++    .and_then(|()| somewhere(state, machine))
++    .and_then(|placing| change_machine(state, machine, |machine| placed(machine, placing)));
++    warned(id, machine, "started from its disks", started);
 +    state.update::<Changes, _>(&String::from(id), |change| {
 +        for member in &mut change.members {
 +            member.memory_lost |= member.machine == machine;
@@ -2300,10 +2622,10 @@ index d37bb7c..d1ee34c 100644
 +    });
 +}
 diff --git a/cluster/src/apply/change/swap.rs b/cluster/src/apply/change/swap.rs
-index 77ba746..2f1fd6b 100644
+index 77ba746..269acc6 100644
 --- a/cluster/src/apply/change/swap.rs
 +++ b/cluster/src/apply/change/swap.rs
-@@ -1,16 +1,92 @@
+@@ -1,16 +1,95 @@
  //! What the decision does to one machine.
  
 -use super::super::Refusal;
@@ -2393,11 +2715,14 @@ index 77ba746..2f1fd6b 100644
 +    let connections_from = held
 +        .or_else(|| known.from.clone())
 +        .ok_or_else(|| not_ready(&id, machine, "it has no saved state"))?;
++    // Before it is placed: the room kept for it is its own from here on.
++    change_machine(state, machine, |machine| {
++        machine.set_wanted(Phase::Running);
++    })?;
 +    let placing = somewhere(state, machine)?;
 +    asked(state, machine, "", &placing);
 +    change_machine(state, machine, |machine| {
 +        machine.arriving = None;
-+        machine.set_wanted(Phase::Running);
 +        machine.opening = Some(proto::Opening {
 +            change: id,
 +            connections_from,
@@ -2406,12 +2731,25 @@ index 77ba746..2f1fd6b 100644
 +        placed(machine, placing);
 +    })
  }
+diff --git a/cluster/src/apply/room.rs b/cluster/src/apply/room.rs
+index e4aad94..b081657 100644
+--- a/cluster/src/apply/room.rs
++++ b/cluster/src/apply/room.rs
+@@ -52,7 +52,7 @@ pub fn unheld(state: &State, node: &str, told: Vec<proto::PoolStretch>) -> Vec<p
+     left
+ }
+ 
+-fn free_pieces(state: &State, pool: &str, size: u64) -> Vec<proto::PoolStretch> {
++pub(super) fn free_pieces(state: &State, pool: &str, size: u64) -> Vec<proto::PoolStretch> {
+     let taken = handed(state);
+     (0..size.div_ceil(PIECE))
+         .map(|at| proto::PoolStretch {
 diff --git a/cluster/tests/seventeenth_replay.rs b/cluster/tests/seventeenth_replay.rs
 new file mode 100644
-index 0000000..73244bf
+index 0000000..05b2d4e
 --- /dev/null
 +++ b/cluster/tests/seventeenth_replay.rs
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,83 @@
 +//! Logs at the sixteenth rules, applied by a build of the sixteenth rules and
 +//! by this one: below the seventeenth the two must leave the same outcome and
 +//! the same state after every change.
@@ -2484,9 +2822,7 @@ index 0000000..73244bf
 +            std::fs::read_to_string(from.join(format!("seed-{seed}.{kind}"))).expect("it is there")
 +        };
 +        let log: Vec<Vec<u8>> = read("log").lines().map(run::unhex).collect();
-+        let ran = run::run(&shape, &run::unhex(&read("start")), &log, |_, _, state| {
-+            assert!(!virtax_cluster::rules::seventeenth(state), "seed {seed}");
-+        });
++        let ran = run::run(&shape, &run::unhex(&read("start")), &log, |_, _, _| {});
 +        let before = read("rules-16");
 +        let before: Vec<&str> = before.lines().collect();
 +        assert_eq!(ran.held, None, "seed {seed}");

@@ -2,11 +2,12 @@
 given up. Each machine runs a small program that keeps a version and a number of its life in
 memory, and passes a new version on to the next machine.
 
-usage: ripple.py joins|chain|ignored IMAGE [ROUNDS]
+usage: ripple.py joins|chain|asleep|ignored IMAGE [ROUNDS]
   joins    ROUNDS times (30): a is changed and reaches b, which nobody named. Both change, and
            d of the same network is left alone: it always runs, and never stands still
   chain    ten machines that reach each other in a row: the change is given up at eight, and
            all ten go on as they were
+  asleep   a reaches b, which is hibernated: the change is given up at once, and never commits
   ignored  for programs that were built to ignore what a copy reached: the change must time
            out and be cancelled, however often its caller asks for the commit
 Prints one line of JSON for each round. Exit code 0 when every round came out as it must.
@@ -48,6 +49,10 @@ http.server.ThreadingHTTPServer(("", 8000), Door).serve_forever()
 """
 ASK = ("import sys, urllib.request as r; "
        "print(r.urlopen('http://127.0.0.1:8000' + sys.argv[1], *[a.encode() for a in sys.argv[2:]], timeout=100).read().decode())")
+
+WHERE = ("import json, socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); "
+         "s.connect(('10.64.0.1', 53)); print(json.dumps({'at': s.getsockname()[0]}))")
+CALL = "import socket, sys; socket.create_connection((sys.argv[1], 8000), 60)"
 
 
 def vx(*words, seconds=120, check=True):
@@ -202,6 +207,27 @@ def chain(image, _):
     return row["good"]
 
 
+def asleep(image, _):
+    """a reaches b, which sleeps: no worker has b, and the change must not end without it."""
+    machines = Machines(image, f"asleep-{os.getpid()}", {"b": None, "a": None, "d": None})
+    before, (a, b) = machines.lives(), (machines.ids["a"], machines.ids["b"])
+    address = vx("machine", "exec", b, "--", "python3", "-c", WHERE)[1]["at"]
+    vx("machine", "hibernate", b)
+    until("b sleeps", 90, lambda: "hibernated" in vx("machine", "get", b, "--json")[1].get("phase", "").lower())
+    began = time.monotonic()
+    change = begin(a, f"asleep-{os.getpid()}", 100)
+    reached = vx("change", "exec", change, a, "--", "python3", "-c", CALL, address, check=False)[0]
+    first = vx("change", "commit", change, "--json", check=False)[0]
+    seconds = round(time.monotonic() - began, 1)
+    vx("machine", "wake", b)
+    _, row = undone(machines, before, change)
+    row |= {"test": "asleep", "b": b, "address": address, "seconds": seconds, "copy": reached, "first_commit": first}
+    row["good"] = (row["state"] == "aborted" and row["members"] == ["a"] and address in row["why"] and b in row["why"]
+                   and reached != 0 and first == row["commit"] == 1 and row["all_old"] and row["lives_kept"])
+    print(json.dumps(row), flush=True)
+    return row["good"]
+
+
 def ignored(image, _):
     """Nobody acts on what the copy reached, and its caller asks for the commit all the same."""
     machines = Machines(image, f"ignored-{os.getpid()}", {"b": None, "a": "b", "d": None})
@@ -223,7 +249,7 @@ def ignored(image, _):
 
 
 def main(words):
-    tests = {"joins": joins, "chain": chain, "ignored": ignored}
+    tests = {"joins": joins, "chain": chain, "asleep": asleep, "ignored": ignored}
     if len(words) not in (2, 3) or words[0] not in tests:
         print(__doc__[__doc__.index("usage:"):].split("\n", 1)[0], file=sys.stderr)
         return 2
