@@ -4,6 +4,7 @@ After an update of OpenSSL, nginx still uses the older file, which Linux shows a
 "... (deleted)". `status` and the rehearsal then said that nginx has no shared
 OpenSSL 3. And its name belongs to the newer file by then, so the version must
 come from the file that nginx has mapped.
+Run: python3 -m unittest discover -s demo/live/tests
 """
 import sys
 import unittest

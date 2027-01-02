@@ -7,7 +7,7 @@
    upgrade is applied to it. Its customers must not notice.
 Then the same test runs the other way: on an nginx started from the same disk.
 
-usage: live.py STATE FOLDER --disk ID [--how cut] [--then reload|worker]
+Runs on the host. usage: live.py STATE FOLDER --disk ID [--how cut] [--then reload|worker]
 Leaves STATE.json, and one record for each future in STATE-live.worlds and
 STATE-fresh.worlds. Exit code 0: the experiment worked, whatever came out.
 """
@@ -32,7 +32,8 @@ THEN = {"reload": "nginx -s reload; sleep 1",
 
 
 def kill_test(lab, point, has_net, folder, name, door):
-    """The upgrade killed before each of its steps, each in a copy of its own."""
+    """The upgrade killed before each of its steps, each in a copy of its own. Returns the
+    futures, the counted steps, the word of the independent checker, and the seconds."""
     first = lab.copy(point, has_net)      # one whole upgrade: which steps are there?
     first.put("count", "")
     counted = first.wait_for("counted")
@@ -50,9 +51,11 @@ def kill_test(lab, point, has_net, folder, name, door):
 
 
 def tested(lab, machine, has_net, folder, name, door, before=lambda _: None):
-    """Saves `machine` once and judges what its copies found."""
+    """Saves `machine` once and judges what its copies found. `before` tells the customers
+    outside what goes on now. Returns the look from before the save, the point, and the test."""
     look = machine.ask("look")
-    machine.must("sync")                  # its disk, as it is now
+    # The fresh start uses this disk alone, so it must have all that was written.
+    machine.must("sync")
     before("saved")
     began = time.monotonic()
     point = lab.save(machine)
@@ -66,11 +69,13 @@ def tested(lab, machine, has_net, folder, name, door, before=lambda _: None):
 
 
 def outside_machine(lab, disk, net):
+    """The machine for the customers outside. It waits until they are started."""
     outside = lab.start(disk, ["sh", "-c", f"mkdir -p {RUN}; rm -f {RUN}/*; sleep 7200"], net)
     return outside
 
 
 def start_customers(outside, server):
+    """Starts the customers outside, and waits until they are connected."""
     words = f"python3 -B /opt/live/outside.py {address_of(server.name)} 443 {DOOR}"
     outside.must("sh", "-c", f"setsid {words} >{RUN}/log 2>&1 </dev/null &")
     if outside.wait_for("outside") is None:
@@ -89,7 +94,7 @@ def why_stopped(lab):
 
 
 def shield(live, command):
-    """The same command that a person uses."""
+    """Runs the shield in the live machine, with the same command that a person uses."""
     done = live.run("sh", "-c", SHIELD.format(command))
     try:
         return json.loads(done.stdout)
@@ -98,7 +103,8 @@ def shield(live, command):
 
 
 def live_side(lab, options, folder):
-    """Steps 1 to 3. Returns the report, and the saved point for the other way."""
+    """Steps 1 to 3. Returns the report, the saved point, and the address of the door.
+    The last two are for the other way."""
     net = lab.network()
     outside = outside_machine(lab, options.disk, net)
     live = lab.start(options.disk, [*PROGRAM, options.state, options.how], net)
@@ -113,6 +119,7 @@ def live_side(lab, options, folder):
     time.sleep(3)
 
     def now(name):
+        """Names what goes on now, so that the requests outside count there."""
         outside.put("now", name)
         time.sleep(0.2)
 
@@ -151,7 +158,8 @@ def finish(live, outside, report):
 
 
 def fresh_side(lab, options, folder, point, door):
-    """nginx started from the disk of the live machine, as it was at the save."""
+    """The same test on nginx started from the disk of the live machine, as it was at the save.
+    A start that fails is a result too."""
     fresh = lab.start(lab.disk_of(point), [*PROGRAM, "just-started", options.how])
     if fresh.wait_for("ready") is None:
         return {"starts": False, "log": fresh.log()}
@@ -160,6 +168,7 @@ def fresh_side(lab, options, folder, point, door):
 
 
 def outcome(side):
+    """The result of one way, in words."""
     if side.get("starts") is False:
         return "nginx does not start"
     test = side["test"]
@@ -167,6 +176,8 @@ def outcome(side):
 
 
 def main():
+    """Runs the experiment, writes its report, and returns the exit code. Errors go into the
+    report too, and everything that was made is removed."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("state")
     parser.add_argument("folder", type=Path)
