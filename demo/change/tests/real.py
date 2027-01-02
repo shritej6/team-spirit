@@ -22,6 +22,12 @@ def said(words):
     return words if "--json" in words or words[1] == "exec" else [*words, "--json"]
 
 
+def answer(text):
+    """What it printed, without the lines before the JSON that tell a person what it is doing."""
+    place = text.find("{\n") if "{\n" in text else text.find('{"')
+    return text[place:] if place >= 0 else text
+
+
 def vx(*words):
     done = subprocess.run([*VX, *words], capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL,
                           timeout=300)
@@ -44,7 +50,7 @@ class Cluster(unittest.TestCase):
             Cluster.base = ask("disk", "from-image", os.environ["CHANGE_IMAGE"], "--architecture", "x86-64",
                                "--name", "change-base")["id"]
             vx("disk", "wait", Cluster.base)
-        self.before = self.listed()
+        self.before, self.changes = self.listed(), set()
         self.addCleanup(self.remove)
         for name in names:
             disk = ask("disk", "copy", Cluster.base, "--name", name)["id"]
@@ -60,14 +66,18 @@ class Cluster(unittest.TestCase):
                 for rows in ask(kind, "list").values() if isinstance(rows, list) for row in rows}
 
     def remove(self):
-        """Removes what came since the start. A change that is still open is cancelled by its limit."""
+        """Ends the changes of this test, and then removes what came since the start."""
         end = time.monotonic() + 90
+        for change in self.changes:
+            for word in ("abort", "commit"):  # one of them waits until the change is over
+                subprocess.run([*VX, "change", word, change], check=False, capture_output=True,
+                               stdin=subprocess.DEVNULL, timeout=60)
         while new := self.listed() - self.before:
             for kind in ("machine", "point", "disk"):
                 for one in [key[1] for key in new if key[0] == kind]:
                     if kind == "machine":
                         subprocess.run([*VX, "machine", "stop", one, "--force", "--wait"], check=False,
-                                       capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
+                                       capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
                     subprocess.run([*VX, kind, "remove", one], check=False, capture_output=True,
-                                   stdin=subprocess.DEVNULL, timeout=120)
+                                   stdin=subprocess.DEVNULL, timeout=60)
             self.assertLess(time.monotonic(), end, f"could not be removed: {new}")
