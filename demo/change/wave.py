@@ -3,8 +3,10 @@ inputs by hand, so the inputs are a file. Prints the matrix for .github/workflow
 
 wave.json: {"seed": 1, "runners": [{"what": "stock"|"one"|"two", "count": N, "minutes": M,
 "kinds": "caller,worker", "how": "named"|"ripple"|"asleep"}]}. `how` says who finds machine c
-(trial.py explains it), and real trials must have it: named ones do not prove Ripple. Each runner gets a seed and a prefix of its own. So no trial has
-the name of another, and each can be run again alone.
+(trial.py explains it), and real trials must have it: named ones do not prove Ripple.
+"reset": false leaves the long pauses of systemd after many kills (trial.py --no-reset). Each
+runner gets a seed and a prefix of its own. So no trial has the name of another, and each can be
+run again alone.
 """
 import json
 import sys
@@ -25,7 +27,7 @@ def matrix(wave):
         for _ in range(group["count"]):
             number = len(rows) + 1
             rows.append({"what": group["what"], "minutes": group["minutes"], "kinds": group.get("kinds", ""),
-                         "how": HOW.get(group.get("how"), ""),
+                         "how": " ".join(filter(None, [HOW.get(group.get("how")), "" if group.get("reset", True) else "--no-reset"])),
                          "seed": wave["seed"] * 1000 + number, "prefix": f"{group['what']}{number}"})
     if not 0 < len(rows) <= MOST_RUNNERS:
         raise SystemExit(f"wave.json: {len(rows)} runners, and 1 to {MOST_RUNNERS} are allowed")

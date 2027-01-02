@@ -219,6 +219,9 @@ class Practice(place.Place):
     def logs(self):
         return [[*self.change[:-2], "steps", str(self.folder)]]
 
+    def rest(self, reset):
+        return 0                                # no systemd here
+
     def helped(self):
         return [os.environ["PRACTICE_HELP"]] if "PRACTICE_HELP" in os.environ else []
 

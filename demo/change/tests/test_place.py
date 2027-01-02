@@ -85,6 +85,27 @@ class Asleep(unittest.TestCase):
             cluster.put_to_sleep("m")
 
 
+class Rested(unittest.TestCase):
+    """systemd waits longer after each death of a worker. A trial stands for one death."""
+
+    def go(self, reset, counts):
+        two, said = place.TwoServers(argparse.Namespace()), []
+
+        def run(words, seconds=120):
+            said.append(words[-2:])
+            return f"{counts.pop(0)}\n" if "show" in words else ""
+        with mock.patch.object(place, "run", side_effect=run):
+            return two.rest(reset), said.count(["reset-failed", "virtax-worker"])
+
+    def test_the_count_of_each_server_is_set_back_or_left(self):
+        self.assertEqual(self.go(True, [0, 0]), (0, 2))
+        self.assertEqual(self.go(False, [1, 4]), (4, 0))
+
+    def test_a_reset_that_did_nothing_is_no_trial(self):
+        with self.assertRaises(place.Broken):
+            self.go(True, [0, 3])
+
+
 OTHERS = {("machine", "theirs"): "theirs", ("disk", "base"): "change-base"}
 
 

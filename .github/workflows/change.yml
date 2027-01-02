@@ -64,7 +64,8 @@ jobs:
         run: |
           WORDS=(--prefix "$PREFIX" --seed "$SEED" --minutes "$MINUTES")
           [ -z "$KINDS" ] || WORDS+=(--kinds "$KINDS")
-          [ -z "$HOW" ] || WORDS+=("$HOW")
+          read -ra MORE <<<"$HOW"
+          WORDS+=("${MORE[@]}")
           scripts/test-change.sh "$WHAT" "$OUT" "${WORDS[@]}"
         env:
           PREFIX: ${{ matrix.run.prefix }}

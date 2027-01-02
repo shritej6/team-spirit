@@ -210,6 +210,8 @@ class Waves(unittest.TestCase):
         for how, word in (("named", "--all-named"), ("ripple", ""), ("asleep", "--asleep")):
             self.assertEqual(self.wave(what="one", how=how)[0]["how"], word)
         self.assertEqual(self.wave(what="stock")[0]["how"], "")
+        self.assertEqual(self.wave(what="one", how="named", reset=False)[0]["how"], "--all-named --no-reset")
+        self.assertEqual(self.wave(what="one", how="ripple", reset=False)[0]["how"], "--no-reset")
         for bad in ({"what": "one"}, {"what": "two", "how": "maybe"}, {"what": "stock", "how": "named"}):
             with self.assertRaises(SystemExit):
                 self.wave(**bad)

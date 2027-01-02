@@ -10,10 +10,12 @@ A trial that went wrong in itself keeps its line, with `why`, and no number is u
 
 usage: trial.py FOLDER --place one|two [--prefix r1] [--seed 1] [--trials N] [--minutes M]
                 [--kinds caller,worker,...] [--book FILE] [--client FILE] [--image IMAGE]
-                [--all-named | --asleep]
+                [--all-named | --asleep] [--no-reset]
 With --all-named the caller names a, b and c, and Ripple is off. --kinds none kills nothing.
 With --asleep machine c is hibernated before the change, and each copy calls it and goes on
 without an answer. Such a change must be cancelled: c cannot join, and it was called.
+Before each trial, and never in one, systemd's count of the worker's restarts is set back: it
+makes systemd wait longer after each, and a trial stands for one failure. --no-reset leaves it.
 Exit code: 0 when every trial could be watched to its end. That is NOT a verdict. 1 when one
 could not. 2 for wrong words.
 """
@@ -48,7 +50,7 @@ class Trial:
         self.folder, self.name, self.plan, self.place, self.options = folder, name, plan, place, options
         self.row = {**record.empty(name, ""), "seed": options.seed, "shape": place.shape, "asked": plan.asked,
                     "planned": plan.kind, "aim": plan.aim, "ripple": not options.all_named,
-                    "promise": plan.promise, "asleep": options.asleep}
+                    "promise": plan.promise, "asleep": options.asleep, "reset": not options.no_reset}
         self.work = Path(tempfile.mkdtemp(prefix="change-trial-"))
         self.why, self.machines = [], {}
         self.client = self.steps = self.killer = self.gate = None
@@ -126,6 +128,7 @@ class Trial:
     def run(self, length):
         """Does all of it. Returns how long the change took, when nothing was hit."""
         helped = self.place.helped()
+        self.row["restarts"] = self.place.rest(not self.options.no_reset)
         self.machines, doors = self.place.start(self.name, self.plan.target)
         self.steps = kill.Steps(self.place.logs(), set(self.machines.values()))
         self.start_client(doors)
@@ -267,6 +270,7 @@ def words(argv, names):
     ways = parser.add_mutually_exclusive_group()
     ways.add_argument("--all-named", action="store_true")
     ways.add_argument("--asleep", action="store_true")
+    parser.add_argument("--no-reset", action="store_true")
     return parser.parse_args(argv)
 
 

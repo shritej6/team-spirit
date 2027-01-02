@@ -186,6 +186,18 @@ class Place:
         values = {run([*server, "sysctl", "-n", "net.ipv4.conf.all.rp_filter"]).strip() for server in self.servers()}
         return ["net.ipv4.conf.all.rp_filter=0"] if "0" in values else []
 
+    def rest(self, reset):
+        """Before a trial: how often systemd has started the worker again, the most of any server.
+        It waits longer after each time, from 2 s up to a minute. `reset` sets that back."""
+        most = 0
+        for server in self.servers():
+            if reset:
+                run([*server, "sudo", "systemctl", "reset-failed", "virtax-worker"])
+            most = max(most, int(run([*server, "systemctl", "show", "-p", "NRestarts", "--value", "virtax-worker"])))
+        if reset and most:
+            raise Broken(f"systemd still counts {most} restarts of a worker after the reset")
+        return most
+
     def servers(self):
         """Words that lead to each server that runs machines. None: it is this computer."""
         return [()]

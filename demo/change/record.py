@@ -27,6 +27,8 @@ TRIAL. What ran:
   target: the program or server that was hit
   ripple: whether the change had to find machine c by itself. false: the caller named a, b and
   c, and Ripple was off. null in the control
+  reset: systemd's count of the worker's restarts was set back before the trial. restarts: that
+  count when the trial began. systemd waits longer the higher it is. null when nobody looked
   asleep: c was hibernated before the change, and the copies called it. null in a cut off trial
   helped: what somebody did to a server so that a known fault does not show, as the trial itself
   found it there. [] nothing, null when nobody could look. Only [] is ever counted (`counts`)
@@ -102,6 +104,7 @@ TRIAL = {
     "asked": lambda value: value in ("commit", "abort"), "planned": lambda value: value in KINDS,
     "kind": lambda value: value in KINDS, "aim": or_null(lambda value: value in (*STEPS, *WINDOWS, "stock: between")), "target": or_null(text),
     "ripple": or_null(lambda value: type(value) is bool),
+    "reset": or_null(lambda value: type(value) is bool), "restarts": or_null(lambda value: number(value) and value >= 0),
     "asleep": or_null(lambda value: type(value) is bool), "because": or_null(text),
     "helped": or_null(lambda value: type(value) is list and all(map(text, value))),
     "promise": lambda value: value in PROMISES, "hit_ns": or_null(moment), "step_at_hit": or_null(lambda value: value in ("before", *STEPS)),
@@ -239,7 +242,7 @@ def begin(folder, name, promise):
 def empty(name, why, promise="memory"):
     """The line of a trial of which nothing is known. The judge must call it unknown."""
     return {"format": FORMAT, "trial": name, "seed": None, "shape": "unknown", "asked": "commit", "planned": "none",
-            "kind": "none", "aim": None, "ripple": None, "asleep": None, "because": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
+            "kind": "none", "aim": None, "ripple": None, "reset": None, "restarts": None, "asleep": None, "because": None, "helped": None, "promise": promise, "target": None, "hit_ns": None, "step_at_hit": None, "began_ns": None,
             "said_done_ns": None, "caller_exit": None, "calls": [], "state": "unknown", "members": None, "same_change": None,
             "left_over": None, "why": why, "verdict": None}
 
