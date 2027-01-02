@@ -114,7 +114,24 @@ h2 { font-size: 1.125rem; font-weight: 600; }
 /* The idea of the project, above everything. */
 #idea { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
 #idea span { color: var(--quiet); }
-#idea button { margin-left: auto; border-color: var(--text); font-weight: 600; }
+#idea button { border-color: var(--text); font-weight: 600; }
+#idea span { margin-right: auto; }
+#begin, #next { background: var(--text); color: var(--back); }
+/* The guided tour. The page stays as it is behind it, and only gets darker. */
+#guide { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; background: none; color: var(--text); overflow: hidden; }
+#guide::backdrop { background: none; }
+#guide svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#dark { fill: rgb(0 0 0 / .72); }
+#edge { fill: none; stroke: var(--text); stroke-width: 1.5; }
+#card { position: absolute; width: min(27rem, calc(100vw - 32px)); padding: 1.25rem 1.5rem; background: #14181d; border: 1px solid var(--quiet); border-radius: .5rem; }
+#card p:first-child { color: var(--quiet); }
+#card h2 { font-size: 1.5rem; }
+#words { white-space: pre-line; font-size: 1.2rem; margin: .5rem 0 1.25rem; }
+#card div { display: flex; flex-wrap: wrap; gap: .75rem; }
+#next { border-color: var(--text); font-weight: 600; }
+#skip { margin-left: auto; border-color: transparent; color: var(--quiet); }
+body:has(#guide[open]) #doors { visibility: hidden; } /* it would cover the decision in a low window */
+#guide.moving > * { visibility: hidden; }
 #each :is(ol, ul) { max-width: 75ch; padding-left: 1.25rem; }
 #each li { margin-top: .5rem; }
 #first { margin: 1.5rem 0 .25rem; padding: .6rem 2rem; background: var(--text); border-color: var(--text); color: var(--back); font-size: 1.125rem; font-weight: 600; }

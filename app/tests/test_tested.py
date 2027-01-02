@@ -11,6 +11,7 @@ import unittest.mock
 from app import tested
 from app.cluster import ROOT
 from app.export import answers
+from app.lineage import trace
 from app.runs import RECORDED, Runs
 
 READ = tested._read
@@ -45,13 +46,25 @@ class Tested(unittest.TestCase):
     def test_the_tour_leads_to_recorded_runs_by_the_names_in_the_menu(self) -> None:
         page = (ROOT / "app/static/index.html").read_text()
         tour = page[page.index('<div id="tour"'):page.index("How it works inside")]
-        [first] = re.findall(r'data-run="([^"]+)"', tour)
-        self.assertEqual(len(list(RECORDED.glob(f"{first}-[0-9]*"))), 1)
+        [both] = re.findall(r"tour = \[(.+?)\]", (ROOT / "app/static/app.js").read_text())
+        runs = re.findall(r'"(.+?)-"', both)
+        for run in runs:  # the tour says that all but one are copies, and that the saved machine itself is not killed
+            entries = trace(next(RECORDED.glob(f"{run}-[0-9]*")))["entries"]
+            self.assertEqual([one["id"] for one in entries if (one.get("began_as") or {}).get("how") == "went on"], ["root:0"])
+        self.assertEqual([len(list(RECORDED.glob(f"{run}-[0-9]*"))) for run in runs], [1, 1])
         titles = [run["title"] for run in answers(Runs(RECORDED, None))["/api/runs"]["runs"]]
         named = re.findall(r"<li><b>(.+?)[.,]</b>", tour)
         self.assertEqual(len(named), 5)
         places = [next(at for at, title in enumerate(titles) if title.startswith(name)) for name in named]
         self.assertEqual(places, sorted(places))
+
+    def test_the_last_stop_of_the_tour_names_every_other_run_of_the_menu(self) -> None:
+        script = (ROOT / "app/static/guide.js").read_text()
+        others = re.findall(r'"(.+?)[:,.](?: [^"]*)?"', script[script.index("OTHERS = ["):script.index("/** The last two stops")])
+        titles = [run["title"] for run in answers(Runs(RECORDED, None))["/api/runs"]["runs"]]
+        left = [title for title in titles if not any(title.startswith(name) for name in [*others, "Safe upgrade"])]
+        self.assertEqual((len(others), left), (4, []))
+        self.assertTrue(all(any(title.startswith(name) for title in titles) for name in others), others)
 
     def test_a_failed_normal_upgrade_is_not_hidden(self) -> None:
         found = tested._thousands()

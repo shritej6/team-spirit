@@ -15,7 +15,7 @@
 <!-- What is shown, and the forms to start or choose a run. The first form is only for a live app. -->
 <header>
   <p id="idea"><b>Quantum-ready cloud</b> <span>Copy a running server, break every copy in a different way, and change the real one only when all copies pass.</span>
-    <button id="tests" type="button">What is this?</button></p>
+    <button id="begin" type="button" hidden>Show me around</button> <button id="tests" type="button">What is this?</button></p>
   <div id="mission"><p id="mode"></p><h1 id="title">Mission Control</h1><p id="about"></p></div>
   <form id="start" hidden>
     <label>Mission <select name="program"></select></label>
@@ -102,9 +102,9 @@
       <li><b>Judge.</b> A second program, which shares no code with the first, calculates the result again.</li>
       <li><b>Change the real server</b>, only if every copy passed.</li>
     </ol>
-    <div id="tour" data-run="upgrade-before">
-      <button id="first" type="button">Start here</button>
-      <p>This plays the first recorded run. Watch the copies appear, and some of them turn red. Then click a red dot to see what went wrong in it.</p>
+    <div id="tour">
+      <button id="first" type="button">Show me around</button>
+      <p>A short tour of the page: eight stops, at your own speed.</p>
       <h3>What to watch next</h3>
       <p>Choose these in the menu at the top of the page, in this order:</p>
       <ol>
@@ -121,11 +121,17 @@
     <h3>What is real, and what is simulated</h3>
     <p>The machines, their copies, Linux, the web server and the encryption are real. The quantum device and all customers are simulated. The data of Google and IBM are records of real quantum computers.</p>
     <h3>Check it yourself</h3>
-    <p>You need Python 3.11. This calculates every total of the recorded runs again, in about a minute:</p>
+    <p>You need Python 3.11 or newer. This calculates every total of the recorded runs again, in about a minute:</p>
     <pre>git clone https://github.com/shritej6/team-spirit &amp;&amp; cd team-spirit
 ./run verify</pre>
     <p><a href="https://github.com/shritej6/team-spirit">The code</a>, and <a href="https://github.com/shritej6/team-spirit/blob/main/results/README.md">every number with the run that made it</a></p>
   </div>
+</dialog>
+<!-- The guided tour: the dark around the lit parts, and the text beside them. guide.js fills it. -->
+<dialog id="guide" aria-labelledby="part" aria-describedby="words">
+  <svg aria-hidden="true"><path id="dark" fill-rule="evenodd"></path><path id="edge"></path></svg>
+  <div id="card"><p id="how-far"></p><h2 id="part"></h2><p id="words"></p>
+    <div><button id="next" type="button">Next</button><button id="back" type="button">Back</button><button id="skip" type="button">Skip the tour</button></div></div>
 </dialog>
 <footer><dl id="facts"></dl><p>The quantum device is simulated. The machines and their copies are real. <a href="https://github.com/shritej6/team-spirit">Code, and how to check it</a></p></footer>
 </body>

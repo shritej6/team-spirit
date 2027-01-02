@@ -21,7 +21,7 @@ from .tested import tests
 
 STATIC = Path(__file__).resolve().parent / "static"
 # The modules that app.js imports.
-PARTS = ("closing.js", "compare.js", "draw.js", "report.js", "steps.js", "story.js", "terminal.js", "tested.js")
+PARTS = ("closing.js", "compare.js", "draw.js", "guide.js", "menu.js", "report.js", "steps.js", "story.js", "terminal.js", "tested.js")
 
 
 def reports(runs: Runs, name: str) -> dict[str, object]:

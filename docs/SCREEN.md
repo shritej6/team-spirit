@@ -46,6 +46,9 @@ A live run has no stops and no such sentences. It cannot wait.
 ### The film view
 Most people see this page as a clip in a small player, once and without sound. The key F, or `#film` at the end of the address, shows the same run with larger text and only the main facts. It works for recorded and live runs, on a window at least 1,001 px wide. Press F again to choose a run or to start one. When a replay stops, all but the failed copy is dark. A server that lost its power stays dark to the end. The results of its finished copies still count. What is recorded, live or simulated stays in sight.
 
+### The guided tour
+For a judge who opens the page alone. When the recorded page opens, a tour begins of eight stops on the page as it is: the running server, its copies, one failed copy, all copies, the row of steps, the decision, the same test after the fix, and the menu with the other runs. One part is lit and the rest is darker. The text beside it has Next, Back and Skip, and Escape also ends it. So does a click on a button, a link or the menu behind the dark, which then does its usual work. The replay waits at each stop. It does not begin by itself on a live screen, or when the address names a view (`#film`). "Show me around" at the top starts it again. The button is there when the page has the recorded upgrade before the fix, and no run is live. `app/static/guide.js` holds the stops, and takes every number from the run.
+
 ## What is this?
 The top line says the idea of the project. Its button opens a window for somebody who sees it for the first time: the idea, which runs to watch and in which order, how it works inside Virtax, what is simulated, and how to check it.
 

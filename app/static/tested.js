@@ -9,19 +9,15 @@ export function groups(tests) {
   return [...found];
 }
 
-/** `get` asks the app for the tests. `watch` shows a recorded run from its beginning. */
+/** `get` asks the app for the tests. `begin` starts the guided tour. */
 export class Tested {
-  constructor(get, watch) {
+  constructor(get, begin) {
     Object.assign(this, { get, box: document.getElementById("tested") });
     document.getElementById("done").addEventListener("click", () => this.box.close());
-    this.tour = document.getElementById("tour");
-    document.getElementById("first").addEventListener("click", () => { this.box.close(); watch(this.first); });
+    document.getElementById("first").addEventListener("click", () => { this.box.close(); begin(); });
   }
 
-  /** `runs` are the names of the runs that the page has. Without the first run of the tour there is no tour. */
-  async open(runs) {
-    this.first = runs.find((name) => name.startsWith(`${this.tour.dataset.run}-`));
-    this.tour.hidden = !this.first;
+  async open() {
     document.getElementById("others").replaceChildren(
       node("h3", "What else we tested"),
       node("p", "These tests ran on 31 December 2026 and 1 January 2027, and have no picture on this page. Almost all ran on GitHub's free runners, where machines run inside another virtual machine."),

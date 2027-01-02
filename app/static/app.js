@@ -1,10 +1,11 @@
 // The page itself: reads a run from the app, and draws every part of the screen from it.
-// A run is one exploration of a mission, and a world is one future of it: a copy of the
-// machine with the random answers that it got. The exported page (app/export.py) holds its
-// runs inside, so there the same code asks no server.
+// A run is one exploration of a mission, and a world is one future of it: a copy of the machine with the
+// random answers that it got. The exported page (app/export.py) holds its runs inside, and asks no server.
 import { checkerSays, closing, drawClosing, ends, failedWords, percent } from "/closing.js";
 import { Comparison } from "/compare.js";
 import { MANY, Picture, colours, layout, mark, nearest } from "/draw.js";
+import { Guide } from "/guide.js";
+import { grouped, label } from "/menu.js";
 import { Report } from "/report.js";
 import { drawSteps } from "/steps.js";
 import { moment, reason, stops, summary, told } from "/story.js";
@@ -19,9 +20,8 @@ const WORDS = { passed: "This copy passed", failed: "This copy failed", running:
   split: "The running machine", silent: "No answer, so not known", unstable: "Two answers, so not known" };
 const SHORT = { passed: "passed", failed: "failed", running: "running" }; // in the list of the latest copies
 const LEGEND = { split: "The running machine", passed: "A copy that passed", failed: "A copy that failed", running: "Running now", planned: "Not known yet" };
-// What the page shows now. `said` is the sentence of this moment of a replay. `chosen` is the name of a world. `replay` is null, or the number of
-// the last copy that has begun at this moment of a replay. `health` is the health of each
-// server by name, `view` is the last layout, and `seats` is the place of each copy in it.
+// What the page shows now. `said` is the sentence of this moment of a replay. `chosen` is the name of a world. `replay` is null, or the number of the last copy that
+// has begun at this moment of a replay. `health` is the health of each server by name, `view` is the last layout, and `seats` the place of each copy in it.
 // `stop` is the stop of story.js at which a replay stands still, or null.
 const FIRST = 12; // how many copies the tree at the beginning of a replay has
 const state = { stop: null, first: 0, run: null, chosen: null, replay: null, said: null, canStart: false, second: null, health: new Map(), view: null, seats: new Map() };
@@ -47,7 +47,7 @@ const terminal = new Terminal((asked) => post("/api/inside", asked));
 const comparison = new Comparison((name) => get(`/api/compare/${encodeURIComponent(name)}`));
 const reportOf = (run, world) => `/api/report/${encodeURIComponent(run)}/${encodeURIComponent(world)}`;
 const report = new Report((run, world) => get(reportOf(run, world)));
-const tested = new Tested(() => get("/api/tests"), watch);
+const tested = new Tested(() => get("/api/tests"), () => begin());
 const node = (kind, text, name = "") => Object.assign(document.createElement(kind), { textContent: text, className: name });
 const count = (value) => value.toLocaleString("en");
 const remOf = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -357,20 +357,6 @@ async function open(name) {
   renderLegend(); render();
 }
 
-/** The name of a run in the list. Its time is there only when another run has the same title: a visitor
- *  would take the times of two versions for their order. The date of a run is at the bottom of the page. */
-const label = (run, runs) => (runs.filter(({ title }) => title === run.title).length === 1 ? run.title
-  : `${run.title}, ${new Date(run.began * 1000).toLocaleTimeString("en", { timeStyle: "short" })}`);
-
-/** The groups of a list: the missions of the main story, and the others. */
-function grouped(things, option, main = (thing) => thing.main) {
-  return [["The main story", things.filter(main)], ["More examples of the same engine", things.filter((thing) => !main(thing))]]
-    .filter(([, some]) => some.length).map(([label, some]) => {
-      const group = Object.assign(document.createElement("optgroup"), { label });
-      group.append(...some.map(option)); return group;
-    });
-}
-
 /** Reads which runs and missions there are, and opens one: `choose`, or the one that is open, or the
  *  live one, or the first. */
 async function list(choose) {
@@ -379,6 +365,8 @@ async function list(choose) {
   $("start").hidden = !can_start;
   $("go").disabled = Boolean(active);
   $("record").hidden = runs.length === 0;
+  tour = ["upgrade-before-", "upgrade-now-"].map((kind) => runs.find(({ name }) => name.startsWith(kind))?.name);
+  $("begin").hidden = $("tour").hidden = !tour[0] || Boolean(active);
   $("runs").replaceChildren(...grouped(runs, (run) => new Option(label(run, runs), run.name)));
   const select = $("start").elements.program;
   if (!select.options.length) select.append(...grouped(Object.entries(programs), ([id, program]) => new Option(program.title, id), ([, program]) => program.main));
@@ -390,32 +378,41 @@ async function list(choose) {
 
 /** Whether the visitor asks the system for less motion. */
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+let tour = []; // the runs of the guided tour: before and after the fix
 let played = 0; // how many replays have begun: a newer one ends the older
 
-/** Shows a recorded run from its beginning, its copies in the order in which they began. story.js says what
- *  to show when. It is not the real speed, and the page says so. */
-function replay() {
-  comparison.close();
-  const { name, about, worlds } = state.run, last = Math.max(...worlds.map((world) => world.order ?? 0)), mine = ++played;
+/** What a replay shows when, for moment() of story.js. `choose` may leave out some of its stops. */
+function planOf(choose = (run, all) => all) {
+  const { about, worlds } = state.run, last = Math.max(...worlds.map((world) => world.order ?? 0));
   const others = state.run.servers.filter((server) => server !== about.cut?.server);
-  const plan = { last, about, runs: Math.min(12000, 5000 + last * 30), stops: stops(state.run, serverName(about.cut?.server), others.length === 1 ? serverName(others[0]) : undefined) };
+  const plan = { last, about, runs: Math.min(12000, 5000 + last * 30), stops: choose(state.run, stops(state.run, serverName(about.cut?.server), others.length === 1 ? serverName(others[0]) : undefined)) };
   // The tree opens a replay when every copy comes from the one machine, and none of the first is a stop.
   const flat = worlds.length > MANY && worlds.filter((world) => world.state === "split").length === 1;
-  state.first = plan.first = flat && plan.stops.every(({ at }) => at >= FIRST) ? FIRST : 0;
-  const began = performance.now();
+  return { ...plan, first: flat && plan.stops.every(({ at }) => at >= FIRST) ? FIRST : 0 };
+}
+
+/** Shows a recorded run from its beginning, its copies in the order in which they began. story.js says what
+ *  to show when. It is not the real speed, and the page says so. The tour begins at `from` ms, waits at
+ *  `until`, and goes on `then`. */
+function replay({ from = 0, until = Infinity, speed = 1, plan = planOf(), then } = {}) {
+  comparison.close();
+  const { name, worlds } = state.run, mine = ++played, began = performance.now();
+  state.first = plan.first;
   let stopped = null; // the future of the stop before this moment. One that a visitor chose stays chosen
-  state.chosen = state.replay = state.said = state.stop = null; forget();
+  state.chosen = state.replay = state.said = state.stop = null;
+  if (!from) forget();
   const step = (now) => {
     if (state.run.name !== name || mine !== played) return;
-    const next = moment(now - began, plan), at = next ? next.at : null;
-    if (next && at === state.replay && next.words === state.said) return requestAnimationFrame(step);
+    const passed = Math.min(until, from + Math.max(0, now - began) * speed), next = moment(passed, plan), at = next ? next.at : null;
+    if (next && passed < until && at === state.replay && next.words === state.said) return requestAnimationFrame(step);
     if (state.chosen === stopped) state.chosen = next?.world ?? null;
     stopped = next?.world ?? null;
     state.replay = at; state.said = next?.words ?? null; state.stop = next?.stop ?? null;
     if (!next) state.chosen ??= likeliestFailure(worlds);
     render();
-    if (next) requestAnimationFrame(step);
-    else state.first = 0;
+    if (next && passed < until) return requestAnimationFrame(step);
+    if (!next) state.first = 0;
+    then?.();
   };
   step(began);
 }
@@ -457,13 +454,19 @@ function walk(event) {
 }
 
 $("runs").addEventListener("change", (event) => watch(event.target.value));
-$("replay").addEventListener("click", replay);
+$("replay").addEventListener("click", () => replay());
 $("versions").addEventListener("click", async () => {
   try { await comparison.toggle(state.run.name, state.run.about); } catch (error) { $("said").textContent = error.message; }
 });
-$("tests").addEventListener("click", async () => {
-  try { await tested.open([...$("runs").options].map(({ value }) => value)); } catch (error) { $("said").textContent = error.message; }
-});
+const guide = new Guide({ run: () => state.run, plan: planOf, open: (name) => { $("runs").value = name; return open(name); },
+  play: (how) => replay(still() && how.then ? { ...how, from: how.until } : how),
+  dot(name) { // where a dot is in the window, as a square around it
+    const { x, y, r } = state.view.places.get(name) ?? {}, box = canvas.getBoundingClientRect(), size = 2 * r + 2 * remOf();
+    return r && { x: box.x + x - size / 2, y: box.y + y - size / 2, width: size, height: size };
+  } });
+const begin = async () => { try { await guide.begin(tour); } catch (error) { guide.box.close(); $("said").textContent = error.message; } };
+$("begin").addEventListener("click", begin);
+$("tests").addEventListener("click", () => tested.open().catch((error) => { $("said").textContent = error.message; }));
 document.addEventListener("keydown", (event) => {
   if (event.key.toLowerCase() === "f" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest("input, select, dialog")) toggleFilm(!film());
 });
@@ -493,5 +496,5 @@ $("start").addEventListener("submit", async (event) => {
 new ResizeObserver(() => requestAnimationFrame(() => { renderLegend(); render(); })).observe(canvas);
 if (location.hash === "#film") toggleFilm(true);
 await list();
-if (recorded && !still()) replay();
+if (recorded && tour[0] && !location.hash) begin(); else if (recorded && !still()) replay(); // no tour on a live screen, or over a view that an address names
 follow(); health();
