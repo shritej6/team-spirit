@@ -120,7 +120,7 @@ Virtax already saves running machines, starts copies and places them on servers.
 </tr>
 <tr>
 <td width="20%" valign="top" rowspan="1"><b>Web server</b><br><sub>C, Python</sub></td>
-<td><b>The shield.</b> It gives a running nginx a post-quantum key exchange for new connections, without a restart. Certificates stay as they are, so authentication is not yet post-quantum.<br><a href="shield/README.md">Source</a> | <a href="results/README.md#1000-live-upgrades">1,000 upgrades with each of four versions</a></td>
+<td><b>The shield.</b> It gives a running nginx a post-quantum key exchange for new connections, without a restart. Certificates stay as they are, so authentication is not yet post-quantum.<br><a href="shield/README.md">Source</a> | <a href="results/README.md#1000-live-upgrades">1,000 upgrades with each of five versions</a></td>
 </tr>
 </table>
 
@@ -284,9 +284,9 @@ In our first test, after an update of the library libc on the disk, the fresh se
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-restarts-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-restarts-dark.svg"><img src="docs/images/readme/sub-restarts-light.svg" alt="Where Restarts Are Enough" align="top"></picture>
 
-Plain restarts also find all 33 failures, and are faster for a server that is ready quickly. Copies can win when there are many futures and a slow preparation, which they need only once.
+Plain restarts also find all 33 failures. They must prepare the server again for every future, while copies need it prepared only once. So restarts win when a server is ready quickly, and copies win when it has much to remember. With the sessions of 4,000 earlier customers in its memory, 53 futures took **30.0 seconds with copies and 118.5 with restarts**.
 
-<p align="center"><a href="docs/BUSY.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/band-speed-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/band-speed-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/band-speed-dark.svg"><img src="docs/images/readme/band-speed-light.svg" alt="20 connections: copies 22.9 seconds, restarts 15.3 seconds. 400 connections: copies 29.5 seconds, restarts 37.8 seconds." width="100%"></picture></a><br><sub>Time for 53 futures of nginx, medians of three runners. Gold is the faster way.</sub></p>
+<p align="center"><a href="docs/BUSY.md"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/chart-busy-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/chart-busy-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/chart-busy-dark.svg"><img src="docs/images/readme/chart-busy-light.svg" alt="Time for 53 futures in eight states of the server. Restarts win with 20 and 100 open connections. Two states are ties. Copies win with 400 and 1,600 connections, and with 1,000 and 4,000 earlier customers, where they take 30.0 seconds and restarts 118.5." width="100%"></picture></a><br><sub>Shorter is faster. Bars are medians of three runs, and thin lines show the fastest and the slowest. With 200 connections, or 300 earlier customers, it was a tie.</sub></p>
 
 About two thirds of the preparation is work of our own test customers, and faster customers would favour restarts. In this test, copies also used more memory. [Measurement and limits](docs/BUSY.md)
 
@@ -307,7 +307,7 @@ During the save, each outside customer waited once, for 105 to 195 milliseconds.
 
 ## <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/title-vii-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/title-vii-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/title-vii-dark.svg"><img src="docs/images/readme/title-vii-light.svg" alt="Chapter VII. Do Not Trust Us. Verify. Every recorded outcome can be independently checked."></picture>
 
-<p align="center"><a href="https://shritej6.github.io/team-spirit/"><picture><source media="(max-width: 600px)" srcset="docs/images/readme/demo-phone.webp"><img src="docs/images/readme/demo.webp" alt="Mission Control in the browser: 95 recorded futures as dots, 33 of them red. The release decision is BLOCK." width="90%"></picture></a><br><sub>Mission Control with a recorded run: 33 of 95 futures failed, so the release is blocked.</sub></p>
+<p align="center"><a href="https://shritej6.github.io/team-spirit/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/readme/demo-still.webp"><img src="docs/images/readme/demo.webp" alt="Screen recording of Mission Control. One running server becomes 95 futures, shown as dots. 33 turn red, in three groups of eleven steps, and the release decision is BLOCK." width="90%"></picture></a><br><sub>A screen recording of Mission Control, our demo page. It replays a recorded run, not at its real speed. The page calls futures copies.</sub></p>
 
 ### <picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/images/readme/sub-levels-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/images/readme/sub-levels-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sub-levels-dark.svg"><img src="docs/images/readme/sub-levels-light.svg" alt="Three Levels of Verification" align="top"></picture>
 
@@ -340,6 +340,45 @@ cd team-spirit
 3. Run [the killed upgrade](scripts/test-upgrade.sh).
 
 `./run doctor` says what is missing.
+</details>
+
+<details>
+<summary><b>Test conditions and limits, in one place</b></summary>
+
+<table>
+<tr>
+<td width="24%" valign="top"><b>Virtax</b></td>
+<td>0.1.29, commit <code>9b72aa87</code>, with <a href="virtax/patches/">our three patches</a></td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Software in the test</b></td>
+<td>nginx 1.24.0 and OpenSSL 3.0.13 from Ubuntu 24.04, on x86-64</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Main test and most others</b></td>
+<td>Runners of GitHub Actions with 4 processors. They are virtual machines themselves, so our machines were nested.</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Tests on two servers</b></td>
+<td>Two boxd servers with 8 processors each, which share one disk. <a href="scripts/install-two-servers.sh">Setup</a></td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Customers</b></td>
+<td>Simulated by our own programs. The nginx futures had 20 open connections, and the speed test up to 1,600.</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Who ran it</b></td>
+<td>We did. The records, and the public logs of the GitHub runs, are linked from <a href="results/README.md">the results</a>.</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Not shown</b></td>
+<td>Times on servers that are not nested. Other web servers, other versions of nginx, and real customers.</td>
+</tr>
+<tr>
+<td width="24%" valign="top"><b>Can still go wrong</b></td>
+<td>If the server with the engine and the shared disk is lost, the run stops. In <code>rehearse.py</code>, about 0.2 seconds remain between the last look at the live server and the change. <a href="docs/STATUS.md#known-limits">All known limits</a></td>
+</tr>
+</table>
 </details>
 
 <details>
