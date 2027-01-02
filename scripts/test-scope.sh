@@ -26,7 +26,7 @@ run() { # package, then arguments of cargo test. Fails too when no test ran.
   fi
 }
 cluster() { run virtax-cluster --lib fabric_tests; }
-worker() { run virtax-worker --bin virtax-worker private_tests; }
+worker() { run virtax-worker --bin virtax-worker dns:: -- net::; }
 kernel() { # a copy's packets and its names, and the stock tests of the devices for names
   local test all
   test=$(cargo test --locked -p virtax-network --lib --no-run --message-format=json-render-diagnostics |
@@ -57,6 +57,8 @@ faults)
     "String::from(virtax_network::DEVICE)" "String::new()" worker
   fault "a copy's names are heard by all" worker/bin/src/dns.rs \
     "Scope::Evpn(vni) if crate::net::private(state, net) => {" "Scope::Evpn(vni) if false => {" worker
+  fault "the name of a held machine is gone" worker/bin/src/dns.rs \
+    "machine.change.is_some() || machine.opening.is_some()," "false," worker
   fault "a private scope needs the fabric" cluster/src/apply/place.rs \
     "true => Self::Private," "true => Self::Fabric," cluster
   fault "a network takes a number kept for copies" cluster/src/apply.rs \
