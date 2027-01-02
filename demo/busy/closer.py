@@ -14,7 +14,8 @@ MOST = 100.0                              # seconds of preparation: no break-eve
 
 
 def solve(rows, values):
-    """The numbers x for which rows * x is nearest to values, by least squares."""
+    """The numbers x for which rows * x is nearest to values, by least squares: the normal
+    equations, solved by elimination."""
     size = len(rows[0])
     table = [[sum(row[i] * row[j] for row in rows) for j in range(size)]
              + [sum(row[i] * value for row, value in zip(rows, values))] for i in range(size)]
@@ -29,14 +30,16 @@ def solve(rows, values):
 
 
 def terms(how, prepared):
-    """What the seconds of a point are made of: for plain, and for copies."""
+    """What the seconds of a point are made of: the factors for plain, those for copies, and
+    the time to prepare. Copies also need that time once, so it has no factor to find."""
     state, _, count = how.split()
     futures, ready, staying = int(count), prepared[state], customers_of(state)[0]
     return [futures, futures * ready, futures * staying], [1, futures, futures * staying, staying], ready
 
 
 def learn(first):
-    """Every point counts alike, so each is divided by its seconds."""
+    """The model from every point with the shield of now. Every point counts alike, so each is
+    divided by its seconds: the error is then a share and not a number of seconds."""
     prepared, rows = first["preparation_seconds"], {"plain": [], "copies": []}
     for how, point in first["compared"].items():
         if how.split()[1] != "now":
@@ -49,6 +52,7 @@ def learn(first):
 
 
 def says(model, how, prepared):
+    """The seconds of both ways for one point, and how many times the time of copies plain needs."""
     plain, copies, ready = terms(how, prepared)
     took = {"plain": sum(map(float.__mul__, model["plain"], map(float, plain))),
             "copies": ready + sum(map(float.__mul__, model["copies"], map(float, copies)))}
@@ -64,10 +68,12 @@ def slope(prepared, kind):
 
 
 def even_preparation(model, prepared, kind, futures):
-    """Seconds of preparation from which copies take less time, or None."""
+    """Seconds of preparation from which copies take less time, and the customers that make
+    them. None if that is above MOST."""
     start, each = slope(prepared, kind)
 
     def wins(number):
+        """Whether copies take less time with so many customers."""
         state = f"{kind}-{number}"
         said = says(model, f"{state} now {futures}", {state: start + each * number})
         return said["times"] > 1
@@ -87,6 +93,8 @@ def even_futures(model, prepared, state):
 
 
 def expected(first):
+    """What the model says of each point of NEXT. A state that was not measured gets its time
+    to prepare from the line through the measured ones."""
     prepared = dict(first["preparation_seconds"])
     for state in {how.split()[0] for how in NEXT} - prepared.keys():
         kind = state.partition("-")[0]
@@ -96,6 +104,7 @@ def expected(first):
 
 
 def main(first, second=None):
+    """The model and its break-even. With a second measurement, also its error there."""
     first = json.loads(Path(first).read_text())
     model, prepared = learn(first), first["preparation_seconds"]
     found = {"model": model, "expected": expected(first),
