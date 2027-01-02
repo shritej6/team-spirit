@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Stands in for `vx` on plain Linux, for the tests of this folder: the "machines" are network
+namespaces of this computer, each with its own view of the files that differ. It knows only
+the calls that demo/change/shield makes.
+
+`vx change` is decided by the practice command demo/change/fake_vx.py, whose machines are only
+folders. So this file plays the rest: a machine that is held has no network, and when the change
+has ended, the real nginx gets what the practice command decided for it, before it is let go.
+It shows that our scripts use `vx change` rightly. It proves nothing about Virtax.
+
+usage: vx up | vx down | vx machine exec|fs ... | vx change ...      as root, with shield/build and nginx-light
+  CHANGE_PLANT   wrong on purpose. `no-hold`: customers are served while the machines are changed.
+                 `refuse-b`: the upgrade of the copy of b fails
+"""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+MACHINES = {"a": "10.99.7.1", "b": "10.99.7.2", "d": "10.99.7.4", "client": "10.99.7.3"}
+# What each machine has for itself. Everything else of this computer is shared.
+OWN = ("/run", "/var/lib", "/etc/nginx", "/var/log/nginx")
+HOLD = Path("/tmp/change-vx")
+FAKE = [sys.executable, "-B", os.environ.get("FAKE_VX", str(ROOT / "demo/change/fake_vx.py"))]
+MARK = "quantum-safe"                     # a file of this name in a folder of the practice command: upgraded
+PLANT = os.environ.get("CHANGE_PLANT")
+os.environ["FAKE_CHANGE"] = str(HOLD / "change")
+
+
+def sh(*words, **more):
+    return subprocess.run(words, check=True, **more)
+
+
+def enter(machine):
+    """The command that runs another one in this machine."""
+    return ["nsenter", "-t", (HOLD / machine / "pid").read_text().strip(), "-m", "-n", "--"]
+
+
+def make(machine, address):
+    """Makes the machine: a process that holds its two namespaces."""
+    base, far = HOLD / machine, f"cv-{machine}"[:15]
+    mounts = []
+    for path in OWN:
+        (base / path.strip("/")).mkdir(parents=True)
+        mounts.append(f"mount --bind {base}{path} {path}")
+    (base / "var/lib/nginx").mkdir()
+    sh("cp", "-a", "/etc/nginx/.", str(base / "etc/nginx"))
+    (base / "opt").mkdir()
+    (base / "opt/shield").symlink_to(ROOT / "shield")
+    (base / "opt/change").symlink_to(ROOT / "demo/change")
+    mounts.append(f"mount --bind {base}/opt /opt")
+    holder = subprocess.Popen(["unshare", "-m", "-n", "sh", "-c", f"{' && '.join(mounts)} && exec sleep infinity"],
+                              start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+    (base / "pid").write_text(str(holder.pid))
+    until = f"until [ -e /proc/{holder.pid}/cwd ] && nsenter -t {holder.pid} -m test -e /opt/change; do sleep 0.05; done"
+    sh("timeout", "10", "sh", "-c", until)
+    sh("ip", "link", "add", far, "type", "veth", "peer", "name", "eth0", "netns", str(holder.pid))
+    sh("ip", "link", "set", far, "master", "cv-bridge", "up")
+    for words in (("link", "set", "lo", "up"), ("addr", "add", f"{address}/24", "dev", "eth0"), ("link", "set", "eth0", "up")):
+        sh(*enter(machine), "ip", *words)
+
+
+def up():
+    """Makes the machines, and starts the site in all but the one of the customers."""
+    down()
+    HOLD.mkdir()
+    sh("ip", "link", "add", "cv-bridge", "type", "bridge")
+    sh("ip", "link", "set", "cv-bridge", "up")
+    for machine, address in MACHINES.items():
+        make(machine, address)
+    for machine, words in (("b", []), ("d", []), ("a", [MACHINES["b"]])):
+        prepare = ("rm -f /etc/nginx/sites-enabled/default; cp /opt/change/shield/nginx.conf /etc/nginx/conf.d/site.conf; "
+                   "sed -i 's/^worker_processes .*/worker_processes 2;/' /etc/nginx/nginx.conf; "
+                   "openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=demo "
+                   "-keyout /etc/nginx/demo.private -out /etc/nginx/demo.crt 2>/dev/null")
+        sh(*enter(machine), "sh", "-ec", prepare)
+        subprocess.Popen([*enter(machine), "sh", "/opt/change/shield/start.sh", *words],
+                         start_new_session=True, stdin=subprocess.DEVNULL)
+
+
+def down():
+    """Ends everything in the machines, and removes them."""
+    for machine in MACHINES:
+        found = subprocess.run(["sh", "-c", 'own=$(readlink /proc/$1/ns/net) || exit 0; for p in /proc/[0-9]*; do '
+                                '[ "$(readlink $p/ns/net)" != "$own" ] || kill -9 "${p#/proc/}"; done',
+                                "x", (HOLD / machine / "pid").read_text()] if (HOLD / machine / "pid").exists() else ["true"])
+        found.check_returncode()
+    subprocess.run(["ip", "link", "del", "cv-bridge"], stderr=subprocess.DEVNULL)
+    sh("rm", "-rf", str(HOLD))
+
+
+def link(machine, way):
+    """Holds a machine, `down`, or lets it go, `up`. TCP sends again what was lost meanwhile."""
+    if PLANT != "no-hold":
+        sh("ip", "link", "set", f"cv-{machine}", way)
+
+
+def held(machine):
+    return "state DOWN" in sh("ip", "link", "show", f"cv-{machine}", capture_output=True, text=True).stdout
+
+
+def shield(machine, command):
+    """Runs the real shield in the machine itself. Its reply."""
+    words = f"exec python3 -B /opt/shield/shield.py {command} --pid \"$(cat /run/nginx.pid)\""
+    return json.loads(sh(*enter(machine), "sh", "-c", words, capture_output=True, text=True).stdout)
+
+
+def fake(*words):
+    """A call of the practice command, as a finished process."""
+    return subprocess.run([*FAKE, *words], capture_output=True, text=True, check=False)
+
+
+def folders():
+    """The machines that the practice command knows, by name."""
+    return {one["name"]: one for one in json.loads(fake("machine", "list").stdout)["machines"]}
+
+
+def carry_over():
+    """Gives each real nginx what was decided for it, and only then lets all of them go."""
+    free = [name for name, one in folders().items() if one["change"] is None]
+    for name in free:
+        wanted = (HOLD / "change" / folders()[name]["files"] / MARK).exists()
+        if (shield(name, "status")["state"] == "new") != wanted:
+            shield(name, "apply" if wanted else "undo")
+    for name in free:
+        link(name, "up")
+
+
+def change(words):
+    """`vx change`. A call that is killed leaves the rest to the next one, as the practice command does."""
+    if words[0] == "begin":
+        names = [word for word in words[1:words.index("--key")]]
+        for name in names:
+            if name not in folders():
+                fake("machine", "boot", name)
+            if not held(name):            # else an earlier call was killed, and the folder knows more
+                mark = HOLD / "change" / folders()[name]["files"] / MARK
+                mark.touch() if shield(name, "status")["state"] == "new" else mark.unlink(missing_ok=True)
+        for name in names:
+            link(name, "down")
+    if words[0] == "exec":
+        if PLANT == f"refuse-{words[2]}" or "shield.py apply" not in " ".join(words):
+            return 1
+        words = [*words[:words.index("--")], "--", "touch", MARK]
+    done = fake("change", *words)
+    carry_over()
+    print(done.stdout, end="")
+    print(done.stderr, end="", file=sys.stderr)
+    return done.returncode
+
+
+def main(words):
+    if words == ["up"]:
+        return up()
+    if words == ["down"]:
+        return down()
+    if words[:1] == ["change"]:
+        return change(words[1:])
+    if words[:2] == ["machine", "exec"]:
+        cut = words.index("--")
+        if "--input" not in words[:cut]:
+            os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+        os.execvp("nsenter", [*enter(words[2]), *words[cut + 1:]])
+    if words[:3] == ["machine", "fs", "read"]:
+        sh(*enter(words[3]), "cat", words[4], stdout=open(words[6], "wb"))
+        return 0
+    sys.exit(f"this stand-in does not know: {words}")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
