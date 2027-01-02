@@ -1,8 +1,11 @@
-"""The engine, which kills itself at one stage of its work, as a power cut would.
+"""The real engine, but it kills itself at one stage of its work.
 
-KILL_AT names the stage: "Ledger.split after 2" is just after the second split
-is on disk, and "Cluster.capture before 1" just before the first save is asked
-for. The tests then start the real engine on what is left.
+The signal is SIGKILL, so the engine can clean up nothing, as in a power cut. Unlike
+a power cut, the computer runs on and loses none of its own writes.
+KILL_AT names the stage: a class, a method, "before" or "after", and the number of
+the call. "Ledger.split after 2" is just after the second split is on disk.
+"Cluster.capture before 1" is just before the first save is asked for.
+The tests then start the unchanged engine on what is left.
 """
 
 import os
@@ -23,6 +26,7 @@ def stop() -> None:
 
 
 def deadly(*words: object, **more: object) -> object:
+    """The chosen method, which ends this process at the chosen call."""
     with one_at_a_time:
         calls.append(1)
         last = len(calls) == int(number)

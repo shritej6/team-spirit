@@ -1,8 +1,18 @@
-"""Stands in for a machine: a program whose whole memory is its answers so far.
+"""Stands for a machine with its driver, its quantum device and the program in it.
 
 usage: guest.py FOLDER MACHINE
-The folder's NAME.json holds {"program", "answers"}, written after each
-answer, so that a capture finds the machine with its next question open.
+fake_vx.py starts one process of this file for each simulated machine. A program
+here is a generator: it yields a question and receives the answer. What it asks depends
+on its answers alone, so these are its whole memory (`flaky` and `fickle` break this
+rule on purpose).
+FOLDER/MACHINE.json holds {"program", "answers"}, written after each answer. A
+copy of that file is a saved machine, with its next question still open. A process
+that starts from it runs the program again up to that question.
+
+It talks to the engine over the real socket, in the real format. It does not copy
+Linux, the disk, or the device's own simulator of qubits: a program for one machine
+states the chance of its measurement itself. Only the steps on a shared register
+(`on`) are worked out, by the engine. Some programs below have a fault on purpose.
 """
 
 from __future__ import annotations
@@ -17,22 +27,27 @@ from pathlib import Path
 
 from engine.server import receive, send
 
+# Measurements whose chance to give 1 is one of `of` parts.
 HALF = {"kind": "measure", "one": 1, "of": 2}
 THIRD = {"kind": "measure", "one": 1, "of": 3}
-Program = Generator[dict, str, "bool | None"]  # none: another machine says how it went
+# Returns whether it passed, or none when another machine of its group gives the verdict.
+Program = Generator[dict, str, "bool | None"]
 RECEIVE = {"kind": "receive"}
 
 
 def on(word: str, *numbers: object) -> dict:
+    """The question for one step on the shared register, such as `on("gate", "H", 0)`."""
     return {"kind": "register", "step": [word, *numbers]}
 
 
 def tell(to: int, text: str) -> dict:
+    """A message to machine number `to` of the group."""
     return {"kind": "send", "to": to, "text": text}
 
 
 def sender() -> Program:
-    """Machine 0 of teleportation: gives half of a pair away, sends two bits."""
+    """Machine 0 of teleportation. It makes a state in qubit 0 and a linked pair in qubits 1
+    and 2, gives qubit 2 away, and sends the two bits that it measures."""
     yield on("reset", 3)
     for gate in (("H", 0), ("T", 0), ("H", 1), ("CX", 1, 2)):
         yield on("gate", *gate)
@@ -45,23 +60,25 @@ def sender() -> Program:
 
 
 def receiver(right: bool = True) -> Program:
-    """Machine 1: corrects its qubit, undoes the state, and must measure 0."""
+    """Machine 1. It corrects qubit 2 by the two bits. Then it undoes the gates that made
+    the state, so a right qubit must measure 0."""
     first, second = yield RECEIVE
     if second == "1" and right:
         yield on("gate", "X", 2)
     if first == "1":
         yield on("gate", "Z", 2)
-    for gate in "ZSTH":  # Z S T is T backwards
+    for gate in "ZSTH":  # Z, S and T together undo T: eight T are no turn
         yield on("gate", gate, 2)
     return (yield on("measure", 2)) == "0"
 
 
 def wrong_receiver() -> Program:
+    """Leaves one of the two corrections out."""
     return (yield from receiver(right=False))
 
 
 def payer() -> Program:
-    """Pays until it hears that it was paid, three times at most."""
+    """Machine 0. Pays until it hears that it has paid, three times at most."""
     for _ in range(3):
         yield tell(1, "pay")
         if (yield RECEIVE) == "paid":
@@ -70,7 +87,8 @@ def payer() -> Program:
 
 
 def shop(careful: bool = False) -> Program:
-    """Loses one in three of its replies. Fails when it takes a payment twice."""
+    """Machine 1. One in three of its replies is lost, which is a random question. It fails
+    when it takes a payment twice, unless it is `careful`."""
     taken = 0
     while (yield RECEIVE) == "pay":
         taken = 1 if careful else taken + 1
@@ -80,11 +98,12 @@ def shop(careful: bool = False) -> Program:
 
 
 def careful_shop() -> Program:
+    """Knows a payment that comes again, and takes it once."""
     return (yield from shop(careful=True))
 
 
 def tosser() -> Program:
-    """Tosses a coin at the same time as the other tossers do."""
+    """Tosses a coin and tells machine 0. Two of these ask at the same time."""
     yield tell(0, (yield HALF))
 
 
@@ -109,6 +128,7 @@ def forger() -> Program:
 
 
 def idle() -> Program:
+    """Machine 1 beside `thief` or `forger`: waits for a message that never comes."""
     yield RECEIVE
 
 
@@ -120,7 +140,8 @@ def two_halves() -> Program:
 
 
 def uneven() -> Program:
-    """Fails after 1 then 1: 1/3 of 1/2. Asks a third time after a 0."""
+    """Fails after 1 and then 1, a chance of 1/3 times 1/2. After a 0 it asks one more
+    question, so its histories have different lengths."""
     first = yield THIRD
     if first == "0":
         yield HALF
@@ -129,26 +150,27 @@ def uneven() -> Program:
 
 
 def noisy() -> Program:
-    """Fails when two errors or more happen."""
+    """Draws from the error model `noise`. The answer is "none", "2" or such as "0,2". It
+    fails when two errors or more happen."""
     errors = yield {"kind": "draw", "model": "noise"}
     return errors == "none" or "," not in errors
 
 
 def recorded() -> Program:
-    """Fails on the third recorded shot."""
+    """Draws one recorded shot (one run of an experiment) from a table. Fails on the third."""
     return (yield {"kind": "draw", "model": "shots"}) != "2"
 
 
 def mute() -> Program:
-    """Never says how it went after a 1."""
+    """After a 1 it never gives a verdict."""
     if (yield HALF) == "1":
         time.sleep(3600)
     return True
 
 
 def patient() -> Program:
-    """After a 1 it says nothing until the test lets it: its engine is at work for
-    as long as the test needs, and not for a number of seconds."""
+    """After a 1 it says nothing until the test makes the file `go`. So its engine is at
+    work for as long as the test needs."""
     if (yield HALF) == "1":
         while not (Path(sys.argv[1]) / "go").exists():
             time.sleep(0.02)
@@ -156,17 +178,20 @@ def patient() -> Program:
 
 
 def lost() -> Program:
+    """Asks for an error model that the engine does not have."""
     yield {"kind": "draw", "model": "no such model"}
     return True
 
 
 def endless() -> Program:
+    """Never stops to ask."""
     while True:
         yield HALF
 
 
 def _first_time(what: str) -> bool:
-    """Whether this is the first machine to get here: what a copy cannot know."""
+    """Whether this is the first machine to get here. The file stands for what a program must
+    not use: something outside its machine, which changes from run to run."""
     try:
         (Path(sys.argv[1]) / what).touch(exist_ok=False)
     except FileExistsError:
@@ -187,7 +212,7 @@ def fickle() -> Program:
 
 
 def counter() -> Program:
-    """Machine 1: says every number once, for longer than a save takes."""
+    """Machine 1. Sends each number once. This takes about a second, longer than a save."""
     for number in range(60):
         time.sleep(0.015)
         if number == 10:
@@ -196,7 +221,8 @@ def counter() -> Program:
 
 
 def in_order() -> Program:
-    """Machine 0. Fails when a number is lost or comes again."""
+    """Machine 0. Hears 60 numbers and the word "tossed". Fails when a number is lost, comes
+    again or comes too early."""
     numbers = []
     while len(numbers) < 61:
         numbers.append((yield RECEIVE))
@@ -205,7 +231,7 @@ def in_order() -> Program:
 
 
 def coins() -> Program:
-    """Machine 2: has the others saved twice while they are busy."""
+    """Machine 2. Its two questions make the engine save all three while the others are busy."""
     yield RECEIVE
     yield HALF
     yield HALF
@@ -219,7 +245,8 @@ PROGRAMS = {program.__name__: program for program in (
 
 
 def ask(machine: str, seq: int, question: dict) -> str:
-    """As the device does: again and again until there is an answer."""
+    """Asks as the device does: again and again until there is an answer. A question that the
+    engine refuses ends this process, and the real device would report an error."""
     while True:
         try:
             with socket.socket(socket.AF_UNIX) as stream:
@@ -234,6 +261,7 @@ def ask(machine: str, seq: int, question: dict) -> str:
 
 
 def main() -> None:
+    """Runs the program from its saved answers, and then gives its verdict."""
     memory, machine = Path(sys.argv[1]) / f"{sys.argv[2]}.json", sys.argv[2]
     state = json.loads(memory.read_text())
     program = PROGRAMS[state["program"]]()
@@ -244,6 +272,7 @@ def main() -> None:
         while True:
             answer = ask(machine, len(state["answers"]), question)
             state["answers"].append(answer)
+            # Renamed when it is whole: a capture can copy it at any moment.
             memory.with_suffix(".new").write_text(json.dumps(state))
             memory.with_suffix(".new").rename(memory)
             question = program.send(answer)
@@ -252,7 +281,7 @@ def main() -> None:
             time.sleep(3600)
         verdict = {"kind": "verdict", "result": "pass" if end.value else "fail", "note": ""}
         ask(machine, len(state["answers"]), verdict)
-        time.sleep(3600)
+        time.sleep(3600)  # a machine runs on after its program, until the engine removes it
 
 
 if __name__ == "__main__":

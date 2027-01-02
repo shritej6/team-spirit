@@ -1,7 +1,24 @@
 #!/usr/bin/env python3
-"""Stands in for `vx`: machines are processes, a point is a copy of a memory.
+"""Stands for `vx`, the command of Virtax, in the tests that run a whole engine.
 
-It outlives the engine, as Virtax does, so an engine can be killed under it.
+The state of the simulated cluster is the file `things` in the folder FAKE_VIRTAX.
+A machine is a process of guest.py. Its whole memory is the file ID.json, so a
+point is a copy of that file, and a started copy is a new process that reads it.
+The state is on disk, so it outlives the engine, as Virtax does. A test can kill an
+engine and start another one on the same machines.
+
+What it does not copy from Virtax:
+- there is no Linux, no driver, no quantum device and no network in a machine
+- a disk is only a name, and has no contents
+- there is one server, no security, and no cost in time except where a test asks
+
+The names FAKE_* in the environment plant a fault, one for each fault of Virtax that
+the engine must survive. Without them every call succeeds, and the cluster has room.
+FAKE_LATE and FAKE_SPREAD are times in seconds: how long `machine create` waits before
+it answers, and the most that each `machine capture` waits before it begins.
+FAKE_DOWN=WORD fails each call that has this word. FAKE_BOOT_DISK gives a machine that
+the test starts a disk of its own. FAKE_HELD=DISK lets no disk be removed, and no machine
+start from DISK, as when a lost server holds them. The others are explained below.
 """
 
 from __future__ import annotations
@@ -20,6 +37,8 @@ import uuid
 from pathlib import Path
 
 FOLDER = Path(os.environ["FAKE_VIRTAX"])
+# What `vx` says when it refuses. The engine finds some of these words in its answer, so
+# HELD, USED and UNKEPT must contain those that engine/cluster.py looks for.
 CONFLICT = "the machine cannot do this in the phase it is in"
 LOST_ANSWER = "the connection ended before the answer came"
 HELD = "a worker has not let the disk go yet"
@@ -28,10 +47,12 @@ NOT_YET = "the point is still being kept"
 NO_ANSWER = "the server of this machine is lost"
 WAITS = "it waits for room, without an end and without an error"
 USED = "a machine has the disk as a block"
+# The engine reads the word after "failure" here, and nothing else.
 FULL = '{"failure":"exhausted","reason":"no worker has room for the machine"}'
-ROOM = int(os.environ.get("FAKE_ROOM", 1000))
+ROOM = int(os.environ.get("FAKE_ROOM", 1000))  # most machines at the same time
 PIECES = int(os.environ.get("FAKE_PIECES", 1000))  # of the pool: each point takes two
-PIECE = 64 << 20
+PIECE = 64 << 20  # bytes in a piece
+# The ranges are "FIRST END", and END is not in it: "4 5" is number 4 alone. Numbers begin at 1.
 HANGS = range(*map(int, os.environ.get("FAKE_HANGS", "0 0").split()))  # saves that never end, by number
 STUCK = int(os.environ.get("FAKE_STUCK", 0))  # so many copies, the first ones, are never removed
 MISSING = '{"failure":"missing","reason":"no such thing"}'
@@ -44,6 +65,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def boot(machine: str) -> int:
+    """Starts the process of a machine, and returns its number. It is in a session of its
+    own, so that a signal to the engine does not reach it."""
     return subprocess.Popen(
         [sys.executable, "-m", "engine.tests.guest", str(FOLDER), machine],
         cwd=ROOT, start_new_session=True, stdin=subprocess.DEVNULL,
@@ -52,24 +75,29 @@ def boot(machine: str) -> int:
 
 
 def make(things: dict, kind: str, name: str, **more: object) -> dict:
+    """Adds a machine, a point or a disk, with a new id."""
     thing = {"id": f"{kind}_{uuid.uuid4().hex[:12]}", "name": name, **more}
     things[kind].append(thing)
     return thing
 
 
 def memory(identity: str) -> Path:
+    """Where the memory of a machine or of a point is."""
     return FOLDER / f"{identity}.json"
 
 
 def lost(things: dict) -> set[str]:
-    """The machines that never say they stopped: each one started from a point."""
+    """The machines on a lost server, which never say that they stopped. With FAKE_LOST
+    these are all that were started from a point."""
     return {machine["id"] for machine in things["machine"] if "disk" in machine} if "FAKE_LOST" in os.environ else set()
 
 
 def capture(things: dict, machine: str, name: str) -> dict:
-    """A new point. The one of number FAKE_SLOW is still being kept when its
-    machine is removed, and has then failed. Each is ready only after it was
-    waited for FAKE_WAITS times. FAKE_UNKEPT: no copy of a machine can be saved."""
+    """A new point. As in Virtax, it is ready some time after this call has answered.
+
+    FAKE_SLOW=N   point N is never ready, and fails when its machine is removed
+    FAKE_WAITS=N  each point is ready only after N calls of `point wait`
+    FAKE_UNKEPT   the save of a machine that was itself started from a point fails"""
     with open(FOLDER / "captures", "a+") as captures:
         captures.write(".")
         number = captures.tell()
@@ -85,6 +113,8 @@ def capture(things: dict, machine: str, name: str) -> dict:
 
 
 def wait_for(things: dict, point: str) -> object:
+    """Nothing when the point is ready. WAITS when `vx` would not answer: this save hangs,
+    or the points up to this one need more than the pool has. Else an error."""
     place, found = next(there for there in enumerate(things["point"]) if there[1]["id"] == point)
     if found["number"] in HANGS or 2 * (place + 1) > PIECES:
         return WAITS
@@ -95,13 +125,15 @@ def wait_for(things: dict, point: str) -> object:
 
 
 def pool(things: dict) -> dict:
-    """Large numbers come as text from Virtax in some answers, and not in others."""
+    """How full the pool is. Virtax writes large numbers as text in some answers and not in
+    others, so here `size` is text and `used` is a number."""
     used = min(PIECES, 2 * len(things["point"])) * PIECE
     return {"reserve": PIECES // 4 * PIECE,
             "volumes": [{"volume": "local", "size": str(PIECES * PIECE), "used": used, "by": []}]}
 
 
 def create(things: dict, disk: str, point: str, name: str) -> object:
+    """Starts a machine from `point`, with a copy of its memory. Returns it, or an error."""
     if disk == os.environ.get("FAKE_HELD"):
         return HELD
     if len(things["machine"]) >= ROOM:
@@ -113,6 +145,7 @@ def create(things: dict, disk: str, point: str, name: str) -> object:
     shutil.copy(memory(point), memory(machine["id"]))
     if DIES and counted("copies") in DIES:
         gone = {"phase": "stopped", "wanted": "stopped", "calledOff": {"doing": "start", "why": DIES_OF}}
+        # The number of a process that has ended: a later kill of it must harm nobody.
         ended = subprocess.Popen(["true"])
         ended.wait()
         return machine.update(pid=ended.pid, **gone) or machine
@@ -121,6 +154,8 @@ def create(things: dict, disk: str, point: str, name: str) -> object:
 
 
 def remove(things: dict, kind: str, identity: str) -> object:
+    """Removes one thing, and kills the process of a machine. Returns nothing, or an error.
+    FAKE_BUSY=N: each machine refuses its first N removals, as one that still stops."""
     gone = next((found for found in things[kind] if found["id"] == identity), None)
     if gone is None:
         return MISSING
@@ -144,13 +179,15 @@ def remove(things: dict, kind: str, identity: str) -> object:
 
 
 def counted(what: str) -> int:
-    """How often this was asked for by now."""
+    """Counts one more `what`, and returns how many there were by now. The size of a file is
+    the count, since each call of this program is a new process."""
     with open(FOLDER / what, "a+") as times:
         times.write(".")
         return times.tell()
 
 
 def remove_disk(things: dict, disk: str) -> str | None:
+    """Removes a disk, unless a machine has it or FAKE_REFUSES asks for a refusal."""
     used = any(machine.get("disk") == disk for machine in things["machine"])
     if used or REFUSES and counted("refused") <= REFUSES:
         return USED
@@ -158,6 +195,7 @@ def remove_disk(things: dict, disk: str) -> str | None:
 
 
 def act(things: dict, words: list[str], name: str) -> object:
+    """Does one command. Returns what `vx` prints, nothing, or one of the errors above."""
     match words:
         case ["machine" | "point" | "disk" as kind, "list"]:
             return {f"{kind}s": things[kind]}
@@ -199,13 +237,14 @@ def act(things: dict, words: list[str], name: str) -> object:
 
 
 def asked(words: list[str], name: str) -> object:
-    """One question to Virtax: nobody else is answered at the same time."""
+    """Does one command under a lock: calls of this program run at the same time."""
     with open(FOLDER / "lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         path = FOLDER / "things"
         things = json.loads(path.read_text()) if path.exists() else {
             "machine": [], "point": [], "disk": []}
         answer = act(things, words, name)
+        # Written whole and then renamed: tests read this file without the lock.
         path.with_suffix(".new").write_text(json.dumps(things))
         path.with_suffix(".new").rename(path)
     return answer
@@ -227,11 +266,12 @@ def main() -> None:
         time.sleep(random.uniform(0, float(os.environ.get("FAKE_SPREAD", "0"))))
     while (answer := asked(words, options.get("--name", ""))) is WAITS:
         time.sleep(0.05)
-    if answer is NO_ANSWER:
+    if answer is NO_ANSWER:  # longer than the engine waits for a machine to stop
         time.sleep(60)
     if answer in (CONFLICT, FULL, HELD, LOST_ANSWER, MISSING, NOT_YET, UNKEPT, USED):
         sys.exit(answer)
-    # A machine runs, and asks, before whoever started it hears its name.
+    # The machine runs already. So its first question can reach the engine before the
+    # engine hears the name of this machine.
     if words[:2] == ["machine", "create"]:
         time.sleep(float(os.environ.get("FAKE_LATE", "0")))
     if answer is not None:

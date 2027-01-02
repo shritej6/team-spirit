@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Real machines that restart themselves between two random questions. Prints
-# what the engine in the present folder says of each program in restart.sh.
+# Checks real machines that restart themselves between two random questions. It runs
+# both programs of restart.sh, each in a machine of its own, with the engine in the
+# present folder. It prints the worlds and the totals. Here nothing is compared:
+# the caller does that.
 # usage: restart-machines.sh PATH_TO_QPU_KO DIRECTORY
 # x86-64 server only, with the patched monitor.
 set -euo pipefail
