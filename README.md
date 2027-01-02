@@ -47,9 +47,9 @@ What if a running machine could experience tomorrow before tomorrow arrives?
 
 Virtax allows us to preserve an exact moment in a server's execution: its memory, processes, open connections and an unanswered device request. From that single moment, we explore 95 distinct execution scenarios, each starting from the same state and facing a different outcome.
 
-<a href="https://shritej6.github.io/team-spirit/film.html"><img src="docs/images/readme/film.webp" alt="Animation. One running server is saved at a golden point. 95 futures unfold from that point, and 33 of them fail. The view returns to the saved moment." width="100%"></a>
+<a href="docs/images/readme/film.mp4"><img src="docs/images/readme/film.webp" alt="Animation. One running server is saved at a golden point. 95 futures unfold from that point, and 33 of them fail. The view returns to the saved moment." width="100%"></a>
 
-*Each path is one recorded scenario. Click for the film in 4K.*
+*Each line leads to one recorded scenario. Click to open the film.*
 
 Every future becomes an experiment. Every failure becomes evidence. Failed machines can be kept, entered and examined.
 
