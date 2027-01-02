@@ -1,5 +1,5 @@
 # Each patch of our change and the branch of its owner, for scripts/join-patches.sh.
-# 0010 and 0011 belong to S1, and 0023 to V4. Until they push their newest state, it is taken from
+# 0010 and 0011 belong to S1. Until S1 pushes the newest state, it is taken from
 # the branch that was built on it.
 0010-seams.patch change/s2-ticket
 0011-log.patch change/s2-ticket
@@ -8,4 +8,4 @@
 0020-scope.patch change/v1
 0021-ripple.patch change/v2
 0022-enforced.patch change/v3
-0023-vx.patch change/v2
+0023-vx.patch claude/project-thread-zlubjk
