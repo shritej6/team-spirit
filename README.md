@@ -237,7 +237,7 @@ Three thousand upgrades on plain Linux had succeeded, and none of them had been 
 <table>
 <tr>
 <td width="24%" valign="top"><b>Steps 30 to 40</b><br><sub>11 failures</sub></td>
-<td>nginx's main process died. Pages still loaded, but the upgrade could not run again.</td>
+<td>nginx's main process died. Its workers still served pages, so a check that only asks for a page would have missed it. The upgrade could not run again.</td>
 </tr>
 <tr>
 <td width="24%" valign="top"><b>Steps 54 to 64</b><br><sub>11 failures</sub></td>
@@ -461,14 +461,14 @@ All code here was written for the hackathon. The first commit is from 31 Decembe
 
 We did not invent the idea of copying a running machine to explore what can happen. What we add is the split inside an open device request, a result with exact limits, in which everything that was not run counts as unknown, and a second program that checks it.
 
-| Work | What it does | What is different here |
-|---|---|---|
-| [S²E](https://s2e.systems/) | Explores many paths of a software stack in a virtual machine | We split at the answer of a device, and each path has a probability |
-| [QisMC](https://arxiv.org/abs/2608.24320) | Checks a model of a Qiskit program | We run the real program with its Linux. We prove no general properties |
-| [Ramsauer and Mauerer](https://arxiv.org/abs/2507.19212) | A quantum computer as a device of the operating system | Our device can be copied while a request is open |
-| [Plug](https://github.com/yuzuru99/virtax-plug), in this hackathon | Copies a machine in the middle of a disk request | Ours is for quantum results, and adds up probabilities |
-| [blackout](https://github.com/swiftbotlabs/blackout) and [badluck](https://github.com/skillmerc/badluck), in this hackathon | Combinations of power cuts of a cluster. Many schedules of one test | Other causes of failure |
-| [Hotfix](https://github.com/Oluwatimothy/hotfix) and [Retcon](https://github.com/amdonatusprince/retcon), in this hackathon | Change a running kernel. Change a leaked secret | The shield changes the key exchange of a running server |
+| Related work | What is different here |
+|---|---|
+| [S²E](https://s2e.systems/)<br>Explores many paths of a software stack in a virtual machine | We split at the answer of a device, and each path has a probability |
+| [QisMC](https://arxiv.org/abs/2608.24320)<br>Checks a model of a Qiskit program | We run the real program with its Linux. We prove no general properties |
+| [Ramsauer and Mauerer](https://arxiv.org/abs/2507.19212)<br>A quantum computer as a device of the operating system | Our device can be copied while a request is open |
+| [Plug](https://github.com/yuzuru99/virtax-plug), in this hackathon<br>Copies a machine in the middle of a disk request | Ours is for quantum results, and adds up probabilities |
+| [blackout](https://github.com/swiftbotlabs/blackout) and [badluck](https://github.com/skillmerc/badluck), in this hackathon<br>Combinations of power cuts of a cluster. Many schedules of one test | Other causes of failure |
+| [Hotfix](https://github.com/Oluwatimothy/hotfix) and [Retcon](https://github.com/amdonatusprince/retcon), in this hackathon<br>Change a running kernel. Change a leaked secret | The shield changes the key exchange of a running server |
 
 We copied no code from any of them. We read their descriptions and not all of their code, so we can have missed something.
 </details>
