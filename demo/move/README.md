@@ -4,18 +4,19 @@
 
 The upgrade is held before a step. Virtax moves the machine, running, to the other server, and there the step is done. So one upgrade takes as many moves as it has steps. The customers are in a second machine that stays where it is.
 
-| | Moved before each step | Same stops, no move |
-|---|---|---|
-| Moves that landed at the first try | 52 of 52 | none asked |
-| The half-done upgrade looked the same after the stop | 52 of 52 | 52 of 52 |
-| Old customers still on their first connection | 12 of 12, with 9,790 answers | 12 of 12, with 16,650 answers |
-| New customers served, none refused | 261 | 436 |
-| Time of a move, middle and most | 0.35 s, 0.44 s | |
-| The machine stood still, by Virtax's own clock, middle and most | 29 ms, 34 ms | |
-| Longest wait for an answer while nginx was not held, middle and most | 0.83 s, 1.01 s | 0.01 s, 0.03 s |
-| Longest wait while the upgrade held a worker of nginx | 17.1 s | 16.2 s |
+| | Moved before each step: first run | Second run | Same stops, no move: both runs |
+|---|---|---|---|
+| Moves that landed at the first try | 52 of 52 | 52 of 52 | none asked |
+| The half-done upgrade looked the same after the stop | 52 of 52 | 52 of 52 | 52 of 52, twice |
+| Old customers still on their first connection | 12 of 12 | 12 of 12 | 12 of 12, twice |
+| Answers that they got | 9,790 | 15,131 | 16,650 and 12,493 |
+| New customers served, none refused | 261 | 247 | 436 and 355 |
+| Time of a move, middle and most | 0.35 s, 0.44 s | 0.91 s, 1.46 s | |
+| The machine stood still, by Virtax's own clock, middle and most | 29 ms, 34 ms | 65 ms, 235 ms | |
+| Longest wait for an answer while nginx was not held, middle and most | 0.83 s, 1.01 s | 1.99 s, 2.97 s | 0.01 s, 0.03 s |
+| Longest wait while the upgrade held a worker of nginx | 17.1 s | 46.6 s | 16.2 s and 16.0 s |
 
-One run, on 2 January 2027: [the jobs](https://github.com/shritej6/team-spirit/actions/runs/53278708380), [each step](../../results/move.json). The upgrade ended in the same processes, and new customers then got the quantum-safe key exchange. A machine with an open question to the simulated quantum device was moved four times before the answer came, and the answer was right.
+Both runs are of 2 January 2027, with the same test on two runners: [first](https://github.com/shritej6/team-spirit/actions/runs/53278708380), [second](https://github.com/shritej6/team-spirit/actions/runs/53282000683), [each step](../../results/move.json). Nobody was lost in either. The times differ by more than two, and we did not look for the reason. The upgrade ended in the same processes, and new customers then got the quantum-safe key exchange. In the first run, a machine with an open question to the simulated quantum device was moved four times before the answer came, and the answer was right.
 
 | File | Runs | What it does |
 |---|---|---|
@@ -32,6 +33,6 @@ One run, on 2 January 2027: [the jobs](https://github.com/shritej6/team-spirit/a
 - `slip`: the state changes between the look and the move. Found at 3 of 3 steps.
 - `lost`, for the quantum device: a correction that is left out. It fails in half of its futures, as it must.
 
-**What it does not show.** Live move is a feature of Virtax, and we did not change it. We add the move at each step of a half-done change, and the proof. It is one run with 12 customers. Both servers are virtual and on one runner, so a real network can take longer. The long waits come from the test, which holds each step for some seconds. The shield refuses to go on when it was held for more than 5 s, so this test uses one with a limit of 600 s (`patient.sh`).
+**What it does not show.** Live move is a feature of Virtax, and we did not change it. We add the move at each step of a half-done change, and the proof. It is two runs with 12 customers each. Both servers are virtual and on one runner, so a real network can take longer. The waits of more than 3 s come from the test: it holds each step for some seconds, and a worker of nginx that the upgrade has stopped answers nobody until the upgrade lets go. The shield refuses to go on when it was held for more than 5 s, so this test uses one with a limit of 600 s (`patient.sh`).
 
 Run it: `.github/workflows/move.yml`. Unit tests, without Virtax: `python3 -m unittest discover -s demo/move/tests`.
