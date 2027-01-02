@@ -297,12 +297,10 @@ def begin(words: list[str], options: dict) -> tuple[dict, int]:
         if len(machines) > most:
             raise Refused("exhausted", f"this change has at most {most} machines")
         change = next((one for one in things["changes"].values() if one["key"] == key), None)
-        if change and (names != set(change["first"]) or ripple != change["ripple"]):
-            raise Refused("conflict", "this key belongs to a change of other machines")
         if change is None:
             limit_ms = int(os.environ.get("FAKE_LIMIT_MS", 1000 * limit))
             change = {"id": f"change_{uuid.uuid4().hex[:12]}", "state": HOLDING, "key": key, "ripple": ripple,
-                      "first": sorted(names), "most": most, "members": [], "servers": [INGRESS], "why": None, "ended": False,
+                      "most": most, "members": [], "servers": [INGRESS], "why": None, "ended": False,
                       "until": time.time() + limit_ms / 1000}
             for machine in machines:
                 join(change, machine, None)

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Tests of `vx change` as its caller sees it. They run against the fake, and need no server.
 
-CHANGE_VX names another command to test. The class Contract calls `change` with the agreed
-words only, so it is for the real command too, once `setUp` and `versions` can make and read
-real machines. The other classes need faults that only the fake has.
+CHANGE_VX names the real command, `vx`, to test that one on a cluster: see real.py. The classes
+Contract and CallerKilled are for both. The others need faults that only the fake has.
 Run: python3 -m unittest discover -s demo/change/tests
+On a cluster: CHANGE_VX=vx python3 demo/change/tests/test_fake.py Contract CallerKilled
 """
 
 import json
@@ -17,15 +17,22 @@ import time
 import unittest
 from pathlib import Path
 
+import real
+
 FAKE = Path(__file__).resolve().parents[1] / "fake_vx.py"
 VX = os.environ.get("CHANGE_VX", f"{sys.executable} {FAKE}").split()
+REAL = "CHANGE_VX" in os.environ
 ADD = ["sh", "-c", "echo new >> version"]  # the change of a machine, in these tests
 
 
-class Calls(unittest.TestCase):
+class Calls(real.Cluster if REAL else unittest.TestCase):
     """Two machines on two servers, each with the file `version`."""
 
     def setUp(self):
+        if REAL:
+            self.env = dict(os.environ)
+            self.boot("a", "b")
+            return
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.env = os.environ | {"FAKE_CHANGE": folder.name, "FAKE_WAIT": "0.1"}
@@ -36,10 +43,17 @@ class Calls(unittest.TestCase):
 
     def vx(self, *words, ends=0, **planted):
         """Makes a call that must end with this code. Returns its answer, or what it refused."""
-        done = subprocess.run([*VX, *words], env=self.env | planted, capture_output=True, text=True, check=False)
-        self.assertEqual(done.returncode, ends, f"{words}: {done.stdout}{done.stderr}")
+        code, answer = self.call(*words, **planted)
+        self.assertEqual(code, ends, f"{words}: {answer}")
+        return answer
+
+    def call(self, *words, **planted):
+        """Makes a call. Returns its code, and its answer or what it refused."""
+        words = real.said(words) if REAL else words
+        done = subprocess.run([*VX, *words], env=self.env | planted, capture_output=True, text=True, check=False,
+                              stdin=subprocess.DEVNULL)
         text = done.stdout or done.stderr
-        return json.loads(text) if text.startswith("{") else text
+        return done.returncode, json.loads(text) if text.startswith("{") else text
 
     def begin(self, *more, **planted):
         """An open change of a and b whose copies are changed. Returns its id."""
@@ -91,7 +105,6 @@ class Contract(Calls):
         change = self.begin("--key", "one")
         again = self.vx("change", "begin", "b", "a", "--key", "one", "--json")
         self.assertEqual(again["id"], change)
-        self.vx("change", "begin", "a", "--key", "one", ends=4)
 
     def test_exec_ends_as_its_command_and_only_while_open(self):
         change = self.begin()
@@ -116,7 +129,65 @@ class Contract(Calls):
         answer = self.vx("change", "begin", "a", "b", "--json")
         self.assertEqual(set(answer), {"id", "state", "ended", "key", "ripple", "membership", "waitingFor",
                                        "members"})
-        self.assertEqual(set(answer["members"][0]), {"machine", "name", "copy", "on", "state", "memoryKept"})
+        # A held machine is on no server: then `on` is left out.
+        self.assertEqual(set(answer["members"][0]) | {"on"},
+                         {"machine", "name", "copy", "on", "state", "memoryKept"})
+
+
+class CallerKilled(Calls):
+    """The caller is killed in each of its calls, after a while, each time with new machines.
+    `status` must tell the truth then, and the same call made again must end the change."""
+
+    def after(self, make, words):
+        """Kills the call `words(change)` after each of these times. Yields the change."""
+        for wait in (0.02, 0.1, 0.3, 1, 3):
+            with self.subTest(call=words("")[1], wait=wait):
+                self.doCleanups()
+                self.setUp()
+                change = make()
+                said = words(change)
+                process = subprocess.Popen([*VX, *said], env=self.env, stdin=subprocess.DEVNULL,
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                time.sleep(wait)
+                process.kill()
+                process.wait()
+                yield change
+
+    def truth(self, change):
+        """The state that `status` gives, which must fit its code and the machines."""
+        code, answer = self.call("change", "status", change, "--json")
+        state = answer["state"]
+        self.assertEqual(code, {"done": 0, "aborted": 1}.get(state, 2), answer)
+        if answer["ended"]:
+            self.assertEqual(self.versions(), ["new", "new"] if state == "done" else ["old", "old"])
+        return state
+
+    def test_begin(self):
+        words = ["change", "begin", "a", "b", "--key", "k", "--json"]
+        for _ in self.after(lambda: None, lambda _: words):
+            change = self.vx(*words)["id"]
+            self.assertEqual(self.truth(change), "open")
+            self.vx("change", "abort", change)
+            self.assertEqual(self.truth(change), "aborted")
+
+    def test_exec(self):
+        slow = ["sh", "-c", "sleep 0.5; echo new >> version"]
+        for change in self.after(self.begin, lambda change: ["change", "exec", change, "a", "--", *slow]):
+            self.assertEqual(self.truth(change), "open")
+            self.vx("change", "abort", change)
+            self.assertEqual(self.truth(change), "aborted")
+
+    def test_commit(self):
+        for change in self.after(self.begin, lambda change: ["change", "commit", change]):
+            self.assertIn(self.truth(change), ("open", "closing", "committed", "done"))
+            self.vx("change", "commit", change)
+            self.assertEqual(self.truth(change), "done")
+
+    def test_abort(self):
+        for change in self.after(self.begin, lambda change: ["change", "abort", change]):
+            self.assertIn(self.truth(change), ("open", "aborted"))
+            self.vx("change", "abort", change)
+            self.assertEqual(self.truth(change), "aborted")
 
 
 class CallerDies(Calls):

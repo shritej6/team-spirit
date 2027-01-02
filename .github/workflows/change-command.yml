@@ -1,0 +1,64 @@
+name: change command
+# The real `vx change` on a cluster of one server, by the same tests as the fake: what a caller
+# may rely on, and a caller that is killed in each of its calls. The other owners' patches and
+# the scripts that build and install come from fixed commits of their branches.
+# Runs for a push to its own branch. Limit: 75 minutes.
+on:
+  push:
+    branches: [change/v4]
+permissions:
+  contents: read
+concurrency: { group: "change-command-${{ github.ref }}", cancel-in-progress: true }
+env:
+  SCRIPTS: 843220f18c1cd26e33dc4e7f5ef3e5ef9041dcc9 # change/joined
+  LOG_AND_TICKET: d9df4512dbfb89a6136b0a6bb369e77ad037a276 # change/s2-ticket
+  ENFORCED: 7f39e75bfc946e0ab57cdf5869fcb0e1c4742152 # change/v3
+jobs:
+  real:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The fake
+        run: python3 demo/change/tests/test_fake.py
+      - name: The scripts and the other patches
+        run: |
+          git fetch -q --depth 1 origin "$SCRIPTS" "$LOG_AND_TICKET" "$ENFORCED"
+          git checkout -q "$SCRIPTS" -- scripts
+          git checkout -q "$LOG_AND_TICKET" -- virtax/change/0010-seams.patch virtax/change/0011-log.patch virtax/change/0012-ticket.patch
+          git checkout -q "$ENFORCED" -- virtax/change/0022-enforced.patch
+          ls virtax/change
+          scripts/fetch-virtax.sh ~/virtax
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &kept |
+            ~/tools
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/go/pkg/mod
+            ~/virtax/target
+          key: change-command-${{ github.run_id }}
+          restore-keys: change-command-
+      - name: Tools
+        run: time scripts/install-change-tools.sh ~/virtax ~/tools | tail -1 >>"$GITHUB_PATH"
+        shell: bash # stops when either side of the pipe fails
+      - name: Build
+        run: time scripts/build-change.sh ~/virtax programs
+      - if: steps.kept.outputs.cache-matched-key == ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *kept
+          key: change-command-${{ github.run_id }}
+      - name: A cluster of our programs
+        run: scripts/ci-cluster.sh programs
+        env: { RAISE_AFTER: "0", DEAD_AFTER: "10" }
+      - name: The real command
+        run: |
+          . scripts/env.sh
+          . scripts/images.sh
+          CHANGE_VX=vx CHANGE_IMAGE=$BUSYBOX timeout 1500 python3 demo/change/tests/test_fake.py -v Contract CallerKilled
+        shell: bash
+      - name: Logs when it fails
+        if: failure()
+        run: scripts/virtax-log.sh journal
