@@ -79,7 +79,7 @@ def while_called(seed, number, kinds, never=()):
     made = plan(seed, number, kinds, never=never)
     if made.kind == "none":
         return replace(made, asked="commit")
-    after = round(random.Random(f"{seed}/{number}/call").uniform(0, 1.0), 2)       # seconds
+    after = round(random.Random(f"{seed}/{number}/call").uniform(0, 0.2), 3)       # seconds: Virtax cancels within half a second
     return replace(made, asked="commit", aim="called", after=after)
 
 
