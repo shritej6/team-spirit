@@ -119,6 +119,10 @@ jobs:
       - name: A machine that cannot start holds up its own change alone
         if: github.ref != 'refs/heads/change/s3-build'
         run: |
+          # The test of Ripple leaves its machines, and programs are swapped only without any.
+          for machine in $(vx machine list --json | jq -r '.. | objects | select(.name? // "" | startswith("ripple-")) | .id' | sort -u); do
+            vx machine stop "$machine" --wait; vx machine remove "$machine" --disks all
+          done
           sudo scripts/install-programs.sh programs-planted
           scripts/wait-programs.sh programs-planted
           scripts/test-stuck-member.sh
