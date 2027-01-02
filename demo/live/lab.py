@@ -130,6 +130,13 @@ class Lab:
             vx("machine", "unplug", copy.name, "eth0")
         return copy
 
+    def stopped(self):
+        """How the program of each machine that stands still ended, as Virtax tells it."""
+        ours = {words[-1] for words in self._undo if words[:2] == ("machine", "remove")}
+        told = [json.loads(vx("machine", "get", name, "--json")) for name in sorted(ours)]
+        return [{key: one.get(key) for key in ("phase", "wanted", "ended", "waiting")}
+                for one in told if one.get("phase") != "running"]
+
     def remove(self, machine):
         for words in [one for one in reversed(self._undo) if one[-1] == machine.name]:
             vx(*words)

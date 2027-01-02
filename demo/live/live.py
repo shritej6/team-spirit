@@ -77,6 +77,17 @@ def start_customers(outside, server):
         raise Failed(f"no customers outside: {outside.log()}")
 
 
+def why_stopped(lab):
+    """A helper machine was twice found stopped, and we do not know why. So this is
+    kept at once: later its machine is removed, and its lines leave the log."""
+    try:
+        stopped = lab.stopped()
+    except Refused as error:
+        stopped = [{"unknown": str(error)}]
+    print(f"machines that do not run: {json.dumps(stopped)}", file=sys.stderr)
+    return stopped
+
+
 def shield(live, command):
     """The same command that a person uses."""
     done = live.run("sh", "-c", SHIELD.format(command))
@@ -176,6 +187,7 @@ def main():
     except (Failed, Refused) as error:
         report["error"] = str(error)
         print(f"FAIL: {error}", file=sys.stderr)
+        report["stopped"] = why_stopped(lab)
     finally:
         lab.close()
     name = "-".join(word for word in (options.state, "cut" * (options.how == "cut"), options.then) if word)

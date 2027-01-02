@@ -1,7 +1,9 @@
 """python3 -m unittest discover -s demo/live/tests
 
 Each rule gets a planted fault, and must name it."""
+import contextlib
 import copy
+import io
 import json
 import sys
 import tempfile
@@ -111,12 +113,67 @@ class Summary(unittest.TestCase):
         self.assertIn("cut off", self.wrong(customers_wrong=["cut off"])[0])
         self.report["how"] = "cut"
         self.assertEqual(self.wrong(), ["the planted bad upgrade was not found"])
+        self.report.update(how="now", planted="reload")
+        self.assertIn("the planted change of the live machine was not seen", summary.problems(self.report))
+        self.report["live"]["why_not"] = ["the live machine is not as it was when it was copied: processes"]
+        self.assertNotIn("the planted change of the live machine was not seen", summary.problems(self.report))
+        self.report["live"]["why_not"] = []
         self.report.update(how="now", planted="worker")
         self.assertEqual(len(self.wrong()), 2)
         self.report.update(planted=None, fresh={"look": LOOK})
         self.assertEqual(self.wrong(look=LOOK), ["the fresh start was a copy of the live machine"])
         self.assertEqual(self.wrong(look={**LOOK, "kernel": "ee"}), [])
         self.assertEqual(summary.problems({"error": "no machine"}), ["no machine"])
+
+    def written(self, *reports):
+        """A folder that holds these reports."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for number, report in enumerate(reports):
+            (Path(folder.name) / f"{number}.json").write_text(json.dumps({"format": "live 1", **report}))
+        return Path(folder.name)
+
+    def said(self, do, *words):
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            return do(*map(str, words)), said.getvalue()
+
+    def test_the_check_ends_with_an_error_when_one_report_is_wrong(self):
+        ended, said = self.said(summary.check, self.written(self.report))
+        self.assertEqual((ended, said.startswith("PASS")), (False, True))
+        ended, said = self.said(summary.check, self.written(self.report, {**self.report, "error": "no machine"}))
+        self.assertEqual((ended, said), (True, "1: no machine\n"))
+
+    def test_joined_reports_have_their_order_and_each_future_its_way(self):
+        long = {**self.report, "state": "long-use"}
+        folder = self.written(long, {**self.report, "how": "cut"}, self.report)
+        (folder / "just-started-live.worlds").write_text('{"a": 1}\n{"a": 2}\n')
+        (folder / "just-started-fresh.worlds").write_text('{"a": 3}\n')
+        self.assertTrue(self.said(summary.join, folder, folder / "all")[0])   # nobody noticed the bad one
+        joined = json.loads((folder / "all.json").read_text())
+        self.assertEqual([(one["state"], one["how"]) for one in joined],
+                         [("just-started", "now"), ("just-started", "cut"), ("long-use", "now")])
+        lines = [json.loads(line) for line in (folder / "all.jsonl").read_text().splitlines()]
+        self.assertEqual([(one["how"], one["way"], one["record"]["a"]) for one in lines],
+                         [(how, way, a) for how in ("now", "cut") for way, a in (("live", 1), ("live", 2), ("fresh", 3))])
+
+    def test_the_table_says_what_became_of_each_server(self):
+        seen = {name: {"longest_ms": ms} for name, ms in (("before", 1.5), ("saved", 20), ("copies run", 3))}
+        good = {"passed": 2, "futures": 3, "reasons": {"customers cut off": 1}}
+        rows = []
+        for upgraded, untouched, same, words in ((True, False, True, "| yes | upgraded |"), (False, True, False, "| **no** | untouched |"),
+                                                 (True, True, None, "|  | was upgraded already |")):
+            live = {**self.report["live"], "upgraded": upgraded, "untouched": untouched, "test": good, "outside": {"seen": seen}}
+            rows.append(({**self.report, "live": live, "fresh": {"starts": False}, "same": same}, words))
+        folder = self.written()
+        (folder / "all.json").write_text(json.dumps([*(row for row, _ in rows), {"state": "x", "error": "no machine"}]))
+        ended, said = self.said(summary.table, folder / "all.json")
+        lines = said.splitlines()[2:]
+        self.assertFalse(ended)
+        for line, (_, words) in zip(lines, rows):
+            self.assertIn(words, line)
+            self.assertIn("| 2 of 3 passed (1 customers cut off) | nginx does not start |", line)
+            self.assertIn("| 1.5, 20, 3 ms |", line)
+        self.assertEqual(lines[3], "| x | no machine | | | | |")
 
 
 class Joined(unittest.TestCase):

@@ -2,9 +2,10 @@
 
 import hashlib
 import sys
-import time
+import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 HERE = Path(__file__).resolve().parents[1]
@@ -16,18 +17,22 @@ import timed  # noqa: E402
 
 class OneFuture(unittest.TestCase):
     def test_the_killed_upgrade_and_the_checks_are_timed_apart(self):
+        now = [100.0]
+
+        def later(seconds):
+            now[0] += seconds
+
         def future(*_):
             timed.mission.upgrade("master")
-            time.sleep(0.05)
+            later(5)
             return False, "1 of 20 old connections cut off"
 
-        with mock.patch.object(timed.mission, "upgrade", lambda _: time.sleep(0.02)), \
+        with mock.patch.object(timed.mission, "upgrade", lambda _: later(2)), \
+                mock.patch.object(timed, "time", SimpleNamespace(monotonic=lambda: now[0])), \
                 mock.patch.object(timed.mission, "future", future):
             passed, note, times = timed.one(None, 1, [], 3, "now")
         self.assertEqual((passed, note), (False, "1 of 20 old connections cut off"))
-        self.assertGreaterEqual(times["run"], 0.02)
-        self.assertGreaterEqual(times["check"], 0.05)
-        self.assertLess(times["run"], times["check"])
+        self.assertEqual(times, {"run": 2, "check": 5})
 
     def test_times_travel_in_the_note_and_come_out_again(self):
         note = timed.with_times("killed: {odd} text", {"run": 1.5})
@@ -57,13 +62,16 @@ class Race(unittest.TestCase):
         self.assertEqual(list(race.chosen("30x4")), [30, 30, 30, 30])
 
     def test_no_more_at_once_than_asked(self):
-        now, most = [0], [0]
+        lock, now, most = threading.Lock(), [0], [0]
+        together = threading.Barrier(3)   # none goes on before three are there at once
 
         def way(how, number):
-            now[0] += 1
-            most[0] = max(most[0], now[0])
-            time.sleep(0.01)
-            now[0] -= 1
+            with lock:
+                now[0] += 1
+                most[0] = max(most[0], now[0])
+            together.wait(30)
+            with lock:
+                now[0] -= 1
             return {"passed": True, "note": "", "times": {}}
 
         race.run(way, "now", range(12), 3)

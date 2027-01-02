@@ -91,7 +91,7 @@ class Removal(unittest.TestCase):
         def once(_: Cluster, *words: str, **__: object) -> object:
             asked.append(words)
             self.assertLess(len(asked), 100)  # it asks without a pause
-            return {"machines": [{"id": "m"}]} if words[1] == "list" else None
+            return {"list": {"machines": [{"id": "m"}]}, "get": {"shape": {"devices": []}}}.get(words[1])
 
         with mock.patch.object(Cluster, "_once", once), mock.patch.object(cluster, "REMOVING", 1), \
                 self.assertRaisesRegex(ClusterError, "m .*still"):

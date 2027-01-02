@@ -16,8 +16,11 @@ import unittest.mock
 from collections import Counter
 from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 
+from app import incident
 from app.cluster import ROOT
+from app.compare import NotComparable
 from app.incident import CALCULATED, CONFIRMED, OBSERVED, SUSPECTED, NoReport, main, report, text
 from app.lineage import RECORDED, trace
 from app.tests.test_app import make_run
@@ -91,11 +94,78 @@ class Small(unittest.TestCase):
             self.assertEqual(found["fixed_version"]["match"], match)
             self.assertEqual(CONFIRMED in [one["kind"] for one in found["cause"]], confirmed, problems)
 
+    def test_without_a_fixed_version_a_cause_of_a_payment_is_suspected(self) -> None:
+        run = Path(shutil.copytree(recorded("pay-before"), self.folder / "pay-before-0101-1"))
+        causes = report(run)["cause"]
+        self.assertTrue(causes)
+        self.assertEqual({one["kind"] for one in causes}, {SUSPECTED})
+
+    def test_it_says_where_the_service_was_killed_or_that_it_was_not(self) -> None:
+        run = Path(shutil.copytree(recorded("pay-before"), self.folder / "pay-before-0101-1"))
+        killed = 0
+        for future in failed(run):
+            found = report(run, future)
+            faults = [one["text"] for one in found["observed"] if "was killed" in one["text"]]
+            killed += bool(faults)
+            self.assertEqual("before it could answer" in found["killed_before"]["text"], bool(faults), future)
+            self.assertEqual("Nothing was killed" in found["killed_before"]["text"], not faults, future)
+        self.assertGreater(killed, 0)
+        self.assertLess(killed, len(failed(run)))
+
     def test_a_kill_while_nothing_is_held_has_no_known_cause(self) -> None:
         self.upgrade("new", "upgrade-now", STEPS, {})
         found = report(self.upgrade("old", "upgrade-before", STEPS, {1: NO_PROCESS}))
         self.assertEqual(found["cause"], [])
         self.assertIn("No step was done", found["last_step_done"]["text"])
+
+    def test_without_a_passed_future_none_is_the_nearest(self) -> None:
+        found = report(self.upgrade("old", "upgrade-before", STEPS, dict.fromkeys(range(5), NO_PROCESS)))
+        self.assertIsNone(found["nearest_passed"]["future"])
+        self.assertIn("No future of this run passed", words(found["nearest_passed"]["said"], OBSERVED))
+
+    def test_a_fixed_version_that_cannot_be_compared_confirms_nothing(self) -> None:
+        run = self.upgrade("old", "upgrade-before", STEPS, {3: NO_PROCESS})
+        self.upgrade("new", "upgrade-now", STEPS, {})
+        with unittest.mock.patch("app.incident.compare", side_effect=NotComparable("other chances")):
+            found = report(run)
+        self.assertIsNone(found["fixed_version"]["match"])
+        self.assertIn("cannot be compared: other chances", found["fixed_version"]["said"]["text"])
+        self.assertNotIn(CONFIRMED, [one["kind"] for one in found["cause"]])
+
+    def test_what_the_order_of_the_checks_tells(self) -> None:
+        for problem, customers, second in (
+                ("still not quantum-safe", "only when nobody is cut off", "A second upgrade ended, and then: still not"),
+                ("4 old connections cut off", "All 8 new customers got the page", "No second upgrade was tried"),
+                ("2 new customers got nothing", "", "No second upgrade was tried")):
+            self.assertIn(customers, " ".join(one["text"] for one in incident._served(problem)))
+            self.assertEqual(bool(incident._served(problem)), bool(customers))
+            self.assertIn(second, incident._second_upgrade(problem)[0]["text"])
+
+    def test_answers_that_are_not_those_of_a_payment_give_no_report(self) -> None:
+        def path(*models: str) -> list[dict]:
+            return [{"question": {"model": model}, "answer": "none"} for model in models]
+        whole = ("request_lost", "killed", "answer_lost") * incident.CUSTOMERS
+        self.assertEqual(len(incident._tries(path(*whole))), incident.CUSTOMERS)
+        for models, why in ((whole[:-1], "not those of the payment"), (("killed", *whole[1:]), "not those of the payment"),
+                            ((*whole, "killed"), "more questions")):
+            with self.assertRaisesRegex(NoReport, why):
+                incident._tries(path(*models))
+
+    def test_a_payment_whose_note_and_answers_differ_gives_no_report(self) -> None:
+        with self.assertRaisesRegex(NoReport, "do not explain its note"):
+            incident._first_wrong([incident.Try(1, 1, None)], "order 1 was paid 2 times")
+
+    def test_the_nearest_has_the_fewest_other_errors_but_recorded_results_are_only_names(self) -> None:
+        entries = {"root": {"id": "root", "parent": None}} | {
+            name: {"id": name, "parent": "root", "answer": answer, "question": {"model": "m"}, "chance": {"path": path}}
+            for name, answer, path in (("bad", "1,2", "1/9"), ("near", "1", "1/9"), ("likely", "3,4", "1/2"))}
+        for program, nearest in (("pay-before", "near"), ("chip", "likely")):
+            case = SimpleNamespace(path=[entries["bad"]], entries=entries, about={"program": program})
+            self.assertEqual(incident._by_answers(case, [entries["likely"], entries["near"]])[0]["id"], nearest)
+
+    def test_which_process_is_held_at_each_step(self) -> None:
+        steps = ["open a", "take hold of worker 1", "write b", "let go of worker 1", "take hold of master"]
+        self.assertEqual([incident._held(steps, number) for number in range(1, 7)], [None, None, "worker 1", "worker 1", None, "master"])
 
     def test_the_nearest_passed_future_is_the_earlier_of_two_as_near(self) -> None:
         found = report(self.upgrade("old", "upgrade-before", STEPS, {3: NO_PROCESS}))

@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
+from .records import Refused
+
 NOTHING = "none"
 
 
@@ -94,6 +96,24 @@ class Table:
         """Every outcome once, likeliest first, and in the table's order when equal."""
         order = sorted(range(len(self.chances)), key=lambda number: -self.chances[number])
         return (Record(number, self.chances[number]) for number in order)
+
+
+def answers_to(question: dict[str, object], models: dict[str, Model | Table]
+               ) -> Iterator[tuple[str, Fraction]]:
+    """The possible answers to a question, likeliest first."""
+    if question.get("kind") == "measure":
+        one, parts = question.get("one"), question.get("of")
+        if not (isinstance(one, int) and isinstance(parts, int) and 0 < one < parts):
+            raise Refused("a measurement's chance is not between 0 and 1")
+        p = Fraction(one, parts)
+        both = [("0", 1 - p), ("1", p)]
+        return iter(sorted(both, key=lambda outcome: -outcome[1]))
+    if question.get("kind") == "draw":
+        model = models.get(str(question.get("model")))
+        if model is None:
+            raise Refused(f"there is no error model {question.get('model')!r}")
+        return ((pattern.text, pattern.chance) for pattern in model.patterns())
+    raise Refused(f"{question.get('kind')!r} is no question")
 
 
 def load(path: Path) -> dict[str, Model | Table]:

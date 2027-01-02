@@ -119,11 +119,15 @@ class Ledger:
     def running(self) -> list[World]:
         return list(self._worlds("state = 'running'"))
 
-    def likeliest(self, begun: bool) -> World | None:
+    def likeliest(self, begun: bool, newest: bool = False) -> World | None:
         """The next world to run; with `begun`, only one that is to be repeated.
-        One that was lost goes first: under a limit, no other takes its place."""
+        One that was lost goes first: under a limit, no other takes its place.
+        With `newest` the last one planned goes first instead: a tree that is
+        finished from its end keeps far fewer points, and every chance stays."""
         which = "state = 'planned' AND runs > 0" if begun else "state = 'planned'"
-        return next(self._worlds(f"{which} ORDER BY tries > 0 DESC, chance DESC, name LIMIT 1"), None)
+        order = ("ORDER BY tries > 0 DESC, rowid DESC LIMIT 1" if newest else
+                 "ORDER BY tries > 0 DESC, chance DESC, name LIMIT 1")
+        return next(self._worlds(f"{which} {order}"), None)
 
     def begun(self) -> int:
         """How many worlds have run, or run now, that were not split."""
@@ -362,11 +366,20 @@ class Ledger:
             )
             self._db.execute("DELETE FROM freezes WHERE world = ?", (world.name,))
 
+    def close_open(self, note: str) -> None:
+        """Every world that has no verdict stays unknown: what it would start from is gone."""
+        with self._whole():
+            self._db.execute("UPDATE worlds SET state = 'silent', note = ?, machines = '[]'"
+                             " WHERE state IN ('planned', 'running')", (note,))
+            self._db.execute("UPDATE splits SET whole = 1")
+            self._db.execute("DELETE FROM freezes")
+
     def postpone(self, world: World, note: str) -> None:
         """A world that could not start through no fault of its own is planned
         once more, and that try does not count."""
         self._db.execute(
-            "UPDATE worlds SET state = 'planned', note = ?, excused = excused + 1 WHERE name = ?",
+            "UPDATE worlds SET state = 'planned', note = ?, excused = excused + 1, machines = '[]'"
+            " WHERE name = ?",
             (note, world.name))
 
     def exploring(self) -> None:

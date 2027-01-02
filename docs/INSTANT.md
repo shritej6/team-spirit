@@ -37,7 +37,7 @@ A planted repair that stops a worker process fails in 3 pairs, and passes every 
 ## What it does not show
 - Before each save we wait until nothing else moves. A kill a moment sooner is not tried.
 - One nginx, one processor in most machines, and only our upgrade. Shares in the records are for the engine: we count futures.
-- The points of a run add up. With five first kills in one tree, Virtax finished no more saves once about 175 points were kept at the same time, and the run stood still ([try with a log](https://github.com/shritej6/team-spirit/actions/runs/53153959683)). We do not know why. So each first kill got a tree of its own. All futures of the trees that stood still were run again.
+- The points of a run add up. With five first kills in one tree, Virtax finished no more saves once about 175 points were kept at the same time, and the run stood still ([try with a log](https://github.com/shritej6/team-spirit/actions/runs/53153959683)). Most likely the storage pool was full: we measured that cause later, with other trees ([POINTS.md](POINTS.md)). So each first kill got a tree of its own. All futures of the trees that stood still were run again.
 - A planned run that gave too few survivors stays in the results. The two tries with reporters were decided after it.
 
 Run it: `scripts/test-instant.sh`, `.github/workflows/instant.yml`. Rules before the runs: [first version of this page](https://github.com/shritej6/team-spirit/commits/quality/instant/docs/INSTANT.md).

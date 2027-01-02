@@ -6,7 +6,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 
-from engine.tests.test_explore import Run
+from engine.tests.test_explore import SILENT, Run
 
 NOTHING = {"machine": [], "point": [], "disk": []}
 
@@ -45,7 +45,7 @@ class Saves(unittest.TestCase):
 
     def test_a_copy_that_can_never_be_saved_stays_unknown(self) -> None:
         run = self.begin("two_halves", FAKE_UNKEPT="1")
-        result = run.finish("--world-seconds", "1")
+        result = run.finish(*SILENT)
         # root:0 goes on in the first machine. Only root:1 is a copy that asks.
         self.assertEqual((result["passed"], result["failed"], result["unknown"]), ("1/2", "0", "1/2"))
         self.assertEqual(run.worlds()["root:1"]["state"], "running")
@@ -58,13 +58,13 @@ class Saves(unittest.TestCase):
         for number in range(3, 7):  # the first two are of machines that never start over
             with self.subTest(number):
                 run = self.begin("payer", "shop", FAKE_SLOW=str(number))
-                result = run.finish("--world-seconds", "2")
+                result = run.finish(*SILENT)
                 self.assertEqual((result["failed"], result["unknown"]), ("1/3", "0"))
                 self.assertEqual(run.left(), NOTHING)
 
     def test_starting_over_counts_each_world_once(self) -> None:
         run = self.begin("uneven", FAKE_SLOW="2")
-        result = run.finish("--world-seconds", "1", "--repeat", "1")
+        result = run.finish(*SILENT, "--repeat", "1")
         self.assertEqual((result["failed"], result["passed"], result["unknown"]), ("1/6", "5/6", "0"))
         self.assertEqual(run.left(), NOTHING)
 

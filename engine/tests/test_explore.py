@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[2]
 VX = str(Path(__file__).with_name("fake_vx.py"))
 NOISE = [Fraction(1, 10)] * 4
 SHOTS = ["7/10", "1/5", "1/10"]
+# For an engine that is to give up silent futures, and no other. With a load of 36 on 18 processors
+# healthy ones took up to 0.94 s from their start to their verdict, and 0.39 s if they ask once.
+SILENT, SILENT_IF_ONCE = ("--world-seconds", "3"), ("--world-seconds", "2")
 
 
 class Run:
@@ -155,7 +158,7 @@ class Explore(unittest.TestCase):
     def test_a_world_that_starts_over_is_saved_anew(self) -> None:
         run = self.begin("two_halves")
         run.environment["FAKE_SLOW"] = "2"  # of the first world that can start over
-        result = run.finish("--world-seconds", "1")
+        result = run.finish(*SILENT)
         self.assertEqual((result["passed"], result["unknown"]), ("1", "0"))
         self.assertEqual(run.left(), {"machine": [], "point": [], "disk": []})
 
@@ -163,7 +166,7 @@ class Explore(unittest.TestCase):
         run = self.begin("two_halves")
         run.module = "engine.tests.reused"
         run.environment["FAKE_SLOW"] = "2"
-        self.assertEqual(run.finish("--world-seconds", "1")["unknown"], "1/2")
+        self.assertEqual(run.finish(*SILENT)["unknown"], "1/2")
 
     def test_a_save_is_found_again_for_its_own_machine_only(self) -> None:
         run = self.begin("two_halves", "two_halves")
@@ -267,7 +270,7 @@ class Explore(unittest.TestCase):
 
     def test_a_world_with_no_verdict_is_unknown_not_passed(self) -> None:
         run = self.begin("mute")
-        result = run.finish("--world-seconds", "1")
+        result = run.finish(*SILENT_IF_ONCE)
         self.assertEqual((result["passed"], result["unknown"]), ("1/2", "1/2"))
         self.assertEqual(run.worlds()["root:1"]["state"], "running")
 

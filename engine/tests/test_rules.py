@@ -1,6 +1,7 @@
 """Rules that a small change of the engine could break with no other test to
 notice: scripts/test-the-tests.sh makes such changes."""
 
+import contextlib
 import fcntl
 import socket
 import struct
@@ -29,6 +30,26 @@ class Rules(Alone):
         steps = [["reset", 0, 1], *(["gate", 0, name, 0] for name in "HYH")]
         self.assertEqual(Register(steps).chance(0), ONE)
 
+    def test_a_question_of_exactly_1_mib_is_read_as_the_interface_says(self) -> None:
+        text = b'{"x": "' + b"y" * (1024 * 1024 - 9) + b'"}'
+        for more, refused in ((b"", False), (b" ", True)):
+            here, there = socket.socketpair()
+            self.addCleanup(here.close)
+            sender = threading.Thread(target=self.sent, args=(there, struct.pack("<I", len(text + more)) + text + more))
+            sender.start()
+            if refused:
+                with self.assertRaisesRegex(ValueError, "too long"):
+                    receive(here)
+            else:
+                self.assertEqual(len(receive(here)["x"]), 1024 * 1024 - 9)
+            here.close()
+            sender.join(30)
+
+    @staticmethod
+    def sent(stream: socket.socket, data: bytes) -> None:
+        with stream, contextlib.suppress(OSError):       # nobody reads what is refused
+            stream.sendall(data)
+
     def test_a_question_that_is_too_long_is_refused_before_it_is_read(self) -> None:
         here, there = socket.socketpair()
         self.addCleanup(here.close)
@@ -40,7 +61,7 @@ class Rules(Alone):
     def test_a_removed_machine_takes_its_disks_with_it(self) -> None:
         cluster, asked, there = Cluster("x"), [], [{"m0"}, set()]
         cluster.machines = lambda: there.pop(0)
-        cluster._once = lambda *words, **_: asked.append(words)
+        cluster._once = lambda *words, **_: asked.append(words) or {"shape": {"devices": []}}
         cluster.remove("m0")
         self.assertIn(("machine", "remove", "m0", "--disks", "all"), asked)
 
@@ -65,6 +86,15 @@ class Rules(Alone):
             one.answer("m0", 0, {"kind": "verdict", "result": "perhaps"})
         self.assertEqual(one.ledger.totals().unknown, 1)
 
+    def test_what_fails_halfway_leaves_nothing_and_the_ledger_goes_on(self) -> None:
+        ledger = self.conductor().ledger
+        with self.assertRaises(KeyError), ledger._whole():
+            ledger.postpone(ledger.world("root"), "halfway")
+            raise KeyError
+        self.assertEqual(ledger.world("root").state, "running")
+        ledger.again(ledger.world("root"), "over", 0)      # it writes again
+        self.assertEqual(ledger.world("root").state, "silent")
+
     def test_a_power_cut_loses_no_answer_that_was_given(self) -> None:
         ledger = self.conductor().ledger
         self.assertEqual(ledger._db.execute("PRAGMA synchronous").fetchone(), (2,))
@@ -81,7 +111,7 @@ class Rules(Alone):
 
         asks = threading.Thread(target=ask, daemon=True)
         asks.start()
-        asks.join(5)
+        asks.join(30)  # as long only if it waits for ever
         self.assertEqual(said, ["this world has had its verdict"])
         self.assertEqual(one.ledger.totals().passed, 1)
 
