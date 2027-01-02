@@ -1,0 +1,35 @@
+name: change ripple take
+# Records real `vx change` commands for the film: only web is named, and orders joins. No counted
+# test. Uses the programs that a green run of `change ripple` built. Limit: 20 minutes.
+on:
+  push:
+    branches: [change/v2]
+    paths: [demo/change/take.py, .github/workflows/change-ripple-take.yml]
+permissions:
+  contents: read
+  actions: read # to fetch what another run built
+jobs:
+  take:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      BUILD: "53300726052" # the green run of `change ripple` on ed20f2c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: ripple-programs, path: programs, run-id: "${{ env.BUILD }}", github-token: "${{ github.token }}" }
+      - name: A cluster of our programs
+        run: scripts/ci-cluster.sh programs
+      - name: The takes
+        run: |
+          . scripts/images.sh
+          python3 -B demo/change/take.py "$PYTHON_SLIM" takes
+      - name: What the cluster wrote of the joins
+        if: always()
+        run: sudo journalctl -u 'virtax*' --no-pager -o short-iso-precise | grep -E 'step=|tried to reach' | tail -n 80
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: ripple-takes, path: takes }
+      - name: Logs when it fails
+        if: failure()
+        run: scripts/virtax-log.sh journal
