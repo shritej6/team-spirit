@@ -8,6 +8,7 @@
 0016-two-worker-test.patch change/s4-proof
 0017-copy-disk.patch change/s1-log
 0018-cut-start.patch change/s2-ticket
+0019-whole-history.patch change/s6-guard
 0020-scope.patch change/v1
 0021-ripple.patch change/v2
 0022-enforced.patch change/v3

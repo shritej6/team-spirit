@@ -1259,10 +1259,10 @@ index 8c6c7f8..7eba2d7 100644
          .expect("a classifier");
 diff --git a/worker/network/src/tests/wanted.rs b/worker/network/src/tests/wanted.rs
 new file mode 100644
-index 0000000..1845ab4
+index 0000000..3329f95
 --- /dev/null
 +++ b/worker/network/src/tests/wanted.rs
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,93 @@
 +use super::*;
 +
 +const COPY: Ipv4Addr = Ipv4Addr::new(10, 1, 2, 3);
@@ -1280,6 +1280,11 @@ index 0000000..1845ab4
 +#[ignore = "needs CAP_NET_ADMIN and CAP_BPF: ./check runs it with sudo"]
 +fn a_machine_forgotten_in_a_change_is_wanted_by_the_copy_that_sends_to_it() {
 +    isolated("wanted", |settings| {
++        // The machines of these tests have addresses in this block.
++        let settings = Settings {
++            addresses: "10.0.0.0/8".parse().expect("a block"),
++            ..settings
++        };
 +        let mut network = Network::open(settings).expect("the network opens");
 +        let original = tap("vx-original");
 +        let copy = tap("vx-copy");

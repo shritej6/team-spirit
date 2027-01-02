@@ -3,7 +3,8 @@ name: change fast
 # virtax/change touch. Each branch fills its own cache once, at its first run that compiles. Limit: 45 minutes.
 on:
   push:
-    branches: ["change/**"]
+    # These three are tested whole by `change whole`.
+    branches: ["change/**", "!change/next", "!change/joined", "!change/s3-tests"]
     paths: [virtax/change/**, scripts/test-change-fast.sh, scripts/change-patches.sh, .github/workflows/change-fast.yml]
 permissions:
   contents: read
@@ -13,7 +14,7 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/fetch-virtax.sh ~/virtax
@@ -34,9 +35,6 @@ jobs:
       - name: Tests
         run: time scripts/test-change-fast.sh ~/virtax
         shell: bash
-        # The joined tree is tested whole. The log has a job of its own there, in `change build`.
-        env:
-          WITHOUT: ${{ (github.ref == 'refs/heads/change/next' || github.ref == 'refs/heads/change/joined') && 'virtax-cluster' || '' }}
       # Also after a red test: what was built is still good.
       - id: size
         if: always()
